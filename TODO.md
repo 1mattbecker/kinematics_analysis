@@ -174,7 +174,7 @@ done: `docs/kinematics_core_handoff.md` ("Status"). Remaining, in order:
    `scratch/all_counts_df_v053.parquet`) are in `data/for_local/`; the old one is `all_counts_df_pre_v053.parquet`.
    The `val_04_*` event tables there are still the pre-0.5.0 ones (refresh from
    `scratch/figures/val_04_lickometer_qc/` only if `val_04` is run locally).
-8. [x] Merged `me-roi` and `kinematics-v052` into `wild` (2026-11-28, `02c7af3`). On Code Ocean: switch the capsule to
+8. [x] Merged `me-roi` and `kinematics-v052` into `wild` (2026-11-28, `f6dd4e9`). On Code Ocean: switch the capsule to
    `wild`, rebuild the image (library v0.5.0 → v0.5.3), then run step 5's check and the first cells of one `fip_*`
    and one `men_*` notebook.
 
