@@ -4,6 +4,19 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-11-28
 
+### Readiness vs vigor: `kin_09_readiness_vigor` (A1, A2)
+
+- `code/kin_09_readiness_vigor.ipynb`: trial table and inclusion; RT floor; amplitude adjustment; what the first
+  movement is; A1 (log RT × vigor, raw / detrended / differenced, secondary measures, 50 ms floor); A2
+  (reward-history kernels, lag-1 dominance and τ; `q_sum` and previous-trial RPE on Code Ocean); verdicts. Run
+  locally on the pooled table.
+- `code/readiness_vigor.py` (`rv`): per-trial first-movement table from the movements and, on Code Ocean, each
+  session's `trials.parquet`; inclusion flags; amplitude-adjusted vigor. Locally a trial counts as rewarded when any
+  of its movements holds the reward-triggering lick: a movement's `rewarded` describes its first lick only.
+- `code/model_latents.py`: `kin_07`'s model-latent functions (`kin_07` keeps its copies); `build_trial_latents`
+  takes `session_dir` and `drop_reward_before_choice`.
+- `docs/readiness_vigor_plan.md`: §9 decisions (amplitude measure, RT floor 30 ms, engagement rule) and status.
+
 ### Kinematics core: Code Ocean rerun and comparison (branch `kinematics-v052`)
 
 - All 22 `kin_*` / `eph_*` / `val_*` notebooks rerun on library 0.5.3 (2026-11-25). Fixed first, both older bugs:

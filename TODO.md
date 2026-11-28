@@ -5,6 +5,23 @@ Deferred work items. Newest first. Dates are YYYY-MM-DD. FIP and motion-energy w
 
 ---
 
+## Readiness vs vigor: run `kin_09` on Code Ocean, then `eph_10` (decision due 2026-12-16)
+
+Plan: `docs/readiness_vigor_plan.md`. `kin_09` has run locally only (trial table rebuilt from the movements).
+
+1. Run `kin_09` on Code Ocean: trial tables from `trials.parquet`, §5's model latents. Copy the A1/A2 numbers into
+   `docs/readiness_vigor_results.md`.
+2. Write `eph_10_premovement_readiness` (A3) on `readiness_vigor.build_trial_table`.
+3. Open from the local run:
+   - A2's lag-1 dominance favours RT (14/15 mice) while τ does not (vigor > RT in 5/15); dominance falls when a
+     kernel is weak, since noise at the later lags adds to Σ|w|. Decide which summary the verdict reads.
+   - The first movement has no spout contact on ~50% of trials (9-87% by mouse); decide whether vigor should come
+     from the cue-response movement.
+   - `kin_04` §6 splits on the first movement's `rewarded`, which marks the reward-triggering lick, not the trial
+     outcome (14% of cue-response movements are True against ~50% of responded trials rewarded).
+   - `kin_07` §7 shifts `rpe` after dropping `reward_before_choice` trials, so for the trial after one of those,
+     `rpe_prev` comes from two trials back.
+
 ## Nose and jaw: default kinematics-core settings and quality numbers (`kin_08_nose_jaw_movement`)
 
 _Logged 2026-10-29._

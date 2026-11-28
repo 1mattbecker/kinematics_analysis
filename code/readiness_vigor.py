@@ -1,0 +1,246 @@
+"""
+readiness_vigor.py — trial tables, inclusion rules and measures for the readiness-vs-vigor analyses.
+
+Used by ``kin_09_readiness_vigor`` (A1, A2) and ``eph_10`` (A3); the plan is
+``docs/readiness_vigor_plan.md``. Imported as ``rv``.
+
+Readiness is the reaction time of a trial's first movement after the go cue (``latency_from_go`` of
+``number_in_trial == 1``). Vigor is that movement's outbound peak speed adjusted for amplitude: the
+residual of log ``out_peak_speed`` on log ``amplitude``, fit per session over the included trials.
+``amplitude`` is the movement's largest distance from the jaw, where its outbound phase ends.
+
+numpy / pandas only. Works on the pooled movements table alone (locally) or with each session's
+``trials.parquet`` (Code Ocean), which adds the trials without a movement and the NWB outcomes.
+
+Contents
+--------
+:func:`subject_of`, :func:`trial_outcomes`, :func:`spanned_trials`, :func:`engaged_through`,
+:func:`first_movement_trials`, :func:`add_vigor`, :func:`build_trial_table`,
+:func:`inclusion_summary`
+"""
+
+from __future__ import annotations
+
+from typing import Callable, Optional
+
+import numpy as np
+import pandas as pd
+
+# RT floor: the trough between the early mode (0-20 ms, ~1.7% of first movements) and the main mode
+# (rising from ~40 ms, peak at 80 ms) of the v0.5.3 first-movement RTs (kin_09 §2).
+RT_FLOOR_S = 0.030
+RT_FLOOR_CHECK_S = 0.050           # sensitivity check
+
+AMPLITUDE_COL = "amplitude"        # primary amplitude for the vigor adjustment
+AMPLITUDE_CHECK_COL = "out_path_length"
+
+# Engagement: a session ends at the last ENGAGE_WINDOW-trial window with response rate >= ENGAGE_MIN_RATE.
+ENGAGE_WINDOW = 20
+ENGAGE_MIN_RATE = 0.5
+
+MOVEMENT_COLS = ["movement_id", "latency_from_go", "out_peak_speed", "out_mean_speed",
+                 "out_duration", "out_path_length", "amplitude", "displacement", "peak_speed"]
+
+
+def subject_of(session: str) -> str:
+    """Subject id of a session folder name (``behavior_<subject>_<date>_<time>``)."""
+    return session.split("_")[1]
+
+
+def _flag(series: pd.Series) -> pd.Series:
+    """Nullable boolean column → plain bool, NA as False."""
+    return series.astype("boolean").fillna(False).astype(bool)
+
+
+def trial_outcomes(movements: pd.DataFrame, trials: Optional[pd.DataFrame] = None) -> pd.DataFrame:
+    """One row per trial of a session: ``go_cue_time``, ``responded``, ``rewarded``.
+
+    Parameters
+    ----------
+    movements : pandas.DataFrame
+        The session's movements (library ``movements.parquet`` or its rows of the pooled table).
+    trials : pandas.DataFrame, optional
+        The session's ``trials.parquet``, with ``trial``, ``goCue_start_time_in_session``,
+        ``animal_response`` (2 = no response) and ``earned_reward``. Without it the table is
+        rebuilt from the movements: trials 0 to the last trial with a movement; rewarded when any
+        of its movements holds the lick that triggered a reward (the movements' ``rewarded``
+        describes their first lick, and the reward-triggering lick is the last before delivery, so
+        it is often not the cue-response lick); responded when it has a cue-response movement or
+        is rewarded; the go cue time is NaN for trials without a movement.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Indexed by ``trial`` (sorted), with ``source`` ("trials" or "movements").
+    """
+    if trials is not None:
+        t = trials.reset_index() if "trial" not in trials.columns else trials
+        responded = t["animal_response"].isin([0, 1]).to_numpy()
+        out = pd.DataFrame({
+            "go_cue_time": t["goCue_start_time_in_session"].to_numpy(float),
+            "responded": responded,
+            "rewarded": t["earned_reward"].fillna(0).astype(bool).to_numpy() & responded,
+        }, index=pd.Index(t["trial"].astype(int).to_numpy(), name="trial"))
+        return out.sort_index().assign(source="trials")
+
+    mv = movements[movements["trial"].notna()]
+    idx = pd.Index(np.arange(int(mv["trial"].max()) + 1), name="trial")
+    by_trial = mv.assign(cue=_flag(mv["cue_response"]), rew=_flag(mv["rewarded"])).groupby("trial")
+    out = pd.DataFrame(index=idx)
+    out["go_cue_time"] = by_trial["go_cue_time"].first().reindex(idx)
+    out["rewarded"] = by_trial["rew"].any().reindex(idx, fill_value=False).astype(bool)
+    out["responded"] = by_trial["cue"].any().reindex(idx, fill_value=False).astype(bool) | out["rewarded"]
+    return out[["go_cue_time", "responded", "rewarded"]].assign(source="movements")
+
+
+def spanned_trials(movements: pd.DataFrame, go_cue_time: pd.Series) -> np.ndarray:
+    """Trials whose go cue falls inside a movement (``spans_go_cue``).
+
+    Their first movement after the cue starts with the tongue already out, so its RT is not a
+    reaction time. ``go_cue_time`` is indexed by trial; trials with a NaN go cue (no movement,
+    when rebuilt from movements) cannot be matched and are not needed, having no first movement.
+    """
+    go = go_cue_time.dropna().sort_values()
+    span = movements[movements["spans_go_cue"].astype(bool)]
+    if span.empty or go.empty:
+        return np.array([], dtype=int)
+    times = go.to_numpy(float)
+    lo = np.searchsorted(times, span["start_time"].to_numpy(float), side="left")
+    hi = np.searchsorted(times, span["end_time"].to_numpy(float), side="right")
+    hit = np.unique(np.concatenate([np.arange(a, b) for a, b in zip(lo, hi)] or [[]]).astype(int))
+    return go.index.to_numpy()[hit].astype(int)
+
+
+def engaged_through(responded, window: int = ENGAGE_WINDOW, min_rate: float = ENGAGE_MIN_RATE) -> int:
+    """Position of the last trial of a session's engaged part.
+
+    The end of the last full ``window``-trial window whose response rate is at least ``min_rate``;
+    -1 when there is none. ``responded`` is in trial order.
+    """
+    r = pd.Series(np.asarray(responded, float)).rolling(window, min_periods=window).mean()
+    ok = np.flatnonzero(r.to_numpy() >= min_rate)
+    return int(ok[-1]) if len(ok) else -1
+
+
+def first_movement_trials(movements: pd.DataFrame, trials: Optional[pd.DataFrame] = None,
+                          rt_floor_s: float = RT_FLOOR_S) -> pd.DataFrame:
+    """One session → one row per trial: first-movement measures and inclusion flags.
+
+    Columns: the :func:`trial_outcomes` columns; ``rt`` (first movement's ``latency_from_go``),
+    ``rt_cueresponse`` (the cue-response movement's), ``first_is_cue_response``; the first
+    movement's ``out_*``, ``amplitude`` and ``peak_speed``; the flags ``spanned``,
+    ``reward_before_choice``, ``engaged``, ``below_floor``, ``no_outbound`` (no positive
+    ``out_peak_speed`` or ``amplitude``) and ``include`` (responded, a first movement, and none of
+    the exclusions). Trials without a movement stay in the table: they are reward history for A2.
+    """
+    tt = trial_outcomes(movements, trials)
+    mv = movements[movements["trial"].notna()].copy()
+    mv["trial"] = mv["trial"].astype(int)
+
+    first = (mv[mv["number_in_trial"] == 1].sort_values("start_time")
+             .drop_duplicates("trial").set_index("trial")[MOVEMENT_COLS])
+    cue = (mv[_flag(mv["cue_response"])].sort_values("start_time")
+           .drop_duplicates("trial").set_index("trial"))
+
+    out = tt.join(first.rename(columns={"latency_from_go": "rt"}))
+    out["rt_cueresponse"] = cue["latency_from_go"].reindex(out.index)
+    out["first_is_cue_response"] = (out["movement_id"] == cue["movement_id"].reindex(out.index)
+                                    ).fillna(False).astype(bool)
+
+    out["spanned"] = out.index.isin(spanned_trials(movements, out["go_cue_time"]))
+    rbc = mv.groupby("trial")["reward_before_choice"].agg(lambda s: _flag(s).any())
+    out["reward_before_choice"] = rbc.reindex(out.index, fill_value=False).astype(bool)
+    out["engaged"] = np.arange(len(out)) <= engaged_through(out["responded"])
+    out["below_floor"] = out["rt"] < rt_floor_s
+    out["no_outbound"] = ~((out["out_peak_speed"] > 0) & (out["amplitude"] > 0))
+
+    out["include"] = (out["responded"] & out["rt"].notna() & ~out["spanned"]
+                      & ~out["reward_before_choice"] & out["engaged"] & ~out["below_floor"]
+                      & ~out["no_outbound"])
+    return out
+
+
+def add_vigor(table: pd.DataFrame, amplitude_col: str = AMPLITUDE_COL, out_col: str = "vigor",
+              speed_col: str = "out_peak_speed") -> pd.DataFrame:
+    """Amplitude-adjusted vigor: residual of log ``speed_col`` on log ``amplitude_col``.
+
+    Fit by least squares per session over the included trials with both values positive; NaN on
+    every other row. Adds ``out_col`` and returns a copy.
+    """
+    out = table.copy()
+    out[out_col] = np.nan
+    for _, g in out.groupby("session"):
+        ok = g["include"] & (g[speed_col] > 0) & (g[amplitude_col] > 0)
+        if ok.sum() < 3:
+            continue
+        x = np.log(g.loc[ok, amplitude_col].to_numpy(float))
+        y = np.log(g.loc[ok, speed_col].to_numpy(float))
+        slope, intercept = np.polyfit(x, y, 1)
+        out.loc[ok[ok].index, out_col] = y - (intercept + slope * x)
+    return out
+
+
+def build_trial_table(movements: pd.DataFrame,
+                      load_trials: Optional[Callable[[str], Optional[pd.DataFrame]]] = None,
+                      rt_floor_s: float = RT_FLOOR_S) -> pd.DataFrame:
+    """Every session's :func:`first_movement_trials`, pooled, with the measures of the plan.
+
+    Parameters
+    ----------
+    movements : pandas.DataFrame
+        Pooled movements (``kin_utils.POOLED_MOVEMENTS``) or a concatenation of sessions'
+        ``movements.parquet`` with a ``session`` column.
+    load_trials : callable, optional
+        ``session -> trials.parquet`` table or None (e.g. ``model_latents.load_session_trials``).
+        Sessions without one are rebuilt from the movements (``source == "movements"``).
+    rt_floor_s : float
+        RT floor (s).
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per (session, trial) with ``session``, ``subject``, ``trial``, ``log_rt``,
+        ``log_rt_cueresponse``, ``vigor`` (amplitude-adjusted), ``vigor_path`` (adjusted for
+        ``out_path_length``), the log raw speeds and duration, and the inclusion flags.
+    """
+    frames = []
+    for session, mv in movements.groupby("session", sort=True):
+        trials = load_trials(session) if load_trials is not None else None
+        t = first_movement_trials(mv, trials, rt_floor_s=rt_floor_s).reset_index()
+        t.insert(0, "session", session)
+        frames.append(t)
+    table = pd.concat(frames, ignore_index=True)
+    table.insert(1, "subject", table["session"].map(subject_of))
+
+    table["log_rt"] = np.log(table["rt"].where(table["rt"] > 0))
+    table["log_rt_cueresponse"] = np.log(table["rt_cueresponse"].where(table["rt_cueresponse"] > 0))
+    for col in ("out_peak_speed", "out_mean_speed", "out_duration"):
+        table[f"log_{col}"] = np.log(table[col].where(table[col] > 0))
+    table = add_vigor(table, AMPLITUDE_COL, "vigor")
+    table = add_vigor(table, AMPLITUDE_CHECK_COL, "vigor_path")
+    return table
+
+
+def inclusion_summary(table: pd.DataFrame) -> pd.DataFrame:
+    """Trials left after each inclusion step, in order, pooled and per session (median).
+
+    Steps: all trials → responded → with a first movement → not spanned → no reward before
+    choice → engaged → at or above the RT floor → with an outbound phase.
+    """
+    steps = [
+        ("all trials", pd.Series(True, index=table.index)),
+        ("responded", table["responded"]),
+        ("first movement", table["rt"].notna()),
+        ("go cue not spanned", ~table["spanned"]),
+        ("no reward before choice", ~table["reward_before_choice"]),
+        ("engaged", table["engaged"]),
+        ("RT >= floor", ~table["below_floor"]),
+        ("outbound phase", ~table["no_outbound"]),
+    ]
+    keep = pd.Series(True, index=table.index)
+    rows = []
+    for name, cond in steps:
+        keep &= cond.astype(bool)
+        per_session = keep.groupby(table["session"]).sum()
+        rows.append((name, int(keep.sum()), float(per_session.median())))
+    return pd.DataFrame(rows, columns=["step", "trials", "median_per_session"]).set_index("step")

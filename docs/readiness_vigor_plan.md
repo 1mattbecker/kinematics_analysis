@@ -26,6 +26,14 @@ so they come from the same movement.
 
 ## 3. Where things stand (updated 2026-11-28)
 
+**`kin_09` (A1, A2): written and run locally 2026-11-28** on the pooled v0.5.3 table, with the trial table rebuilt
+from the movements (`readiness_vigor.trial_outcomes`); the Code Ocean run (NWB trial tables, §5's model latents)
+gives the reported numbers. Code: `code/readiness_vigor.py` (trial table, inclusion, vigor; `eph_10` uses it too)
+and `code/model_latents.py` (`kin_07`'s latent fetch). Local results, 15 mice: A1 detrended r -0.17 (|r| < 0.3 in
+11/15); A2 kernels non-zero for both, lag-1 dominance RT > vigor in 14/15 mice but τ vigor > RT in only 5/15
+(the vigor kernel is weaker, so noise at lags 4-10 lowers its dominance). On half the trials the first movement
+has no spout contact (mouse range 9-87%).
+
 **Migration:** done. All 22 notebooks rerun on v0.5.3 (`9d0da09`, `70bbd56`; diffs explained in `TODO.md`),
 `kin_06` §8.5's numbers updated (its Stay R vs Switch-R per-session test is p 0.027 -> 0.080; no text reads it),
 `val_03`/`val_04` list session folders only, local copies in `data/for_local/`, and `me-roi` and
@@ -146,8 +154,14 @@ No FIP or photometry analysis, no pose-model training, no library changes, no en
 no new repos. If something outside this list blocks an analysis,
 stop and record it in the results doc instead of fixing it.
 
-## 9. Open questions for Matt
+## 9. Decisions (2026-11-28)
 
-- Does the `kin_07` rpe_prev -> speed result hold with amplitude-adjusted vigor (A2 will test it)?
-- Which amplitude measure to use for the vigor adjustment: `max_distance` or `out_path_length`?
-- RT floor: is there an established anticipatory cutoff for this task?
+- **Amplitude for the vigor adjustment: `amplitude`** (v0.5.3's name for `max_distance`: largest distance from
+  the jaw, where the outbound phase ends). Median per-session R² of log `out_peak_speed` on it is 0.18, against
+  0.60 for `out_path_length`, but path length is close to mean speed × duration and shares tracking jitter with
+  the speed, so it is the secondary adjustment (`vigor_path`).
+- **RT floor: 30 ms**, the trough between an early mode (0-20 ms, 1.8% of first movements) and the main mode
+  (rising from ~40 ms, peak 80 ms). Check at 50 ms (3.0%).
+- **Engagement:** no rule existed in `behavior_utils`; the plan's 20-trial / 50% rule is `rv.engaged_through`.
+- Still open: whether the `kin_07` rpe_prev -> speed result holds with amplitude-adjusted vigor (`kin_09` §5,
+  Code Ocean).
