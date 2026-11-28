@@ -5,6 +5,80 @@ Deferred work items. Newest first. Dates are YYYY-MM-DD. FIP and motion-energy w
 
 ---
 
+## Nose and jaw: default kinematics-core settings and quality numbers (`kin_08_nose_jaw_movement`)
+
+_Logged 2026-10-29._
+
+**Question.** How do `nose_tip` and `jaw` move, and what is noise in their positions? Start
+descriptive; matching their movements to the task and its variables comes after.
+
+**Status (2026-11-12).** `kin_08` has run on Code Ocean for four example sessions (figures in
+`data/figures/kin_08_nose_jaw_movement/`, not in git). First findings:
+- The nose falls into two groups across sessions: about 35 sessions at 65–100% confident, about 15
+  under 45%. In 752014 the nose is in view but hard to see (image quality).
+- Low-likelihood nose points in good sessions land at consistent wrong places, mostly during licking;
+  nose steps at likelihood 0.7–0.9 are close to those of confident frames (§11 checks this).
+- Grooming gives the largest *confident* jaw jumps (§12 flags it from the paws).
+- The jaw's lick cycle is about 25–45 px along image x at about 6 Hz; 30 Hz smoothing keeps it.
+- 761038 has long ~6 Hz jaw rhythms between trials with no lickometer licks.
+Next: pull on Code Ocean, rerun §6 (now full frames), §11 and §12 on the four sessions, set
+`GROOM_RADIUS_PX` from §12's histogram. The export folders need re-exporting to include the paws
+for local runs. Open: confirm which body part each keypoint marks (sets the face axis); frames at
+lick + 10 ms for the nose dip after licks (not added).
+
+**What to do:**
+1. Run `kin_08` on Code Ocean. §1 writes `scratch/kin_08_session_tracking.csv` and copies four
+   example sessions to `scratch/nose_jaw_sessions/`. Download those to
+   `data/for_local/nose_jaw_sessions/` for local work (`kinematics_fip` kernel).
+2. Read §2–§10 on the best-tracked session, then on the other examples (`SESSION`).
+   - Check the frames in §6: are confident outliers the wrong body part?
+   - Revisit the choices made before seeing data: lick contexts (≤ 0.25 s from a lick =
+     licking, > 1 s = no licking) and §7's spectrum windows (1 s, ≥ 95% of frames confident,
+     gaps ≤ 5 frames filled).
+3. Settle the remaining defaults (decisions taken are under **Decided** below):
+   - Likelihood threshold per keypoint. 0.9 for now. If §5's step-vs-likelihood panel shows the
+     nose's positions at 0.5–0.9 are still accurate (likely under-confident during licking), give
+     the nose a lower threshold (`min_likelihood` is per keypoint).
+   - The size or peak-speed cutoff for real submovements, from the jitter floor in §5 and §8,
+     per session if it varies.
+4. Per-session quality numbers over every session. Low confidence is not a failure: in
+   well-tracked sessions it marks real occlusion (grooming), so the confident fraction describes
+   behaviour, not tracking. Measure confident errors instead (project noise definition): jumps
+   between confident frames, confident frames with nose–jaw distance or position out of range,
+   drift of the median position. Look at frames from the outlier sessions, then set thresholds.
+   Optional, not yet agreed: label occlusion stretches with the paw keypoints (paw near the face
+   while nose/jaw confidence drops).
+5. Write `KeypointSettings` for both keypoints, the face frame and a `quality()` function. Keep
+   them in this repo until they settle, then open a library PR (task module, as
+   `TONGUE_SETTINGS`); the face frame may stay in the repo.
+6. Then match nose and jaw movements to the task and its variables.
+
+**Decided (2026-11-12).**
+- **Smoothing:** 30 Hz low-pass for nose and jaw.
+- **Filter, not threshold:** segment with no speed threshold, splitting every movement at each
+  reversal or speed dip and keeping every piece, as the tongue's submovements do. What counts as
+  real movement is a filter on the submovement table (size, peak speed) applied afterwards. A
+  default cutoff is stored with the session or in one shared helper so analyses filter the same
+  way.
+  - Nose: `speed_minima` (no direction needed).
+  - Jaw: `zero_crossings` on `vx` (reversals along image x), for now.
+  - Movements to split: `tracked_runs` (both points are tracked nearly all session; runs end at
+    occlusions).
+- **One shared origin:** every keypoint gets the same `reference`, the jaw's session median
+  (the tongue already uses it), so the face's layout within a session is kept in pixels.
+- **Animal-centred face axis** (further processing, in this repo): from two stable midline
+  landmarks (nose and jaw medians, `landmarks.parquet`), an origin, an axis along the face
+  midline and optionally a scale (their distance). Positions become along-midline and
+  left/right-of-midline, so a deviation to one side is measured against the animal's face, not
+  the camera. Mind the sign: the bottom camera mirrors (`spout_l` is the animal's right). The
+  notebook's choices about where to measure from (§2, §4) predate these decisions.
+
+**Notes.**
+- Numbering clash: `kin_08` is also planned for go-cue-spanning movements (next entry). Renumber
+  one of the two.
+
+---
+
 ## Create `kin_08_go_cue_spanning_movements.ipynb`
 
 _Logged 2026-10-28._
@@ -46,28 +120,61 @@ rule is a choice; nobody has looked at what these movements are.
 
 ---
 
-## Move to the library's v0.5.2 kinematics outputs
+## Move to the library's v0.5.x kinematics outputs
 
-_Logged 2026-10-28._ Plan, definition changes and checks: `docs/kinematics_core_handoff.md`.
+_Logged 2026-10-28; code migrated 2026-10-29 on branch `kinematics-v052`._ Plan, definition changes, and what was
+done: `docs/kinematics_core_handoff.md` ("Status"). Remaining, in order:
 
-- [ ] **Rerun the batch on v0.5.2** (tagged 2026-10-28). The outputs in
-  `/root/capsule/scratch/kinematics_v050` were made with v0.5.1. That version gave a trial to
-  movements spanning a go cue, and its last trial ran to the end of the video. Rerun every
-  session with `force=True`, which also gives the 30 first-run sessions
-  `trials.reward_before_choice`:
-  ```bash
-  git -C /root/capsule/scratch/kinematics_compare/dfbva_v050 fetch -q --tags origin
-  git -C /root/capsule/scratch/kinematics_compare/dfbva_v050 checkout -q v0.5.2
-  export PYTHONPATH=/root/capsule/scratch/kinematics_compare/dfbva_v050/src
-  python - <<'EOF'
-  import json
-  from aind_dynamic_foraging_behavior_video_analysis.kinematics.tasks import dynamic_foraging_tongue as dft
-  pose = list(dict.fromkeys(json.load(open("/root/capsule/scratch/pred_csv_list_20250113.json"))))
-  print(dft.run_batch(pose, "/root/capsule/data", "/root/capsule/scratch/kinematics_v050",
-                      ignore_trial_errors=True, force=True).to_string())
-  EOF
-  ```
-  Expect 48 `done` and the same 5 timing errors. Then run check A of the handoff doc.
+1. [x] **Library 0.5.3.** The `extremes` feature group (`x_max`, `y_at_x_max`, …; `kin_06`, `kin_07` read these
+   columns): PR #19 merged and tagged `v0.5.3` (`c904311`) 2026-10-29.
+2. [x] **Batch on v0.5.3** (2026-10-29, `python -u run_batch_analysis.py --force` on the rebuilt image, log
+   `scratch/batch_v053.log`): 48 `done`, the 5 known timing errors (758017 02-04, 751181 02-26, 754897 03-14,
+   758018 03-20, 761038 04-15); every `record.json` says 0.5.3. Pooled: 226,610 movements from 40 sessions
+   (`scratch/all_tongue_movements/all_tongue_movements_v053.parquet`, `all_landmarks_v053.parquet`).
+3. [x] **`verify_kinematics_v053.ipynb`** (2026-10-29). The data is handled as the handoff predicted:
+   - Quality filter: 784806 06-18 now fails (coverage 0.991 → 0.873, now over all licks, not only licks with a
+     trial); accepted. With the 3 timing-refused sessions, 44 → 40 pooled sessions.
+   - Movements: 226,610 / 226,610 matched one to one; positions within ~0.01 px once the jaw shift (median
+     2.8 / 1.2 px, max 5.8) is removed; the `extremes` columns reproduce `max_x_from_jaw` etc.; `peak_speed`
+     median 8.8% different, `path_length` 1.5% (smoothing per tracked run); `out_duration` identical in 84%.
+   - Per trial (ephys sessions): RTs and cue-response movement numbers identical wherever both have the trial;
+     trials gained in the 2025 sessions (§2.3), the last trial sometimes dropped (§2.10); `firstMove` differs
+     only in the old spanning-movement trials.
+   - `all_counts_df`: spike counts, baselines and both RTs identical in all 28,365 shared unit-trials. Units
+     lost: 11, all in the 3 refused sessions (754897 03-14: 5, 758018 03-20: 4, 761038 04-15: 2). Four other
+     sessions keep every unit but lose one trial each (752014 03-28 #288, 763590 05-01 #303, 782394 04-24
+     #286, 791691 06-27 #287): the old pipeline filed trial t+1's movements and cue response under trial t
+     (they start 0.3-0.5 s after t+1's go cue, ~6 s after t's), and each t+1 is a `reward_before_choice`
+     trial. The new table assigns them to t+1 only, so the old row for t was a duplicate.
+4. [x] **Image** rebuilt on v0.5.3 (2026-10-29).
+5. [x] **Data asset** `kinematics_tongue_v053` (`6d3ae735-5c10-434b-9013-2603b5268b5f`, the batch output); `kin_utils.KINEMATICS_ROOT` points at it. The pooled
+   tables are still read from `scratch/all_tongue_movements/`: keep that folder, or save them too (then point
+   `kin_utils.pooled_path` at the new mount). Check on Code Ocean that `python -c "from kin_utils import
+   KINEMATICS_ROOT as r; print(r, len(list(r.glob('*/record.json'))))"` prints
+   `/root/capsule/data/kinematics_tongue_v053 48`.
+6. [x] **Rerun on Code Ocean** (2026-11-25, `9d0da09`, `70bbd56`): all 22 ran. eph_00 (raster cells had never run) and
+   eph_04 (mesh path) were fixed first. Compared with the last committed run of each (12 have one; eph_00, 02-06, 08,
+   09, kin_03, kin_04 had none): 44 → 40 sessions, 104 → 93 units (the 11 expected), eph_08 88 units with RT and
+   CCF (reference 99), val_02/val_03 per-session numbers identical, kin_06 shifts by the new jaw (~3 px in x).
+   Open:
+   - [x] **kin_02** (`check_kin02_kin05_trials.py`, 2026-11-25): on the 12,979 trials both tables have, k,
+     movement start, latency and lick_latency are identical. Every change comes from the 4 dropped sessions and
+     1,642 trials only the new table has (in shared sessions; 752014, 791691, 758018, 761038, 782394 most). The
+     old table filed none of their movements under them: they went into the session's last old trial.
+   - [x] **kin_05 movements per trial:** the old maximum of 3,326 and r(lick, non-lick per trial) = 0.687 came from
+     19 last-of-session trials holding every movement after them (16-46 min, 11,879 movements; 6,968 now sit in the
+     trials above, 4,911 have no trial). Without those 19 trials the old r is 0.124 (new 0.121). No text read the
+     r; §7's comment updated.
+   - [x] kin_06: per-session 3b (Stay R vs Switch→R cue-response y) p 0.027 → 0.080; no text reads it (pooled 3b
+     still p = 0.0027). §8.5's numbers updated to the new run (2026-11-28).
+   - [x] val_05 rerun (`21e4576`): the trace section runs on 1,498 windows, numbers as before (11 / 22 crossings
+     per s, 0.27 / 0.46 within 15 px).
+   - [x] val_03/val_04 list session folders only (they listed the batch's `errors.txt`; 2026-11-28).
+7. [x] **Local copies** (2026-11-28): the two pooled v053 tables and the new `all_counts_df.parquet` (from
+   `scratch/all_counts_df_v053.parquet`) are in `data/for_local/`; the old one is `all_counts_df_pre_v053.parquet`.
+   The `val_04_*` event tables there are still the pre-0.5.0 ones (refresh from
+   `scratch/figures/val_04_lickometer_qc/` only if `val_04` is run locally).
+8. [ ] Merge `kinematics-v052` into `wild`.
 
 ---
 

@@ -30,6 +30,33 @@ Full account in `TODO.md`.
 
 ## What was archived and why
 
+### Pre-0.5.0 tongue pipeline (archived 2026-10-29)
+
+**To run any of these, or the pre-migration `kin_*`/`eph_*`/`val_*` notebooks:** `git switch -c
+pre-kinematics-core archive/pre-kinematics-core` and rebuild the image. That tag is the repo as of `me-roi`
+`8d12321` with the video-analysis library pinned to v0.4.0 (`a6bac04`), the last version with the whole old
+pipeline (the library's own `pre-kinematics-core` tag, `706ce32`, already lacks `video_clip_utils`, which these
+import). Run the notebooks from `code/`, where they lived. Their inputs: the old per-session folders are data
+asset `3f03b848` (`keypoint_tracking_bottomview_LCrecordings_20260403`, 53 sessions, public S3; its
+`tongue_movs.parquet` lack the later `out_*` backfill), the old pooled table is
+`all_tongue_movements_04022026`.
+
+The library's 0.5.0 kinematics core replaced `tongue_analysis` / `tongue_kinematics_utils`
+(`docs/kinematics_core_handoff.md`). These ran or checked the old pipeline and import modules that
+no longer exist.
+
+| File | Superseded by |
+|---|---|
+| `add_outbound.ipynb` | `out_*` are native in `movements.parquet` (`outbound` feature group) |
+| `test_session_wrapper.ipynb`, `run_batch_analysis_modeltest.py` | `run_batch_analysis.py` (`dynamic_foraging_tongue.run_batch`) |
+| `tongue_movements_all.ipynb` | `build_all_tongue_movements.py` run directly |
+| `verify_library_migration.ipynb` | the 2026-09 migration it checked; the 0.5.x check is `verify_kinematics_v053.ipynb` |
+| `attach_data.ipynb` | attached the old pipeline's input assets by hand |
+| `model_quality.ipynb` | step-by-step walkthrough of the old pipeline on its step functions and QC plotters (removed in 0.5.0); `kin_sandbox_core.ipynb` walks through the 0.5.x core |
+| `env_00_reference_sessions.ipynb` | the Python 3.12 environment check (done 2026-09-25) on the old batch |
+| `verify_video_timing_qc.ipynb` | the check of the video timing QC (library 0.1.0) on the old pipeline; 0.5.x applies the QC in `run_batch` |
+| `test_session_quality_analysis.ipynb` | session and model selection on the old pipeline's `tongue_quality_stats.json` from several model runs; the filter it fed is `data_loading.passes_quality` |
+
 ### FIP notebooks, reorganized by analysis type (archived 2026-10-08)
 
 The `fip_*` series was regrouped into `fip_10`–`fip_17`, one notebook per kind of analysis, all on
