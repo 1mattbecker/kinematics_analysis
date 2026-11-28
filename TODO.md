@@ -165,13 +165,15 @@ done: `docs/kinematics_core_handoff.md` ("Status"). Remaining, in order:
      19 last-of-session trials holding every movement after them (16-46 min, 11,879 movements; 6,968 now sit in the
      trials above, 4,911 have no trial). Without those 19 trials the old r is 0.124 (new 0.121). No text read the
      r; §7's comment updated.
-   - [ ] kin_06 §: Stay R vs Switch→R cue-response y, per session, p 0.027 → 0.080.
+   - [x] kin_06: per-session 3b (Stay R vs Switch→R cue-response y) p 0.027 → 0.080; no text reads it (pooled 3b
+     still p = 0.0027). §8.5's numbers updated to the new run (2026-11-28).
    - [x] val_05 rerun (`21e4576`): the trace section runs on 1,498 windows, numbers as before (11 / 22 crossings
      per s, 0.27 / 0.46 within 15 px).
-   - [ ] val_03/val_04 list `errors.txt` in `KINEMATICS_ROOT` as a session ("incomplete intermediates, skipped");
-     harmless, but select session folders only.
-7. [ ] **Local copies.** Copy the two pooled v053 tables and the new `all_counts_df.parquet` to `data/for_local/`
-   (the `eph_*` notebooks read the cached `all_counts_df` locally; its kinematics columns are renamed).
+   - [x] val_03/val_04 list session folders only (they listed the batch's `errors.txt`; 2026-11-28).
+7. [x] **Local copies** (2026-11-28): the two pooled v053 tables and the new `all_counts_df.parquet` (from
+   `scratch/all_counts_df_v053.parquet`) are in `data/for_local/`; the old one is `all_counts_df_pre_v053.parquet`.
+   The `val_04_*` event tables there are still the pre-0.5.0 ones (refresh from
+   `scratch/figures/val_04_lickometer_qc/` only if `val_04` is run locally).
 8. [ ] Merge `kinematics-v052` into `wild`.
 
 ---

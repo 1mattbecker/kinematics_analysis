@@ -86,10 +86,10 @@ says "the library", it means this one.
 - **Repo:** `AllenNeuralDynamics/aind-dynamic-foraging-behavior-video-analysis`, default
   branch `main`. **Local clone:** `../aind-dynamic-foraging-behavior-video-analysis`.
 - **Installed on Code Ocean** by `environment/Dockerfile` as an editable git checkout pinned
-  to a commit. On `kinematics-v052` the pin is `v0.5.3` (`c904311`): the kinematics core
+  to a commit. The pin is `v0.5.3` (`c904311`): the kinematics core
   (`kinematics.pipeline` + `kinematics.tasks.dynamic_foraging_tongue`) that replaced `tongue_analysis`,
-  `tongue_kinematics_utils` and `video_clip_utils`. The repo's tongue code moved to it on that branch
-  (`docs/kinematics_core_handoff.md`, "Status"); 0.5.3 adds the `extremes` feature group the batch output
+  `tongue_kinematics_utils` and `video_clip_utils`. The repo's tongue code moved to it on branch `kinematics-v052`,
+  rerun on Code Ocean 2026-11-25 (`docs/kinematics_core_handoff.md`, "Status"); 0.5.3 adds the `extremes` feature group the batch output
   needs (`kin_06`, `kin_07`). `fip_*` / `men_*` are unaffected.
   Before 0.5.0: tag `v0.4.0` (`a6bac04`, 2026-10-23): the video timing QC (added in `v0.1.0`,
   `41e5b59`) with `timing_verdict`, video screening, and `video_clips` (frame-exact clips and
@@ -243,6 +243,8 @@ which sets `ME_DATA_ROOT`).
 - `verify_kinematics_v053.ipynb` — Code Ocean check of the 0.5.x batch against the pre-0.5.0 outputs
   (spanning movements, quality filter and ephys sessions lost, `out_duration` filters, pooled movements
   matched one to one, per-trial features and `firstMove`, `all_counts_df`). Run once after the batch
+- `check_kin02_kin05_trials.py` — one-off Code Ocean script: old vs new pooled movements trial by trial, for
+  `kin_02` (cue-response trials, k, lick latency) and `kin_05` (movements per trial). Results in `TODO.md`
 - The pre-0.5.0 session-selection and pipeline-walkthrough notebooks (`test_session_quality_analysis`,
   `model_quality`) are in `archive/`
 

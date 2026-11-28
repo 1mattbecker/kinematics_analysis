@@ -2,6 +2,22 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-11-28
+
+### Kinematics core: Code Ocean rerun and comparison (branch `kinematics-v052`)
+
+- All 22 `kin_*` / `eph_*` / `val_*` notebooks rerun on library 0.5.3 (2026-11-25). Fixed first, both older bugs:
+  `eph_00`'s raster cells (event names, trial IDs, spike clock; they had never run) and `eph_04`'s mesh path.
+- Against each notebook's last run: 44 → 40 sessions, 104 → 93 units (the 11 in the 3 timing-refused sessions),
+  `eph_08` 88 units with RT and CCF (41 FDR-significant, reference 43); `val_02`/`val_03` per-session numbers
+  identical; `kin_06`'s positions shift with the new jaw (~3 px), decode AUC 0.835 → 0.841, its per-session
+  Stay R vs Switch→R test p 0.027 → 0.080 (§8.5's numbers updated).
+- `check_kin02_kin05_trials.py`: `kin_02` is identical on the 12,979 trials both tables have; its changes come from
+  the 4 dropped sessions and 1,642 trials the old table lacked (their movements had gone into the session's last
+  trial). That is also `kin_05`'s old maximum of 3,326 movements per trial and r = 0.687 (0.124 without those 19
+  trials, new 0.121).
+- `val_03`/`val_04` list session folders only (they took the batch's `errors.txt` for a session).
+
 ## 2026-11-16
 
 ### `kin_08_nose_jaw_movement` §11b: low-likelihood positions and the image centre

@@ -4,10 +4,11 @@ _Written 2026-10-28. Library: `aind-dynamic-foraging-behavior-video-analysis` ta
 The batch outputs below were made with v0.5.1, so rerun with
 `force=True` (§2.1 and §2.10 change `movements` and `trials`; command in `TODO.md`)._
 
-## Status (2026-10-29, branch `kinematics-v052`)
+## Status (2026-11-28, branch `kinematics-v052`)
 
-The code side is done; the data side runs on Code Ocean (`TODO.md`, "Move to the library's v0.5.x
-kinematics outputs", steps 1-8). How each item below was handled:
+Done: batch on 0.5.3, data asset `kinematics_tongue_v053`, every `kin_*` / `eph_*` / `val_*` notebook rerun on
+Code Ocean (2026-11-25) and compared with its last run (`TODO.md`, "Move to the library's v0.5.x kinematics
+outputs", step 6). Remaining: the merge into `wild`. How each item below was handled:
 
 | Item | Done |
 |---|---|
