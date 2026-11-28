@@ -17,7 +17,7 @@ and code editing. Data lives on Code Ocean — do not expect data files to be pr
 
 ## Rules
 
-- **Python 3.12.** Every active branch (`wild`, `main`, `kinematics-manuscript`) runs the
+- **Python 3.12.** Both branches (`wild`, `main`) run the
   Python 3.12 Code Ocean image as of 2026-09-25, so 3.10+ syntax (`X | None`, `match`) is fine
   in this repo's own code. Package versions are fixed by `environment/constraints.txt`
   (pandas stays 2.x until the NWB stack moves). Change a version there, deliberately, to
@@ -33,13 +33,15 @@ and code editing. Data lives on Code Ocean — do not expect data files to be pr
   - `main` — **verified, working code only.** It gets there by merging `wild` into `main`
     once the changes have been run and checked. Do not commit to or push `main` unless the
     user explicitly asks for that promotion.
-  - `kinematics-manuscript` — forward-looking manuscript work; periodically takes `wild`.
   - Retired, kept as tags (not branches): `archive/local-dev` (old careful-dev branch),
     `archive/main-py39` (main before its 2026-09-25 promotion to `wild`; Python 3.9 image,
     with AIND libraries pinned so it still builds) and `archive/pre-kinematics-core` (the repo on
     the pre-0.5.0 tongue pipeline, library pinned to v0.4.0, so the old and archived tongue notebooks
     run; their inputs are in data asset `3f03b848`, see `code/archive/README.md`). Restore one with
     `git switch -c <name> archive/<tag>`.
+  - Merged into `wild` and deleted 2026-11-28 (history kept in `wild`): `fip-motion-energy`, `me-roi`,
+    `kinematics-v052` (the move to library 0.5.3) and `kinematics-manuscript` (its outline is
+    `docs/manuscript_outline.md`, last revised 2026-09-17).
 - **Preserve existing function signatures** unless explicitly told to change them.
   Other notebooks may depend on them.
 - **Do not delete or overwrite data loading cells** in notebooks — data paths are
