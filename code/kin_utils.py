@@ -14,8 +14,8 @@ landmarks into ``POOLED_LANDMARKS``.
 
 Contents
 --------
-:data:`KINEMATICS_ROOT`, :data:`POOLED_MOVEMENTS`, :data:`POOLED_LANDMARKS`,
-:func:`pooled_path`, :func:`coerce_bool`
+:data:`KINEMATICS_ROOT`, :data:`LOCAL_SESSION_ROOT`, :data:`POOLED_MOVEMENTS`,
+:data:`POOLED_LANDMARKS`, :func:`session_root`, :func:`pooled_path`, :func:`coerce_bool`
 """
 
 from __future__ import annotations
@@ -35,6 +35,15 @@ POOLED_MOVEMENTS_OLD = "all_tongue_movements_04022026.parquet"
 
 _CO_POOLED_DIR = Path("/root/capsule/scratch/all_tongue_movements")
 _LOCAL_DIR = Path(__file__).resolve().parent.parent / "data" / "for_local"
+
+# Local copies of per-session tables, same layout as KINEMATICS_ROOT (``<session>/<table>.parquet``).
+# Holds the trial tables export_trials_for_local.py writes on Code Ocean.
+LOCAL_SESSION_ROOT = _LOCAL_DIR / KINEMATICS_ROOT.name
+
+
+def session_root() -> Path:
+    """Root of the per-session tables: ``KINEMATICS_ROOT`` on Code Ocean, else ``LOCAL_SESSION_ROOT``."""
+    return KINEMATICS_ROOT if KINEMATICS_ROOT.exists() else LOCAL_SESSION_ROOT
 
 
 def pooled_path(name: str = POOLED_MOVEMENTS) -> Path:

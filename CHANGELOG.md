@@ -8,11 +8,14 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 - `code/kin_09_readiness_vigor.ipynb`: trial table and inclusion; RT floor; amplitude adjustment; what the first
   movement is; A1 (log RT × vigor, raw / detrended / differenced, secondary measures, 50 ms floor); A2
-  (reward-history kernels, lag-1 dominance and τ; `q_sum` and previous-trial RPE on Code Ocean); verdicts. Run
-  locally on the pooled table.
-- `code/readiness_vigor.py` (`rv`): per-trial first-movement table from the movements and, on Code Ocean, each
-  session's `trials.parquet`; inclusion flags; amplitude-adjusted vigor. Locally a trial counts as rewarded when any
-  of its movements holds the reward-triggering lick: a movement's `rewarded` describes its first lick only.
+  (reward-history kernels, lag-1 dominance and τ; `q_sum` and previous-trial RPE on Code Ocean); verdicts. Not yet
+  run on real trial tables (the analysis cells skip without them).
+- `code/readiness_vigor.py` (`rv`): per-trial first-movement table; trial types from each session's
+  `trials.parquet` only (responded = `animal_response` in {0, 1}, rewarded = `earned_reward`), not from the
+  lick flags; extra rewards (auto/manual water) and rewards before the choice excluded with the trial after each,
+  and kept out of trial-to-trial differences and reward-history lags; amplitude-adjusted vigor.
+- `code/export_trials_for_local.py` (Code Ocean): copies the pooled sessions' `trials.parquet` for local runs into
+  `kin_utils.LOCAL_SESSION_ROOT`; `kin_utils.session_root()` picks the batch or the local copies.
 - `code/model_latents.py`: `kin_07`'s model-latent functions (`kin_07` keeps its copies); `build_trial_latents`
   takes `session_dir` and `drop_reward_before_choice`.
 - `docs/readiness_vigor_plan.md`: §9 decisions (amplitude measure, RT floor 30 ms, engagement rule) and status.

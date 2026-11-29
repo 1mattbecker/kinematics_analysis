@@ -9,8 +9,19 @@ Readiness is the reaction time of a trial's first movement after the go cue (``l
 residual of log ``out_peak_speed`` on log ``amplitude``, fit per session over the included trials.
 ``amplitude`` is the movement's largest distance from the jaw, where its outbound phase ends.
 
-numpy / pandas only. Works on the pooled movements table alone (locally) or with each session's
-``trials.parquet`` (Code Ocean), which adds the trials without a movement and the NWB outcomes.
+Trial types come from the task's own record, each session's ``trials.parquet`` (data-utils
+``create_df_trials`` plus the library's columns): responded = ``animal_response`` in {0, 1} (judged by
+the task against the session's response window); rewarded = ``earned_reward``. The lick and movement
+flags ``cue_response`` and ``rewarded`` (basic-analysis) are not trial types: ``cue_response`` is the
+first bout-starting lick within a fixed 1 s of the go cue, and ``rewarded`` marks the lick before any
+reward delivery, auto and manual water included.
+
+Trials whose outcome is not a task outcome (``extra_reward``: auto or manual water;
+``reward_before_choice``) are excluded, as is the trial after each, whose previous outcome is then
+undefined. ``outcome_block`` numbers the stretches between such trials, so trial-over-trial
+differences and reward-history lags can avoid reaching across one.
+
+numpy / pandas only.
 
 Contents
 --------
@@ -52,45 +63,39 @@ def _flag(series: pd.Series) -> pd.Series:
     return series.astype("boolean").fillna(False).astype(bool)
 
 
-def trial_outcomes(movements: pd.DataFrame, trials: Optional[pd.DataFrame] = None) -> pd.DataFrame:
-    """One row per trial of a session: ``go_cue_time``, ``responded``, ``rewarded``.
+def trial_outcomes(trials: pd.DataFrame) -> pd.DataFrame:
+    """One row per trial of a session, from its ``trials.parquet``.
 
     Parameters
     ----------
-    movements : pandas.DataFrame
-        The session's movements (library ``movements.parquet`` or its rows of the pooled table).
-    trials : pandas.DataFrame, optional
-        The session's ``trials.parquet``, with ``trial``, ``goCue_start_time_in_session``,
-        ``animal_response`` (2 = no response) and ``earned_reward``. Without it the table is
-        rebuilt from the movements: trials 0 to the last trial with a movement; rewarded when any
-        of its movements holds the lick that triggered a reward (the movements' ``rewarded``
-        describes their first lick, and the reward-triggering lick is the last before delivery, so
-        it is often not the cue-response lick); responded when it has a cue-response movement or
-        is rewarded; the go cue time is NaN for trials without a movement.
+    trials : pandas.DataFrame
+        ``trial`` (column or index), ``goCue_start_time_in_session``, ``animal_response``
+        (0 = left, 1 = right, 2 = no response), ``earned_reward``, ``extra_reward`` and, when
+        present, ``reward_before_choice``.
 
     Returns
     -------
     pandas.DataFrame
-        Indexed by ``trial`` (sorted), with ``source`` ("trials" or "movements").
+        Indexed by ``trial`` (sorted): ``go_cue_time``, ``responded``, ``rewarded`` (earned),
+        ``extra_reward``, ``reward_before_choice``, ``outcome_unusable`` (either of the last two),
+        ``after_unusable`` (the previous trial's outcome is unusable) and ``outcome_block``
+        (increments at each unusable trial).
     """
-    if trials is not None:
-        t = trials.reset_index() if "trial" not in trials.columns else trials
-        responded = t["animal_response"].isin([0, 1]).to_numpy()
-        out = pd.DataFrame({
-            "go_cue_time": t["goCue_start_time_in_session"].to_numpy(float),
-            "responded": responded,
-            "rewarded": t["earned_reward"].fillna(0).astype(bool).to_numpy() & responded,
-        }, index=pd.Index(t["trial"].astype(int).to_numpy(), name="trial"))
-        return out.sort_index().assign(source="trials")
-
-    mv = movements[movements["trial"].notna()]
-    idx = pd.Index(np.arange(int(mv["trial"].max()) + 1), name="trial")
-    by_trial = mv.assign(cue=_flag(mv["cue_response"]), rew=_flag(mv["rewarded"])).groupby("trial")
-    out = pd.DataFrame(index=idx)
-    out["go_cue_time"] = by_trial["go_cue_time"].first().reindex(idx)
-    out["rewarded"] = by_trial["rew"].any().reindex(idx, fill_value=False).astype(bool)
-    out["responded"] = by_trial["cue"].any().reindex(idx, fill_value=False).astype(bool) | out["rewarded"]
-    return out[["go_cue_time", "responded", "rewarded"]].assign(source="movements")
+    t = trials if "trial" in trials.columns else trials.rename_axis("trial").reset_index()
+    t = t.sort_values("trial")
+    responded = t["animal_response"].isin([0, 1]).to_numpy()
+    out = pd.DataFrame({
+        "go_cue_time": t["goCue_start_time_in_session"].to_numpy(float),
+        "responded": responded,
+        "rewarded": _flag(t["earned_reward"]).to_numpy() & responded,
+        "extra_reward": _flag(t["extra_reward"]).to_numpy(),
+        "reward_before_choice": (_flag(t["reward_before_choice"]).to_numpy()
+                                 if "reward_before_choice" in t else False),
+    }, index=pd.Index(t["trial"].astype(int).to_numpy(), name="trial"))
+    out["outcome_unusable"] = out["extra_reward"] | out["reward_before_choice"]
+    out["after_unusable"] = out["outcome_unusable"].shift(1, fill_value=False).astype(bool)
+    out["outcome_block"] = out["outcome_unusable"].cumsum().to_numpy()
+    return out
 
 
 def spanned_trials(movements: pd.DataFrame, go_cue_time: pd.Series) -> np.ndarray:
@@ -122,18 +127,19 @@ def engaged_through(responded, window: int = ENGAGE_WINDOW, min_rate: float = EN
     return int(ok[-1]) if len(ok) else -1
 
 
-def first_movement_trials(movements: pd.DataFrame, trials: Optional[pd.DataFrame] = None,
+def first_movement_trials(movements: pd.DataFrame, trials: pd.DataFrame,
                           rt_floor_s: float = RT_FLOOR_S) -> pd.DataFrame:
     """One session → one row per trial: first-movement measures and inclusion flags.
 
     Columns: the :func:`trial_outcomes` columns; ``rt`` (first movement's ``latency_from_go``),
-    ``rt_cueresponse`` (the cue-response movement's), ``first_is_cue_response``; the first
-    movement's ``out_*``, ``amplitude`` and ``peak_speed``; the flags ``spanned``,
-    ``reward_before_choice``, ``engaged``, ``below_floor``, ``no_outbound`` (no positive
-    ``out_peak_speed`` or ``amplitude``) and ``include`` (responded, a first movement, and none of
-    the exclusions). Trials without a movement stay in the table: they are reward history for A2.
+    ``rt_cueresponse`` (the cue-response movement's: first bout-starting lick within 1 s),
+    ``first_is_cue_response``; the first movement's ``out_*``, ``amplitude``, ``displacement`` and
+    ``peak_speed``; the flags ``spanned``, ``engaged``, ``below_floor``, ``no_outbound`` (no positive
+    ``out_peak_speed`` or ``amplitude``) and ``include``: responded, a first movement, neither the
+    trial's nor the previous trial's outcome unusable, and none of the other exclusions. Every trial
+    of the task stays in the table: the excluded ones are reward history for A2.
     """
-    tt = trial_outcomes(movements, trials)
+    out = trial_outcomes(trials)
     mv = movements[movements["trial"].notna()].copy()
     mv["trial"] = mv["trial"].astype(int)
 
@@ -142,21 +148,19 @@ def first_movement_trials(movements: pd.DataFrame, trials: Optional[pd.DataFrame
     cue = (mv[_flag(mv["cue_response"])].sort_values("start_time")
            .drop_duplicates("trial").set_index("trial"))
 
-    out = tt.join(first.rename(columns={"latency_from_go": "rt"}))
+    out = out.join(first.rename(columns={"latency_from_go": "rt"}))
     out["rt_cueresponse"] = cue["latency_from_go"].reindex(out.index)
     out["first_is_cue_response"] = (out["movement_id"] == cue["movement_id"].reindex(out.index)
                                     ).fillna(False).astype(bool)
 
     out["spanned"] = out.index.isin(spanned_trials(movements, out["go_cue_time"]))
-    rbc = mv.groupby("trial")["reward_before_choice"].agg(lambda s: _flag(s).any())
-    out["reward_before_choice"] = rbc.reindex(out.index, fill_value=False).astype(bool)
     out["engaged"] = np.arange(len(out)) <= engaged_through(out["responded"])
     out["below_floor"] = out["rt"] < rt_floor_s
     out["no_outbound"] = ~((out["out_peak_speed"] > 0) & (out["amplitude"] > 0))
 
     out["include"] = (out["responded"] & out["rt"].notna() & ~out["spanned"]
-                      & ~out["reward_before_choice"] & out["engaged"] & ~out["below_floor"]
-                      & ~out["no_outbound"])
+                      & ~out["outcome_unusable"] & ~out["after_unusable"] & out["engaged"]
+                      & ~out["below_floor"] & ~out["no_outbound"])
     return out
 
 
@@ -181,7 +185,7 @@ def add_vigor(table: pd.DataFrame, amplitude_col: str = AMPLITUDE_COL, out_col: 
 
 
 def build_trial_table(movements: pd.DataFrame,
-                      load_trials: Optional[Callable[[str], Optional[pd.DataFrame]]] = None,
+                      load_trials: Callable[[str], Optional[pd.DataFrame]],
                       rt_floor_s: float = RT_FLOOR_S) -> pd.DataFrame:
     """Every session's :func:`first_movement_trials`, pooled, with the measures of the plan.
 
@@ -190,9 +194,10 @@ def build_trial_table(movements: pd.DataFrame,
     movements : pandas.DataFrame
         Pooled movements (``kin_utils.POOLED_MOVEMENTS``) or a concatenation of sessions'
         ``movements.parquet`` with a ``session`` column.
-    load_trials : callable, optional
-        ``session -> trials.parquet`` table or None (e.g. ``model_latents.load_session_trials``).
-        Sessions without one are rebuilt from the movements (``source == "movements"``).
+    load_trials : callable
+        ``session -> trials.parquet`` table, or None when the session has none (e.g.
+        ``model_latents.load_session_trials``). Sessions without one are left out and listed in
+        ``table.attrs["no_trials"]``.
     rt_floor_s : float
         RT floor (s).
 
@@ -201,14 +206,20 @@ def build_trial_table(movements: pd.DataFrame,
     pandas.DataFrame
         One row per (session, trial) with ``session``, ``subject``, ``trial``, ``log_rt``,
         ``log_rt_cueresponse``, ``vigor`` (amplitude-adjusted), ``vigor_path`` (adjusted for
-        ``out_path_length``), the log raw speeds and duration, and the inclusion flags.
+        ``out_path_length``), the log raw speeds and duration, and the inclusion flags; None when
+        no session has a trial table.
     """
-    frames = []
+    frames, missing = [], []
     for session, mv in movements.groupby("session", sort=True):
-        trials = load_trials(session) if load_trials is not None else None
+        trials = load_trials(session)
+        if trials is None:
+            missing.append(session)
+            continue
         t = first_movement_trials(mv, trials, rt_floor_s=rt_floor_s).reset_index()
         t.insert(0, "session", session)
         frames.append(t)
+    if not frames:
+        return None
     table = pd.concat(frames, ignore_index=True)
     table.insert(1, "subject", table["session"].map(subject_of))
 
@@ -218,21 +229,23 @@ def build_trial_table(movements: pd.DataFrame,
         table[f"log_{col}"] = np.log(table[col].where(table[col] > 0))
     table = add_vigor(table, AMPLITUDE_COL, "vigor")
     table = add_vigor(table, AMPLITUDE_CHECK_COL, "vigor_path")
+    table.attrs["no_trials"] = missing
     return table
 
 
 def inclusion_summary(table: pd.DataFrame) -> pd.DataFrame:
     """Trials left after each inclusion step, in order, pooled and per session (median).
 
-    Steps: all trials → responded → with a first movement → not spanned → no reward before
-    choice → engaged → at or above the RT floor → with an outbound phase.
+    Steps: all trials → responded → with a first movement → not spanned → a task outcome → the
+    previous trial's outcome usable → engaged → at or above the RT floor → with an outbound phase.
     """
     steps = [
         ("all trials", pd.Series(True, index=table.index)),
         ("responded", table["responded"]),
         ("first movement", table["rt"].notna()),
         ("go cue not spanned", ~table["spanned"]),
-        ("no reward before choice", ~table["reward_before_choice"]),
+        ("task outcome (no extra reward or reward before choice)", ~table["outcome_unusable"]),
+        ("previous trial's outcome usable", ~table["after_unusable"]),
         ("engaged", table["engaged"]),
         ("RT >= floor", ~table["below_floor"]),
         ("outbound phase", ~table["no_outbound"]),

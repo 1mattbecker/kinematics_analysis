@@ -7,18 +7,22 @@ Deferred work items. Newest first. Dates are YYYY-MM-DD. FIP and motion-energy w
 
 ## Readiness vs vigor: run `kin_09` on Code Ocean, then `eph_10` (decision due 2026-12-16)
 
-Plan: `docs/readiness_vigor_plan.md`. `kin_09` has run locally only (trial table rebuilt from the movements).
+Plan: `docs/readiness_vigor_plan.md`. Trial types come from `trials.parquet` only (plan section 9).
 
-1. Run `kin_09` on Code Ocean: trial tables from `trials.parquet`, §5's model latents. Copy the A1/A2 numbers into
-   `docs/readiness_vigor_results.md`.
+1. On Code Ocean: run `export_trials_for_local.py` and copy `scratch/for_local/kinematics_tongue_v053/` into
+   `data/for_local/`; run `kin_09` (there or locally). Copy the A1/A2 numbers into `docs/readiness_vigor_results.md`.
 2. Write `eph_10_premovement_readiness` (A3) on `readiness_vigor.build_trial_table`.
 3. Open from the local run:
-   - A2's lag-1 dominance favours RT (14/15 mice) while τ does not (vigor > RT in 5/15); dominance falls when a
-     kernel is weak, since noise at the later lags adds to Σ|w|. Decide which summary the verdict reads.
+   - A2's lag-1 dominance favoured RT in the withdrawn local run while τ did not; dominance falls when a kernel is
+     weak, since noise at the later lags adds to Σ|w|. Decide which summary the verdict reads.
+   - A2 codes no-response trials 0 in the reward history, the same as unrewarded choices.
    - The first movement has no spout contact on ~50% of trials (9-87% by mouse); decide whether vigor should come
      from the cue-response movement.
-   - `kin_04` §6 splits on the first movement's `rewarded`, which marks the reward-triggering lick, not the trial
-     outcome (14% of cue-response movements are True against ~50% of responded trials rewarded).
+   - `kin_04` §6 splits on the first movement's `rewarded`, which marks the lick before a reward delivery (any
+     delivery, auto water included), not the trial outcome: 14% of cue-response movements are True against ~50% of
+     responded trials. It should read `earned_reward` from the trial table.
+   - `build_trial_features` (`ephys_utils`, used by `eph_*`) takes `reaction_time_cueresponse` from basic-analysis
+     `cue_response` (fixed 1 s, bout-start only), so choices at 1-1.5 s have no cue-response RT.
    - `kin_07` §7 shifts `rpe` after dropping `reward_before_choice` trials, so for the trial after one of those,
      `rpe_prev` comes from two trials back.
 

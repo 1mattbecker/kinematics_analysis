@@ -26,18 +26,11 @@ so they come from the same movement.
 
 ## 3. Where things stand (updated 2026-11-28)
 
-**`kin_09` (A1, A2): written and run locally 2026-11-28** on the pooled v0.5.3 table, with the trial table rebuilt
-from the movements (`readiness_vigor.trial_outcomes`); the Code Ocean run (NWB trial tables, §5's model latents)
-gives the reported numbers. Code: `code/readiness_vigor.py` (trial table, inclusion, vigor; `eph_10` uses it too)
-and `code/model_latents.py` (`kin_07`'s latent fetch). Local results, 15 mice: A1 detrended r -0.17 (|r| < 0.3 in
-11/15); A2 kernels non-zero for both, lag-1 dominance RT > vigor in 14/15 mice but τ vigor > RT in only 5/15
-(the vigor kernel is weaker, so noise at lags 4-10 lowers its dominance). On half the trials the first movement
-has no spout contact (mouse range 9-87%).
-
-**Migration:** done. All 22 notebooks rerun on v0.5.3 (`9d0da09`, `70bbd56`; diffs explained in `TODO.md`),
-`kin_06` §8.5's numbers updated (its Stay R vs Switch-R per-session test is p 0.027 -> 0.080; no text reads it),
-`val_03`/`val_04` list session folders only, local copies in `data/for_local/`, and `me-roi` and
-`kinematics-v052` merged into `wild` (`f6dd4e9`). Left: the Code Ocean image rebuild on `wild`.
+**`kin_09` (A1, A2): written 2026-11-28; not yet run on real trial tables.** Code: `code/readiness_vigor.py` (trial
+table, inclusion, vigor; `eph_10` uses it too) and `code/model_latents.py` (`kin_07`'s latent fetch). It reads each
+session's `trials.parquet` (Code Ocean, or local copies from `export_trials_for_local.py`). A first local run rebuilt
+trial outcomes from the movements' lick flags; those numbers are withdrawn (see section 9, trial types). From the
+movements alone: on half the trials the first movement has no spout contact (mouse range 9-87%).
 
 **Results already on v0.5.3 that this plan builds on:**
 - `eph_03` (92 units): RT encoding survives control for every kinematic variable (87-96% of
@@ -71,8 +64,9 @@ trial-latent table (`rpe`, `rpe_prev`, `q_sum`, `chosen_prob`; L/R convention va
 Unit of inference: mouse. Fit per session, average sessions within mouse, test across mice
 (Wilcoxon on animal means, `stats_utils`). Always show per-mouse values.
 
-**Inclusion (all analyses):** responded trials with a first movement after the cue; exclude
-`spans_go_cue` trials and `reward_before_choice` trials; drop RT below a physiological floor
+**Inclusion (all analyses):** responded trials (`animal_response` in {0, 1}) with a first movement after the cue;
+exclude `spans_go_cue` trials; exclude trials whose outcome is not a task outcome (`extra_reward`: auto or manual
+water; `reward_before_choice`) and the trial after each; drop RT below a physiological floor
 (set it from the RT distribution's lower mode, report the choice and a sensitivity check without it);
 exclude disengaged tails (end the session at the last 20-trial window with response rate >= 50%,
 or reuse an existing engagement rule if one is in `behavior_utils`).
@@ -163,5 +157,15 @@ stop and record it in the results doc instead of fixing it.
 - **RT floor: 30 ms**, the trough between an early mode (0-20 ms, 1.8% of first movements) and the main mode
   (rising from ~40 ms, peak 80 ms). Check at 50 ms (3.0%).
 - **Engagement:** no rule existed in `behavior_utils`; the plan's 20-trial / 50% rule is `rv.engaged_through`.
+- **Trial types come from the task's record** (`trials.parquet`, data-utils `create_df_trials`): responded =
+  `animal_response` in {0, 1} (the task's own judgement against the session's response window), rewarded =
+  `earned_reward`. The lick/movement flags are not trial types: basic-analysis `cue_response` is the first
+  bout-starting lick within a fixed 1 s of the go cue (it misses choices at 1-1.5 s, e.g. 782394 in April 2025),
+  and `rewarded` marks the last lick within 0.25 s before any reward delivery, auto and manual water included, so on
+  most rewarded trials it is a later lick than the choice.
+- **Extra rewards** (auto and manual water) do not count as rewards. The trial and the next one are excluded;
+  trial-to-trial differences do not reach across one; a trial with one among its reward-history lags is left out of
+  A2's kernels. `reward_before_choice` trials are handled the same way.
+- Open: no-response trials are coded 0 in A2's reward history, the same as unrewarded choices.
 - Still open: whether the `kin_07` rpe_prev -> speed result holds with amplitude-adjusted vigor (`kin_09` §5,
   Code Ocean).
