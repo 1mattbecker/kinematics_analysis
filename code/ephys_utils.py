@@ -316,6 +316,88 @@ def build_all_counts_df(
     )
 
 
+def binned_counts(
+    spike_times_sorted: np.ndarray,
+    align_times: np.ndarray,
+    bin_edges_s: np.ndarray,
+) -> np.ndarray:
+    """Spike counts in consecutive bins around each event.
+
+    Parameters
+    ----------
+    spike_times_sorted : ndarray
+        One unit's spike times, sorted, on the same clock as ``align_times``.
+    align_times : ndarray
+        Event times (NaN rows give zeros).
+    bin_edges_s : ndarray
+        Bin edges relative to the event, increasing; bins are ``[edge_i, edge_i+1)``.
+
+    Returns
+    -------
+    ndarray, shape (n_events, n_bins)
+    """
+    edges = np.asarray(bin_edges_s, dtype=float)
+    cum = np.column_stack([count_spikes(spike_times_sorted, align_times, (edges[0], e)) for e in edges[1:]])
+    return np.diff(np.column_stack([np.zeros(len(cum), dtype=np.int64), cum]), axis=1)
+
+
+def build_binned_counts_df(
+    units_with_spikes: pd.DataFrame,
+    cfg: "AnalysisConfig",
+    base_dirs: List[Path],
+    bin_edges_s,
+    *,
+    verbose: bool = True,
+) -> pd.DataFrame:
+    """Trial × unit × bin spike counts around ``cfg.align_key``, for time-resolved encoding.
+
+    Same sessions, trials (``cfg.only_cue_response_trials``) and session bundles as
+    :func:`build_all_counts_df`; ``cfg.count_window_s`` is not used.
+
+    Parameters
+    ----------
+    units_with_spikes : DataFrame from data_loading.load_units_with_spike_times
+    cfg : AnalysisConfig — alignment key and trial selection
+    base_dirs : list of Path — roots to search for session intermediate data
+    bin_edges_s : array-like — bin edges relative to the alignment event (s)
+    verbose : print skipped sessions and units
+
+    Returns
+    -------
+    DataFrame with columns session, unit_id, trial, bin_start_s, bin_stop_s, spike_count,
+    go_cue_time, first_move_time (session clock) and reaction_time_firstmove.
+    """
+    edges = np.asarray(bin_edges_s, dtype=float)
+    bundle_cache: dict = {}
+    out: list = []
+    for u in units_with_spikes.itertuples(index=False):
+        session = u.session
+        if session not in bundle_cache:
+            try:
+                bundle_cache[session] = make_session_bundle(session, cfg, base_dirs=base_dirs)
+            except Exception as e:
+                if verbose:
+                    print(f"[skip session] {session}: {e}")
+                continue
+        b = bundle_cache[session]
+        spikes = np.sort(np.asarray(u.spike_times, dtype=float) - b["session_offset"])
+        counts = binned_counts(spikes, b["align_times"].to_numpy(), edges)
+        n_trials, n_bins = counts.shape
+        out.append(pd.DataFrame({
+            "session": session,
+            "unit_id": u.unit_id,
+            "trial": np.repeat(b["align_times"].index.to_numpy(), n_bins),
+            "bin_start_s": np.tile(edges[:-1], n_trials),
+            "bin_stop_s": np.tile(edges[1:], n_trials),
+            "spike_count": counts.ravel(),
+            "go_cue_time": np.repeat(b["Ev"]["goCue"].to_numpy(), n_bins),
+            "first_move_time": np.repeat(b["Ev"]["firstMove"].to_numpy(), n_bins),
+            "reaction_time_firstmove": np.repeat(
+                b["trial_features"]["reaction_time_firstmove"].reindex(b["align_times"].index).to_numpy(), n_bins),
+        }))
+    return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
+
+
 # ── Per-unit analysis ─────────────────────────────────────────────────────────
 
 def analyze_unit_for_session(
