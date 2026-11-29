@@ -17,7 +17,13 @@ OUT_ROOT = Path("/root/capsule/scratch/for_local") / KINEMATICS_ROOT.name
 
 
 def main():
-    sessions = sorted(pd.read_parquet(pooled_path(POOLED_MOVEMENTS), columns=["session"])["session"].unique())
+    pooled = pooled_path(POOLED_MOVEMENTS)
+    if pooled.exists():
+        sessions = sorted(pd.read_parquet(pooled, columns=["session"])["session"].unique())
+    else:
+        # build_all_tongue_movements.py has not run in this capsule: take every session of the batch.
+        print(f"{pooled} not found; copying every session under {KINEMATICS_ROOT}")
+        sessions = sorted(p.name for p in KINEMATICS_ROOT.iterdir() if p.is_dir())
     missing = []
     for session in sessions:
         src = KINEMATICS_ROOT / session / "trials.parquet"
