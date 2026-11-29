@@ -4,6 +4,14 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-11-28
 
+### Pre-cue DA and NE vs readiness (`fip_19`)
+
+- `code/fip_19_readiness.ipynb`: pre-cue (−1–0 s) DA and NE vs first-lick RT on the 97 FIP sessions (detrended,
+  circular-shift null), reward history → pre-cue level → RT mediation, go-cue response vs RT on slow trials.
+  `reward_before_choice` rebuilt as reward time < choice time without extra reward (0 FIP trials). Pre-cue DA is
+  higher before faster licks in 9/9 animals and carries 9–13% of reward's effect on RT; NE is coupled with either
+  sign and carries ~1%, as the LC units do.
+
 ### Movement-free RT encoding (`eph_11`)
 
 - `code/eph_11_movement_free_rt_encoding.ipynb`: `eph_01`'s 0–0.2 s RT fit on trials whose window holds no

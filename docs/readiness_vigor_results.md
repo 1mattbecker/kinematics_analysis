@@ -76,6 +76,25 @@ slightly lower (a = −0.05 SD, p = 0.026), but that path carries ~1% of reward'
   its post-reward comparison should be redone with `earned_reward` (the effect is real: +0.12 SD).
 - **The lag-1 dominance summary in the plan** favours whichever kernel is stronger; the time-constant scan replaces it.
 
+## Fiber photometry (`fip_19`)
+
+97 sessions, 9 animals, 43,411 included trials; readiness = first-lick (contact) RT, median 195 ms; no vigor measure
+(no tongue tracking in these mice). Pre-cue window −1–0 s, detrended, circular-shift null, Wilcoxon across animals.
+
+- **Pre-cue DA is higher before faster licks in every animal**: detrended r −0.15 (9/9 animals, p 0.004), 64/97
+  sessions coupled (62 negative); unchanged on trials without an ME onset before the cue.
+- **Pre-cue NE (LC axons in PL) behaves like the LC units**: coupled in 27/97 sessions, above chance, with either sign
+  (14 +, 13 −; the sign tends to follow the animal), animal mean r ≈ 0.
+- **Reward reaches RT partly through DA, not NE**: reward history → pre-cue DA +0.27, DA → RT given reward −0.07
+  (both 9/9 animals), indirect/total 0.09–0.13; through NE ~0.01, as through the LC population rate (0.013).
+- **Early cue response** (0–0.3 s) does not track RT on trials where the window ends before contact (RT > 0.3 s), for
+  DA or NE.
+- Caveats: pre-cue DA may carry the tail of the previous outcome response (time since outcome not controlled);
+  reward history and value (`Q_sum`) not separated; NE rises ~100 ms before the (fixed-delay) cue, unchecked.
+
+Together with A3: reward drives readiness partly through pre-cue DA, while LC/NE carries a readiness signal largely
+independent of reward, whose sign differs between units and animals, so it averages out in bulk signal.
+
 ## Open
 
 1. A3's heterogeneity: RT coupling sits in 9/15 mice, and in 751004 all 9 units. Whether coupled units differ in
@@ -84,3 +103,5 @@ slightly lower (a = −0.05 SD, p = 0.026), but that path carries ~1% of reward'
    movement, or with the window ending at movement onset.
 3. Run both notebooks on Code Ocean (the numbers above come from local copies of the same inputs).
 4. No-response trials are coded 0 in the reward history, the same as unrewarded choices.
+5. `fip_19`: control time since the previous outcome for pre-cue DA; separate reward history from `Q_sum`; check
+   the NE rise before the cue.

@@ -26,6 +26,9 @@ Results: `docs/readiness_vigor_results.md`. `kin_09` and `eph_10` ran locally on
 6. `kin_07` §7 shifts `rpe` after dropping `reward_before_choice` trials, so for the trial after one of those,
    `rpe_prev` comes from two trials back.
 7. No-response trials are coded 0 in `kin_09`'s reward history, the same as unrewarded choices.
+8. `fip_19` (pre-cue DA/NE vs lick RT): control time since the previous outcome (pre-cue DA may hold the tail of
+   the outcome response); separate reward history from `Q_sum` in the DA route; check NE's rise ~100 ms before the
+   fixed-delay cue (grid smearing vs anticipation).
 
 ## Nose and jaw: default kinematics-core settings and quality numbers (`kin_08_nose_jaw_movement`)
 
