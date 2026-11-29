@@ -5,26 +5,25 @@ Deferred work items. Newest first. Dates are YYYY-MM-DD. FIP and motion-energy w
 
 ---
 
-## Readiness vs vigor: run `kin_09` on Code Ocean, then `eph_10` (decision due 2026-12-16)
+## Readiness vs vigor: follow-ups (decision 2026-11-28: go, narrower)
 
-Plan: `docs/readiness_vigor_plan.md`. Trial types come from `trials.parquet` only (plan section 9).
+Results: `docs/readiness_vigor_results.md`. `kin_09` and `eph_10` ran locally on the real trial tables and cached
+`all_counts_df`.
 
-1. On Code Ocean: run `export_trials_for_local.py` and copy `scratch/for_local/kinematics_tongue_v053/` into
-   `data/for_local/`; run `kin_09` (there or locally). Copy the A1/A2 numbers into `docs/readiness_vigor_results.md`.
-2. Write `eph_10_premovement_readiness` (A3) on `readiness_vigor.build_trial_table`.
-3. Open from the local run:
-   - A2's lag-1 dominance favoured RT in the withdrawn local run while τ did not; dominance falls when a kernel is
-     weak, since noise at the later lags adds to Σ|w|. Decide which summary the verdict reads.
-   - A2 codes no-response trials 0 in the reward history, the same as unrewarded choices.
-   - The first movement has no spout contact on ~50% of trials (9-87% by mouse); decide whether vigor should come
-     from the cue-response movement.
-   - `kin_04` §6 splits on the first movement's `rewarded`, which marks the lick before a reward delivery (any
-     delivery, auto water included), not the trial outcome: 14% of cue-response movements are True against ~50% of
-     responded trials. It should read `earned_reward` from the trial table.
-   - `build_trial_features` (`ephys_utils`, used by `eph_*`) takes `reaction_time_cueresponse` from basic-analysis
-     `cue_response` (fixed 1 s, bout-start only), so choices at 1-1.5 s have no cue-response RT.
-   - `kin_07` §7 shifts `rpe` after dropping `reward_before_choice` trials, so for the trial after one of those,
-     `rpe_prev` comes from two trials back.
+1. Rerun `kin_09` and `eph_10` on Code Ocean (`eph_10` rebuilds `all_counts_df` there).
+2. Response-window RT encoding (`eph_01`–`eph_03`, `eph_08`/`eph_09`): median RT is ~110 ms, so the 0–0.2 s and
+   0–0.5 s windows hold the movement on most trials, and in 0–0.2 s units' RT coupling mirrors their pre-cue
+   coupling. Rerun on movement-free windows (trials with RT beyond the window end, or windows ending at movement
+   onset) before relying on the published response-window result.
+3. A3 heterogeneity: RT-coupled units sit in 9/15 mice (751004: 9/9 units). Test whether coupled units differ along
+   the `eph_09` axes (waveform, MERFISH, projection).
+4. `kin_04` §6 splits on the first movement's `rewarded`, which marks the lick before a reward delivery (any
+   delivery, auto water included), not the trial outcome; redo with `earned_reward`.
+5. `build_trial_features` (`ephys_utils`) takes `reaction_time_cueresponse` from basic-analysis `cue_response`
+   (fixed 1 s, bout-start only), so choices at 1–1.5 s have no cue-response RT.
+6. `kin_07` §7 shifts `rpe` after dropping `reward_before_choice` trials, so for the trial after one of those,
+   `rpe_prev` comes from two trials back.
+7. No-response trials are coded 0 in `kin_09`'s reward history, the same as unrewarded choices.
 
 ## Nose and jaw: default kinematics-core settings and quality numbers (`kin_08_nose_jaw_movement`)
 

@@ -26,11 +26,10 @@ so they come from the same movement.
 
 ## 3. Where things stand (updated 2026-11-28)
 
-**`kin_09` (A1, A2): written 2026-11-28; not yet run on real trial tables.** Code: `code/readiness_vigor.py` (trial
-table, inclusion, vigor; `eph_10` uses it too) and `code/model_latents.py` (`kin_07`'s latent fetch). It reads each
-session's `trials.parquet` (Code Ocean, or local copies from `export_trials_for_local.py`). A first local run rebuilt
-trial outcomes from the movements' lick flags; those numbers are withdrawn (see section 9, trial types). From the
-movements alone: on half the trials the first movement has no spout contact (mouse range 9-87%).
+**Done 2026-11-28: A1 pass, A2 fail, A3 pass (with caveats) -> go, narrower.** Results and decision:
+`docs/readiness_vigor_results.md`. `kin_09` (A1, A2, follow-ups) and `eph_10` (A3) ran locally on the real trial
+tables (`export_trials_for_local.py`) and the cached `all_counts_df`; a Code Ocean rerun is still to do. Code:
+`readiness_vigor.py`, `model_latents.py`, `signal_utils.rank_corr_shift_null` / `running_median_detrend`.
 
 **Results already on v0.5.3 that this plan builds on:**
 - `eph_03` (92 units): RT encoding survives control for every kinematic variable (87-96% of

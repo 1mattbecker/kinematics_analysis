@@ -4,6 +4,17 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-11-28
 
+### Readiness vs vigor: results (`kin_09` follow-ups, `eph_10`, `docs/readiness_vigor_results.md`)
+
+- `kin_09` run on the real trial tables; added the reward-integration time-constant scan (A2 verdict reads it),
+  staying vs switching, time since the last movement, and RT × vigor coupling beyond the shared drivers.
+- `code/eph_10_premovement_readiness.ipynb` (A3): pre-cue LC firing vs RT and vigor with movement trials excluded,
+  detrended coupling against a circular-shift null, reliability, reward/RPE, unit properties, the 0–0.2 s window.
+- Verdicts: A1 pass, A2 fail (same reward time constant, ~2–3 trials), A3 pass with caveats (RT coupling in a subset
+  of units and 9/15 mice; vigor | RT weak, negative). Decision: go, narrower. `docs/readiness_vigor_results.md`.
+- `signal_utils`: `rank_corr_shift_null`, `running_median_detrend`. `readiness_vigor`: `reward_history`,
+  `movement_before_cue`, `choice`/`switch`.
+
 ### Readiness vs vigor: `kin_09_readiness_vigor` (A1, A2)
 
 - `code/kin_09_readiness_vigor.ipynb`: trial table and inclusion; RT floor; amplitude adjustment; what the first
