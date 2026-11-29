@@ -24,7 +24,9 @@ Grids
     :func:`rolling_mean`, :func:`rolling_corr`, :func:`interval_mask`
 Correlation
     :func:`norm_xcorr`, :func:`circular_xcorr`, :func:`xcorr_shift_null`,
-    :func:`coherence_shift_null`, :func:`band_corr_with_null`
+    :func:`coherence_shift_null`, :func:`band_corr_with_null`, :func:`rank_corr_shift_null`
+Sequences (one value per trial)
+    :func:`running_median_detrend`
 Event coincidence
     :func:`nearest_partner`, :func:`near_any`, :func:`shift_times`, :func:`coincidence_null`
 """
@@ -356,6 +358,40 @@ def xcorr_shift_null(a, b, fs: float, maxlag: float = 3.0, n_shift: int = 200,
     lag_i = np.round(lags * fs).astype(np.int64)
     shifts = _shifts(n, fs, n_shift, min_shift_s, rng)
     return lags, r, circ[(shifts[:, None] + lag_i[None, :]) % n]
+
+
+def rank_corr_shift_null(a, b, n_shift: int = 500, min_shift: int = 20,
+                         rng: Optional[np.random.Generator] = None) -> Tuple[float, float, np.ndarray]:
+    """Spearman r of two sequences, with a two-sided p from circular shifts of ``b``.
+
+    For per-trial series that drift (spike counts, reaction times): shifting ``b`` by at least
+    ``min_shift`` samples keeps each series' own autocorrelation and removes only their alignment,
+    so slow co-drift does not count as coupling. Pearson r of the ranks at every shift comes from
+    :func:`circular_xcorr`. For a partial correlation, residualise both series on the controls
+    first.
+
+    Returns
+    -------
+    r : float
+        Spearman r at zero shift.
+    p : float
+        ``(1 + #{|null| >= |r|}) / (1 + n_shift)``.
+    null : numpy.ndarray
+        r at each of the ``n_shift`` shifts.
+    """
+    from scipy.stats import rankdata
+    ra, rb = rankdata(a), rankdata(b)
+    circ = circular_xcorr(ra, rb)
+    null = circ[_shifts(len(circ), 1.0, n_shift, float(min_shift), rng)]
+    r = float(circ[0])
+    return r, (1 + int(np.sum(np.abs(null) >= abs(r)))) / (1.0 + n_shift), null
+
+
+def running_median_detrend(x, window: int = 50) -> np.ndarray:
+    """``x`` minus its centred running median over ``window`` samples (NaN where fewer than
+    ``window // 5`` samples are available). Removes slow drift from a per-trial sequence."""
+    s = pd.Series(np.asarray(x, float))
+    return (s - s.rolling(window, center=True, min_periods=max(window // 5, 1)).median()).to_numpy()
 
 
 def coherence_shift_null(a, b, fs: float, nperseg: int = 1024, n_shift: int = 200,

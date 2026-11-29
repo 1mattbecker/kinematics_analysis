@@ -27,7 +27,7 @@ Contents
 --------
 :func:`subject_of`, :func:`trial_outcomes`, :func:`spanned_trials`, :func:`engaged_through`,
 :func:`first_movement_trials`, :func:`add_vigor`, :func:`build_trial_table`,
-:func:`inclusion_summary`
+:func:`inclusion_summary`, :func:`reward_history`, :func:`movement_before_cue`
 """
 
 from __future__ import annotations
@@ -77,7 +77,9 @@ def trial_outcomes(trials: pd.DataFrame) -> pd.DataFrame:
     -------
     pandas.DataFrame
         Indexed by ``trial`` (sorted): ``go_cue_time``, ``responded``, ``rewarded`` (earned),
-        ``extra_reward``, ``reward_before_choice``, ``outcome_unusable`` (either of the last two),
+        ``extra_reward``, ``reward_before_choice``, ``choice`` (0 left, 1 right, NaN no response),
+        ``switch`` (the choice differs from the last choice made; NA without one),
+        ``outcome_unusable`` (extra reward or reward before choice),
         ``after_unusable`` (the previous trial's outcome is unusable) and ``outcome_block``
         (increments at each unusable trial).
     """
@@ -92,6 +94,12 @@ def trial_outcomes(trials: pd.DataFrame) -> pd.DataFrame:
         "reward_before_choice": (_flag(t["reward_before_choice"]).to_numpy()
                                  if "reward_before_choice" in t else False),
     }, index=pd.Index(t["trial"].astype(int).to_numpy(), name="trial"))
+    # Choice and switching: the last choice made, skipping trials without a response.
+    choice = t["animal_response"].where(t["animal_response"].isin([0, 1])).to_numpy()
+    last_choice = pd.Series(choice).ffill().shift(1).to_numpy()
+    out["choice"] = choice
+    out["switch"] = pd.array(np.where(np.isfinite(choice) & np.isfinite(last_choice),
+                                      choice != last_choice, pd.NA), dtype="boolean")
     out["outcome_unusable"] = out["extra_reward"] | out["reward_before_choice"]
     out["after_unusable"] = out["outcome_unusable"].shift(1, fill_value=False).astype(bool)
     out["outcome_block"] = out["outcome_unusable"].cumsum().to_numpy()
@@ -257,3 +265,62 @@ def inclusion_summary(table: pd.DataFrame) -> pd.DataFrame:
         per_session = keep.groupby(table["session"]).sum()
         rows.append((name, int(keep.sum()), float(per_session.median())))
     return pd.DataFrame(rows, columns=["step", "trials", "median_per_session"]).set_index("step")
+
+
+def reward_history(table: pd.DataFrame, tau: float, ignore_weight: float = 0.05) -> pd.Series:
+    """Exponentially weighted earned reward over the trials before each trial.
+
+    ``h[n] = sum_k (1 - a) a^(k-1) rewarded[n-k]`` with ``a = exp(-1/tau)`` (trials). A trial whose
+    history reaches an unusable outcome (extra reward, reward before choice) at a lag whose weight
+    is at least ``ignore_weight`` of the lag-1 weight gets NaN, the same rule as for discrete lags.
+
+    Parameters
+    ----------
+    table : pandas.DataFrame
+        :func:`build_trial_table` output (every trial of each session).
+    tau : float
+        Time constant (trials).
+
+    Returns
+    -------
+    pandas.Series
+        Aligned to ``table``'s index.
+    """
+    a = np.exp(-1.0 / tau)
+    reach = max(1, int(np.ceil(np.log(ignore_weight) / np.log(a)))) if a > 0 else 1
+    out = pd.Series(np.nan, index=table.index)
+    for _, g in table.sort_values(["session", "trial"]).groupby("session"):
+        rew = g["rewarded"].astype(float).to_numpy()
+        bad = g["outcome_unusable"].to_numpy(bool)
+        h = np.zeros(len(g))
+        acc = 0.0
+        for i in range(len(g)):
+            h[i] = acc
+            acc = a * acc + (1 - a) * (0.0 if bad[i] else rew[i])
+        recent_bad = pd.Series(bad.astype(float)).rolling(reach, min_periods=1).max().shift(1, fill_value=0)
+        h[recent_bad.to_numpy() > 0] = np.nan
+        out.loc[g.index] = h
+    return out
+
+
+def movement_before_cue(movements: pd.DataFrame, table: pd.DataFrame,
+                        window: tuple = (-1.0, 0.0)) -> pd.DataFrame:
+    """Tongue movement before each go cue.
+
+    Returns, aligned to ``table``'s index: ``move_in_window`` (a movement overlaps
+    ``go_cue_time + window``) and ``time_since_last_move`` (go cue minus the end of the last
+    movement ending before it; NaN if none). Spike counts in a pre-cue window should come from
+    trials without movement there, since LC firing follows movement within ~100 ms.
+    """
+    flags = pd.DataFrame(index=table.index, columns=["move_in_window", "time_since_last_move"], dtype=float)
+    for session, g in table.groupby("session"):
+        m = movements[movements["session"] == session].sort_values("end_time")
+        st, en = m["start_time"].to_numpy(float), m["end_time"].to_numpy(float)
+        go = g["go_cue_time"].to_numpy(float)
+        inside = np.array([float(np.any((st < t + window[1]) & (en > t + window[0]))) if np.isfinite(t)
+                           else np.nan for t in go])
+        k = np.searchsorted(en, go, side="right") - 1
+        since = np.where((k >= 0) & np.isfinite(go), go - en[np.clip(k, 0, None)], np.nan)
+        flags.loc[g.index, "move_in_window"] = inside
+        flags.loc[g.index, "time_since_last_move"] = since
+    return flags
