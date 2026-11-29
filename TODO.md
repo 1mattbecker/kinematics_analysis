@@ -11,10 +11,12 @@ Results: `docs/readiness_vigor_results.md`. `kin_09` and `eph_10` ran locally on
 `all_counts_df`.
 
 1. Rerun `kin_09` and `eph_10` on Code Ocean (`eph_10` rebuilds `all_counts_df` there).
-2. Response-window RT encoding (`eph_01`–`eph_03`, `eph_08`/`eph_09`): median RT is ~110 ms, so the 0–0.2 s and
-   0–0.5 s windows hold the movement on most trials, and in 0–0.2 s units' RT coupling mirrors their pre-cue
-   coupling. Rerun on movement-free windows (trials with RT beyond the window end, or windows ending at movement
-   onset) before relying on the published response-window result.
+2. Response-window RT encoding (`eph_01`–`eph_03`, `eph_08`/`eph_09`): `eph_11` (local, 2026-11-28) splits
+   `eph_01`'s 0–0.2 s fit. Its negative units (more firing → faster) follow the movement and vanish on movement-free
+   trials; its positive units keep their coupling without movement but 16/23 are one mouse (782394). Still to do:
+   run `eph_11` on Code Ocean (§7 time-resolved cue- and movement-aligned fits, §8 `eph_08`'s window ending at
+   movement onset vs the published |T_rt|), then decide whether `eph_08`'s waveform-axis figure needs a
+   movement-free T_rt and a leave-one-mouse-out check.
 3. A3 heterogeneity: RT-coupled units sit in 9/15 mice (751004: 9/9 units). Test whether coupled units differ along
    the `eph_09` axes (waveform, MERFISH, projection).
 4. `kin_04` §6 splits on the first movement's `rewarded`, which marks the lick before a reward delivery (any

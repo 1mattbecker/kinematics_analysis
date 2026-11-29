@@ -66,6 +66,12 @@ slightly lower (a = −0.05 SD, p = 0.026), but that path carries ~1% of reward'
   the mirror goes away (ρ = −0.20, n.s.) and early post-cue firing, like pre-cue firing, is higher before slower
   responses (18 units +, 4 −). Pre-cue and early post-cue counts are anticorrelated within units trial to trial
   (median r −0.23; −0.22 on trials with RT > 0.2 s). The published response-window RT encoding should be rechecked on movement-free windows.
+  `eph_11` (local) does this for `eph_01`'s 0–0.2 s fit (23 positive, 15 negative units, FDR): the negative units
+  follow the movement (none significant on RT ≥ 0.2 s trials; 17 negative on RT < 0.2 s; 8 of 15 in 751004). The
+  positive units keep their coupling without movement (16/21 at p < 0.05, 14 after detrending), but 16 of the 23
+  are mouse 782394's, the slowest mouse (median RT 259 ms); outside it, movement-free coupling is at chance, with
+  too little power to call it absent. `eph_08`'s 0–0.5 s window is movement-free on 4% of trials; its check needs
+  spike times (`eph_11` §7–8, Code Ocean).
 - **`kin_04` §6** split vigor by a lick flag that marks the lick before any reward delivery, not the trial outcome;
   its post-reward comparison should be redone with `earned_reward` (the effect is real: +0.12 SD).
 - **The lag-1 dominance summary in the plan** favours whichever kernel is stronger; the time-constant scan replaces it.

@@ -4,6 +4,16 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-11-28
 
+### Movement-free RT encoding (`eph_11`)
+
+- `code/eph_11_movement_free_rt_encoding.ipynb`: `eph_01`'s 0–0.2 s RT fit on trials whose window holds no
+  movement (RT ≥ 0.2 s) and on trials where it does, with the pre-cue fit as control for the restricted RT range;
+  by mouse; detrended. Local result: the negative units (15) follow the movement; the positive units (23) keep
+  their coupling without movement, but 16 of them are mouse 782394's. Code Ocean sections (not yet run):
+  time-resolved fits in 50 ms bins on trials not yet moving, movement-aligned bins, and `eph_08`'s 0–0.5 s fit
+  against the rate from the go cue to movement onset.
+- `ephys_utils`: `binned_counts`, `build_binned_counts_df` (trial × unit × bin counts around an event).
+
 ### Readiness vs vigor: results (`kin_09` follow-ups, `eph_10`, `docs/readiness_vigor_results.md`)
 
 - `kin_09` run on the real trial tables; added the reward-integration time-constant scan (A2 verdict reads it),

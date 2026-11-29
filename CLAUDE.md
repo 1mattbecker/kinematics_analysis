@@ -189,6 +189,7 @@ and guard those sections behind an `IS_CO` skip so they still run clean locally.
 | `eph_08_waveform_axis` | Poster figure: \|T_rt\| vs. each unit's projection onto the waveform axis |
 | `eph_09_structural_axes` | Does the RT-encoding gradient align with waveform / MERFISH / projection-target axes? |
 | `eph_10_premovement_readiness` | Does pre-cue LC firing (−1–0 s) track readiness (RT) rather than vigor, and how does it relate to reward? A3 of `docs/readiness_vigor_plan.md`, on `kin_09`'s trial table joined to `all_counts_df` by session prefix: `fit_encoding` on all trials vs trials without movement in the window; detrended coupling against circular shifts of the behaviour (`su.rank_corr_shift_null`); split-half reliability; reward history, RPE and a population mediation; unit properties; recent movement and the 0–0.2 s window (movement-locked on fast trials). Runs locally on the cached `all_counts_df` |
+| `eph_11_movement_free_rt_encoding` | Does `eph_01`'s 0–0.2 s and `eph_08`'s 0–0.5 s RT encoding hold in windows without tongue movement? `eph_01`'s fit on trials with RT ≥ 0.2 s vs < 0.2 s, pre-cue fit as range-restriction control, by mouse, detrended; Code Ocean: time-resolved (50 ms bins, trials not yet moving; movement-aligned) and `eph_08`'s window ending at movement onset vs published \|T_rt\|. Runs locally on the cached `all_counts_df` (§7–8 skip) |
 
 `eph_01`–`eph_04` and `eph_06` all write into `PerUnitStatsRegistry`, so their per-unit
 T-statistics compose and can be compared across analyses. Add new per-unit measures through
@@ -284,7 +285,7 @@ all three read S3 through `s3_utils.py`; see `fip_me_aligned_table_plan.md`) · 
 | `plot_utils.py` | Summary plots, imported as `pu`: `plot_mean_sem`, `plot_etr` (tidy ETR → mean ± SEM), `strip_by_measure`, `strip_by_animal`, `animal_styles`. Style itself stays in `plotstyle.py` |
 | `behavior_utils.py` | Task behaviour shared across series, imported as `bu`: `lick_bouts` (library `annotate_lick_bouts`, 0.7 s gap), `annotate_movement_bouts` / `classify_bout_times` / `get_session_bout_times`, `label_context` (rewarded / unrewarded / cue-no-response / licking / quiet) |
 | `data_loading.py` | Session/unit QC and inclusion filters: `session_quality` / `passes_quality` / `load_session_quality_filter` (lick coverage > 0.90, median movement duration > 0.06 s, from `record.json`), `filter_ephys_units`, `load_units_with_spike_times` |
-| `ephys_utils.py` | `AnalysisConfig`, spike counting (`count_spikes`, `count_spikes_in_window`), `session_offset`, `load_example_session_and_unit`, session bundles, `build_all_counts_df`, `build_trial_features` |
+| `ephys_utils.py` | `AnalysisConfig`, spike counting (`count_spikes`, `count_spikes_in_window`, `binned_counts` / `build_binned_counts_df` for time-resolved counts), `session_offset`, `load_example_session_and_unit`, session bundles, `build_all_counts_df`, `build_trial_features` |
 | `encoding_methods.py` | Generic per-unit encoding — `AnalysisSpec`, `fit_encoding`, OLS/GLM/Spearman/partial |
 | `per_unit_stats_registry.py` | Results store + FDR + cross-analysis `compare`; used by `eph_01/02/03/04/06` |
 | `encoding_plots.py` | Stateless plot functions for encoding results |
