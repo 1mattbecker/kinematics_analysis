@@ -91,8 +91,9 @@ onset − 25 ms; trial-shift null; units primary, leave-one-mouse-out as sensiti
 - **Pre-onset spikes predict onset** in 28/92 units (13 FDR; robust to leaving out any mouse); 22 units show
   movement-locked firing before onset − guard. Movement-driven firing alone does not explain it.
 - **Count over timing.** Count given timing: 27 units; timing given count: 11, at chance with controls. The count
-  model generalises held out in 21/27 count units (median 0.017 bits/trial, small), and survives ±20 ms spike jitter (96%).
-  The sign-aligned lag kernel spans 0–160 ms before the step, so spikes are integrated over ~150 ms.
+  model predicts held-out trials better than time since the cue in 21/27 count units, the timing model in 8/27.
+  Spikes count over the ~150 ms before the step (lag kernel). The spike-jitter test is being rerun: its first
+  version leaked RT into the jittered spikes.
 - **Signs differ by unit** (13 faster, 14 slower; 10 slower in 782394). With reward history, previous RT, drift and
   other units controlled, half remains: count 14 units, median more spikes → earlier (p 0.008); pre-cue firing
   → later (16 units, p 0.002); synchrony → later.

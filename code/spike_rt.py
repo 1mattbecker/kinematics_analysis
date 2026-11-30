@@ -17,10 +17,10 @@ Candidate models and the covariates that stand for them:
 Nulls pair each trial's spikes with another trial's behaviour by a circular shift of the trial order,
 which keeps both series' slow drift and the truncation at onset, and removes only their alignment.
 
-Also: a cue- vs movement-locked Poisson GLM (``cue_move_design``), a count-preserving spike jitter
-(``jitter_spikes``), the accumulator's threshold test and the trigger's fixed-delay test
-(``threshold_delay_stats``), and unit-level summaries with leave-one-mouse-out (``unit_summary``,
-``lomo``). numpy/pandas/scipy only.
+Also: firing rates aligned to the cue and to onset on fast and slow trials (``aligned_rates``), a cue- vs
+movement-locked Poisson GLM (``cue_move_design``), a count-preserving spike jitter with a null jittered the
+same way (``jitter_spikes``, ``jitter_test``), and unit-level summaries with leave-one-mouse-out
+(``unit_summary``, ``lomo``). numpy/pandas/scipy only.
 """
 
 from __future__ import annotations
@@ -398,58 +398,71 @@ def jitter_spikes(spikes: Sequence[np.ndarray], rt: np.ndarray, guard: float, wi
     return out
 
 
-# ── Threshold (accumulator) and fixed-delay (trigger) tests ───────────────────
+def jitter_test(spikes: Sequence[np.ndarray], rt: np.ndarray, guard: float, contrasts: Dict[str, tuple],
+                widths: Sequence[float], *, n_rep: int = 10, n_shift: int = 10, min_shift: int = 20,
+                rng: Optional[np.random.Generator] = None) -> pd.DataFrame:
+    """Contrast statistics after count-preserving jitter (:func:`jitter_spikes`), on the real pairing and on
+    shifted pairings jittered the same way.
 
-def _threshold_delay(spikes, rt, guard):
-    n_before = np.array([np.sum((s >= 0) & (s < r - guard)) for s, r in zip(spikes, rt)], float)
-    first = np.array([s[(s >= 0) & (s < r - guard)][0] if np.any((s >= 0) & (s < r - guard)) else np.nan
-                      for s, r in zip(spikes, rt)])
-    thr = stats.linregress(rt, n_before).slope if np.std(n_before) > 0 else np.nan
-    ok = np.isfinite(first)
-    if ok.sum() >= 20 and np.std(first[ok]) > 0:
-        delay_slope = stats.linregress(first[ok], rt[ok]).slope
-        sd_ratio = np.std(rt[ok] - first[ok]) / np.std(rt[ok])
-    else:
-        delay_slope = sd_ratio = np.nan
-    return thr, delay_slope, sd_ratio, int(ok.sum())
+    Jitter keeps each spike inside its trial's ``[0, rt − guard)``, so wide jitter spreads a trial's spikes
+    over an interval whose length is set by RT, which by itself relates the spikes to RT. Shifted pairings
+    get the same treatment, so ``real − null`` is what survives of the real pairing.
 
-
-def threshold_delay_stats(spikes: Sequence[np.ndarray], rt: np.ndarray, guard: float, *, n_shift: int = 200,
-                          min_shift: int = 20, rng: Optional[np.random.Generator] = None) -> Dict[str, float]:
-    """Accumulator and trigger signatures against the trial-shift null.
-
-    - ``threshold``: slope of the spike count in ``[0, rt − guard)`` on RT. With no effect of spikes on
-      RT it equals the null's (the count grows with the time available); an accumulator with a fixed
-      threshold makes it smaller.
-    - ``delay``: slope of RT on the latency of the first post-cue spike before the cut-off, and the SD of
-      RT − latency relative to the SD of RT, on trials with such a spike. A trigger with a fixed delay
-      makes the slope larger and the SD ratio smaller than the null's, which has the same truncation.
-
-    Returns observed values, null means, two-sided empirical p-values and, for FDR, two-sided normal
-    p-values from the null's mean and SD (``:p_gamma``, named for symmetry with :func:`shift_test`).
+    Returns
+    -------
+    DataFrame, one row per width: each contrast's mean statistic over ``n_rep`` jitters of the real pairing
+    (``<name>``) and over ``n_shift`` jittered shifted pairings (``<name>:null``).
     """
     rng = rng or np.random.default_rng(0)
     n = len(rt)
-    obs = _threshold_delay(spikes, rt, guard)
-    null = np.array([_threshold_delay([spikes[j] for j in (np.arange(n) + k) % n], rt, guard)[:3]
-                     for k in shifts(n, n_shift, min_shift, rng)], float)
-    out = {"n_trials_with_spike": obs[3]}
-    for i, name in enumerate(["threshold_slope", "delay_slope", "delay_sd_ratio"]):
-        v = null[:, i][np.isfinite(null[:, i])] if len(null) else np.array([])
-        out[name] = obs[i]
-        out[f"{name}:null_mean"] = float(v.mean()) if len(v) else np.nan
-        if len(v) and np.isfinite(obs[i]):
-            lo = (1 + np.sum(v <= obs[i])) / (1 + len(v))
-            hi = (1 + np.sum(v >= obs[i])) / (1 + len(v))
-            out[f"{name}:p"] = float(min(1.0, 2 * min(lo, hi)))
-            sd = v.std()
-            out[f"{name}:p_gamma"] = float(2 * stats.norm.sf(abs(obs[i] - v.mean()) / sd)) if sd > 0 else np.nan
-        else:
-            out[f"{name}:p"] = out[f"{name}:p_gamma"] = np.nan
-    return out
+    ks = shifts(n, n_shift, min_shift, rng)
+    rows = []
+    for w in widths:
+        real = [contrast_stats(hazard_design(jitter_spikes(spikes, rt, guard, w, rng), rt, guard), contrasts)
+                for _ in range(n_rep)]
+        null = [contrast_stats(hazard_design(jitter_spikes([spikes[j] for j in (np.arange(n) + k) % n], rt, guard, w, rng),
+                                             rt, guard), contrasts) for k in ks]
+        row = {"width": w}
+        for name in contrasts:
+            row[name] = float(np.mean([r[name] for r in real]))
+            row[f"{name}:null"] = float(np.mean([r[name] for r in null])) if null else np.nan
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 # ── Cue- vs movement-locked firing (Poisson GLM) ──────────────────────────────
+
+RATE_BIN = 0.010
+RATE_CUE_SPAN = (-0.3, 0.5)   # s from the cue
+RATE_MOVE_SPAN = (-0.3, 0.3)  # s from movement onset
+
+
+def aligned_rates(spikes: Sequence[np.ndarray], rt: np.ndarray) -> pd.DataFrame:
+    """Firing rate (Hz) aligned to the cue and to movement onset, on fast and slow trials (split at the
+    median RT).
+
+    Firing tied to the cue lines up across fast and slow trials when aligned to the cue; firing tied to the
+    movement lines up when aligned to onset.
+
+    Returns
+    -------
+    DataFrame with ``align`` ("cue" / "move"), ``rt_group`` ("fast" / "slow"), ``t`` (bin centre, s),
+    ``rate`` and ``median_rt`` (the group's median RT, s).
+    """
+    rt = np.asarray(rt, float)
+    fast = rt <= np.median(rt)
+    rows = []
+    for align, span in [("cue", RATE_CUE_SPAN), ("move", RATE_MOVE_SPAN)]:
+        edges = np.round(np.arange(span[0], span[1] + 1e-9, RATE_BIN), 4)
+        centres = edges[:-1] + RATE_BIN / 2
+        for group, mask in [("fast", fast), ("slow", ~fast)]:
+            idx = np.flatnonzero(mask)
+            counts = sum(np.histogram(spikes[i] - (rt[i] if align == "move" else 0.0), edges)[0] for i in idx)
+            rate = np.asarray(counts, float) / (len(idx) * RATE_BIN)
+            rows.append(pd.DataFrame({"align": align, "rt_group": group, "t": centres, "rate": rate,
+                                      "median_rt": float(np.median(rt[idx]))}))
+    return pd.concat(rows, ignore_index=True)
+
 
 CUE_EDGES = np.round(np.arange(-0.2, 0.6001, 0.02), 3)    # cue kernel pieces (s from the cue)
 MOVE_SPAN = (-0.3, 0.3)       # movement kernel range (s from onset)

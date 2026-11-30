@@ -4,6 +4,19 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-11-30
 
+### `eph_11` made readable
+
+- Sections renamed as the questions they answer, a "how to read" note per figure, effects as % change in the
+  chance of moving, and a §9 answer table.
+- §4: firing on fast and slow trials aligned to the cue and to onset (`srt.aligned_rates`, cached as
+  `rates.parquet`) replaces the GLM kernel plot.
+- §5: one figure (which measures predict onset, alone and with controls; each count unit's direction; how far
+  back spikes count, sign-aligned).
+- §6: the jitter kept spikes inside [0, onset − guard), which by itself relates them to RT (`post` rose to 1.29
+  at ±100 ms); the null is now jittered the same way (`srt.jitter_test`, cache `jitter_v2_guard25.parquet`).
+- T4 (threshold and fixed-delay signatures) removed: a rate difference produces both, so it could not
+  separate count from timing; `srt.threshold_delay_stats` removed.
+
 ### `eph_11` results
 
 - Code Ocean run (92 units, ~10 min); per-unit results copied to `data/for_local/eph_11/` so the analysis cells run

@@ -16,29 +16,8 @@ Results: `docs/readiness_vigor_results.md`. `kin_09` and `eph_10` ran locally on
    onset precede the motor start; (b) decide what `eph_01`–`eph_03` and `eph_08`/`eph_09`'s response-window RT
    encoding means, now that the pre-onset count carries it in ~¼ of units; (c) whether faster- and slower-signed
    count units differ along the `eph_09` axes (with item 3).
-   **`eph_11` changes from the figure review (2026-11-30), to make together:**
-   - All figures: plain titles phrased as the question, a one-line "how to read" under each, effects as % change
-     in the chance of moving per 5 ms, unit directions aligned before averaging.
-   - T1 (§4): replace the kernel plot with cue- and movement-aligned firing rates split by fast / slow RT (example
-     units + population; save per-unit rates on Code Ocean). The kernel's level is not identifiable (only its
-     shape is); say so if any kernel stays. Rewrite the `move_pre` / `move_post` text in plain terms.
-   - T2 (§5): panel 1 (held-out bits / trial) is near zero for most units and should not lead; show instead how
-     much predicted RT differs between trials with few and many spikes. Panel 2: explain "timing pieces"; note the
-     11 units are selected for significance. Panel 3: drop the unaligned red/grey lines or label them as cancelling
-     signs; say the aligned line is positive at 50–200 ms by construction and that the 0–25 ms lags have no guard.
-   - T3 (§6): the jitter reflects spikes inside [0, onset − guard), so wide jitter spreads a trial's spikes evenly
-     over that interval and short-RT trials get denser spikes and an earlier first spike: RT leaks into the jittered
-     spikes. That is why `post` rises to 1.29 and `timing` returns to 1.03 at ±100 ms; with a median interval of
-     ~85 ms it affects ±20–50 ms too. Fix: compare each jittered statistic to a null jittered the same way
-     (jitter within the shifted trial's interval), then rerun on Code Ocean. Until then, withdraw "count keeps 96%
-     at ±20 ms" from the §10 interpretation and `docs/readiness_vigor_results.md`.
-   - T4 (§7): the signatures are not specific. A unit that fires faster on fast trials also has an earlier first
-     spike and fewer spikes per second of waiting, so a rate (count) effect alone moves all three statistics; the
-     14 units with a tighter RT − latency are mostly ones with more spikes → faster (11/14), and only 2 are timing
-     units in T2. Either condition the delay statistics on rate (e.g. latency residual after the pre-onset rate, or
-     trials matched on rate) or present T4 as descriptive and drop it from the model table. Plot each unit's
-     effect (observed − null, with its null range) instead of observed vs null mean, and say in each panel what
-     a threshold / a trigger would look like (trigger: SD ratio far below 1, e.g. 0.3; observed minimum 0.73).
+   **Code Ocean:** pull `wild` and run `eph_11` with `FORCE = False` (computes only `rates.parquet` and
+   `jitter_v2_guard25.parquet`); copy both to `data/for_local/eph_11/`, then fill §6 into the answer.
 3. A3 heterogeneity: RT-coupled units sit in 9/15 mice (751004: 9/9 units). Test whether coupled units differ along
    the `eph_09` axes (waveform, MERFISH, projection).
 4. `kin_04` §6 splits on the first movement's `rewarded`, which marks the lick before a reward delivery (any
