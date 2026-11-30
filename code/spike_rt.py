@@ -286,6 +286,30 @@ def contrast_stats(design: Dict[str, np.ndarray], contrasts: Dict[str, tuple]) -
     return out
 
 
+def gamma_p(obs: float, null: np.ndarray) -> float:
+    """Upper-tail p of ``obs`` under a gamma distribution fitted to ``null`` (shifted to start below its
+    minimum). Continuous, so it can pass FDR when the empirical p sits at its floor of 1 / (n_shift + 1)."""
+    v = np.asarray(null, float)
+    v = v[np.isfinite(v)]
+    if len(v) < 10 or not np.isfinite(obs) or np.std(v) == 0:
+        return np.nan
+    loc = min(v.min(), 0.0) - 1e-6
+    try:
+        a, _, scale = stats.gamma.fit(v - loc, floc=0)
+        return float(stats.gamma.sf(obs - loc, a, scale=scale))
+    except Exception:
+        return np.nan
+
+
+def _null_summary(name: str, obs: float, null: np.ndarray) -> Dict[str, float]:
+    """Null mean and SD, empirical one-sided p (null ≥ observed) and the gamma-fitted p."""
+    v = np.asarray(null, float)
+    if not len(v):
+        return {f"{name}:null_mean": np.nan, f"{name}:null_sd": np.nan, f"{name}:p": np.nan, f"{name}:p_gamma": np.nan}
+    return {f"{name}:null_mean": float(v.mean()), f"{name}:null_sd": float(v.std()),
+            f"{name}:p": float((1 + np.sum(v >= obs)) / (1 + len(v))), f"{name}:p_gamma": gamma_p(obs, v)}
+
+
 def shifts(n: int, n_shift: int, min_shift: int, rng: np.random.Generator) -> np.ndarray:
     """Circular shifts of the trial order, at least ``min_shift`` from 0 either way."""
     allowed = np.arange(min_shift, n - min_shift + 1)
@@ -310,8 +334,8 @@ def shift_test(spike_side: Dict[str, list], rt: np.ndarray, guard: float, contra
 
     Returns
     -------
-    dict with each contrast's statistic, its null mean, a one-sided p (null ≥ observed) and the full
-    model's coefficients; ``n_shift`` used.
+    dict with each contrast's statistic, its null mean and SD, a one-sided empirical p (null ≥ observed),
+    a gamma-fitted p for FDR (:func:`gamma_p`) and the full model's coefficients; ``n_shift`` used.
     """
     rng = rng or np.random.default_rng(0)
 
@@ -326,9 +350,7 @@ def shift_test(spike_side: Dict[str, list], rt: np.ndarray, guard: float, contra
     null = [run((np.arange(n) + k) % n) for k in shifts(n, n_shift, min_shift, rng)]
     out = dict(obs)
     for name in contrasts:
-        nv = np.array([r[name] for r in null])
-        out[f"{name}:null_mean"] = float(nv.mean()) if len(nv) else np.nan
-        out[f"{name}:p"] = float((1 + np.sum(nv >= obs[name])) / (1 + len(nv))) if len(nv) else np.nan
+        out.update(_null_summary(name, obs[name], np.array([r[name] for r in null])))
     out["n_shift"] = len(null)
     return out
 
@@ -403,7 +425,8 @@ def threshold_delay_stats(spikes: Sequence[np.ndarray], rt: np.ndarray, guard: f
       RT − latency relative to the SD of RT, on trials with such a spike. A trigger with a fixed delay
       makes the slope larger and the SD ratio smaller than the null's, which has the same truncation.
 
-    Returns observed values, null means and two-sided p-values.
+    Returns observed values, null means, two-sided empirical p-values and, for FDR, two-sided normal
+    p-values from the null's mean and SD (``:p_gamma``, named for symmetry with :func:`shift_test`).
     """
     rng = rng or np.random.default_rng(0)
     n = len(rt)
@@ -419,21 +442,32 @@ def threshold_delay_stats(spikes: Sequence[np.ndarray], rt: np.ndarray, guard: f
             lo = (1 + np.sum(v <= obs[i])) / (1 + len(v))
             hi = (1 + np.sum(v >= obs[i])) / (1 + len(v))
             out[f"{name}:p"] = float(min(1.0, 2 * min(lo, hi)))
+            sd = v.std()
+            out[f"{name}:p_gamma"] = float(2 * stats.norm.sf(abs(obs[i] - v.mean()) / sd)) if sd > 0 else np.nan
         else:
-            out[f"{name}:p"] = np.nan
+            out[f"{name}:p"] = out[f"{name}:p_gamma"] = np.nan
     return out
 
 
 # ── Cue- vs movement-locked firing (Poisson GLM) ──────────────────────────────
 
 CUE_EDGES = np.round(np.arange(-0.2, 0.6001, 0.02), 3)    # cue kernel pieces (s from the cue)
-MOVE_EDGES = np.round(np.arange(-0.3, 0.3001, 0.02), 3)   # movement kernel pieces (s from onset)
+MOVE_SPAN = (-0.3, 0.3)       # movement kernel range (s from onset)
+MOVE_PIECE = 0.02
 GLM_BIN = 0.010
 
 
-def cue_move_design(spikes: Sequence[np.ndarray], rt: np.ndarray) -> Dict[str, np.ndarray]:
+def move_edges(guard: float) -> np.ndarray:
+    """Movement-kernel piece edges over ``MOVE_SPAN`` with ``−guard`` on an edge, so every piece lies
+    wholly before or wholly after the guard."""
+    k = np.arange(np.ceil((MOVE_SPAN[0] + guard) / MOVE_PIECE - 1e-9), np.floor((MOVE_SPAN[1] + guard) / MOVE_PIECE + 1e-9) + 1)
+    return np.round(-guard + MOVE_PIECE * k, 4)
+
+
+def cue_move_design(spikes: Sequence[np.ndarray], rt: np.ndarray, guard: float) -> Dict[str, np.ndarray]:
     """Spike counts in ``GLM_BIN`` bins from −0.2 to 0.6 s around the cue, with cue-kernel indicators
-    (``cue_k``) and movement-kernel indicators (``move_k``, time from onset) per bin."""
+    (``cue_k``) and movement-kernel indicators (``move_k``, time from onset, edges :func:`move_edges`) per bin."""
+    edges = move_edges(guard)
     edges = np.round(np.arange(CUE_EDGES[0], CUE_EDGES[-1] + 1e-9, GLM_BIN), 4)
     centres = edges[:-1] + GLM_BIN / 2
     y, rel_cue, rel_move = [], [], []
@@ -447,18 +481,20 @@ def cue_move_design(spikes: Sequence[np.ndarray], rt: np.ndarray) -> Dict[str, n
     ci = np.searchsorted(CUE_EDGES, rel_cue, side="right") - 1
     for k in range(len(CUE_EDGES) - 1):
         out[f"cue_{k}"] = (ci == k).astype(float)
-    mi = np.searchsorted(MOVE_EDGES, rel_move, side="right") - 1
-    inside = (rel_move >= MOVE_EDGES[0]) & (rel_move < MOVE_EDGES[-1])
-    for k in range(len(MOVE_EDGES) - 1):
+    mi = np.searchsorted(edges, rel_move, side="right") - 1
+    inside = (rel_move >= edges[0]) & (rel_move < edges[-1])
+    for k in range(len(edges) - 1):
         out[f"move_{k}"] = ((mi == k) & inside).astype(float)
     return out
 
 
-def move_cols(design: Dict[str, np.ndarray], before: Optional[float] = None, after: Optional[float] = None) -> List[str]:
+def move_cols(design: Dict[str, np.ndarray], guard: float, before: Optional[float] = None,
+              after: Optional[float] = None) -> List[str]:
     """Movement-kernel columns whose piece ends at or before ``before`` / starts at or after ``after``."""
+    edges = move_edges(guard)
     cols = []
-    for k in range(len(MOVE_EDGES) - 1):
-        lo, hi = MOVE_EDGES[k], MOVE_EDGES[k + 1]
+    for k in range(len(edges) - 1):
+        lo, hi = edges[k], edges[k + 1]
         if (before is not None and hi <= before + 1e-9) or (after is not None and lo >= after - 1e-9):
             cols.append(f"move_{k}")
     return cols
@@ -477,10 +513,10 @@ def cue_move_stats(spikes: Sequence[np.ndarray], rt: np.ndarray, guard: float, *
     rng = rng or np.random.default_rng(0)
 
     def stat(sp):
-        d = cue_move_design(sp, rt)
+        d = cue_move_design(sp, rt, guard)
         cue = [c for c in d if c.startswith("cue_")]
-        pre = [c for c in move_cols(d, before=-guard) if d[c].any()]
-        post = [c for c in move_cols(d, after=-guard) if d[c].any()]
+        pre = [c for c in move_cols(d, guard, before=-guard) if d[c].any()]
+        post = [c for c in move_cols(d, guard, after=-guard) if d[c].any()]
         X = lambda cols: np.column_stack([d[c] for c in cols])
         _, ll_c = fit_glm(X(cue), d["y"], "poisson")
         _, ll_cp = fit_glm(X(cue + pre), d["y"], "poisson")
@@ -494,19 +530,19 @@ def cue_move_stats(spikes: Sequence[np.ndarray], rt: np.ndarray, guard: float, *
                      for k in shifts(n, n_shift, min_shift, rng)])
     out = {"move_pre": pre_obs, "move_post": post_obs}
     for i, name in enumerate(["move_pre", "move_post"]):
-        v = null[:, i] if len(null) else np.array([])
-        out[f"{name}:null_mean"] = float(v.mean()) if len(v) else np.nan
-        out[f"{name}:p"] = float((1 + np.sum(v >= out[name])) / (1 + len(v))) if len(v) else np.nan
-    for k in range(len(MOVE_EDGES) - 1):
+        out.update(_null_summary(name, out[name], null[:, i] if len(null) else np.array([])))
+    for k in range(len(move_edges(guard)) - 1):
         out[f"mk_{k}"] = mk.get(f"move_{k}", np.nan)
     return out
 
 
 # ── Unit-level summaries ──────────────────────────────────────────────────────
 
-def unit_summary(res: pd.DataFrame, p_col: str, effect_col: Optional[str] = None, alpha: float = 0.05) -> Dict[str, float]:
+def unit_summary(res: pd.DataFrame, p_col: str, effect_col: Optional[str] = None, alpha: float = 0.05,
+                 fdr_col: Optional[str] = None) -> Dict[str, float]:
     """Units significant at ``alpha`` (and by sign of ``effect_col``), binomial test against ``alpha``,
-    units at FDR q < 0.05, and, with ``effect_col``, the median effect and its Wilcoxon p across units."""
+    units at FDR q < 0.05 (BH on ``fdr_col`` if given, else on ``p_col``), and, with ``effect_col``, the
+    median effect and its Wilcoxon p across units."""
     r = res[np.isfinite(res[p_col])]
     p = r[p_col].to_numpy()
     sig = p < alpha
@@ -514,7 +550,9 @@ def unit_summary(res: pd.DataFrame, p_col: str, effect_col: Optional[str] = None
            "sig": int(sig.sum()), "sig_frac": float(sig.mean()) if len(r) else np.nan,
            "binom_p": float(stats.binomtest(int(sig.sum()), len(r), alpha, alternative="greater").pvalue) if len(r) else np.nan}
     from statsmodels.stats.multitest import multipletests
-    out["fdr_sig"] = int(multipletests(p, method="fdr_bh")[0].sum()) if len(r) else 0
+    pf = r[fdr_col].to_numpy(float) if fdr_col is not None and fdr_col in r else p
+    pf = pf[np.isfinite(pf)]
+    out["fdr_sig"] = int(multipletests(pf, method="fdr_bh")[0].sum()) if len(pf) else 0
     if effect_col is not None and len(r):
         e = r[effect_col].to_numpy(float)
         out["sig_pos"] = int((sig & (e > 0)).sum())
@@ -525,9 +563,10 @@ def unit_summary(res: pd.DataFrame, p_col: str, effect_col: Optional[str] = None
     return out
 
 
-def lomo(res: pd.DataFrame, p_col: str, effect_col: Optional[str] = None, alpha: float = 0.05) -> pd.DataFrame:
+def lomo(res: pd.DataFrame, p_col: str, effect_col: Optional[str] = None, alpha: float = 0.05,
+         fdr_col: Optional[str] = None) -> pd.DataFrame:
     """:func:`unit_summary` with each mouse left out in turn (one row per left-out mouse), plus ``all``."""
-    rows = {"all": unit_summary(res, p_col, effect_col, alpha)}
+    rows = {"all": unit_summary(res, p_col, effect_col, alpha, fdr_col)}
     for m in sorted(res["mouse"].unique()):
-        rows[f"−{m}"] = unit_summary(res[res["mouse"] != m], p_col, effect_col, alpha)
+        rows[f"−{m}"] = unit_summary(res[res["mouse"] != m], p_col, effect_col, alpha, fdr_col)
     return pd.DataFrame(rows).T
