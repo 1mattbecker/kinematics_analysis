@@ -4,6 +4,13 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-11-30
 
+### `eph_11` results
+
+- Code Ocean run (92 units, ~10 min); per-unit results copied to `data/for_local/eph_11/` so the analysis cells run
+  locally. Pre-onset spike count predicts onset in 27/92 units (half after behavioural controls), integrated over
+  ~150 ms; spike timing adds little. §5 adds a sign-aligned lag kernel and the held-out gain of the count units; §10
+  interpretation and `docs/readiness_vigor_results.md` written.
+
 ### `eph_11` rebuilt: spike count vs spike timing and RT
 
 - `code/eph_11_spike_count_timing_rt.ipynb` replaces `eph_11_movement_free_rt_encoding`. Designed from the question

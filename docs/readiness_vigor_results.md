@@ -72,8 +72,8 @@ slightly lower (a = −0.05 SD, p = 0.026), but that path carries ~1% of reward'
     spiked in the first 40 ms; that early, cue-timed spike (~30 ms after the cue, 86 ms before movement) adds little
     given the count (3/15). On trials whose window ends before the movement the count no longer tracks RT (0/10).
     So the extra spikes on fast trials come later in the window, around the movement; whether before onset
-    (preparation) or after it (the movement or its feedback) needs movement-aligned spike times (`eph_11` T1–T2, Code Ocean). Best
-    current reading: movement-related, not confirmed. 8 of 15 are 751004's. (A 2026-11-30 version of this note
+    (preparation) or after it (the movement or its feedback) needs movement-aligned spike times; the new `eph_11`
+    (below) finds count before onset − 25 ms predicting onset in 27/92 units. 8 of 15 are 751004's. (A 2026-11-30 version of this note
     called the early spike the source of their RT coding; the joint fit shows it is not.)
   - Positive units keep their coupling without movement (16/21 at p < 0.05, 14 after detrending), but 16 of the 23
     are mouse 782394's, the slowest mouse (median RT 259 ms).
@@ -82,6 +82,22 @@ slightly lower (a = −0.05 SD, p = 0.026), but that path carries ~1% of reward'
 - **`kin_04` §6** split vigor by a lick flag that marks the lick before any reward delivery, not the trial outcome;
   its post-reward comparison should be redone with `earned_reward` (the effect is real: +0.12 SD).
 - **The lag-1 dominance summary in the plan** favours whichever kernel is stronger; the time-constant scan replaces it.
+
+## Spike count vs spike timing (`eph_11`)
+
+`eph_11_spike_count_timing_rt`, Code Ocean 2026-11-30: 92 units, 15 mice. RT as time-to-event; only spikes before
+onset − 25 ms; trial-shift null; units primary, leave-one-mouse-out as sensitivity.
+
+- **Pre-onset spikes predict onset** in 28/92 units (13 FDR; robust to leaving out any mouse); 22 units show
+  movement-locked firing before onset − guard. Movement-driven firing alone does not explain it.
+- **Count over timing.** Count given timing: 27 units; timing given count: 11, at chance with controls. The count
+  model generalises held out in 21/27 count units (median 0.017 bits/trial, small), and survives ±20 ms spike jitter (96%).
+  The sign-aligned lag kernel spans 0–160 ms before the step, so spikes are integrated over ~150 ms.
+- **Signs differ by unit** (13 faster, 14 slower; 10 slower in 782394). With reward history, previous RT, drift and
+  other units controlled, half remains: count 14 units, median more spikes → earlier (p 0.008); pre-cue firing
+  → later (16 units, p 0.002); synchrony → later.
+- **Caveat:** count units 30 / 27 / 17 at guards 0 / 25 / 50 ms. Kernel weights peak at 30–50 ms lags, so the
+  motor start relative to video onset (jaw, EMG) matters for the closest spikes.
 
 ## Fiber photometry (`fip_19`)
 
@@ -107,7 +123,10 @@ independent of reward, whose sign differs between units and animals, so it avera
 1. A3's heterogeneity: RT coupling sits in 9/15 mice, and in 751004 all 9 units. Whether coupled units differ in
    anatomy or projection (MERFISH / projection axes, `eph_09`) is untested.
 2. Rerun the response-window RT encoding (`eph_01`–`eph_03`, `eph_08`) restricted to trials whose window has no
-   movement, or with the window ending at movement onset.
+   movement, or with the window ending at movement onset (`eph_11` shows the pre-onset count carries RT
+   information in ~¼ of units).
+6. `eph_11`: motor onset before video onset (jaw keypoint onset) to settle the 25–50 ms spikes; whether count
+   units of either sign differ in anatomy or waveform.
 3. Run both notebooks on Code Ocean (the numbers above come from local copies of the same inputs).
 4. No-response trials are coded 0 in the reward history, the same as unrewarded choices.
 5. `fip_19`: control time since the previous outcome for pre-cue DA; separate reward history from `Q_sum`; check

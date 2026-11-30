@@ -11,9 +11,11 @@ Results: `docs/readiness_vigor_results.md`. `kin_09` and `eph_10` ran locally on
 `all_counts_df`.
 
 1. Rerun `kin_09` and `eph_10` on Code Ocean (`eph_10` rebuilds `all_counts_df` there).
-2. Run `eph_11_spike_count_timing_rt` on Code Ocean (spike count vs timing vs movement-driven firing, hazard
-   model on spikes before onset). Then decide what `eph_01`–`eph_03` and `eph_08`/`eph_09`'s response-window RT
-   encoding means: their 0–0.2 s / 0–0.5 s windows hold the movement on most trials.
+2. `eph_11` ran on Code Ocean 2026-11-30 (count before onset predicts onset in 27/92 units, timing adds little;
+   results doc). Next: (a) jaw keypoint onset vs tongue onset, to settle whether the spikes 25–50 ms before video
+   onset precede the motor start; (b) decide what `eph_01`–`eph_03` and `eph_08`/`eph_09`'s response-window RT
+   encoding means, now that the pre-onset count carries it in ~¼ of units; (c) whether faster- and slower-signed
+   count units differ along the `eph_09` axes (with item 3).
 3. A3 heterogeneity: RT-coupled units sit in 9/15 mice (751004: 9/9 units). Test whether coupled units differ along
    the `eph_09` axes (waveform, MERFISH, projection).
 4. `kin_04` §6 splits on the first movement's `rewarded`, which marks the lick before a reward delivery (any
