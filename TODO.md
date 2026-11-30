@@ -32,6 +32,13 @@ Results: `docs/readiness_vigor_results.md`. `kin_09` and `eph_10` ran locally on
      ~85 ms it affects ±20–50 ms too. Fix: compare each jittered statistic to a null jittered the same way
      (jitter within the shifted trial's interval), then rerun on Code Ocean. Until then, withdraw "count keeps 96%
      at ±20 ms" from the §10 interpretation and `docs/readiness_vigor_results.md`.
+   - T4 (§7): the signatures are not specific. A unit that fires faster on fast trials also has an earlier first
+     spike and fewer spikes per second of waiting, so a rate (count) effect alone moves all three statistics; the
+     14 units with a tighter RT − latency are mostly ones with more spikes → faster (11/14), and only 2 are timing
+     units in T2. Either condition the delay statistics on rate (e.g. latency residual after the pre-onset rate, or
+     trials matched on rate) or present T4 as descriptive and drop it from the model table. Plot each unit's
+     effect (observed − null, with its null range) instead of observed vs null mean, and say in each panel what
+     a threshold / a trigger would look like (trigger: SD ratio far below 1, e.g. 0.3; observed minimum 0.73).
 3. A3 heterogeneity: RT-coupled units sit in 9/15 mice (751004: 9/9 units). Test whether coupled units differ along
    the `eph_09` axes (waveform, MERFISH, projection).
 4. `kin_04` §6 splits on the first movement's `rewarded`, which marks the lick before a reward delivery (any
