@@ -92,8 +92,17 @@ onset − 25 ms; trial-shift null; units primary, leave-one-mouse-out as sensiti
   movement-locked firing before onset − guard. Movement-driven firing alone does not explain it.
 - **Count over timing.** Count given timing: 27 units; timing given count: 11, at chance with controls. The count
   model predicts held-out trials better than time since the cue in 21/27 count units, the timing model in 8/27.
-  Spikes count over the ~150 ms before the step (lag kernel). The spike-jitter test is being rerun: its first
-  version leaked RT into the jittered spikes.
+  Spikes count over the ~150 ms before the step (lag kernel). Moving spikes by ±10 ms keeps 95% of the count
+  and 96% of the timing effect: no timing code finer than ~20 ms.
+- **Where in the trial.** The cue-evoked burst (0–50 ms) is the same on fast and slow trials; the firing that
+  differs comes 50–200 ms after the cue. The movement-tied firing before onset (22 units) is mostly that burst
+  landing ~80 ms before the movement on fast trials.
+- **Against `eph_01`.** Same units, same signs: of `eph_01`'s 0–0.2 s units (reproduced locally, FDR), 12/21
+  "more spikes → slower" are `eph_11` later-count units and 6/13 "more spikes → faster" are sooner-count units (none
+  with the opposite sign); the T statistics correlate ρ = −0.54. `eph_01`'s baseline encoding matches the pre-cue
+  term (11/17, 5/6). With behavioural controls, 4 of the 21 slower units remain and 3 of the 13 faster ones;
+  the later-count units fall 14 → 5 (10 of 14 in 782394), the sooner ones 13 → 6. `eph_01` §14's latency
+  effect (15 units, later first spike → slower) is a count effect in `eph_11` (6 timing units among them).
 - **Signs differ by unit** (13 faster, 14 slower; 10 slower in 782394). With reward history, previous RT, drift and
   other units controlled, half remains: count 14 units, median more spikes → earlier (p 0.008); pre-cue firing
   → later (16 units, p 0.002); synchrony → later.
