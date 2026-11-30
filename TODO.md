@@ -12,8 +12,8 @@ Results: `docs/readiness_vigor_results.md`. `kin_09` and `eph_10` ran locally on
 
 1. Rerun `kin_09` and `eph_10` on Code Ocean (`eph_10` rebuilds `all_counts_df` there).
 2. Response-window RT encoding (`eph_01`–`eph_03`, `eph_08`/`eph_09`): `eph_11` (local, 2026-11-28) splits
-   `eph_01`'s 0–0.2 s fit. Its negative units (more firing → faster) fire a cue-evoked spike before the movement
-   that goes with faster responses (mostly mouse 751004); its positive units keep their coupling without movement but
+   `eph_01`'s 0–0.2 s fit. Its negative units' (more firing → faster) count tracks RT beyond their early cue-timed
+   spike and only when the movement is in the window (§8's movement-aligned bins decide before vs after onset); its positive units keep their coupling without movement but
    16/23 are one mouse (782394). Still to do: run `eph_11` on Code Ocean (§8 time-resolved cue- and movement-aligned
    fits, §9 `eph_08`'s window ending at
    movement onset vs the published |T_rt|), then decide whether `eph_08`'s waveform-axis figure needs a

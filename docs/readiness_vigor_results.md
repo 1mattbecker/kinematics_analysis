@@ -68,16 +68,16 @@ slightly lower (a = −0.05 SD, p = 0.026), but that path carries ~1% of reward'
   (median r −0.23; −0.22 on trials with RT > 0.2 s). The published response-window RT encoding should be rechecked on movement-free windows.
   `eph_11` (local) does this for `eph_01`'s 0–0.2 s fit (23 positive, 15 negative units, FDR), which `eph_01` §10
   splits into negative units in the early RT range and positive ones in the late range:
-  - Negative units fire a cue-evoked spike ~30 ms after the go cue, 86 ms before the tongue moves (95% before
-    movement onset, timed to the cue more than to the movement). A spike in 0–40 ms, a window that ends before the
-    movement on every trial used, goes with a 14% shorter RT in 11 of 15 of them (none slower). So their RT coding,
-    and `eph_01` §14's earlier first spike on fast trials, are not movement artefacts. On RT ≥ 0.2 s trials their
-    0–0.2 s count stops tracking RT because that subset drops the fast responses the spike predicts; I first read
-    that as movement contamination (2026-11-28), which was wrong. 9 of the 20 units with this early-spike effect
-    are 751004's, and across mice it is not consistent (8/15).
+  - Negative units: their 0–0.2 s count predicts faster responses in 15/15, and still in 14/15 given whether they
+    spiked in the first 40 ms; that early, cue-timed spike (~30 ms after the cue, 86 ms before movement) adds little
+    given the count (3/15). On trials whose window ends before the movement the count no longer tracks RT (0/10).
+    So the extra spikes on fast trials come later in the window, around the movement; whether before onset
+    (preparation) or after it (the movement or its feedback) needs movement-aligned spike times (`eph_11` §8). Best
+    current reading: movement-related, not confirmed. 8 of 15 are 751004's. (A 2026-11-30 version of this note
+    called the early spike the source of their RT coding; the joint fit shows it is not.)
   - Positive units keep their coupling without movement (16/21 at p < 0.05, 14 after detrending), but 16 of the 23
     are mouse 782394's, the slowest mouse (median RT 259 ms).
-  - So the sign flip across RT ranges is two groups of units, largely from two mice. `eph_08`'s 0–0.5 s window is
+  - So the sign flip across RT ranges (`eph_01` §10) is largely two groups of units from two mice. `eph_08`'s 0–0.5 s window is
     movement-free on 4% of trials; its check needs spike times (`eph_11` §8–9, Code Ocean).
 - **`kin_04` §6** split vigor by a lick flag that marks the lick before any reward delivery, not the trial outcome;
   its post-reward comparison should be redone with `earned_reward` (the effect is real: +0.12 SD).

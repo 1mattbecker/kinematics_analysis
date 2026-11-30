@@ -17,8 +17,8 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 - `code/eph_11_movement_free_rt_encoding.ipynb`: `eph_01`'s 0–0.2 s RT fit on trials whose window holds no
   movement (RT ≥ 0.2 s) and on trials where it does, with the pre-cue fit as control for the restricted RT range;
   by mouse; detrended; the first spike after the cue in a window that ends before the movement (2026-11-30). Local
-  result: the negative units (15) fire a cue-evoked spike before the movement that goes with faster responses (11/15,
-  0–40 ms; mostly 751004), so they are not movement artefacts (corrects the first version's reading); the positive
+  result: the negative units' (15) count tracks RT beyond their early cue-timed spike (14/15) and only when the
+  movement is in the window, so it is most likely movement-related (movement-aligned check on Code Ocean); the positive
   units (23) keep their coupling without movement, but 16 are mouse 782394's. Code Ocean sections (not yet run):
   time-resolved fits in 50 ms bins on trials not yet moving, movement-aligned bins, and `eph_08`'s 0–0.5 s fit
   against the rate from the go cue to movement onset.
