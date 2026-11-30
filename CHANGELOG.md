@@ -2,6 +2,19 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-11-30
+
+### `eph_11` rebuilt: spike count vs spike timing and RT
+
+- `code/eph_11_spike_count_timing_rt.ipynb` replaces `eph_11_movement_free_rt_encoding`. Designed from the question
+  of whether more or fewer (or earlier) LC spikes predict when the movement starts: RT as time-to-event, only spikes
+  before onset − 25 ms; five models (reverse, count, timing, tonic, shared cause) and five tests (cue- vs
+  movement-locked GLM, discrete-time hazard with count / timing / tonic / synchrony contrasts, count-preserving
+  jitter, threshold and fixed-delay signatures, behavioural and population controls) against a trial-shift null.
+  Units primary; leave-one-mouse-out and guards 0/50 ms as sensitivity. Code Ocean only; not yet run.
+- `code/spike_rt.py` (`srt`): the machinery. `ephys_utils`: `binned_counts` / `build_binned_counts_df` removed (only
+  the old `eph_11` used them).
+
 ## 2026-11-28
 
 ### Pre-cue DA and NE vs readiness (`fip_19`)
