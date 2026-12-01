@@ -2,6 +2,17 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-01
+
+### Plan for one LC × RT notebook, and spike times for local runs
+
+- `docs/lc_rt_encoding_plan.md`: design of `eph_12_lc_rt_encoding` (not yet built). One rule (a count window is
+  used only on trials whose movement starts after it), one statistic (detrended Spearman r of count and RT with a
+  trial-shift p), units as the level of inference, one section per sub-question (baseline, burst size and timing,
+  time course, direction, effect size and controls, models).
+- `code/export_spikes_for_local.py` (Code Ocean): the filtered units' spike trains on the session clock into
+  `scratch/for_local/eph_spikes/`, so spike analyses can run locally. Not yet run.
+
 ## 2026-11-30
 
 ### `eph_11` made readable
