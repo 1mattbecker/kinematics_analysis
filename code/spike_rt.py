@@ -21,6 +21,12 @@ Also: firing rates aligned to the cue and to onset on fast and slow trials (``al
 movement-locked Poisson GLM (``cue_move_design``), a count-preserving spike jitter with a null jittered the
 same way (``jitter_spikes``, ``jitter_test``), and unit-level summaries with leave-one-mouse-out
 (``unit_summary``, ``lomo``). numpy/pandas/scipy only.
+
+For ``eph_12`` (one rule, one statistic): spike counts in fixed windows relative to the cue
+(``window_counts``, ``first_spike_latency``), the trials a window may use (``eligible``: movement onset
+after window end + guard), the per-unit statistic (``rt_corr``: detrended Spearman r with a circular-shift
+p, optionally given other series), cue-aligned rates cut at each trial's onset − guard (``cue_rates``),
+held-out R² by contiguous folds (``cv_r2``) and a one-line unit-level summary (``summary_line``).
 """
 
 from __future__ import annotations
@@ -583,3 +589,255 @@ def lomo(res: pd.DataFrame, p_col: str, effect_col: Optional[str] = None, alpha:
     for m in sorted(res["mouse"].unique()):
         rows[f"−{m}"] = unit_summary(res[res["mouse"] != m], p_col, effect_col, alpha, fdr_col)
     return pd.DataFrame(rows).T
+
+
+# ── eph_12: one rule, one statistic ───────────────────────────────────────────
+
+GUARD = 0.025                 # s; a window [a, b] is used only on trials with RT >= b + GUARD
+DETREND_WIN = 50              # trials in the running median removed from each series
+MIN_ELIGIBLE = 80             # eligible trials a unit needs for a window
+
+
+def window_counts(spikes: Sequence[np.ndarray], windows: Sequence[tuple]) -> np.ndarray:
+    """Spike counts per trial in each window ``[a, b)`` relative to the cue.
+
+    Parameters
+    ----------
+    spikes : list of ndarray
+        Sorted spike times per trial, relative to the cue (:func:`trial_spikes`).
+    windows : sequence of (a, b)
+        Windows in s from the cue.
+
+    Returns
+    -------
+    ndarray (n_trials, n_windows) of int.
+    """
+    w = np.asarray(windows, float)
+    out = np.empty((len(spikes), len(w)), int)
+    for i, s in enumerate(spikes):
+        out[i] = np.searchsorted(s, w[:, 1], side="left") - np.searchsorted(s, w[:, 0], side="left")
+    return out
+
+
+def first_spike_latency(spikes: Sequence[np.ndarray], window: tuple) -> np.ndarray:
+    """Time of each trial's first spike in ``[a, b)`` relative to the cue; NaN when there is none."""
+    a, b = window
+    out = np.full(len(spikes), np.nan)
+    for i, s in enumerate(spikes):
+        j = np.searchsorted(s, a, side="left")
+        if j < len(s) and s[j] < b:
+            out[i] = s[j]
+    return out
+
+
+def eligible(rt, window_end: float, guard: float = GUARD) -> np.ndarray:
+    """Trials a window ending at ``window_end`` may use: movement onset at or after ``window_end + guard``."""
+    return np.asarray(rt, float) >= window_end + guard - 1e-12
+
+
+def _resid(y: np.ndarray, controls: np.ndarray) -> np.ndarray:
+    """``y`` minus its least-squares fit on ``controls`` (columns) and an intercept."""
+    X = np.column_stack([np.ones(len(y)), controls])
+    return y - X @ np.linalg.lstsq(X, y, rcond=None)[0]
+
+
+def rt_corr(x, log_rt, given=None, *, detrend: bool = True, detrend_win: int = DETREND_WIN,
+            n_shift: int = 1000, min_shift: int = 20, min_trials: int = MIN_ELIGIBLE,
+            rng: Optional[np.random.Generator] = None) -> Dict[str, object]:
+    """The per-unit statistic: Spearman r between a per-trial spike measure and RT.
+
+    Both series are taken in trial order over the eligible trials only (the caller selects them), each
+    minus its ``detrend_win``-trial running median (``su.running_median_detrend``). With ``given``, the
+    ranks of both are residualised on the ranks of each (equally detrended) control first. The p-value
+    is two-sided, from ``n_shift`` circular shifts of the trial order of at least ``min_shift`` trials
+    (``su.rank_corr_shift_null``), which keep each series' autocorrelation.
+
+    Parameters
+    ----------
+    x : array-like
+        Spike count (or first-spike latency) per eligible trial, in trial order.
+    log_rt : array-like
+        log RT of the same trials.
+    given : array-like (n,) or (n, k), optional
+        Controls per trial.
+    detrend : bool
+        Remove the running median (False: raw series, for the robustness check).
+
+    Returns
+    -------
+    dict with ``r`` (r > 0: more spikes / later first spike with a slower response), ``p``, ``n``
+    (trials used) and ``null`` (r at each shift); NaN when fewer than ``min_trials`` trials or a series
+    is constant.
+    """
+    import signal_utils as su
+
+    cols = [np.asarray(x, float), np.asarray(log_rt, float)]
+    if given is not None:
+        g = np.asarray(given, float)
+        cols += list(g.T) if g.ndim == 2 else [g]
+    if detrend:
+        cols = [su.running_median_detrend(c, detrend_win) for c in cols]
+    ok = np.all(np.isfinite(np.column_stack(cols)), axis=1)
+    out = {"r": np.nan, "p": np.nan, "n": int(ok.sum()), "null": np.array([])}
+    if ok.sum() < min_trials:
+        return out
+    ranks = [stats.rankdata(c[ok]) for c in cols]
+    a, b = ranks[0], ranks[1]
+    if len(ranks) > 2:
+        G = np.column_stack(ranks[2:])
+        a, b = _resid(a, G), _resid(b, G)
+    if np.std(a) == 0 or np.std(b) == 0:
+        return out
+    r, p, null = su.rank_corr_shift_null(a, b, n_shift, min_shift, rng)
+    out.update(r=r, p=p, null=null)
+    return out
+
+
+def cue_rates(spikes: Sequence[np.ndarray], edges: np.ndarray, rt: Optional[np.ndarray] = None,
+              guard: Optional[float] = None):
+    """Firing rate (Hz) in bins aligned to the cue, optionally cut at each trial's ``rt − guard``.
+
+    With ``rt`` and ``guard``, a trial contributes to a bin only if the bin ends by its ``rt − guard``,
+    so the rate at each time comes from trials that have not yet moved.
+
+    Returns
+    -------
+    rate : ndarray (n_bins,)
+        NaN where no trial contributes.
+    n : ndarray (n_bins,)
+        Trials contributing to each bin.
+    """
+    edges = np.asarray(edges, float)
+    counts = np.array([np.histogram(s, edges)[0] for s in spikes], float).reshape(len(spikes), len(edges) - 1)
+    if rt is not None and guard is not None:
+        keep = edges[None, 1:] <= (np.asarray(rt, float)[:, None] - guard + 1e-12)
+    else:
+        keep = np.ones_like(counts, bool)
+    n = keep.sum(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rate = np.where(n > 0, (counts * keep).sum(axis=0) / (n * np.diff(edges)), np.nan)
+    return rate, n
+
+
+def cv_r2(y, X, n_folds: int = 5) -> float:
+    """Held-out R² of ordinary least squares (with intercept), ``n_folds`` contiguous blocks of trials.
+
+    Predictions for each block come from a fit on the other blocks; R² = 1 − Σ(y − ŷ)² / Σ(y − ȳ)² over
+    all held-out predictions, so it is negative when the predictors do worse than the mean.
+    """
+    y = np.asarray(y, float)
+    X = np.asarray(X, float).reshape(len(y), -1)
+    fold = np.minimum(np.arange(len(y)) * n_folds // len(y), n_folds - 1)
+    pred = np.empty(len(y))
+    A = np.column_stack([np.ones(len(y)), X])
+    for f in range(n_folds):
+        tr, te = fold != f, fold == f
+        beta = np.linalg.lstsq(A[tr], y[tr], rcond=None)[0]
+        pred[te] = A[te] @ beta
+    return float(1 - np.sum((y - pred) ** 2) / np.sum((y - y.mean()) ** 2))
+
+
+def summary_line(res: pd.DataFrame, label: str, p_col: str = "p", effect_col: str = "r",
+                 alpha: float = 0.05) -> str:
+    """One line for a test across units: units at p < ``alpha`` against chance (binomial), the sign split,
+    FDR, the median r with a Wilcoxon signed-rank p, and the range of the unit count with each mouse left
+    out (:func:`unit_summary`, :func:`lomo`). ``res`` needs ``mouse``, ``p_col`` and ``effect_col``."""
+    from stats_utils import fmt_p
+
+    s = unit_summary(res, p_col, effect_col, alpha)
+    if not s["units"]:
+        return f"{label}: no units"
+    lo = lomo(res, p_col, effect_col, alpha).drop(index="all")
+    lo["sig_frac"] = lo["sig_frac"].astype(float)
+    weakest = str(lo["sig_frac"].idxmin()).lstrip("−")
+    return (f"{label}: {s['sig']}/{s['units']} units at p < {alpha} ({s['sig_frac']:.0%}; chance 5%, "
+            f"binomial p {fmt_p(s['binom_p'])}), {s['sig_pos']} slower / {s['sig_neg']} faster, FDR {s['fdr_sig']}; "
+            f"median r {s['median_effect']:+.3f} (signed-rank p {fmt_p(s['wilcoxon_p'])}); "
+            f"each mouse left out: {lo['sig_frac'].min():.0%}–{lo['sig_frac'].max():.0%} of units "
+            f"(lowest without {weakest}), binomial p up to {fmt_p(lo['binom_p'].max())}")
+
+
+def trial_measures(spikes: Sequence[np.ndarray], windows: Dict[str, tuple],
+                   latency_window: Optional[tuple] = None) -> pd.DataFrame:
+    """Per-trial spike counts in each named window (:func:`window_counts`) and, with ``latency_window``,
+    the first-spike latency in it (column ``latency``; :func:`first_spike_latency`)."""
+    out = pd.DataFrame(window_counts(spikes, list(windows.values())), columns=list(windows))
+    if latency_window is not None:
+        out["latency"] = first_spike_latency(spikes, latency_window)
+    return out
+
+
+def unit_tests(units: Sequence[dict], x: str, end: float, *, given: Sequence[str] = (),
+               keep: Optional[str] = None, guard: float = GUARD, detrend: bool = True, n_shift: int = 1000,
+               min_shift: int = 20, min_trials: int = MIN_ELIGIBLE, seed: int = 0,
+               keep_null: bool = False) -> pd.DataFrame:
+    """:func:`rt_corr` of column ``x`` for every unit, on the trials eligible for a window ending at ``end``.
+
+    Parameters
+    ----------
+    units : list of dict
+        Each with ``session``, ``unit_id``, ``mouse`` and ``trials``: a DataFrame in trial order with
+        ``rt``, ``log_rt``, ``x``, the ``given`` columns and the ``keep`` column.
+    x : str
+        Per-trial measure (a window's count, or ``latency``).
+    end : float
+        End of the window ``x`` was counted in (s from the cue); trials need RT >= ``end + guard``.
+    given : sequence of str
+        Columns to control for (ranks residualised out of both series).
+    keep : str, optional
+        Boolean column: use only these trials as well.
+    seed : int
+        Seed of each unit's shifts, so the same unit, window and trials always give the same p.
+    keep_null : bool
+        Keep each unit's shift-null r values (column ``null``).
+
+    Returns
+    -------
+    DataFrame, one row per unit: ``session``, ``unit_id``, ``mouse``, ``r``, ``p``, ``n``.
+    """
+    rows = []
+    for u in units:
+        d = u["trials"]
+        use = eligible(d["rt"], end, guard)
+        if keep is not None:
+            use &= d[keep].to_numpy(bool)
+        d = d[use]
+        # the rule: no trial used for this window has its movement start before end + guard
+        assert (d["rt"].to_numpy() >= end + guard - 1e-9).all()
+        res = rt_corr(d[x], d["log_rt"], d[list(given)] if given else None, detrend=detrend,
+                      n_shift=n_shift, min_shift=min_shift, min_trials=min_trials, rng=np.random.default_rng(seed))
+        row = {"session": u["session"], "unit_id": u["unit_id"], "mouse": u["mouse"],
+               "r": res["r"], "p": res["p"], "n": res["n"]}
+        if keep_null:
+            row["null"] = res["null"]
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def half_r(x, log_rt, detrend_win: int = DETREND_WIN):
+    """Spearman r on odd and on even trials, after detrending each series over all the trials."""
+    import signal_utils as su
+
+    a = su.running_median_detrend(np.asarray(x, float), detrend_win)
+    b = su.running_median_detrend(np.asarray(log_rt, float), detrend_win)
+    out = []
+    for start in (0, 1):
+        aa, bb = a[start::2], b[start::2]
+        ok = np.isfinite(aa) & np.isfinite(bb)
+        out.append(stats.spearmanr(aa[ok], bb[ok])[0] if np.std(aa[ok]) > 0 else np.nan)
+    return tuple(out)
+
+
+def quantile_means(x, by, n_bins: int = 5):
+    """Mean and SEM of ``x`` in each of ``n_bins`` equal-count bins of ``by`` (lowest ``by`` first).
+
+    Returns
+    -------
+    mean, sem : ndarray (n_bins,)
+    """
+    x, by = np.asarray(x, float), np.asarray(by, float)
+    ok = np.isfinite(x) & np.isfinite(by)
+    bins = np.minimum((stats.rankdata(by[ok], method="ordinal") - 1) * n_bins // ok.sum(), n_bins - 1).astype(int)
+    groups = [x[ok][bins == k] for k in range(n_bins)]
+    return (np.array([g.mean() for g in groups]),
+            np.array([g.std(ddof=1) / np.sqrt(len(g)) if len(g) > 1 else np.nan for g in groups]))

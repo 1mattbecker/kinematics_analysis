@@ -4,6 +4,17 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-12-01
 
+### `eph_12_lc_rt_encoding`: does LC spiking encode RT?
+
+- `code/eph_12_lc_rt_encoding.ipynb`, built from `docs/lc_rt_encoding_plan.md` and run locally on the exported
+  spike trains (92 units, 15 mice). Baseline count vs RT in 26/92 units (robust to every control and to leaving
+  out any mouse); burst size at chance given the first-spike time, burst timing in 20/87 units given the counts
+  (half of it with responses under 90 ms left out); firing after the burst mainly in mouse 782394; LC counts add
+  no held-out R² to reward history and previous RT. `docs/lc_rt_encoding_results.md`.
+- `spike_rt.py`: `window_counts`, `first_spike_latency`, `trial_measures`, `eligible`, `rt_corr`, `unit_tests`,
+  `cue_rates`, `cv_r2`, `half_r`, `quantile_means`, `summary_line` (existing functions unchanged).
+- `export_spikes_for_local.py` run on Code Ocean; its output is in `data/for_local/eph_spikes/` (16 MB).
+
 ### Plan for one LC × RT notebook, and spike times for local runs
 
 - `docs/lc_rt_encoding_plan.md`: design of `eph_12_lc_rt_encoding` (not yet built). One rule (a count window is
@@ -11,7 +22,7 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
   trial-shift p), units as the level of inference, one section per sub-question (baseline, burst size and timing,
   time course, direction, effect size and controls, models).
 - `code/export_spikes_for_local.py` (Code Ocean): the filtered units' spike trains on the session clock into
-  `scratch/for_local/eph_spikes/`, so spike analyses can run locally. Not yet run.
+  `scratch/for_local/eph_spikes/`, so spike analyses can run locally.
 
 ## 2026-11-30
 

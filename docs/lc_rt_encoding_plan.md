@@ -54,8 +54,9 @@ Each section is one sub-question: a figure that shows firing against RT, the sta
 2. **Does baseline firing predict RT?** Baseline count vs RT. Two example units (count by RT quintile), r
    across units with the shift-null distribution behind it, units per mouse.
 3. **Does the size or timing of the go-cue burst predict RT?** Which units have a burst (rate in 0–40 ms
-   above baseline). Size: burst count vs RT, and the same given the baseline count. Timing: latency of the
-   first spike in 0–40 ms vs RT, and the same given the burst count (a larger burst also starts earlier).
+   above baseline). Size: burst count vs RT, the same given the baseline count, and given the first-spike
+   time. Timing: latency of the first spike in 0–40 ms vs RT, and the same given the burst and baseline counts
+   (a larger burst also starts earlier, so each is tested given the other).
    Firing rate by RT tercile aligned to the cue, each trial cut at its own onset − guard.
 4. **When does firing relate to RT?** The same statistic in 50 ms windows stepped by 10 ms from −1 s to
    +250 ms, each window on the trials that have not yet moved. Units × time heat map of r, the share of units
@@ -99,6 +100,7 @@ Vigor (`eph_10`), spike synchrony and the hazard model (`eph_11`), anatomy axes 
 
 ## Files
 
-- `code/eph_12_lc_rt_encoding.ipynb`
+- `code/eph_12_lc_rt_encoding.ipynb` (built 2026-12-01; results in `docs/lc_rt_encoding_results.md`)
+- `code/export_spikes_for_local.py`
 - `code/spike_rt.py`: new functions for windowed counts from the spike table and the per-unit statistic
   (existing functions unchanged)

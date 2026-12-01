@@ -5,6 +5,19 @@ Deferred work items. Newest first. Dates are YYYY-MM-DD. FIP and motion-energy w
 
 ---
 
+## LC × RT (`eph_12_lc_rt_encoding`): open
+
+Results: `docs/lc_rt_encoding_results.md` (2026-12-01).
+
+1. Mouse 782394's slow trials have a second cue-locked wave of firing at 80–250 ms; it carries the after-burst
+   result. Find out what it is (video of those trials, jaw and body movement).
+2. The burst-timing result (later first spike → slower, 20/87 units given the counts) halves with a 50 ms guard.
+   Check it against a jaw-keypoint onset, as for `eph_11` (item 2a below).
+3. Whether the sign of the baseline relation follows the `eph_09` axes (same question as item 3 below).
+4. `eph_11`'s answer says the first-spike time adds nothing beyond the count; `eph_12` §3 finds the opposite in
+   the burst window. Correct `eph_11` §9 and `docs/readiness_vigor_results.md`, or note the difference there.
+5. The exactly-one-spike and 5–25 ms timing checks were run outside the notebook; add them to §3 if kept.
+
 ## Readiness vs vigor: follow-ups (decision 2026-11-28: go, narrower)
 
 Results: `docs/readiness_vigor_results.md`. `kin_09` and `eph_10` ran locally on the real trial tables and cached
