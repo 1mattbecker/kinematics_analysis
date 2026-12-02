@@ -94,15 +94,21 @@ onset − 25 ms; trial-shift null; units primary, leave-one-mouse-out as sensiti
   model predicts held-out trials better than time since the cue in 21/27 count units, the timing model in 8/27.
   Spikes count over the ~150 ms before the step (lag kernel). Moving spikes by ±10 ms keeps 95% of the count
   and 96% of the timing effect: no timing code finer than ~20 ms.
-- **Where in the trial.** The cue-evoked burst (0–50 ms) is the same on fast and slow trials; the firing that
-  differs comes 50–200 ms after the cue. The movement-tied firing before onset (22 units) is mostly that burst
+  Added 2026-12-01: these timing terms are bins of 25 ms and wider from 50 ms after the cue. Inside the cue burst
+  (0–40 ms), `eph_12` §3 finds a later first spike before slower responses in 20/85 units on trials with exactly
+  one spike, so with the count fixed (`docs/lc_rt_encoding_results.md`).
+- **Where in the trial.** The cue-evoked burst (0–50 ms) is the same on fast and slow trials when averaged over
+  units (added 2026-12-01: in 21/90 units the burst count relates to RT, 17 with a larger burst before faster
+  responses and 14 of those in three mice; `eph_12` §3); the firing that differs in the average comes 50–200 ms
+  after the cue. The movement-tied firing before onset (22 units) is mostly that burst
   landing ~80 ms before the movement on fast trials.
 - **Against `eph_01`.** Same units, same signs: of `eph_01`'s 0–0.2 s units (reproduced locally, FDR), 12/21
   "more spikes → slower" are `eph_11` later-count units and 6/13 "more spikes → faster" are sooner-count units (none
   with the opposite sign); the T statistics correlate ρ = −0.54. `eph_01`'s baseline encoding matches the pre-cue
   term (11/17, 5/6). With behavioural controls, 4 of the 21 slower units remain and 3 of the 13 faster ones;
   the later-count units fall 14 → 5 (10 of 14 in 782394), the sooner ones 13 → 6. `eph_01` §14's latency
-  effect (15 units, later first spike → slower) is a count effect in `eph_11` (6 timing units among them).
+  effect (15 units, later first spike → slower) is a count effect in `eph_11` (6 timing units among them);
+  in `eph_12` §3 it holds with the count fixed at one spike.
 - **Signs differ by unit** (13 faster, 14 slower; 10 slower in 782394). With reward history, previous RT, drift and
   other units controlled, half remains: count 14 units, median more spikes → earlier (p 0.008); pre-cue firing
   → later (16 units, p 0.002); synchrony → later.

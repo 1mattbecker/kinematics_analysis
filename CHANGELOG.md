@@ -16,6 +16,10 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
   ordered by median RT. The burst units and the after-burst units are different units in different mice.
 - §4: `SAVE_RT_SORTED = True` writes the RT-sorted firing plot for every mouse and session to
   `FIG_DIR/rt_sorted/` (`by_mouse.png`, `by_session.png`, one file per session with its units).
+- `eph_11` §9 and `docs/readiness_vigor_results.md` carry dated notes where `eph_12` qualifies them: the
+  first-spike time relates to RT inside the burst with the count fixed at one spike (their timing terms are
+  25 ms bins from 50 ms after the cue), and the burst is the same on fast and slow trials only in the average
+  over units.
 - §6 robustness and §7 model tables follow the new tests. `docs/lc_rt_encoding_results.md` rewritten where the
   burst is concerned; plan, `CLAUDE.md` and `TODO.md` updated.
 
