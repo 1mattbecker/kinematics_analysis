@@ -54,19 +54,24 @@ Each section is one sub-question: a figure that shows firing against RT, the sta
 2. **Does baseline firing predict RT?** Baseline count vs RT. Two example units (count by RT quintile), r
    across units with the shift-null distribution behind it, units per mouse.
 3. **Does the size or timing of the go-cue burst predict RT?** Which units have a burst (rate in 0–40 ms
-   above baseline). Size: burst count vs RT, the same given the baseline count, and given the first-spike
-   time. Timing: latency of the first spike in 0–40 ms vs RT, and the same given the burst and baseline counts
-   (a larger burst also starts earlier, so each is tested given the other).
+   above baseline). Size: burst count vs RT on all eligible trials (trials with no spike included), spike or
+   no spike, and the count given the baseline count. Timing: latency of the first spike in 0–40 ms vs RT, and
+   the same on trials with exactly one spike (count fixed). The count is not tested given the first-spike time:
+   with about one spike per trial the count, the presence of a spike and its time are readings of one response
+   (revised 2026-12-01).
    Firing rate by RT tercile aligned to the cue, each trial cut at its own onset − guard.
 4. **When does firing relate to RT?** The same statistic in 50 ms windows stepped by 10 ms from −1 s to
    +250 ms, each window on the trials that have not yet moved. Units × time heat map of r, the share of units
    at p < 0.05 per window against 5%, and the number of trials and units left in each window. A second panel:
    all trials sorted by RT, firing aligned to the cue, onset drawn, which shows whether any firing follows the
    movement instead of the cue. No movement-aligned correlation: aligned to onset, the cue burst sits at −RT,
-   which relates firing to RT by construction.
+   which relates firing to RT by construction. The RT-sorted plot per mouse and per session is written to
+   `FIG_DIR/rt_sorted/` with `SAVE_RT_SORTED = True`.
 5. **Which units fire more before fast responses and which before slow ones?** Is the sign a property of the
    unit: r from odd vs even trials; r in one epoch vs another. Is it graded: count by RT decile for each sign,
-   with the sign taken from the other half of the trials. Who the units are: per mouse, session median RT,
+   with the sign taken from the other half of the trials. Baseline and burst in the same units: each count
+   alone and given the other (two 3 × 3 grids of units, a per-unit plot, the two counts across trials). Who the
+   units are: per mouse, session median RT,
    baseline rate, burst size, opto-tag, CCF position by sign.
 6. **How much of RT does LC firing predict, and what survives controls?** Held-out R² of log RT (5
    contiguous folds) from baseline count, burst count, both, behavioural covariates (reward history, previous

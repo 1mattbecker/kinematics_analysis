@@ -4,12 +4,27 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-12-01
 
+### `eph_12`: burst reading corrected; baseline × burst; RT-sorted firing per session
+
+- §3 no longer tests the burst count given the first-spike time. That test left out the trials with no spike in
+  0–40 ms (30% of trials), where the relation is, and the conclusion drawn from it ("burst size at chance") was
+  wrong. §3 now has the count on all trials, spike or no spike, the count given baseline, the first-spike time,
+  and the first-spike time on trials with exactly one spike, plus each unit's RT on no-spike vs spike trials by
+  mouse. 21/90 units (17 with a larger burst before faster responses), 14 of the 17 in three mice.
+- §5 gains "Baseline and burst in the same units" (each count alone and given the other: two grids of units, a
+  per-unit plot, the two counts across trials, a table of the units) and units per mouse and epoch with the mice
+  ordered by median RT. The burst units and the after-burst units are different units in different mice.
+- §4: `SAVE_RT_SORTED = True` writes the RT-sorted firing plot for every mouse and session to
+  `FIG_DIR/rt_sorted/` (`by_mouse.png`, `by_session.png`, one file per session with its units).
+- §6 robustness and §7 model tables follow the new tests. `docs/lc_rt_encoding_results.md` rewritten where the
+  burst is concerned; plan, `CLAUDE.md` and `TODO.md` updated.
+
 ### `eph_12_lc_rt_encoding`: does LC spiking encode RT?
 
 - `code/eph_12_lc_rt_encoding.ipynb`, built from `docs/lc_rt_encoding_plan.md` and run locally on the exported
   spike trains (92 units, 15 mice). Baseline count vs RT in 26/92 units (robust to every control and to leaving
-  out any mouse); burst size at chance given the first-spike time, burst timing in 20/87 units given the counts
-  (half of it with responses under 90 ms left out); firing after the burst mainly in mouse 782394; LC counts add
+  out any mouse); burst size at chance given the first-spike time (withdrawn the same day, see above), burst
+  timing in 20/87 units given the counts; firing after the burst mainly in mouse 782394; LC counts add
   no held-out R² to reward history and previous RT. `docs/lc_rt_encoding_results.md`.
 - `spike_rt.py`: `window_counts`, `first_spike_latency`, `trial_measures`, `eligible`, `rt_corr`, `unit_tests`,
   `cue_rates`, `cv_r2`, `half_r`, `quantile_means`, `summary_line` (existing functions unchanged).

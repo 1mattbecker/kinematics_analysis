@@ -11,12 +11,16 @@ Results: `docs/lc_rt_encoding_results.md` (2026-12-01).
 
 1. Mouse 782394's slow trials have a second cue-locked wave of firing at 80–250 ms; it carries the after-burst
    result. Find out what it is (video of those trials, jaw and body movement).
-2. The burst-timing result (later first spike → slower, 20/87 units given the counts) halves with a 50 ms guard.
-   Check it against a jaw-keypoint onset, as for `eph_11` (item 2a below).
+2. The burst relations (count: 21/90 units; first-spike time on one-spike trials: 20/85) come before a video
+   onset 65 ms or more after the cue. Check them against a jaw-keypoint onset, as for `eph_11` (item 2a below).
 3. Whether the sign of the baseline relation follows the `eph_09` axes (same question as item 3 below).
-4. `eph_11`'s answer says the first-spike time adds nothing beyond the count; `eph_12` §3 finds the opposite in
-   the burst window. Correct `eph_11` §9 and `docs/readiness_vigor_results.md`, or note the difference there.
-5. The exactly-one-spike and 5–25 ms timing checks were run outside the notebook; add them to §3 if kept.
+4. `eph_11`'s answer says the first-spike time adds nothing beyond the count; in `eph_12` §3 it relates to RT
+   with the count fixed at one spike. Correct `eph_11` §9 and `docs/readiness_vigor_results.md`, or note the
+   difference there.
+5. The burst relation is in three mice (751004, 784806, 751181) and the after-burst relation in a fourth
+   (782394). What differs between these mice and the other eleven (task stage, RT range, recording site)?
+6. How much of the trial-to-trial RT variation the first-spike time follows (slope of neural latency on RT;
+   DiCarlo & Maunsell 2005), as a measure of cue-locked vs movement-locked firing.
 
 ## Readiness vs vigor: follow-ups (decision 2026-11-28: go, narrower)
 

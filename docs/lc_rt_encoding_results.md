@@ -16,10 +16,11 @@ slower response. Units at p < 0.05 are counted against the 5% expected by chance
 | Question | Result |
 |---|---|
 | Baseline firing (−1 to 0 s) | 26/92 units (18 more spikes → slower, 8 → faster; 20 after FDR). 20–32% of units with any one mouse left out. Unchanged without pre-cue tongue movement (28/87), with reward history and previous RT removed (25/92), and without detrending (28/92). |
-| Burst size (count in 0–40 ms) | 21/90 units, 17 with a larger burst before faster responses. Given the baseline count 13/90, and 7% (chance) without mouse 751004. Given the time of the first spike 3/87 (chance). |
-| Burst timing (first spike in 0–40 ms) | 23/87 units, 17 with a later first spike before slower responses. Given the burst and baseline counts 20/87 (18 later → slower), 16–27% with any one mouse left out, in 11 mice. With a 50 ms guard (RT ≥ 90 ms) 9/71, and 5–16% with one mouse left out. |
+| Burst size (count in 0–40 ms; none on 30% of trials, one on 55%, two or more on 15%) | 21/90 units, 17 with a larger burst before faster responses; 16–28% with any one mouse left out. Spike or no spike in the window gives the same (20/90, 19 faster; 20/75 with a 50 ms guard). Given the baseline count 13/90, and 7% (chance) without mouse 751004. The effect is in three mice: median RT on trials with no spike against trials with a spike is +19% in 751004, +15% in 784806 and +12% in 751181, and between −12% and +7% in the other twelve (all units, none selected). |
+| Burst timing (first spike in 0–40 ms) | 23/87 units, 17 with a later first spike before slower responses. On trials with exactly one spike, where the count is fixed, 20/85 (17 later → slower), 17–28% with any one mouse left out, 23/85 with reward history and previous RT removed, 13/56 with a 50 ms guard. |
+| Baseline and burst in the same units | Of the 17 units with a larger burst before faster responses, 13 also fire more at baseline before slower responses (4 mice). Across trials a higher baseline count goes with a smaller burst (median r −0.27 in these units, −0.16 in all 90, below 0 in 78). With each count tested given the other, 10 of the 17 keep the burst relation, 11 a baseline relation and 8 both (7 of 751004's units and 1 of 784806's). Over all units, baseline given the burst count is unchanged (26/90, 22–32% with a mouse left out). |
 | Time course (50 ms windows) | About 10% of units per window through the whole second before the cue, mostly more spikes → slower, with no particular time. Windows on the burst are mostly more spikes → faster. After 100 ms the share is 30%, and 6% without mouse 782394. The 40–100 ms epoch: 18/62 units, 11 of them 782394's. |
-| Direction | A unit's baseline r repeats between odd and even trials (Spearman +0.65 across units). Across units, baseline r and burst r are anticorrelated (−0.47). Signs cluster by mouse: 751004 has 9 of the 18 baseline-slower units (all its units), 782394 has 4 of the 8 baseline-faster and 11 of the 13 after-burst-slower units. Firing rate, opto-tag and CCF position do not separate the signs. |
+| Direction | A unit's baseline r repeats between odd and even trials (Spearman +0.65 across units). Across units, baseline r and burst r are anticorrelated (−0.47). Two sets of units do not overlap: the 17 with a larger burst before faster responses (6 mice; 14 of them in 751004, 784806 and 751181) and the 13 with more firing after the burst before slower responses (3 mice; 11 in 782394, from both of its sessions). None of the 15 burst units tested after the burst is in the second set, none of the 13 is at p < 0.05 in the burst test, and no mouse has units of both kinds. Firing rate, opto-tag and CCF position do not separate the signs. |
 | Size of the effect | Held-out R² of detrended log RT from a unit's baseline and burst counts has a median below 0 (above 0 in 21/92 units). Reward history and previous RT give 0.17; adding the LC counts changes it by −0.003 per unit and −0.006 per session with all units. In the units at p < 0.05, r² is 3–4%. |
 
 ## What this supports
@@ -28,19 +29,28 @@ slower response. Units at p < 0.05 are counted against the 5% expected by chance
    stable within a unit, survives every control in the notebook and does not depend on any one mouse. It is
    small, and its sign differs between units (more firing before slower responses in two thirds of them), so
    the firing rate averaged over units does not differ between fast and slow trials.
-2. **The burst relates to RT through its timing.** The spike count adds nothing once the time of the first spike
-   is known, and the timing relation holds on trials with exactly one spike in the window (20/85, a check outside
-   the notebook). It weakens by half when responses faster than 90 ms are left out, so it rests on the fastest
-   responses. In the units that show it, RT is about 1% longer per ms of first-spike delay, close to 1 ms per ms
-   at the median RT (outside the notebook; these units were selected for the relation, so the size is biased
-   upward). A delay shared by LC and the motor response, such as when the cue is registered, would give this
-   pattern; so would firing tied to the start of very fast movements. The data do not separate the two.
-3. **Firing between the burst and the movement relates to RT mainly in one mouse.** 782394's slow trials have a
+2. **A weaker or later response to the cue goes with a slower RT, in a minority of units concentrated in three
+   mice.** With about one spike in the window, the count, whether there is a spike at all and the time of the
+   first spike are three readings of one response, and the notebook does not rank them against each other. The
+   count relates to RT on all trials (trials with no spike are the slow ones), and the first-spike time relates
+   to RT with the count fixed at one spike, so timing carries something the count does not. In the units that
+   show it, RT is about 1% longer per ms of first-spike delay, close to 1 ms per ms at the median RT (outside
+   the notebook; these units were selected for the relation, so the size is biased upward). A delay shared by
+   LC and the motor response, such as when the cue is registered, would give this pattern; so would firing tied
+   to the start of very fast movements. The data do not separate the two.
+3. **In the units with the burst relation, baseline and burst are partly one axis.** They fire more before the
+   cue and less to the cue on slow trials, the pattern of high tonic and small phasic firing. In 751004 most
+   units keep both relations when each is tested given the other; in the other mice the burst relation is not
+   separable from the baseline one.
+4. **Firing between the burst and the movement relates to RT mainly in one mouse.** 782394's slow trials have a
    second, cue-locked wave of firing at about 80–250 ms, followed by firing below the pre-cue rate until the
-   movement. What that wave is has not been checked.
-4. **LC firing is not only following the movement.** All three epochs before onset relate to RT in more units
+   movement. It is in both of its sessions (consecutive days; 5 of 9 and 6 of 7 units at p < 0.05) and visible in
+   most single units of the second. What that wave is has not been checked. 751769, the next slowest mouse (9
+   units tested), has no unit with this relation. The same plot for every mouse and session is in
+   `data/figures/eph_12_lc_rt_encoding/rt_sorted/` (`SAVE_RT_SORTED = True` in the notebook).
+5. **LC firing is not only following the movement.** All three epochs before onset relate to RT in more units
    than chance, and the RT-sorted firing shows no band following movement onset on slow trials.
-5. **Reward history does not explain the unit counts, and LC adds no prediction beyond it.** The units stay
+6. **Reward history does not explain the unit counts, and LC adds no prediction beyond it.** The units stay
    with reward history and previous RT removed, but those two covariates predict RT far better than any unit,
    and adding LC counts does not improve the prediction.
 
@@ -49,8 +59,8 @@ slower response. Units at p < 0.05 are counted against the 5% expected by chance
 - `eph_10` (pre-cue coupling in 26/90 units on trials without movement, 22 slower) is reproduced.
 - `eph_11` (count before onset in 27/92 units; the slower-signed ones mostly in 782394) agrees with the
   after-burst result here.
-- `eph_11` concluded that the time of the first spike adds nothing beyond the count. Here the direct test gives
-  the opposite within the burst window. `eph_11`'s timing terms were 25 ms and wider bins inside the hazard
+- `eph_11` concluded that the time of the first spike adds nothing beyond the count. Here the first-spike time
+  relates to RT with the count fixed at one spike. `eph_11`'s timing terms were 25 ms and wider bins inside the hazard
   model; the first-spike time varies by about 7 ms across trials. `eph_01` §14's latency result (15 units,
   later first spike → slower) agrees with the result here.
 - `eph_01`'s 0–0.2 s count mixes the burst, the firing after it and the movement, which is why its signs split
@@ -60,8 +70,12 @@ slower response. Units at p < 0.05 are counted against the 5% expected by chance
 
 - Signs cluster by mouse, so a unit type and a mouse cannot be told apart with these recordings.
 - The held-out R² uses counts only; the first-spike time is not in it.
-- Burst timing given the counts uses rank residuals; the exactly-one-spike check and the 5–25 ms check
-  (15/82 units) are outside the notebook.
+- The count is not tested given the first-spike time: that test leaves out the trials with no spike, and among
+  the rest a late first spike leaves less of the window for a second. An earlier version of this document
+  concluded from it that burst size adds nothing (3/87); that conclusion is withdrawn.
+- The burst relation and the after-burst relation sit in different mice with different RT ranges (medians
+  97–172 ms against 313 ms), so unit type, mouse and RT range cannot be told apart.
+- The first-spike check restricted to 5–25 ms (15/82 units) is outside the notebook.
 - These are correlations in time order. Whether LC firing changes RT needs stimulation.
 
 ## Open
