@@ -4,6 +4,14 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-12-01
 
+### `eph_12`: firing by RT in ms, aligned to the cue and to movement onset (files only)
+
+- With `SAVE_RT_SORTED = True`, §4's file cell also writes `FIG_DIR/rt_ms/`: fixed RT rows in ms (50–80 … 700–1000,
+  log-spaced) instead of percentiles, each as a cue-aligned and an onset-aligned panel, colour log2(rate ÷ the
+  unit's pre-cue rate) centred on the pre-cue rate; `by_mouse.png`, `by_session.png`, one file per session with
+  its units, and `slice_<lo>_<hi>.png` with every unit that has ≥ 15 trials at 220–320, 320–470 and 470–700 ms,
+  grouped by mouse. Nothing new is drawn in the notebook.
+
 ### `eph_12`: burst reading corrected; baseline × burst; RT-sorted firing per session
 
 - §3 no longer tests the burst count given the first-spike time. That test left out the trials with no spike in
