@@ -2,6 +2,15 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-02
+
+### `eph_12` §8: RT to the first lick instead of the first movement
+
+- The main tests (baseline, burst count, spike or no spike, first-spike time on one-spike trials, after the
+  burst) with log first-lick RT (`lick_latency`, the lickometer contact) on the same trials and windows, and with
+  trials chosen by the lick. Every relation weakens: about half the units remain for the burst and after-burst
+  tests, 20/92 for baseline (25/92 with first movement); 5–8 units per test keep p < 0.05. Results doc updated.
+
 ## 2026-12-01
 
 ### `eph_12`: firing by RT in ms, aligned to the cue and to movement onset (files only)

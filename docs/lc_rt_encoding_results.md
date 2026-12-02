@@ -23,6 +23,8 @@ slower response. Units at p < 0.05 are counted against the 5% expected by chance
 | Direction | A unit's baseline r repeats between odd and even trials (Spearman +0.65 across units). Across units, baseline r and burst r are anticorrelated (−0.47). Two sets of units do not overlap: the 17 with a larger burst before faster responses (6 mice; 14 of them in 751004, 784806 and 751181) and the 13 with more firing after the burst before slower responses (3 mice; 11 in 782394, from both of its sessions). None of the 15 burst units tested after the burst is in the second set, none of the 13 is at p < 0.05 in the burst test, and no mouse has units of both kinds. Firing rate, opto-tag and CCF position do not separate the signs. |
 | Size of the effect | Held-out R² of detrended log RT from a unit's baseline and burst counts has a median below 0 (above 0 in 21/92 units). Reward history and previous RT give 0.17; adding the LC counts changes it by −0.003 per unit and −0.006 per session with all units. In the units at p < 0.05, r² is 3–4%. |
 
+| RT to the first lick (§8) | The first lick (lickometer contact; the task's choice time) comes a median 101 ms after the first movement on video, bimodally: within 30 ms on 31% of trials (the first movement is the lick) and about 150–250 ms later on most others (a movement before the lick). The two RTs correlate +0.47 per session after detrending. On the same trials and windows, with log first-lick RT: baseline 20/92 (first movement 25/92), burst count 11/90 (21/90), spike or no spike 12/90 (20/90), first-spike time on one-spike trials 11/84 (19/84), after the burst 8/62 (17/62). Of the units at p < 0.05 with first-movement RT, 5–8 per test stay at p < 0.05 with the same sign. Per unit, r with lick RT is mostly the same sign and smaller; the first-spike-time relation loses its sign (16 slower → 5 slower, 6 faster). Choosing trials by the lick instead (lickometer only) gives similar counts. |
+
 ## What this supports
 
 1. **Pre-cue firing rate carries the most robust relation to RT.** It is present in about a quarter of units, is
@@ -67,6 +69,10 @@ slower response. Units at p < 0.05 are counted against the 5% expected by chance
   by RT range.
 
 ## Limits
+
+- Measured to the first lick, every relation is weaker; the burst relations and the after-burst relation about
+  halve, the baseline relation least. RT measured from video is needed to see them at the strength reported
+  here.
 
 - Signs cluster by mouse, so a unit type and a mouse cannot be told apart with these recordings.
 - The held-out R² uses counts only; the first-spike time is not in it.
