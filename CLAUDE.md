@@ -4,6 +4,20 @@ This file tells Claude Code about this project. Read it at the start of every se
 
 ---
 
+## How we work together (DA/NE movement work, branch `remote/dane-movement`)
+
+Matt drives the analytic decisions. Claude implements them and makes its own choices visible.
+
+- **Small steps.** Do one thing, show the output, stop for direction.
+- **Show figures.** Save each figure as a PNG under `scratch/dane/<module>/` and send it into the
+  conversation (SendUserFile, `display: "render"`); tables as a short markdown table in the reply.
+- **New question: raw first.** Show raw counts and distributions before any model.
+- **Never drop data silently.** Report n before and after every filter (sessions, mice, sites, trials).
+- **Alternative explanations.** With each result, one line on what else could explain it.
+- **End every analysis response with "Choices I made":** each choice Matt didn't specify
+  (exclusions, windows, thresholds, censoring, model terms), the main alternative, and whether it
+  likely matters.
+
 ## Project overview
 
 Tongue kinematics analysis pipeline for dynamic foraging behavior videos in head-fixed mice.
