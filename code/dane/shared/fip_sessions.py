@@ -1,0 +1,275 @@
+"""Read selected sessions onto one uniform grid: FIP channels, trials, licks and motion energy.
+
+Discovery is shared (:mod:`shared.selection`); this module only reads. Given a selection
+of the session table (rows ``ses_idx, subject_id, channel``), it opens each session's folder
+``<root>/<subject>/<ses_idx>/`` (the layout ``load_nwb_list`` and
+:func:`shared.selection.session_table_from_asset` use) and reads only:
+
+* ``df_fip``: ``timestamps, data, event`` -- the ``data`` column (dF/F), never ``data_z`` /
+  ``data_z_norm``;
+* ``df_trials``: :data:`TRIAL_COLS`;
+* ``df_events``: the lick rows (``left_lick_time``, ``right_lick_time``).
+
+The grid and the z-score window
+-------------------------------
+Every channel of a session is interpolated onto one ``fs``-Hz grid and z-scored over that grid.
+``window`` sets the grid:
+
+``"stored"`` (default)
+    The rows the asset stores (about 1 s before the first go cue to about the last go cue),
+    clipped so the grid never runs past the data: no padded edges. The grid keeps the
+    first go cue on a sample.
+``(pre_s, post_s)``
+    ``pre_s`` before the first go cue to ``post_s`` after the last, filled by ``np.interp``,
+    which holds the first / last stored value constant past the data. This reproduces the
+    ``movement-da-ne`` notebooks' grid (``(5.0, 10.0)``) and is kept for checks against them.
+
+Records
+-------
+:func:`load_sessions` returns one dict per session::
+
+    ses_idx, subject_id, path, fs, t0, n, window
+    channels       selected channels found in df_fip (cfg.fip_key spelling)
+    missing_channels  selected channels not in df_fip (e.g. an ME channel from add_channel)
+    dff            {channel: dF/F on the grid}   (float32)
+    z              {channel: dF/F z-scored over the grid}
+    trials         df_trials[TRIAL_COLS present]
+    licks          sorted lick times (s, session clock)
+    lick_events    the lick rows of df_events (timestamps, event)
+    me_status      "ok", or why there is no ME ("not requested", the screen's reason, ...)
+    me             ME on the grid, scale ``me_norm`` (None without ME)
+    me_raw         binned raw ME (None without ME)
+    me_onsets      ME onset times, s (None without ME)
+
+Sample ``i`` sits at ``t0 + i / fs`` on the session clock (s from the first go cue).
+"""
+
+from __future__ import annotations
+
+import os
+import pickle
+from pathlib import Path
+from typing import Iterable, List, Optional, Sequence, Tuple, Union
+
+import numpy as np
+import pandas as pd
+import pyarrow.parquet as pq
+
+from shared import config as cfg
+from shared import motion_energy as me_mod
+from shared import signal as su
+
+__all__ = ["TRIAL_COLS", "LICK_EVENTS", "session_paths", "load_sessions", "load_report"]
+
+#: Trial columns read from ``df_trials`` (those present). ``goCue_start_time_raw`` places ME
+#: on the session clock.
+TRIAL_COLS = [
+    "trial", "goCue_start_time_in_session", "goCue_start_time_raw",
+    "reward_outcome_time_in_session", "animal_response", "earned_reward",
+]
+
+#: ``df_events['event']`` values that are licks.
+LICK_EVENTS = ("left_lick_time", "right_lick_time")
+
+Window = Union[str, Tuple[float, float]]
+
+
+# --------------------------------------------------------------------------------------
+# folders
+# --------------------------------------------------------------------------------------
+def session_paths(selection: pd.DataFrame, roots: Union[str, Iterable[str]]) -> pd.DataFrame:
+    """Folder of every session in ``selection``: ``ses_idx, subject_id, path``.
+
+    ``roots`` is one asset root or several (e.g. two older builds). ``path`` is NaN for a
+    session found under no root; a session found under more than one root raises.
+    """
+    roots = [roots] if isinstance(roots, (str, Path)) else list(roots)
+    ses = selection[["ses_idx", "subject_id"]].drop_duplicates("ses_idx")
+    paths = []
+    for s, subj in zip(ses["ses_idx"], ses["subject_id"]):
+        hits = [os.path.join(r, str(subj), s) for r in roots
+                if os.path.exists(os.path.join(r, str(subj), s, "df_fip.parquet"))]
+        if len(hits) > 1:
+            raise ValueError(f"{s} is under more than one root: {hits}")
+        paths.append(hits[0] if hits else np.nan)
+    return ses.assign(path=paths).reset_index(drop=True)
+
+
+# --------------------------------------------------------------------------------------
+# one session
+# --------------------------------------------------------------------------------------
+def _grid(traces: dict, cues: np.ndarray, fs: float, window: Window) -> Tuple[float, np.ndarray]:
+    """``(t0, t)``: start and sample times of the session grid."""
+    if isinstance(window, str):
+        if window != "stored":
+            raise ValueError(f"window must be 'stored' or (pre_s, post_s), not {window!r}")
+        lo = max(t[0] for t, _ in traces.values())
+        hi = min(t[-1] for t, _ in traces.values())
+        c0 = float(cues.min())
+        eps = 1e-6
+        t0 = c0 + np.ceil((lo - c0) * fs - eps) / fs
+        n = int(np.floor((hi - t0) * fs + eps)) + 1
+        return float(t0), t0 + np.arange(n) / fs
+    pre_s, post_s = window
+    t0 = float(cues.min() - pre_s)
+    # built as the notebooks built it, so the interpolated values match them exactly
+    return t0, np.arange(t0, float(cues.max() + post_s), 1.0 / fs)
+
+
+def _read_one(ses_idx, subject_id, path, channels, fs, window, trial_cols, me_root, camera,
+              me_norm, onset_fs, me_ok) -> dict:
+    fip = pd.read_parquet(os.path.join(path, "df_fip.parquet"),
+                          columns=["timestamps", "data", "event"])
+    trials_file = os.path.join(path, "df_trials.parquet")
+    present = set(pq.ParquetFile(trials_file).schema_arrow.names)
+    trials = pd.read_parquet(trials_file, columns=[c for c in trial_cols if c in present])
+    events = pd.read_parquet(os.path.join(path, "df_events.parquet"),
+                             columns=["timestamps", "event"])
+
+    recorded = set(fip["event"].unique())
+    found = [c for c in channels if c in recorded]
+    traces = {}
+    for ch in found:
+        g = fip[fip["event"] == ch].sort_values("timestamps")
+        g = g[np.isfinite(g["data"])]
+        traces[ch] = (g["timestamps"].to_numpy(), g["data"].to_numpy())
+
+    cues = trials["goCue_start_time_in_session"].dropna().to_numpy()
+    t0, t = _grid(traces, cues, fs, window)
+    n = len(t)
+    dff = {ch: np.interp(t, tt, yy).astype(np.float32) for ch, (tt, yy) in traces.items()}
+
+    lick_events = events[events["event"].isin(LICK_EVENTS)]
+    rec = dict(
+        ses_idx=ses_idx, subject_id=str(subject_id), path=path, fs=fs, t0=t0, n=n,
+        window=window, channels=found, missing_channels=[c for c in channels if c not in recorded],
+        dff=dff, z={ch: su.zscore(x) for ch, x in dff.items()},
+        trials=trials.reset_index(drop=True),
+        licks=np.sort(lick_events["timestamps"].to_numpy()), lick_events=lick_events,
+        me_status="not requested", me=None, me_raw=None, me_onsets=None,
+    )
+    if me_root is None:
+        return rec
+    if ses_idx not in me_ok:
+        rec["me_status"] = _me_reason(ses_idx, me_root, camera)
+        return rec
+    t_me, y, _ = me_mod.motion_energy_to_session(ses_idx, trials, me_root, camera=camera)
+    rec["me"], rec["me_raw"] = me_mod.me_on_grid(t_me, y, t0, fs, n, me_norm)
+    if onset_fs is not None:
+        rec["me_onsets"] = me_mod.me_onsets(t_me, y, t0, fs, n, onset_fs)
+    rec["me_status"] = "ok"
+    return rec
+
+
+def _me_reason(ses_idx: str, me_root: str, camera: str) -> str:
+    index = me_mod.load_me_index(me_root)
+    rows = index[(index["ses_idx"] == ses_idx) & (index["camera"] == camera)]
+    if rows.empty:
+        return "no row in the ME table"
+    r = rows.iloc[0]
+    return f"{r['status']}: {r['error']}"
+
+
+# --------------------------------------------------------------------------------------
+# many sessions
+# --------------------------------------------------------------------------------------
+def load_sessions(
+    selection: pd.DataFrame,
+    roots: Union[str, Iterable[str]],
+    fs: float = 20.0,
+    window: Window = "stored",
+    me_root: Optional[str] = None,
+    camera: str = "BottomCamera",
+    me_norm: str = "floor_sd",
+    onset_fs: Optional[float] = 100.0,
+    trial_cols: Sequence[str] = tuple(TRIAL_COLS),
+    cache_path: Optional[str] = None,
+    on_missing: str = "raise",
+    verbose: bool = True,
+) -> List[dict]:
+    """Read every session in ``selection`` onto its grid (see the module docstring).
+
+    Parameters
+    ----------
+    selection : pandas.DataFrame
+        Rows of the session table (``ses_idx, subject_id, channel``); each session reads the
+        channels it has rows for.
+    roots : str or iterable of str
+        Asset root(s) laid out as ``<root>/<subject>/<ses_idx>/``.
+    fs : float
+        Grid rate, Hz.
+    window : ``"stored"`` or ``(pre_s, post_s)``
+        Grid and z-score window (module docstring).
+    me_root : str, optional
+        The ME table folder. ``None`` reads no ME.
+    camera, me_norm, onset_fs
+        ME camera, scale (:func:`shared.motion_energy.normalise_me`) and onset grid rate
+        (``None``: no onsets). Sessions whose camera fails the ME screen keep ``me=None`` and
+        the reason in ``me_status``.
+    trial_cols : sequence of str
+        ``df_trials`` columns to read (those present).
+    cache_path : str, optional
+        Pickle cache, keyed on the sessions, their channels and every setting above.
+    on_missing : ``"raise"`` or ``"skip"``
+        A session with no folder under ``roots`` raises, or is skipped and reported.
+    verbose : bool
+        Print N at each step.
+    """
+    selection = selection.copy()
+    selection["channel"] = selection["channel"].map(cfg.fip_key)
+    channels_of = selection.groupby("ses_idx")["channel"].apply(lambda c: list(dict.fromkeys(c)))
+    paths = session_paths(selection, roots)
+    missing = paths[paths["path"].isna()]
+    if len(missing):
+        msg = f"{len(missing)} of {len(paths)} sessions have no folder: {missing['ses_idx'].tolist()}"
+        if on_missing == "raise":
+            raise FileNotFoundError(msg)
+        if verbose:
+            print("skip:", msg)
+    paths = paths.dropna(subset=["path"]).sort_values("ses_idx").reset_index(drop=True)
+
+    me_ok = set(me_mod.me_sessions(me_root, camera)) if me_root is not None else set()
+    key = (
+        tuple((s, p, tuple(channels_of[s])) for s, p in zip(paths["ses_idx"], paths["path"])),
+        fs, tuple(window) if not isinstance(window, str) else window,
+        me_root, camera, me_norm, onset_fs, tuple(trial_cols),
+    )
+    if cache_path and os.path.exists(cache_path):
+        with open(cache_path, "rb") as fh:
+            cached = pickle.load(fh)
+        if cached.get("key") == key:
+            if verbose:
+                print(f"loaded {len(cached['records'])} sessions from cache {cache_path}")
+            return cached["records"]
+
+    records = []
+    for i, r in enumerate(paths.itertuples()):
+        records.append(_read_one(r.ses_idx, r.subject_id, r.path, channels_of[r.ses_idx], fs,
+                                 window, list(trial_cols), me_root, camera, me_norm, onset_fs,
+                                 me_ok))
+        if verbose and (i + 1) % 50 == 0:
+            print(f"  read {i + 1} / {len(paths)}")
+    if verbose:
+        print(load_report(records).to_string())
+    if cache_path:
+        os.makedirs(os.path.dirname(os.path.abspath(cache_path)), exist_ok=True)
+        with open(cache_path, "wb") as fh:
+            pickle.dump(dict(key=key, records=records), fh)
+    return records
+
+
+def load_report(records: Sequence[dict]) -> pd.Series:
+    """Counts over loaded records: sessions, sessions with ME, channels found and missing."""
+    out = {"sessions": len(records),
+           "sessions with ME": sum(r["me_status"] == "ok" for r in records)}
+    status_of = pd.Series([r["me_status"].split(":")[0] for r in records], dtype=object)
+    for status, k in status_of.value_counts().items():
+        if status != "ok":
+            out[f"no ME ({status})"] = int(k)
+    found = pd.Series([c for r in records for c in r["channels"]]).value_counts()
+    for ch, k in found.sort_index().items():
+        out[f"channel {ch}"] = int(k)
+    lost = pd.Series([c for r in records for c in r["missing_channels"]]).value_counts()
+    for ch, k in lost.sort_index().items():
+        out[f"not in df_fip: {ch}"] = int(k)
+    return pd.Series(out, name="n")

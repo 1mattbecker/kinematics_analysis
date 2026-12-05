@@ -2,6 +2,14 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-04 — branch `remote/dane-movement`: DA/NE paper modules
+
+- `docs/dane_movement_plan.md`: analysis modules for the DA/NE paper, status table, parallel lanes,
+  figure map and open decisions.
+- `code/dane/`: staging mirror of `da-ne-paper-figures/code/`, seeded from its `movement/analysis`
+  branch at `37b5d8f` (`shared/`, `analysis/movement_responses.py`, Rachel's PSTH module and figure
+  script), with that repo's `CLAUDE.md` as `UPSTREAM_CLAUDE.md`. No code changes.
+
 ## 2026-12-01
 
 ### Plan for one LC × RT notebook, and spike times for local runs

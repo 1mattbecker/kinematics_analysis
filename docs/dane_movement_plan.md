@@ -1,0 +1,250 @@
+# DA/NE paper: movement analysis modules, plan and status
+
+_Branch `remote/dane-movement` of `kinematics_analysis`. Drafted 2026-12-03, placed here 2026-12-04._
+
+## Where this work lives
+
+- **Here first, then migrate.** Modules are built on this branch under `code/dane/`, which mirrors
+  `da-ne-paper-figures/code/` exactly (`shared/`, `analysis/`, `fig/`). Migration to
+  `da-ne-paper-figures` is a file copy of `code/dane/*` into its `code/`.
+- **Seed.** `code/dane/` was copied on 2026-12-04 from `da-ne-paper-figures` branch
+  `movement/analysis` at `37b5d8f` (local to Matt's laptop, not pushed). That branch sits on `main`
+  after PR #3 (`e53dc0f`). `code/dane/UPSTREAM_CLAUDE.md` is that repo's `CLAUDE.md` at the same
+  commit; follow its conventions inside `code/dane/`.
+- **Upstream-owned files** (Rachel's; change them in `da-ne-paper-figures` first, never only here):
+  `shared/config.py`, `shared/style.py`, `shared/selection.py`, `shared/fip_summary.py`,
+  `analysis/psth_by_subject_and_group.py`, `fig/fig_psth_by_subject_and_group.py`.
+  Ours, free to change here: `shared/behavior.py`, `fip_sessions.py`, `motion_energy.py`,
+  `pairs.py`, `signal.py`, `stats.py`, and every new module.
+- **Run on Code Ocean**, from `code/dane/`:
+  `python -m analysis.<module> --data-dir /root/capsule/data/DANE_bilateral/ --me-root /root/capsule/data/fip_motion_energy_aligned --out-dir /root/capsule/scratch/dane`.
+  Both assets are attached to this capsule (`15f8fac5` DANE_bilateral; `e542022e`
+  fip_motion_energy_aligned). Note that `da-ne-paper-figures` mounts ME asset `fa56230e`; check
+  the two give the same whole-frame `me_clean` before comparing numbers across capsules.
+- **Do not import** the flat `code/*.py` modules (`fip_utils`, `signal_utils`, ...) from
+  `code/dane/`. Port what is needed into `code/dane/shared/` so migration stays a copy. The
+  notebooks `fip_10`-`fip_19`, `men_00`-`men_06` stay where they are as the reference results
+  each module is checked against.
+- **Each module's first run reproduces its notebook's numbers** on the notebook's selection
+  (pairs, 97 sessions / 88 with ME, animal means), then switches to the site rule and reports
+  the change in n and in each number.
+
+---
+
+## 1. Conventions
+
+Already in the repo (`CLAUDE.md`, `REFACTOR_PLAN.md`):
+
+- `code/dane/analysis/<name>.py` here (`code/analysis/<name>.py` upstream): per-figure constants, compute functions, `plot_*`, a
+  `main(data_dir, out_dir="/scratch", ...)`, and a usage block above `__main__`.
+  Run with `cd code && python -m analysis.<name> --data-dir /data/DANE_bilateral/`.
+- `code/fig/fig_<name>.py`: about 10 lines that call `main(DATA_DIR, out_dir="/results")`.
+- Dependency direction is fig -> analysis -> shared. Analysis files do not import each other.
+- Promote into `shared/` only when a second analysis needs it.
+
+Proposed additions, so figure generators can combine modules (need Rachel's and Stefano's
+agreement):
+
+1. Each module has a `run(...)` that returns tidy tables and does no plotting. `main` calls
+   `run`, writes the tables to `<out_dir>/<module>/`, then plots.
+2. `plot_*` functions accept an `ax`, so a figure script can place panels from several modules.
+3. A module that needs another module's result reads its written table. It never imports it.
+   Example: `movement_heterogeneity` reads the per-site coefficient table that
+   `bayer_glimcher` writes.
+
+---
+
+## 2. Shared prerequisites (do first; these are what block parallel work)
+
+| ID | Piece | Status | Blocks |
+|---|---|---|---|
+| S-1 | Session table and keep/drop rules (`shared/selection.py`), PR #3 | Done, merged to `main` (`e53dc0f`) | everything on `main` |
+| S-2 | `shared/signal`, `stats`, `behavior`, `motion_energy`, `fip_sessions`, `pairs` | Done here (seeded from `37b5d8f`); upstream only on Matt's local `movement/analysis`, no PR yet | all M modules |
+| S-3 | `shared/task_model.py` (`event_design`, `lagged_columns`, `task_residuals`, `trial_measures`, `fit_rpe_terms`, `residualize`, from `fip_utils`) | To do | M-3, M-6, M-7, M-8, M-9 |
+| S-4 | Per-trial table (DA, NE, ME in fixed windows; RT; lick count and bout length; outcome; RPE; Q) built once and cached | To do (new; five modules need it) | M-7, M-8, M-10, M-11, M-12 |
+| S-5 | Reward-history design and fit shared with `bayer_glimcher` | To do, only if Stefano agrees; otherwise M-8 keeps its own copy | M-8 |
+| S-6 | ME asset attached to the capsule; environment rebuild (pyarrow, utilities pin) | To do (`REFACTOR_PLAN` open items 5, 6) | Code Ocean runs of all M modules |
+| S-7 | Gridded sessions frozen as an intermediate data asset | Open decision (`REFACTOR_PLAN` open item 7) | run time only |
+| S-8 | ME color in `shared/style.py` | To do | figure scripts |
+
+---
+
+## 3. Status table
+
+Two status columns. **Result**: does the analysis exist and has it run, anywhere. **Module**:
+does it exist as `code/analysis/<name>.py` in `da-ne-paper-figures`. Values: Done, Partial,
+To do, Unknown (not reviewed).
+
+### 3a. Signal description (Rachel, Kenta, Stefano)
+
+| ID | Module | Question | Owner | Where it is now | Result | Module |
+|---|---|---|---|---|---|---|
+| A-1 | `psth_by_subject_and_group` | A.1, A.2: PSTH and baseline by RPE bin and reward history, per site and region | Rachel | `main`, with `fig/fig_psth_by_subject_and_group.py` | Done | Done |
+| A-2 | `bayer_glimcher` | A.1, A.2: reward-history kernels (models A, B, C), simulated scenarios, decay rate | Stefano | `origin/stefano-rpe-figures` (e673012), with `fig/fig_bayer_glimcher.py` | Done | Partial: not merged to `main` |
+| A-3 | `fiber_location` | A.1: do kernel coefficients depend on recording site | Kenta, Stefano | Stefano's `bayer_glimcher.ipynb` §11 (between mice, CP vs ACB, left vs right); fiber locations returned 11/30, input format pending | Partial | To do |
+| A-4 | `rpe_profiles` | A.1: share of sites that are value-like, mixed, RPE-like | Stefano | to-do sheet "on-going"; not in the repo | Partial | To do |
+| A-5 | `behavior_vs_rpe` | A.1: does a mouse's choice kernel predict its neural lag-1 coefficient | Rachel, Stefano | plan in the 11/23 notes only | To do | To do |
+| A-6 | `behavior_summary` | Fig 1: choice regression on reward history, Q-learning fit | unowned | sheet "need to output"; Stefano's external `fig1` builder | Partial | To do |
+| A-7 | `stay_switch` | AUROC for stay/switch and left/right with the reward effect removed | Rachel | sheet "on-going"; not in the repo | Partial | To do |
+| A-8 | `rpe_progression` | Does the lag-1 coefficient change across training days | Rachel | `explore_data.ipynb` ("progression") on `rachel_analysis`; slides 11/16: no clear effect | Partial (preliminary) | To do |
+| A-9 | `pavlovian_rpe` | A.3: RPE-likeness of DA and LC-axon in Pavlovian | Rachel, Kenta | curation ongoing; Stefano's external `fig3`, `fig4` builders | Partial | To do |
+| A-10 | `da_three_stage` | Fig 2: axon calcium vs release | Stefano | not in the repo | Unknown | To do |
+| A-11 | `data_accounting` | Sessions and mice per site, per pair, with video | Rachel, Matt | `explore_data.ipynb`; session table (S-1); `me_session_accounting.py` in `kinematics_analysis` | Done | Partial |
+
+### 3b. Movement and DA-NE coupling (Matt)
+
+| ID | Module | Question | Where it is now | Result | Module |
+|---|---|---|---|---|---|
+| M-1 | `me_task` | E.2 (pre-cue ME vs Q_chosen), D.3 (ME by outcome), ME panel for Fig 1 | `men_00`, `men_02` | Done | To do |
+| M-2 | `movement_responses` | C.2: DA, NE, ME at ME onsets and at four movement types | `fip_12`; `analysis/movement_responses.py` on local `movement/analysis` | Done | Partial: pair and site selection, averages over animals and over sites (`37b5d8f`); censoring check, fig script and a run on CO not done |
+| M-3 | `task_regression` | C.1: variance from task, ME, both; three task models; RPE's unique variance with and without ME (D.1) | `fip_13` §1-3, `fip_14` | Done | To do (needs S-3) |
+| M-4 | `signal_correlation` | C.3: cross-correlation and coherence for DA-NE, DA-ME, NE-ME, by band | `fip_10` | Done | To do |
+| M-5 | `transients` | B.2: shared vs solo large transients, lag, size, ME around them | `fip_11` | Done; open: solo vs partnered ME within task context | To do |
+| M-6 | `residual_coupling` | B.1: DA-NE r raw, after task, after task + ME; by timescale | `fip_13` §4-5 | Done; open: why r rises 0.02 to 0.06 once ME is removed | To do (needs S-3) |
+| M-7 | `rpe_coding` | B.3, D.1, D.2: outcome and RPE terms of DA, NE, ME; with ME covariate; DA-NE trial coupling; baseline vs value | `fip_15`, `fip_16` | Done | To do (needs S-3, S-4) |
+| M-8 | `reward_history_movement` | D.4 (first item), D.2: reward-history kernels and RPE slopes with ME and lick covariates, on the co-authors' signal and window; ME through the same regression | none | To do | To do (needs S-4; S-5 or own copy) |
+| M-9 | `iti_kernel_prediction` | D.4 (second item): ME-to-signal kernel fit on inter-trial movement, used to predict the outcome period; RPE tested on the residual | none | To do | To do (needs S-3) |
+| M-10 | `lick_matched_outcome` | D.4 (third item), D.3: unrewarded trials matched for lick count and bout length; time-resolved RPE separation against lick and ME time course | none | To do | To do (needs S-4) |
+| M-11 | `rpe_decoding` | D.4 (fourth item): decode RPE from ME vs DA vs NE, normalized to the full model | none (asked for on 10/7) | To do | To do (needs S-4) |
+| M-12 | `precue_state` | E.1, E.3: pre-cue DA and NE vs RT; reward history to pre-cue level to RT; controls for pre-cue ME and time since last outcome | `fip_19` in `kinematics_analysis` only (not on `movement-da-ne`) | Partial: E.1 run locally; E.3 controls not run | To do (needs S-4) |
+| M-13 | `movement_heterogeneity` | F.1: do sites or mice with more value-like DA differ in licking or DA-ME coupling | none | To do | To do (reads A-2's table; site rule with ME via `add_channel`) |
+| M-14 | `movement_effectors` | C.4: licks vs whisker pad vs whole frame | whisker-pad trace described in `men_06` (64 sessions, 8 mice); not yet used in `fip_12` / `fip_13` | To do | To do |
+| M-15 | `pavlovian_movement` | G.1: does movement account for the task difference | none; no Pavlovian ME built | To do | To do (blocked on ME for Pavlovian video and the Pavlovian asset) |
+| M-16 | `cue_startle` | H.1: is the cue-aligned NE peak tied to the go-cue ME jump | ME side in `men_04` (stays exploratory); NE link not run | Partial | To do |
+| M-17 | `contralateral_control` | C.4: DA from the opposite NAc against NE and ME | none | To do | To do |
+| M-18 | isosbestic control | C.4 | `fip-controls` repo | Unknown | stays outside this repo |
+
+### 3c. Cross-cutting
+
+| ID | Item | Question | Status |
+|---|---|---|---|
+| X-1 | `qc_sensitivity` | H.2: do conclusions hold across QC thresholds (Karel) | To do, unowned. A runner that calls each module's `run` across thresholds |
+| X-2 | Final-asset rerun | H.3: M modules ran on 97 pair sessions (9 mice, 88 with ME); `DANE_bilateral` has 286 sessions, 15 mice, 128 simultaneous with RPE | To do, per module: first on the notebook's selection, then switch, report the change |
+| X-3 | ME QC and normalization | Methods and supplement | Done in `men_01`, `men_03`; stays exploratory by `REFACTOR_PLAN` |
+| X-4 | GRU behavior model (Han) | Complement to Q-learning | To do, at the end (sheet) |
+
+---
+
+## 4. Module specs for the ones not yet built
+
+Each runs alone: `python -m analysis.<name> --data-dir /data/DANE_bilateral/`. Each writes
+tables and PDFs to `<out_dir>/<name>/`.
+
+**M-1 `me_task`.** Selection: sessions with usable ME, no photometry. Outputs: ME aligned to go
+cue and choice by outcome; lick-triggered clock check; pre-cue ME vs Q_chosen with the
+session-permutation null; numbers table.
+
+**M-3 `task_regression`.** Selection: site rule, every site with ME. Outputs: per-session R² for
+task, ME alone, task + ME under three task models; ME increment vs shifted-ME null; RPE increment
+vs shuffled values; fitted kernels.
+
+**M-4 `signal_correlation`.** Selection: pair rule. Outputs: peak r, lag, zero-lag r and
+coherence for the three pairs against circular-shift nulls; coherence by band. Keeps its own
+coherence nulls.
+
+**M-5 `transients`.** Selection: pair rule. Outputs: rate, shared and solo fractions against
+chance, chance-corrected coupling, lag and size of matched pairs, ME around each group. Add:
+ME comparison within task context.
+
+**M-6 `residual_coupling`.** Selection: pair rule with ME. Outputs: DA-NE r under four
+residualizations and five timescale bands. Add: correlation of the ME-predicted parts.
+
+**M-7 `rpe_coding`.** Selection: site rule per signal; pair rule for DA-NE comparisons. Outputs:
+reward and RPE terms in three windows and at every time point; the same terms with ME as a
+covariate; ME's own terms; trial-level DA-NE coupling beyond outcome and RPE; baseline vs value.
+
+**M-8 `reward_history_movement`.** Selection: site rule, sites with ME. For each site: the
+reward-history regression and the RPE slope exactly as A-1 and A-2 define them (signal column,
+baseline and outcome windows), then again with ME and lick covariates in the same windows.
+Outputs: per-site coefficients with and without covariates; the change, tested across animals;
+ME's own kernel. This is the module that speaks directly to Figs 3 and 4.
+
+**M-9 `iti_kernel_prediction`.** Selection: site rule, sites with ME. Fit a lagged ME kernel on
+inter-trial periods only (no outcome within the kernel span), predict the outcome period, test
+RPE and reward terms on the residual. Outputs: held-out R² of the kernel in the inter-trial
+period; residual RPE terms; comparison with M-7's covariate version.
+
+**M-10 `lick_matched_outcome`.** Selection: site rule. Match unrewarded trials across RPE bins
+on lick count and bout length (and rewarded trials likewise); compare responses within matched
+strata. Outputs: matched-trial RPE slopes; time-resolved RPE separation next to lick rate and ME.
+
+**M-11 `rpe_decoding`.** Selection: pair rule with ME. Cross-validated decoding of RPE (and of
+outcome alone) from post-outcome ME, DA, NE and their combinations, each as a fraction of the
+full model. Outputs: per-session scores, animal means.
+
+**M-12 `precue_state`.** Selection: site rule per signal. Port of `fip_19` plus two controls:
+pre-cue ME as a covariate, and time since the previous outcome.
+
+**M-13 `movement_heterogeneity`.** Selection: all DA sites with ME (264 sessions with usable
+bottom-camera ME across 15 mice, before the site rule). Inputs: A-2's per-site coefficients.
+Outputs: per-site DA-ME coupling and lick statistics against lag-0 and lag-1 coefficients,
+between mice and within mouse across hemispheres.
+
+**M-14 to M-17.** Small modules; each reuses M-2 or M-3 code paths with a different signal or
+selection.
+
+---
+
+## 5. Parallel lanes
+
+After S-2 is pushed and S-3, S-4 exist, nothing below waits on anything else in its lane or in
+another lane.
+
+| Lane | Needs | Modules |
+|---|---|---|
+| 1. No task model | S-2 | M-1, M-2 (finish), M-4, M-5 |
+| 2. Task model | S-3 | M-3, M-6, M-9 |
+| 3. Trial table | S-4 | M-7, M-8, M-10, M-11, M-12 |
+| 4. New inputs | ROI traces, Pavlovian ME, rig metadata | M-14, M-15, M-16, M-17 |
+| 5. Reads other modules' tables | A-2 merged; any M module done | M-13, X-1 |
+
+Order by impact on the paper:
+
+1. S-3 and S-4.
+2. M-8, M-9, M-10. They decide whether LC-axon RPE coding survives movement.
+3. M-3, M-7, M-2 (finish). They supply the panels the claim rests on today.
+4. M-4, M-5, M-6, M-1.
+5. M-11, M-12, M-13.
+6. M-14 to M-17, X-1.
+
+---
+
+## 6. Figure generators
+
+Figure numbers follow the to-do sheet. The Fig 5 / Fig 6 split is a proposal and has not been
+agreed with the group.
+
+| Figure script | Calls |
+|---|---|
+| `fig_1_behavior` | A-6, M-1 (ME panel), A-11 |
+| `fig_2_axon_vs_release` | A-10, A-2 |
+| `fig_3_nac_da` | A-1, A-2, A-3, A-4, A-5, M-13 |
+| `fig_4_pl_lc_axon` | A-1, A-2, A-3 |
+| `fig_5_coupling_and_movement` (proposed) | M-4, M-5, M-6, M-2, M-3 |
+| `fig_6_rpe_and_movement` (proposed) | M-7, M-8, M-9, M-10, M-11, A-7 |
+| `fig_7_pavlovian` | A-9, M-15 |
+| Supplement | X-3, M-12, M-14, M-16, M-17, A-8, X-1 |
+
+---
+
+## 7. Open decisions
+
+1. **Module count.** `REFACTOR_PLAN` decision 1 fixes five modules. This file splits
+   `da_ne_coupling` into M-4, M-5, M-6 and adds M-8 to M-11 beside `rpe_coding`, so they can be
+   built in parallel. Merge them back if one file per topic is preferred.
+2. **Composable plots and written tables** (section 1, proposed additions).
+3. **Signal and window for M-8.** `bayer_glimcher` uses `data_z`, baseline -1 to 0 s, outcome
+   0 to 2 s. Rachel's slides use AUC 0.3 to 1.5 s. The movement modules z-score `data` over the
+   task window themselves (`REFACTOR_PLAN` decision 4). A control of the co-authors' figures has
+   to run on their definition; report it on ours as well. The 11/23 notes say the window needs
+   to be made consistent.
+4. **`rpe_coding` and Rachel's functions.** `fip_todo.md` records an agreement to move `fip_16`
+   onto her code; `REFACTOR_PLAN` decision 2 says not to use her analysis functions.
+5. **Averaging unit:** animal or site (`REFACTOR_PLAN` open item 1).
+6. **`poor_model_fit` sessions** (10 in `df_sess_agg`) in RPE analyses.
+7. **`data_z` mis-scaling** in `DANE_bilateral` (5 channels that enter Rachel's figures); note
+   to Rachel pending.
+8. **Stefano's external figure builders** (`analysis.figs` `fig1`, `fig3`, `fig4`, `fig5`,
+   `figS09`, rebuilt from a stage-1 cache) are not in this repo. His `fig5` is "simultaneous
+   DA/NE and the coding matrix"; check overlap with M-4 to M-7 before writing `fig_5` and `fig_6`.
+9. **Fig 5 / Fig 6 split and authorship:** raise with the group before the outline is locked.

@@ -30,6 +30,9 @@ and code editing. Data lives on Code Ocean — do not expect data files to be pr
 - **Branch behavior depends on which branch is active:**
   - `wild` — **development with Claude.** Agentic work with latitude: larger changes are
     acceptable, but commit frequently and summarize what changed.
+  - `remote/dane-movement` — **DA/NE paper modules.** Work under `code/dane/` (a mirror of
+    `da-ne-paper-figures/code/`) following `docs/dane_movement_plan.md`, which is the plan and status
+    table for this branch; read it first. Same latitude as `wild`.
   - `main` — **verified, working code only.** It gets there by merging `wild` into `main`
     once the changes have been run and checked. Do not commit to or push `main` unless the
     user explicitly asks for that promotion.
