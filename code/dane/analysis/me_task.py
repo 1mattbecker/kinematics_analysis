@@ -55,7 +55,7 @@ __all__ = [
     "FS", "CAMERAS", "ME_NORM", "GRID_PAD_S", "EXCLUDE_ACTIONS", "TRIAL_COLS", "LICK_EVENTS",
     "CLOCK_LAGS", "CLOCK_OFF_S", "CUE_LAGS", "CHOICE_LAGS", "OUTCOME_WIN", "MIN_TRIALS",
     "EARLY_WIN", "LATE_WIN", "PRELICK_WIN", "MIN_Q_TRIALS", "PREDICTORS", "ME_ROOT",
-    "inventory_sessions", "load_session", "load_sessions", "prepare_sessions",
+    "inventory_sessions", "coverage", "load_session", "load_sessions", "prepare_sessions",
     "lick_clock_check", "outcome_conditions", "trial_records", "outcome_window",
     "q_trial_table", "q_tables", "permuted", "q_correlations", "per_animal",
     "numbers_table", "run", "plot_clock_traces", "plot_clock_hist", "plot_aligned",
@@ -191,6 +191,13 @@ def inventory_sessions(roots, me_root=ME_ROOT, cameras=CAMERAS, sessions=None, s
              inv["subject"].nunique())
         for s in absent:
             _log(log, f"  requested, not in the ME table: {s}", "", 1)
+    in_asset = {s for s in paths
+                if (subjects is None or s.split("_")[0] in {str(x) for x in subjects})
+                and (sessions is None or s in sessions)}
+    _log(log, "asset sessions (trial tables under the roots)", "", len(in_asset),
+         len({s.split("_")[0] for s in in_asset}))
+    for s in sorted(in_asset - set(index["ses_idx"])):
+        _log(log, f"  asset session not in the ME table: {s}", "", 1)
     inv["root"] = inv["ses_idx"].map(lambda s: paths.get(s, (None, None))[0])
     inv["path"] = inv["ses_idx"].map(lambda s: paths.get(s, (None, None))[1])
     for s in inv.loc[inv["path"].isna(), "ses_idx"]:
@@ -205,6 +212,12 @@ def inventory_sessions(roots, me_root=ME_ROOT, cameras=CAMERAS, sessions=None, s
             _log(log, f"  camera not usable: {w}", cam, int(k))
         _log(log, "usable ME", cam, int(used.sum()), inv.loc[used, "subject"].nunique())
     return inv
+
+
+def coverage(inv, cameras=CAMERAS):
+    """Sessions per mouse with trial tables, and with usable ME per camera (men_00 cell 5)."""
+    return inv.groupby("subject").agg(
+        sessions=("ses_idx", "size"), **{cam: (f"{cam}_used", "sum") for cam in cameras})
 
 
 def load_session(row, me_root=ME_ROOT, fs=FS, pad_s=GRID_PAD_S, cameras=CAMERAS):
@@ -648,8 +661,9 @@ def plot_aligned(ax, rec, lags, camera, xlabel, conds=("rewarded", "unrewarded")
     _style_ax(ax)
 
 
-def plot_outcome_pairs(ax, res, camera, key="outcome_min"):
-    """Per-animal mean ME ``OUTCOME_WIN`` after the choice, rewarded vs unrewarded, joined."""
+def plot_outcome_pairs(ax, res, camera, key="outcome_min", title=None):
+    """Per-animal mean ME ``OUTCOME_WIN`` after the choice, rewarded vs unrewarded, joined;
+    the title gives the number of mice and the Wilcoxon p of the difference."""
     a = outcome_animals(res[key], camera)
     for _, r in a.iterrows():
         ax.plot([0, 1], [r["rewarded"], r["unrewarded"]], color="0.75", lw=0.8)
@@ -662,7 +676,8 @@ def plot_outcome_pairs(ax, res, camera, key="outcome_min"):
     ax.set_xticklabels(["rewarded", "unrewarded"])
     ax.set_xlim(-0.4, 1.4)
     ax.set_ylabel(f"ME ({ME_UNIT}), {OUTCOME_WIN[0]}–{OUTCOME_WIN[1]} s after choice")
-    ax.set_title(f"{len(a)} mice, Wilcoxon p = {p:.3g}", fontsize=9)
+    ax.set_title((f"{title}\n" if title else "") + f"{len(a)} mice, Wilcoxon p = {p:.3g}",
+                 loc="left", fontsize=9)
     _style_ax(ax)
 
 
@@ -711,10 +726,9 @@ def fig_outcome(res):
         plot_aligned(axes[i, 0], res["cue"], CUE_LAGS, cam, "time from go cue (s)")
         plot_aligned(axes[i, 1], res["choice"], CHOICE_LAGS, cam, "time from choice (s)")
         axes[i, 1].axvspan(*OUTCOME_WIN, color="0.92", lw=0, zorder=0)
-        plot_outcome_pairs(axes[i, 2], res, cam, key="outcome_any")
-        for ax in axes[i]:
-            ax.set_title(f"{CAM_LABEL[cam]}" + ("" if ax is not axes[i, 2] else
-                                                 "\n" + ax.get_title()), fontsize=9)
+        plot_outcome_pairs(axes[i, 2], res, cam, key="outcome_any", title=CAM_LABEL[cam])
+        for ax in axes[i, :2]:
+            ax.set_title(CAM_LABEL[cam], loc="left", fontsize=9)
     fig.suptitle("ME by outcome (responded trials, no auto water; cut at the next go cue)",
                  x=0.01, ha="left")
     fig.tight_layout()
@@ -730,8 +744,7 @@ def fig_summary(res, camera="BottomCamera"):
     plot_aligned(axes[1], res["choice"], CHOICE_LAGS, camera, "time from choice (s)", label_n=False)
     axes[1].axvspan(*OUTCOME_WIN, color="0.92", lw=0, zorder=0)
     axes[1].set_title("b   choice", loc="left")
-    plot_outcome_pairs(axes[2], res, camera, key="outcome_min")
-    axes[2].set_title("c   per mouse\n" + axes[2].get_title(), loc="left", fontsize=9)
+    plot_outcome_pairs(axes[2], res, camera, key="outcome_min", title="c   per mouse")
     n = outcome_animals(res["outcome_min"], camera).shape[0]
     fig.suptitle(f"Motion energy against the task, {CAM_LABEL[camera].lower()} ({n} mice)",
                  x=0.01, ha="left")
@@ -788,10 +801,11 @@ def main(data_dir, me_root=ME_ROOT, out_dir="/scratch", subjects=None, sessions=
     res["inventory"] = inv
     res["n_mice_by_camera"] = {cam: inv.loc[inv[f"{cam}_used"], "subject"].nunique() for cam in cameras}
 
-    for name, fig in (("clock_check", fig_clock(res)), ("outcome", fig_outcome(res)),
-                      ("summary_bottom", fig_summary(res, "BottomCamera")),
-                      ("q_chosen_corr", fig_q_corr(res))):
-        path = _save(fig, fig_dir, name)
+    figs = [("clock_check", fig_clock), ("outcome", fig_outcome), ("q_chosen_corr", fig_q_corr)]
+    if "BottomCamera" in cameras:
+        figs.insert(2, ("summary_bottom", lambda r: fig_summary(r, "BottomCamera")))
+    for name, make in figs:
+        path = _save(make(res), fig_dir, name)
         if verbose:
             print("saved", path)
     res["numbers"].to_csv(os.path.join(fig_dir, "numbers.csv"), index=False)
@@ -802,6 +816,7 @@ def main(data_dir, me_root=ME_ROOT, out_dir="/scratch", subjects=None, sessions=
         os.path.join(fig_dir, "outcome_by_session.csv"), index=False)
     res["q_corr"].to_csv(os.path.join(fig_dir, "q_corr_by_session.csv"), index=False)
     inv.drop(columns=["path"]).to_csv(os.path.join(fig_dir, "sessions.csv"), index=False)
+    coverage(inv, cameras).to_csv(os.path.join(fig_dir, "coverage_by_mouse.csv"))
     res["times"] = dict(load_s=t_load, total_s=time.time() - t_start)
     if verbose:
         print_log(log)
