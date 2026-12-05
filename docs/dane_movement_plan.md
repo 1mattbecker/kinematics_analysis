@@ -105,7 +105,7 @@ To do, Unknown (not reviewed).
 | ID | Module | Question | Where it is now | Result | Module |
 |---|---|---|---|---|---|
 | M-1 | `me_task` | E.2 (pre-cue ME vs Q_chosen), D.3 (ME by outcome), ME panel for Fig 1 | `men_00`, `men_02` | Done | To do |
-| M-2 | `movement_responses` | C.2: DA, NE, ME at ME onsets and at four movement types | `fip_12`; `analysis/movement_responses.py` on local `movement/analysis` | Done | Partial: pair and site selection, averages over animals and over sites (`37b5d8f`); censoring check, fig script and a run on CO not done |
+| M-2 | `movement_responses` | C.2: DA, NE, ME at ME onsets and at four movement types | `fip_12`; `analysis/movement_responses.py` on local `movement/analysis` | Done | Done here 2026-12-05 (`fig/fig_movement_responses.py`; code equal to `fip_12`'s cells on the same input, `docs/dane_ports/m2_movement_responses.md`). Censoring: none for now (Matt, 2026-12-05), as in `fip_12`; final run on `DANE_bilateral` to do |
 | M-3 | `task_regression` | C.1: variance from task, ME, both; three task models; RPE's unique variance with and without ME (D.1) | `fip_13` §1-3, `fip_14` | Done | To do (needs S-3) |
 | M-4 | `signal_correlation` | C.3: cross-correlation and coherence for DA-NE, DA-ME, NE-ME, by band | `fip_10` | Done | To do |
 | M-5 | `transients` | B.2: shared vs solo large transients, lag, size, ME around them | `fip_11` | Done; open: solo vs partnered ME within task context | Done here 2026-12-05 (`analysis/transients.py`, `fig/fig_transients.py`; exact per-mouse match on the 3ch mice, `docs/dane_ports/m5_transients.md`); final run on `DANE_bilateral` to do |

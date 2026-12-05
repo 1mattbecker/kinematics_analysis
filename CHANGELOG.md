@@ -2,6 +2,13 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-05 — branch `remote/dane-movement`: M-2 `movement_responses` finished
+
+- Merged from `remote/dane-m2-movement-responses`: optional `sessions=` / `--sessions-file`, PNG next to
+  each PDF, `fig/fig_movement_responses.py`. `fip_12`'s own cells on the same input give identical
+  per-session numbers. No censoring of windows at neighbouring events (Matt: none in this module for
+  now). Report: `docs/dane_ports/m2_movement_responses.md`.
+
 ## 2026-12-05 — branch `remote/dane-movement`: M-5 `transients` ported
 
 - `code/dane/analysis/transients.py` + `fig/fig_transients.py`: port of `fip_11` (merged from
