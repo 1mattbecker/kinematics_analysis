@@ -1,0 +1,41 @@
+quantity,n_values,max_abs_diff,nan_mismatch,verdict
+s4 session r raw,33,1.1102230246251565e-16,0,Match
+s4 mouse r raw,3,0.0,0,Match
+s4 session r minus_me,33,1.1102230246251565e-16,0,Match
+s4 mouse r minus_me,3,1.3877787807814457e-17,0,Match
+s4 session r minus_task,33,5.551115123125783e-17,0,Match
+s4 mouse r minus_task,3,2.0816681711721685e-17,0,Match
+s4 session r minus_task_me,33,1.1102230246251565e-16,0,Match
+s4 mouse r minus_task_me,3,1.3877787807814457e-17,0,Match
+s4 mouse (− task − ME) − (− task),3,6.938893903907228e-18,0,Match
+s4 mouse (− ME) − raw,3,2.7755575615628914e-17,0,Match
+s5 session band r raw,165,6.067701896483868e-12,0,Match
+s5 session band r task-residual,165,5.159081495342832e-12,0,Match
+s5 mouse band r raw,15,1.3037071422417057e-12,0,Match
+s5 mouse band r task-residual,15,3.392286451742166e-13,0,Match
+s5 session band null raw medians,165,2.751427558012054e-12,0,Match
+s5 session band null residual medians,165,3.5890127675353156e-12,0,Match
+s5 grand-mean null raw (every draw),1000,8.862927752817384e-13,0,Match
+s5 grand-mean null residual (every draw),1000,1.1296753463230225e-12,0,Match
+s5 null 2.5/97.5 % raw,10,3.6634584255068603e-13,0,Match
+s5 Wilcoxon p raw,5,0.0,0,Match
+s5 null 2.5/97.5 % residual,10,8.27532486979976e-14,0,Match
+s5 Wilcoxon p residual,5,0.0,0,Match
+s5 session r_all_raw,33,1.1102230246251565e-16,0,Match
+s5 mouse r_all_raw,3,0.0,0,Match
+s5 session r_all_res,33,5.551115123125783e-17,0,Match
+s5 mouse r_all_res,3,2.0816681711721685e-17,0,Match
+s5 session r_all_fit,33,3.3306690738754696e-16,0,Match
+s5 mouse r_all_fit,3,1.1102230246251565e-16,0,Match
+s5 session r2_da,33,2.220446049250313e-16,0,Match
+s5 mouse r2_da,3,1.1102230246251565e-16,0,Match
+s5 session r2_ne,33,2.220446049250313e-16,0,Match
+s5 mouse r2_ne,3,5.551115123125783e-17,0,Match
+s5 mouse xcorr curve raw,363,8.326672684688674e-17,0,Match
+s5 mouse xcorr curve task-residual,363,2.0816681711721685e-17,0,Match
+s5 mouse residual xcorr peak lag (s),3,0.0,0,Match
+ME shifts (fip_13 s1 draws; used by the new s6 null),330,0.0,0,Match
+saved nb: residual xcorr peak lag 800886,1,0.0,0,Match
+saved nb: residual xcorr peak lag 818585,1,0.0,0,Match
+saved nb: residual xcorr peak lag 818586,1,0.0,0,Match
+example session (A 818586_2026-01-14 / B 818586_2026-01-14),1,0.0,0,Match
