@@ -2,6 +2,18 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-05 — branch `remote/dane-movement`: M-4 `signal_correlation` and M-1 `me_task` ported
+
+- M-4 (merged from `remote/dane-m4-signal-correlation`): `analysis/signal_correlation.py` +
+  `fig/fig_signal_correlation.py`, port of `fip_10`. All 63 per-mouse values `fip_10` printed for the 3
+  mice of `DANE_3channels_curated` match. Report: `docs/dane_ports/m4_signal_correlation.md`.
+- M-1 (merged from `remote/dane-m1-me-task`): `analysis/me_task.py` + `fig/fig_me_task.py`, port of
+  `men_00` (clock check, ME by outcome, Fig 1 ME panel) and `men_02` (pre-cue ME vs Q_chosen with the
+  session-permutation null). Exact against the notebooks' code on the 3ch mice; with the 4ch mice's
+  trials and licks from `DANE_bilateral` it reproduces every saved 9-mouse number in scope. Default run
+  (`DANE_bilateral` + `fa56230e`): 258 bottom / 231 side sessions, 15 mice. `men_02` §3 (cross-validated
+  R²) not ported. Report: `docs/dane_ports/m1_me_task.md`.
+
 ## 2026-12-05 — branch `remote/dane-movement`: M-2 `movement_responses` finished
 
 - Merged from `remote/dane-m2-movement-responses`: optional `sessions=` / `--sessions-file`, PNG next to
