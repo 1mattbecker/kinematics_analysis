@@ -1,4 +1,4 @@
-"""Generic time-series helpers on a uniform grid (numpy only).
+"""Generic time-series helpers on a uniform grid (numpy; scipy.signal for the band filters).
 
 Copied unchanged from ``signal_utils`` on the ``movement-da-ne`` branch; only the functions
 the movement analyses use. Nothing here knows about FIP, motion energy or the task.
@@ -11,18 +11,26 @@ Two kinds of input:
 
 Event times: :func:`nearest_partner`, :func:`near_any`.
 
+Correlation with circular-shift nulls (S-9, moved here from ``analysis.signal_correlation`` and
+``analysis.residual_coupling``, where they were identical copies of the flat ``signal_utils``
+ones): :func:`norm_xcorr`, :func:`circular_xcorr`, :func:`circular_shifts`,
+:func:`band_corr_with_null`. One lag convention: ``norm_xcorr(a, b)`` peaks at **+ lag when
+``a`` is later** (``a`` follows ``b``).
+
 ``peri_event_grid`` does not censor at neighbouring events unless given ``censor_after``.
 """
 
 from __future__ import annotations
 
-from typing import Optional, Tuple
+from typing import Optional, Sequence, Tuple
 
 import numpy as np
+from scipy import signal as sps
 
 __all__ = [
     "zscore", "floor_scale", "threshold_onsets", "bin_to_grid", "grid_index",
-    "peri_event_grid", "window_mean_grid", "nearest_partner", "near_any",
+    "peri_event_grid", "window_mean_grid", "nearest_partner", "near_any", "norm_xcorr",
+    "circular_xcorr", "circular_shifts", "band_corr_with_null",
 ]
 
 
@@ -224,3 +232,94 @@ def near_any(times, refs, lo: float, hi: float) -> np.ndarray:
     a = np.searchsorted(refs, times + lo, side="left")
     b = np.searchsorted(refs, times + hi, side="right")
     return b > a
+
+
+# --------------------------------------------------------------------------------------
+# correlation with circular-shift nulls
+# --------------------------------------------------------------------------------------
+def norm_xcorr(a, b, fs: float, maxlag: float = 3.0) -> Tuple[np.ndarray, np.ndarray]:
+    """Normalised cross-correlation of two equal-length signals on one uniform grid.
+
+    ``out[lag] = mean_t(a[t + lag] * b[t])`` with ``a``, ``b`` z-scored (:func:`zscore`), over
+    the overlap at each lag (NaN samples skipped). A peak at **positive lag means ``a`` follows
+    ``b``** (``a`` is later).
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        ``(lags_s, r)``.
+    """
+    a, b = zscore(a), zscore(b)
+    n = len(a)
+    k = int(round(maxlag * fs))
+    lags = np.arange(-k, k + 1)
+    out = np.empty(len(lags), float)
+    for i, lag in enumerate(lags):
+        if lag >= 0:
+            out[i] = np.nanmean(a[lag:] * b[:n - lag])
+        else:
+            out[i] = np.nanmean(a[:n + lag] * b[-lag:])
+    return lags / float(fs), out
+
+
+def circular_xcorr(a, b) -> np.ndarray:
+    """Circular normalised cross-correlation at every shift (FFT).
+
+    ``out[k] = mean_t(a[t + k] * b[t])``, indices mod ``n``, with ``a`` and ``b`` z-scored
+    (ddof 0; no NaNs allowed), so index ``k`` matches :func:`norm_xcorr`'s lag ``k``. ``out[0]``
+    is the zero-lag Pearson r, and ``out[s]`` is that r after shifting ``b`` back by ``s``
+    samples.
+    """
+    a = np.asarray(a, float)
+    b = np.asarray(b, float)
+    a = (a - a.mean()) / a.std()
+    b = (b - b.mean()) / b.std()
+    n = len(a)
+    return np.fft.irfft(np.fft.rfft(a) * np.conj(np.fft.rfft(b)), n) / n
+
+
+def circular_shifts(n: int, fs: float, n_shift: int, min_shift_s: float,
+                    rng: Optional[np.random.Generator] = None) -> np.ndarray:
+    """``n_shift`` circular shifts (samples) of an ``n``-sample signal, each at least
+    ``min_shift_s`` either way: uniform integers in ``[lo, n - lo)``, ``lo = round(min_shift_s
+    * fs)``. ``rng`` defaults to ``np.random.default_rng(0)``. Raises ``ValueError`` when the
+    signal is too short for the minimum shift.
+    """
+    rng = rng if rng is not None else np.random.default_rng(0)
+    lo = int(round(min_shift_s * fs))
+    if n - 2 * lo < 1:
+        raise ValueError("signal of %d samples is too short for a %.0f-s minimum shift"
+                         % (n, min_shift_s))
+    return rng.integers(lo, n - lo, size=n_shift)
+
+
+def band_corr_with_null(a, b, fs: float, bands: Sequence[Tuple[float, float]],
+                        min_shift_s: float = 120.0, n_null: int = 200,
+                        rng: Optional[np.random.Generator] = None, shifts=None
+                        ) -> Tuple[np.ndarray, np.ndarray]:
+    """Zero-lag correlation of two signals within each frequency band, with a shift null.
+
+    Each band ``(f_lo, f_hi)`` (Hz) is a zero-phase 2nd-order Butterworth band-pass. The null
+    circularly shifts ``b`` by at least ``min_shift_s`` either way, which keeps each
+    band-passed signal's autocorrelation.
+
+    ``shifts`` (samples) may be drawn beforehand, e.g. so sessions can run in parallel with the
+    draws of a serial run; ``n_null`` is then ``len(shifts)`` and ``rng`` is not used. Otherwise
+    they are drawn here with :func:`circular_shifts` (``n_null`` of them, from ``rng``).
+
+    Returns
+    -------
+    r : numpy.ndarray, shape (n_bands,)
+    null : numpy.ndarray, shape (n_bands, n_null)
+    """
+    if shifts is None:
+        shifts = circular_shifts(len(a), fs, n_null, min_shift_s, rng)
+    n_null = len(shifts)
+    r = np.full(len(bands), np.nan)
+    null = np.full((len(bands), n_null), np.nan)
+    for k, (f_lo, f_hi) in enumerate(bands):
+        sos = sps.butter(2, [f_lo, f_hi], btype="band", fs=fs, output="sos")
+        cc = circular_xcorr(sps.sosfiltfilt(sos, a), sps.sosfiltfilt(sos, b))
+        r[k] = cc[0]
+        null[k] = cc[shifts]
+    return r, null
