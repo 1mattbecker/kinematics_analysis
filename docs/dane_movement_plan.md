@@ -30,6 +30,13 @@ _Branch `remote/dane-movement` of `kinematics_analysis`. Drafted 2026-12-03, pla
 - **Each module's first run reproduces its notebook's numbers** on the notebook's selection
   (pairs, 97 sessions / 88 with ME, animal means), then switches to the site rule and reports
   the change in n and in each number.
+- **Decided 2026-12-05 (Matt):** the 4-channel rebuild the notebooks read (`ddcccb0f`) is not
+  attached, so the notebook check runs on the 3 mice of `DANE_3channels_curated` (800886, 818585,
+  818586; 36 sessions), whose input is exactly the notebooks'. That is enough to validate a port.
+  The final analysis product runs on `DANE_bilateral` and the full ME table (`fa56230e`). Note that
+  `DANE_bilateral` is re-processed and re-curated: under the pair rule it keeps 56 of the notebooks'
+  97 sessions (no PL fiber for 808054, 3 pair sessions for 809491), so final numbers will differ from
+  the notebooks for that reason as well as the selection.
 
 ---
 
@@ -101,7 +108,7 @@ To do, Unknown (not reviewed).
 | M-2 | `movement_responses` | C.2: DA, NE, ME at ME onsets and at four movement types | `fip_12`; `analysis/movement_responses.py` on local `movement/analysis` | Done | Partial: pair and site selection, averages over animals and over sites (`37b5d8f`); censoring check, fig script and a run on CO not done |
 | M-3 | `task_regression` | C.1: variance from task, ME, both; three task models; RPE's unique variance with and without ME (D.1) | `fip_13` §1-3, `fip_14` | Done | To do (needs S-3) |
 | M-4 | `signal_correlation` | C.3: cross-correlation and coherence for DA-NE, DA-ME, NE-ME, by band | `fip_10` | Done | To do |
-| M-5 | `transients` | B.2: shared vs solo large transients, lag, size, ME around them | `fip_11` | Done; open: solo vs partnered ME within task context | To do |
+| M-5 | `transients` | B.2: shared vs solo large transients, lag, size, ME around them | `fip_11` | Done; open: solo vs partnered ME within task context | Done here 2026-12-05 (`analysis/transients.py`, `fig/fig_transients.py`; exact per-mouse match on the 3ch mice, `docs/dane_ports/m5_transients.md`); final run on `DANE_bilateral` to do |
 | M-6 | `residual_coupling` | B.1: DA-NE r raw, after task, after task + ME; by timescale | `fip_13` §4-5 | Done; open: why r rises 0.02 to 0.06 once ME is removed | To do (needs S-3) |
 | M-7 | `rpe_coding` | B.3, D.1, D.2: outcome and RPE terms of DA, NE, ME; with ME covariate; DA-NE trial coupling; baseline vs value | `fip_15`, `fip_16` | Done | To do (needs S-3, S-4) |
 | M-8 | `reward_history_movement` | D.4 (first item), D.2: reward-history kernels and RPE slopes with ME and lick covariates, on the co-authors' signal and window; ME through the same regression | none | To do | To do (needs S-4; S-5 or own copy) |

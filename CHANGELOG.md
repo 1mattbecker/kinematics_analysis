@@ -2,6 +2,14 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-05 — branch `remote/dane-movement`: M-5 `transients` ported
+
+- `code/dane/analysis/transients.py` + `fig/fig_transients.py`: port of `fip_11` (merged from
+  `remote/dane-m5-transients`). On the 3 mice of `DANE_3channels_curated` it reproduces every per-mouse
+  number `fip_11` printed; the other 6 mice need the 4-channel rebuild `ddcccb0f`, not attached.
+  Report: `docs/dane_ports/m5_transients.md`. Plan: notebook checks on those 3 mice suffice; final runs
+  use `DANE_bilateral` + the full ME table.
+
 ## 2026-12-05 — branch `remote/dane-movement`: ME table for all FIP sessions attached
 
 - The capsule's `fip_motion_energy_aligned` mount is now asset `fa56230e` (2026-11-20, 300 sessions)
