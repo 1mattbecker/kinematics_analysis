@@ -2,6 +2,16 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-05 — branch `remote/dane-movement`: M-3 `task_regression`, M-6 `residual_coupling`, M-1 R² merged
+
+- M-3 (from `remote/dane-m3-task-regression`): port of `fip_14` and `fip_13` §1-3, site rule by default.
+  Exact against the notebooks' code on the 3ch mice. Report: `docs/dane_ports/m3_task_regression.md`.
+- M-6 (from `remote/dane-m6-residual-coupling`): port of `fip_13` §4-5, exact on the 3ch mice, plus a new
+  DA-NE covariance decomposition (task first / ME first, shifted-ME null, covariance vs SD split of the
+  rise in residual r). Report: `docs/dane_ports/m6_residual_coupling.md`.
+- M-1 (from `remote/dane-m1b-me-task-cv`): `men_02` §3, cross-validated R² of Q_chosen with the
+  session-permutation null; 60/60 saved `men_02` rows reproduced.
+
 ## 2026-12-05 — branch `remote/dane-movement`: S-3 `task_model` checked on all 3ch sessions
 
 - `shared/task_model.py` against `fip_utils` on all 33 sessions with bottom-camera ME (3 mice): inputs,
