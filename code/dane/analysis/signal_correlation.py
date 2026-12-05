@@ -49,6 +49,7 @@ import re
 import warnings
 
 import matplotlib
+import matplotlib.ticker
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -567,13 +568,14 @@ def plot_example_traces(ax, ex, win, shade=None, ax_me=None, legend=False):
         a.set_xlim(win)
         _style_ax(a)
     axes[-1].set_xlabel("time from first go cue (s)")
+    axes[-1].xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(5))
     ax.set_ylabel("DA, NE (z)")
     if legend:
         h, lab = ax.get_legend_handles_labels()
         if len(axes) > 1:
             h2, l2 = ax_me.get_legend_handles_labels()
             h, lab = h + h2, lab + l2
-        ax.legend(h, lab, loc="lower right", bbox_to_anchor=(1.0, 1.04), ncol=5, frameon=False,
+        ax.legend(h, lab, loc="lower right", bbox_to_anchor=(1.0, 1.08), ncol=5, frameon=False,
                   fontsize=8)
 
 
@@ -710,7 +712,7 @@ def plot_da_ne(res):
     order = list(res["dane_animal"]["peak_r"].sort_values().index)
     ax = fig.add_subplot(gs[2, 1])
     plot_strip_by_animal(ax, sess, "peak_r", order, "peak r", null_col="null_peak_95", p_col="p_xc")
-    ax.set_title("g   peak r per session; grey dash = that session's null 95th pct", loc="left",
+    ax.set_title("g   peak r per session\n(grey dash: the session's null 95th pct)", loc="left",
                  pad=14)
     ax = fig.add_subplot(gs[2, 2])
     plot_strip_by_animal(ax, sess, "peak_lag", order, "peak lag (s, + = NE later)")
@@ -778,7 +780,7 @@ def plot_pairs_example(res):
     tbl = ax.table(cellText=cells, colLabels=["pair", "peak r", "lag (s)", "r at 0", "coh − null"],
                    loc="center", cellLoc="center")
     tbl.auto_set_font_size(False)
-    tbl.set_fontsize(11)
+    tbl.set_fontsize(10)
     tbl.scale(1, 2.2)
     for k, pr in enumerate(PAIRS):
         tbl[k + 1, 0].get_text().set_color(PAIR_COLOR[pr])
