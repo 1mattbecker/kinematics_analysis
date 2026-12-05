@@ -142,15 +142,27 @@ def _roots(data_dir):
     return [data_dir] if isinstance(data_dir, (str, os.PathLike)) else list(data_dir)
 
 
-def select_pairs(table, subjects=None, min_sessions=PAIR_MIN_SESSIONS, log=None):
+def select_pairs(table, subjects=None, min_sessions=PAIR_MIN_SESSIONS, log=None, sessions=None):
     """Pair rule on the session table. Returns the kept pairs (``ses_idx, subject_id, side,
-    da, ne``); appends N at each step to ``log``."""
+    da, ne``); appends N at each step to ``log``.
+
+    ``sessions`` (optional) restricts the table to these ``ses_idx`` first, e.g. a
+    notebook's own session list; requested sessions not in the table are logged.
+    """
     log = [] if log is None else log
     log.append(("session table: sessions", table["ses_idx"].nunique(), table["subject_id"].nunique()))
     if subjects is not None:
         table = table[table["subject_id"].astype(str).isin([str(s) for s in subjects])]
         log.append(("subjects requested: sessions", table["ses_idx"].nunique(),
                     table["subject_id"].nunique()))
+    if sessions is not None:
+        sessions = set(sessions)
+        absent = sorted(sessions - set(table["ses_idx"]))
+        table = table[table["ses_idx"].isin(sessions)]
+        log.append((f"sessions requested ({len(sessions)}): found in the asset",
+                    table["ses_idx"].nunique(), table["subject_id"].nunique()))
+        for ses in absent:
+            log.append((f"  requested, not in the asset: {ses}", 1, np.nan))
     kept, animals = pair_filter(table, min_sessions)
     n_inv = int(animals[["L", "R"]].sum().sum())
     log.append(("same-side DA+NE pairs (session x side)", n_inv, len(animals)))
@@ -692,6 +704,16 @@ def plot_types_sites(res, unit="animals"):
 # --------------------------------------------------------------------------------------
 # main
 # --------------------------------------------------------------------------------------
+def _save(fig, fig_dir, name, png=True):
+    """Save ``fig`` as PDF (and PNG at dpi 150) under ``fig_dir``; returns the PDF path."""
+    path = os.path.join(fig_dir, f"{name}.pdf")
+    fig.savefig(path, bbox_inches="tight")
+    if png:
+        fig.savefig(os.path.join(fig_dir, f"{name}.png"), dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
 def default_fig_name(selection="pairs", subjects=None):
     parts = ["movement_responses", selection]
     if subjects:
@@ -700,13 +722,17 @@ def default_fig_name(selection="pairs", subjects=None):
 
 
 def main(data_dir, out_dir="/scratch", subjects=None, selection="pairs", me_root=ME_ROOT,
-         window=Z_WINDOW, events_in_grid=True, cache_dir=None, fig_name=None, verbose=True):
+         window=Z_WINDOW, events_in_grid=True, cache_dir=None, fig_name=None, verbose=True,
+         sessions=None, png=True):
     """Compute §1-3 and save the figures and tables to ``<out_dir>/<fig_name>/``.
 
     ``data_dir`` is the FIP asset root, or a list of roots (e.g. two older builds).
     ``selection`` is "pairs" (the pair rule) or "sites" (the site rule; see
     ``SITE_SESSIONS_NEED_ME``). ``window`` and ``events_in_grid`` default to the stored
     rows; pass ``window=NOTEBOOK_WINDOW, events_in_grid=False`` to reproduce fip_12.
+    ``sessions`` (optional, "pairs" only) restricts the session table to these ``ses_idx``
+    before the pair rule (e.g. fip_12's 97 sessions). ``png`` also saves each figure as PNG
+    (dpi 150) next to the PDF.
     Returns the results dict of :func:`run` / :func:`run_sites` plus ``log`` (N at each step).
     """
     if selection not in ("pairs", "sites"):
@@ -723,9 +749,11 @@ def main(data_dir, out_dir="/scratch", subjects=None, selection="pairs", me_root
         tag = "stored" if isinstance(window, str) else "_".join(str(w) for w in window)
         cache_path = os.path.join(cache_dir, f"{fig_name}_{tag}.pkl")
     if selection == "sites":
+        if sessions is not None:
+            raise ValueError("sessions= is only implemented for selection='pairs'")
         return _main_sites(table, data_dir, fig_dir, subjects, me_root, window, events_in_grid,
                            cache_path, log, verbose)
-    kept, _animals = select_pairs(table, subjects, log=log)
+    kept, _animals = select_pairs(table, subjects, log=log, sessions=sessions)
     if kept.empty:
         print_log(log)
         raise SystemExit("no sessions survive the pair rule")
@@ -736,9 +764,7 @@ def main(data_dir, out_dir="/scratch", subjects=None, selection="pairs", me_root
     res["log"] = pd.DataFrame(log, columns=["step", "N", "animals"])
 
     for name, fig in (("me_onsets", plot_onsets(res)), ("movement_types", plot_types(res))):
-        path = os.path.join(fig_dir, f"{name}.pdf")
-        fig.savefig(path, bbox_inches="tight")
-        plt.close(fig)
+        path = _save(fig, fig_dir, name, png)
         if verbose:
             print("saved", path)
     res["numbers"].to_csv(os.path.join(fig_dir, "numbers.csv"))
@@ -765,9 +791,7 @@ def _main_sites(table, data_dir, fig_dir, subjects, me_root, window, events_in_g
     for unit in ("animals", "sites"):
         for name, fig in ((f"me_onsets_{unit}", plot_onsets_sites(res, unit)),
                           (f"movement_types_{unit}", plot_types_sites(res, unit))):
-            path = os.path.join(fig_dir, f"{name}.pdf")
-            fig.savefig(path, bbox_inches="tight")
-            plt.close(fig)
+            path = _save(fig, fig_dir, name, True)
             if verbose:
                 print("saved", path)
     res["numbers"].to_csv(os.path.join(fig_dir, "numbers.csv"))
@@ -795,6 +819,8 @@ def _main_sites(table, data_dir, fig_dir, subjects, me_root, window, events_in_g
 #     python -m analysis.movement_responses --data-dir /data/DANE_bilateral/ --selection sites
 #     python -m analysis.movement_responses --data-dir /data/DANE_bilateral/ --notebook-window
 #     python -m analysis.movement_responses --data-dir ROOT_A ROOT_B --me-root PATH --out-dir OUT
+#     python -m analysis.movement_responses --data-dir /data/DANE_bilateral/ --notebook-window \
+#         --sessions-file fip12_sessions.csv --fig-name movement_responses_fip12   # fip_12's sessions
 #
 # From Python or a notebook:
 #
@@ -805,14 +831,16 @@ def _main_sites(table, data_dir, fig_dir, subjects, me_root, window, events_in_g
 #     mr.main("/data/DANE_bilateral/", window=mr.NOTEBOOK_WINDOW,
 #             events_in_grid=False)                                      # fip_12's settings
 #
-# ``subjects`` is a list of subject ids (default: all). ``selection`` is "pairs" (default;
+# ``sessions`` / ``--sessions-file`` (a CSV with a ``ses_idx`` column) restricts "pairs" to
+# a session list before the pair rule. ``subjects`` is a list of subject ids (default: all). ``selection`` is "pairs" (default;
 # same-side latNAcc DA + PL NE, one side per animal, >= 3 sessions) or "sites" (every site
 # incl. ME, >= MIN_SESSIONS sessions, counting only sessions with usable ME). ``window`` is
 # "stored" (default, z-score over the stored rows) or (pre_s, post_s) around the first /
 # last go cue (padded, as fip_12). ``me_root`` is the ME table folder (default
 # /data/fip_motion_energy_aligned). There is no regions argument: "pairs" fixes the signals
 # to latNAcc DA and PL NE, and "sites" reports every region (PL, latNAcc, medNAcc, ME).
-# Outputs go to ``<out_dir>/<fig_name>/``. "pairs": me_onsets.pdf, movement_types.pdf,
+# Outputs go to ``<out_dir>/<fig_name>/``, each figure as PDF and PNG (dpi 150). "pairs":
+# me_onsets.pdf, movement_types.pdf,
 # numbers.csv, responses_by_animal.csv, counts.csv. "sites": me_onsets_{animals,sites}.pdf,
 # movement_types_{animals,sites}.pdf, numbers.csv (both units), responses_by_site.csv,
 # responses_by_animal.csv, sites.csv, counts.csv. ``out_dir`` defaults to /scratch and ``fig_name``
@@ -832,8 +860,11 @@ if __name__ == "__main__":
                    help="fip_12's grid and event span (for checks)")
     p.add_argument("--cache-dir", default=None)
     p.add_argument("--fig-name", default=None)
+    p.add_argument("--sessions-file", default=None,
+                   help="CSV with a ses_idx column: restrict to these sessions (pairs only)")
     a = p.parse_args()
     nb = a.notebook_window
+    ses = None if a.sessions_file is None else pd.read_csv(a.sessions_file)["ses_idx"].tolist()
     main(a.data_dir if len(a.data_dir) > 1 else a.data_dir[0], a.out_dir, a.subjects,
          a.selection, a.me_root, NOTEBOOK_WINDOW if nb else Z_WINDOW, not nb, a.cache_dir,
-         a.fig_name)
+         a.fig_name, sessions=ses)
