@@ -14,6 +14,9 @@ Matt drives the analytic decisions. Claude implements them and makes its own cho
 - **New question: raw first.** Show raw counts and distributions before any model.
 - **Never drop data silently.** Report n before and after every filter (sessions, mice, sites, trials).
 - **Alternative explanations.** With each result, one line on what else could explain it.
+- **Branches for separate module work** (`remote/dane-<id>-<module>`, one per port) may be created and
+  pushed, then deleted after Matt's review, once merged with `git merge --no-ff` so history stays.
+  Delete only branches Claude created; never rewrite history (no force-push, no rebase of pushed work).
 - **End every analysis response with "Choices I made":** each choice Matt didn't specify
   (exclusions, windows, thresholds, censoring, model terms), the main alternative, and whether it
   likely matters.
