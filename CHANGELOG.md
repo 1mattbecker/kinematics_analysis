@@ -2,6 +2,13 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-05 — branch `remote/dane-movement`: ME table for all FIP sessions attached
+
+- The capsule's `fip_motion_energy_aligned` mount is now asset `fa56230e` (2026-11-20, 300 sessions)
+  instead of `e542022e` (97 sessions). The 194 old index rows are repeated unchanged, so the `fip_*` /
+  `men_*` notebook results stand. It covers 294 of `DANE_bilateral`'s 296 sessions (259 with a usable
+  bottom camera, 15 mice). Plan (S-6) and `CLAUDE.md` updated.
+
 ## 2026-12-04 — branch `remote/dane-movement`: DA/NE paper modules
 
 - `docs/dane_movement_plan.md`: analysis modules for the DA/NE paper, status table, parallel lanes,

@@ -18,9 +18,11 @@ _Branch `remote/dane-movement` of `kinematics_analysis`. Drafted 2026-12-03, pla
   `pairs.py`, `signal.py`, `stats.py`, and every new module.
 - **Run on Code Ocean**, from `code/dane/`:
   `python -m analysis.<module> --data-dir /root/capsule/data/DANE_bilateral/ --me-root /root/capsule/data/fip_motion_energy_aligned --out-dir /root/capsule/scratch/dane`.
-  Both assets are attached to this capsule (`15f8fac5` DANE_bilateral; `e542022e`
-  fip_motion_energy_aligned). Note that `da-ne-paper-figures` mounts ME asset `fa56230e`; check
-  the two give the same whole-frame `me_clean` before comparing numbers across capsules.
+  Both assets are attached to this capsule: `15f8fac5` DANE_bilateral (296 sessions, 15 mice) and,
+  since 2026-12-05, `fa56230e` fip_motion_energy_aligned (built 2026-11-20; 300 sessions, 534
+  cameras ok). It replaced `e542022e` (the 97 notebook sessions), whose 194 index rows it repeats
+  unchanged. It covers 294 of the 296 DANE_bilateral sessions, 259 with a usable bottom camera
+  (all 15 mice). `da-ne-paper-figures` mounts the same `fa56230e` (not checked from here).
 - **Do not import** the flat `code/*.py` modules (`fip_utils`, `signal_utils`, ...) from
   `code/dane/`. Port what is needed into `code/dane/shared/` so migration stays a copy. The
   notebooks `fip_10`-`fip_19`, `men_00`-`men_06` stay where they are as the reference results
@@ -63,7 +65,7 @@ agreement):
 | S-3 | `shared/task_model.py` (`event_design`, `lagged_columns`, `task_residuals`, `trial_measures`, `fit_rpe_terms`, `residualize`, from `fip_utils`) | To do | M-3, M-6, M-7, M-8, M-9 |
 | S-4 | Per-trial table (DA, NE, ME in fixed windows; RT; lick count and bout length; outcome; RPE; Q) built once and cached | To do (new; five modules need it) | M-7, M-8, M-10, M-11, M-12 |
 | S-5 | Reward-history design and fit shared with `bayer_glimcher` | To do, only if Stefano agrees; otherwise M-8 keeps its own copy | M-8 |
-| S-6 | ME asset attached to the capsule; environment rebuild (pyarrow, utilities pin) | To do (`REFACTOR_PLAN` open items 5, 6) | Code Ocean runs of all M modules |
+| S-6 | ME asset attached to the capsule; environment rebuild (pyarrow, utilities pin) | ME asset: done here 2026-12-05 (`fa56230e`); upstream capsule and environment rebuild: to do (`REFACTOR_PLAN` open items 5, 6) | Code Ocean runs of all M modules |
 | S-7 | Gridded sessions frozen as an intermediate data asset | Open decision (`REFACTOR_PLAN` open item 7) | run time only |
 | S-8 | ME color in `shared/style.py` | To do | figure scripts |
 

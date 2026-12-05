@@ -273,7 +273,7 @@ layout: `fu.DATA_ROOT` = `data/` (on Code Ocean `/root/capsule/data`; locally `$
 tables) · `build_all_tongue_movements.py` (per-session `movements.parquet` + trial columns → quality filter →
 `all_tongue_movements_v053.parquet`, and `all_landmarks_v053.parquet`) · `run_capsule.py` /
 `TransferToNWB.py` / `backup_nwb_utils_dynamicforaging.py` · `build_me_table.py` (aligned
-motion-energy table for the FIP sessions, run in a cloud workstation and saved as asset `e542022e` (2026-10-28, mounted
+motion-energy table for the FIP sessions, run in a cloud workstation and saved as asset `e542022e` (2026-10-28, the 97 sessions; replaced 2026-12-05 by `fa56230e`, 2026-11-20, all 300 curated FIP sessions, mounted
 `fip_motion_energy_aligned`; aind-motion-energy 0.4.0 with the side-camera whisker-pad ROI): whole-frame `me_clean` plus `me_clean_<roi id>`
 per ROI and a copy of the ROI masks; ME files of either aind-motion-energy version read through `me_results.py`, which
 adds the leading NaN to 0.3.0's N−1 values and leaves 0.4.0's N rows as written; `build_me_asset_map.py`
