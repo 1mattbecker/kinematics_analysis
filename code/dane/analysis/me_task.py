@@ -15,6 +15,14 @@ Moved from ``men_00_motion_energy_description.ipynb`` and ``men_02_value_from_vi
    same r with the **session-permutation null** (Q_chosen of one session against the
    predictors of every other session of the same animal and camera, both cut to the shorter
    session's trials) and the excess over it.
+3b. Cross-validated prediction of Q_chosen (men_02 §3): per session, a least-squares fit of
+   Q_chosen on each predictor set (``SETS``: each ME window, the three together, log RT, ME
+   windows + RT), trained on ``N_FOLDS - 1`` contiguous blocks of trials and tested on the
+   held-out block, each block in turn; R² = 1 - SSE / SS around the session mean. Contiguous
+   blocks because Q_chosen on neighbouring trials is nearly the same. The same
+   session-permutation null and excess as 3. Raw R² is often negative (each block is predicted
+   around the other blocks' mean Q_chosen); the null carries the same offset, so the excess is
+   the number to read.
 4. Numbers: mean over animals, Wilcoxon p, animals and sessions above 0.
 
 Data and selection
@@ -54,13 +62,14 @@ from shared import stats as st
 __all__ = [
     "FS", "CAMERAS", "ME_NORM", "GRID_PAD_S", "EXCLUDE_ACTIONS", "TRIAL_COLS", "LICK_EVENTS",
     "CLOCK_LAGS", "CLOCK_OFF_S", "CUE_LAGS", "CHOICE_LAGS", "OUTCOME_WIN", "MIN_TRIALS",
-    "EARLY_WIN", "LATE_WIN", "PRELICK_WIN", "MIN_Q_TRIALS", "PREDICTORS", "ME_ROOT",
+    "EARLY_WIN", "LATE_WIN", "PRELICK_WIN", "MIN_Q_TRIALS", "PREDICTORS", "SETS", "N_FOLDS",
+    "ME_ROOT", "cv_r2", "q_cv",
     "inventory_sessions", "coverage", "load_session", "load_sessions", "prepare_sessions",
     "lick_clock_check", "outcome_conditions", "trial_records", "outcome_window",
     "q_trial_table", "q_tables", "permuted", "q_correlations", "per_animal",
     "numbers_table", "run", "plot_clock_traces", "plot_clock_hist", "plot_aligned",
     "plot_outcome_pairs", "plot_q_strip", "fig_clock", "fig_outcome", "fig_summary",
-    "fig_q_corr", "main",
+    "fig_q_corr", "fig_q_cv", "main",
 ]
 
 # --------------------------------------------------------------------------------------
@@ -109,6 +118,18 @@ PRELICK_WIN = (-0.5, 0.0)
 MIN_Q_TRIALS = 100
 PREDICTORS = {"ME −2…−1 s": "me_early", "ME −1…0 s": "me_late", "ME −0.5…0 s lick": "me_lick",
               "log RT": "log_rt"}
+# section 3b: cross-validated prediction (men_02 §3)
+#: predictor sets for the cross-validated fit
+SETS = {
+    "ME −2…−1 s": ["me_early"],
+    "ME −1…0 s": ["me_late"],
+    "ME −0.5…0 s lick": ["me_lick"],
+    "ME windows": ["me_early", "me_late", "me_lick"],
+    "log RT": ["log_rt"],
+    "ME windows + RT": ["me_early", "me_late", "me_lick", "log_rt"],
+}
+#: contiguous blocks of trials; each is held out once
+N_FOLDS = 5
 
 #: ME table on Code Ocean
 ME_ROOT = "/data/fip_motion_energy_aligned"
@@ -123,6 +144,8 @@ CAM_COLOR = {"BottomCamera": _OKABE_ITO["blue"], "SideCameraRight": _OKABE_ITO["
 CAM_LABEL = {"BottomCamera": "Bottom camera", "SideCameraRight": "Side camera"}
 PRED_COLOR = {"ME −2…−1 s": _OKABE_ITO["reddish_purple"], "ME −1…0 s": _OKABE_ITO["reddish_purple"],
               "ME −0.5…0 s lick": _OKABE_ITO["reddish_purple"], "log RT": "0.45"}
+SET_COLOR = {**{k: _OKABE_ITO["reddish_purple"] for k in list(SETS)[:4]}, "log RT": "0.45",
+             "ME windows + RT": _OKABE_ITO["vermillion"]}
 ME_UNIT = {"zscore": "z", "sd": "SD", "floor_sd": "SD above p1"}[ME_NORM]
 
 
@@ -494,6 +517,34 @@ def q_correlations(tables):
     return pd.DataFrame(rows)
 
 
+def cv_r2(X, y, n_folds=N_FOLDS):
+    """R² of least-squares predictions of ``y`` (with intercept) over ``n_folds`` contiguous
+    held-out blocks: 1 - SSE / sum of squares around the mean of ``y``."""
+    pred = np.empty(len(y))
+    X1 = np.c_[np.ones(len(y)), X]
+    for test in np.array_split(np.arange(len(y)), n_folds):
+        train = np.ones(len(y), bool)
+        train[test] = False
+        beta, *_ = np.linalg.lstsq(X1[train], y[train], rcond=None)
+        pred[test] = X1[test] @ beta
+    return 1 - np.sum((y - pred) ** 2) / np.sum((y - y.mean()) ** 2)
+
+
+def q_cv(tables):
+    """Per session x camera x predictor set: cross-validated R² of Q_chosen, the permutation
+    null and the excess (section 3b)."""
+    rows = []
+    for key, df in tables.items():
+        for name, cols in SETS.items():
+            stat = lambda d, y, cols=cols: cv_r2(d[cols].to_numpy(float), y)  # noqa: E731
+            r2_null, r2_excess, n_partners = permuted(stat, key, tables)
+            rows.append(dict(subject=df["subject"].iloc[0], session=key[0], camera=key[1],
+                             set=name, n_trials=len(df), n_partners=n_partners,
+                             r2=stat(df, df["Q_chosen"].to_numpy(float)), r2_null=r2_null,
+                             r2_excess=r2_excess))
+    return pd.DataFrame(rows)
+
+
 def per_animal(df, camera, cols, col_key, value):
     """Animals x ``cols``: ``value`` averaged over each animal's sessions (one camera)."""
     w = df[df["camera"] == camera].pivot_table(index=["subject", "session"], columns=col_key,
@@ -532,20 +583,22 @@ def numbers_table(res, cameras=CAMERAS):
                              measure=f"rewarded − unrewarded, ME {OUTCOME_WIN[0]}–{OUTCOME_WIN[1]} s "
                                      f"after choice {tag}",
                              **_paired(a["rewarded"], a["unrewarded"])))
-    corr = res["q_corr"]
-    for measure in ("r", "r_null", "r_excess"):
-        for cam in cameras:
-            if corr.empty or (corr["camera"] == cam).sum() == 0:
-                continue
-            a = per_animal(corr, cam, list(PREDICTORS), "predictor", measure)
-            sub = corr[corr["camera"] == cam]
-            for c in PREDICTORS:
-                m, p, n = st.wilcoxon_animals(a[c])
-                v = sub[sub["predictor"] == c][measure]
-                rows.append(dict(section="3 Q_chosen", camera=cam, measure=f"{measure}: {c}",
-                                 mean=m, sem=a[c].sem(), p=p,
-                                 animals_above_0=f"{int((a[c] > 0).sum())}/{n}",
-                                 sessions_above_0=f"{int((v > 0).sum())}/{len(v)}"))
+    q_sections = ((res["q_corr"], "predictor", list(PREDICTORS), ("r", "r_null", "r_excess")),
+                  (res["q_cv"], "set", list(SETS), ("r2", "r2_null", "r2_excess")))
+    for tab, key, cols, measures in q_sections:
+        for measure in measures:
+            for cam in cameras:
+                if tab.empty or (tab["camera"] == cam).sum() == 0:
+                    continue
+                a = per_animal(tab, cam, cols, key, measure)
+                sub = tab[tab["camera"] == cam]
+                for c in cols:
+                    m, p, n = st.wilcoxon_animals(a[c])
+                    v = sub[sub[key] == c][measure]
+                    rows.append(dict(section="3 Q_chosen", camera=cam, measure=f"{measure}: {c}",
+                                     mean=m, sem=a[c].sem(), p=p,
+                                     animals_above_0=f"{int((a[c] > 0).sum())}/{n}",
+                                     sessions_above_0=f"{int((v > 0).sum())}/{len(v)}"))
     return pd.DataFrame(rows)
 
 
@@ -585,8 +638,9 @@ def run(sessions, cameras=CAMERAS, log=None):
         outcome_min = outcome_window(sessions, conds, cameras, min_trials=MIN_TRIALS)
         tables = q_tables(sessions, cameras, log)
         q_corr = q_correlations(tables)
+        q_cv_tab = q_cv(tables)
         res = dict(clock=clock, clock_rec=clock_rec, cue=cue, choice=choice,
-                   outcome_any=outcome_any, outcome_min=outcome_min, q_corr=q_corr,
+                   outcome_any=outcome_any, outcome_min=outcome_min, q_corr=q_corr, q_cv=q_cv_tab,
                    q_tables=tables, cameras=tuple(cameras))
         res["numbers"] = numbers_table(res, cameras)
     res["log"] = pd.DataFrame(log)
@@ -682,25 +736,31 @@ def plot_outcome_pairs(ax, res, camera, key="outcome_min", title=None):
 
 
 def plot_q_strip(ax, res, camera, value="r", title=None, seed=0):
-    """Per-animal ``value`` (r, r_null or r_excess) per predictor; bar = mean; stars =
-    Wilcoxon against 0."""
-    a = per_animal(res["q_corr"], camera, list(PREDICTORS), "predictor", value)
+    """Per-animal ``value`` per predictor (r, r_null, r_excess) or per predictor set (r2,
+    r2_null, r2_excess); bar = mean; stars = Wilcoxon against 0."""
+    if value.startswith("r2"):
+        tab, key, cols, colors = res["q_cv"], "set", list(SETS), SET_COLOR
+    else:
+        tab, key, cols, colors = res["q_corr"], "predictor", list(PREDICTORS), PRED_COLOR
+    a = per_animal(tab, camera, cols, key, value)
     rng = np.random.default_rng(seed)
-    x = np.arange(len(PREDICTORS))
+    x = np.arange(len(cols))
     for _, row in a.iterrows():
         ax.plot(x, row.values, color="0.8", lw=0.8, zorder=1)
-    for k, c in enumerate(PREDICTORS):
+    for k, c in enumerate(cols):
         v = a[c].to_numpy(float)
-        ax.scatter(x[k] + (rng.random(len(v)) - 0.5) * 0.15, v, s=18, color=PRED_COLOR[c],
+        ax.scatter(x[k] + (rng.random(len(v)) - 0.5) * 0.15, v, s=18, color=colors[c],
                    zorder=2, edgecolor="none")
         m, p, _ = st.wilcoxon_animals(v)
         ax.plot([x[k] - 0.25, x[k] + 0.25], [m, m], color="k", lw=2, zorder=3)
         ax.text(x[k], 1.02, st.stars(p), transform=ax.get_xaxis_transform(), ha="center", fontsize=8)
     ax.axhline(0, color=_NEUTRAL, lw=0.8, ls=":")
     ax.set_xticks(x)
-    ax.set_xticklabels(list(PREDICTORS), rotation=30, ha="right")
+    ax.set_xticklabels(cols, rotation=30, ha="right")
     ax.set_ylabel({"r": "r with Q_chosen", "r_null": "r, permuted sessions",
-                   "r_excess": "r with Q_chosen − permuted"}[value])
+                   "r_excess": "r with Q_chosen − permuted",
+                   "r2": "cross-validated R² of Q_chosen", "r2_null": "R², permuted sessions",
+                   "r2_excess": "cross-validated R² − permuted"}[value])
     if title:
         ax.set_title(title, loc="left", pad=16)
     _style_ax(ax)
@@ -764,6 +824,19 @@ def fig_q_corr(res):
     return fig
 
 
+def fig_q_cv(res):
+    """Section 3b: cross-validated R² of Q_chosen and R² minus the permuted-session null."""
+    cams = res["cameras"]
+    fig, axes = plt.subplots(len(cams), 2, figsize=(11, 4.4 * len(cams)), squeeze=False)
+    for i, cam in enumerate(cams):
+        for j, value in enumerate(("r2", "r2_excess")):
+            plot_q_strip(axes[i, j], res, cam, value, title=f"{'ab'[j]}   {CAM_LABEL[cam]}")
+    fig.suptitle(f"Cross-validated prediction of Q_chosen ({N_FOLDS} contiguous blocks; "
+                 "responded trials)", x=0.01, ha="left")
+    fig.tight_layout()
+    return fig
+
+
 # --------------------------------------------------------------------------------------
 # main
 # --------------------------------------------------------------------------------------
@@ -777,7 +850,7 @@ def _save(fig, fig_dir, name):
 
 def main(data_dir, me_root=ME_ROOT, out_dir="/scratch", subjects=None, sessions=None,
          cameras=CAMERAS, fig_name="me_task", cache_dir=None, n_jobs=1, verbose=True):
-    """Compute sections 1-4 and write tables and figures to ``<out_dir>/<fig_name>/``.
+    """Compute sections 1-4 (with 3b) and write tables and figures to ``<out_dir>/<fig_name>/``.
 
     ``data_dir`` is an asset root or a list of roots (trial and event tables only);
     ``sessions`` / ``subjects`` restrict the ME table's sessions (e.g. a notebook's list).
@@ -801,7 +874,8 @@ def main(data_dir, me_root=ME_ROOT, out_dir="/scratch", subjects=None, sessions=
     res["inventory"] = inv
     res["n_mice_by_camera"] = {cam: inv.loc[inv[f"{cam}_used"], "subject"].nunique() for cam in cameras}
 
-    figs = [("clock_check", fig_clock), ("outcome", fig_outcome), ("q_chosen_corr", fig_q_corr)]
+    figs = [("clock_check", fig_clock), ("outcome", fig_outcome), ("q_chosen_corr", fig_q_corr),
+            ("q_chosen_cv", fig_q_cv)]
     if "BottomCamera" in cameras:
         figs.insert(2, ("summary_bottom", lambda r: fig_summary(r, "BottomCamera")))
     for name, make in figs:
@@ -815,6 +889,7 @@ def main(data_dir, me_root=ME_ROOT, out_dir="/scratch", subjects=None, sessions=
                res["outcome_min"].assign(rule=f">= {MIN_TRIALS} trials")]).to_csv(
         os.path.join(fig_dir, "outcome_by_session.csv"), index=False)
     res["q_corr"].to_csv(os.path.join(fig_dir, "q_corr_by_session.csv"), index=False)
+    res["q_cv"].to_csv(os.path.join(fig_dir, "q_cv_by_session.csv"), index=False)
     inv.drop(columns=["path"]).to_csv(os.path.join(fig_dir, "sessions.csv"), index=False)
     coverage(inv, cameras).to_csv(os.path.join(fig_dir, "coverage_by_mouse.csv"))
     res["times"] = dict(load_s=t_load, total_s=time.time() - t_start)
@@ -855,9 +930,9 @@ def main(data_dir, me_root=ME_ROOT, out_dir="/scratch", subjects=None, sessions=
 # session list. ``cameras`` is any of BottomCamera, SideCameraRight (default both; the Fig 1
 # summary is the bottom camera). ``me_root`` is the ME table folder (default
 # /data/fip_motion_energy_aligned). Outputs go to ``<out_dir>/<fig_name>/`` (default
-# /scratch/me_task/): clock_check, outcome, summary_bottom, q_chosen_corr (PDF + PNG at dpi
-# 150); numbers.csv, counts.csv (n at every step), clock_by_session.csv,
-# outcome_by_session.csv, q_corr_by_session.csv, sessions.csv. ``--cache-dir`` caches the
+# /scratch/me_task/): clock_check, outcome, summary_bottom, q_chosen_corr, q_chosen_cv (PDF +
+# PNG at dpi 150); numbers.csv, counts.csv (n at every step), clock_by_session.csv,
+# outcome_by_session.csv, q_corr_by_session.csv, q_cv_by_session.csv, sessions.csv. ``--cache-dir`` caches the
 # loaded sessions; ``--n-jobs`` reads sessions in parallel.
 #
 # Importing this module (e.g. from a notebook) defines functions only; nothing below runs.
