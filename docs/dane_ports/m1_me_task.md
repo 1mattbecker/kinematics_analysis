@@ -238,3 +238,43 @@ Colors are the notebooks' (Okabe-Ito orange / grey for rewarded / unrewarded). M
   (absent from `DANE_bilateral`). I did not run that variant.
 - **Cache:** none left. A first-run cache (81 MB) was deleted. Scratch use under
   `/root/capsule/scratch/dane/me_task/` is about 5 MB: figures, tables, replica tables and logs.
+
+## 7. Addendum 2026-12-05: men_02 §3 (cross-validated R²) ported
+
+Matt asked for the R² rows to be kept. Branch `remote/dane-m1b-me-task-cv`.
+
+**What was added to `analysis/me_task.py`.** Section 3b: `SETS` (each ME window, the three ME windows
+together, log RT, ME windows + RT), `N_FOLDS = 5`, `cv_r2` (least squares with intercept, trained on 4
+contiguous blocks of trials and tested on the fifth, each block in turn; R² = 1 − SSE / SS around the
+session mean), `q_cv` (per session × camera × set: R², the same session-permutation null as §3, and the
+excess). The numbers table gains `r2`, `r2_null` and `r2_excess` rows; `plot_q_strip` draws R² values
+too; new figure `q_chosen_cv` and table `q_cv_by_session.csv`. Same trial tables and same sessions as
+§3 (≥ 100 complete responded trials), so no new filter.
+
+**Check.** On the hybrid input (the 3ch asset for its 3 mice, `DANE_bilateral` for the other 6),
+`m1_cmp_saved_men02.py` compares every row of men_02's saved numbers table at the notebook's rounding:
+**60/60 match** (the 24 r rows and the 36 new R² rows: mean, p, animals and sessions above 0).
+
+**Default run (`DANE_bilateral` + fa56230e; 251 bottom / 225 side sessions, as §3).** `r2_excess`, mean
+over mice (Wilcoxon p; mice above 0):
+
+| Set | Bottom (15 mice) | Side (14 mice) | Notebook, bottom (9 mice) |
+|---|---|---|---|
+| ME −2…−1 s | +0.024 (4e-4; 14/15) | +0.023 (1e-4; 14/14) | +0.031 (9/9) |
+| ME −1…0 s | +0.019 (0.001; 14/15) | +0.017 (1e-4; 14/14) | +0.022 (8/9) |
+| ME −0.5…0 s before lick | +0.016 (1e-4; 14/15) | +0.015 (1e-4; 14/14) | +0.020 (8/9) |
+| ME windows | +0.062 (6e-5; 15/15) | +0.059 (1e-4; 14/14) | +0.078 (9/9) |
+| log RT | +0.078 (6e-5; 15/15) | +0.078 (1e-4; 14/14) | +0.089 (9/9) |
+| ME windows + RT | +0.106 (6e-5; 15/15) | +0.108 (1e-4; 14/14) | +0.121 (9/9) |
+
+Raw R² is negative for single windows (bottom −0.05 to −0.06) and near 0 for the combined sets; the null
+is −0.08 to −0.10 (0/251 sessions above 0), so the excess is the number to read (§3 of men_02).
+
+**Noticed.** The spread across mice is wide: 818585 (+0.23 for the ME windows), 818586 (+0.15) and
+809491 (+0.13) are well above the rest (median about +0.04). All 15 are above 0, so the sign does not
+rest on them, but the mean does lean on them. Other explanation, as for §3: engagement could drive
+both ME and Q_chosen within a session; the permutation null does not remove that.
+
+**Choices.** As men_02: 5 contiguous blocks (alternative: interleaved or random folds, which would
+leak value from neighbouring trials; matters), plain least squares (alternative: ridge; small with 1–4
+predictors), the same exhaustive session-permutation null as §3.
