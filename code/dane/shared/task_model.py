@@ -6,7 +6,8 @@ Ported from the flat ``fip_utils`` (``kinematics_analysis`` ``code/``), where th
 :func:`residualize`. Signatures and results are the same. Two changes: helpers come from
 :mod:`shared.signal`, and :func:`task_events` builds only the events it is asked for (the flat
 version built all seven, so a session without ``Q_sum`` / ``RPE_earned`` failed even for the
-plain events).
+plain events). With ``rng`` (the shuffled-value null) it still draws the permutations in the
+flat order, Q_sum then the two RPE events, so a seed gives the flat code's null exactly.
 
 The session ``pair``
 --------------------
@@ -236,7 +237,21 @@ def task_events(pair: dict, names: Sequence[str] = TASK_EVENTS[:4],
         "unrewarded outcome × RPE": lambda: (out[responded & ~rewarded],
                                              centred(tr["RPE_earned"], responded & ~rewarded)),
     }
-    return [builders[nm]() for nm in names]
+    if rng is None:
+        return [builders[nm]() for nm in names]
+    # With a shuffle, draw the permutations in fip_utils' order (all × events, as in TASK_EVENTS),
+    # whichever are requested, so a seed gives the same null as the flat code. A × event whose
+    # column is absent still consumes its draw (permutation of the same length).
+    drawn = {}
+    for nm in TASK_EVENTS[4:]:
+        col = "Q_sum" if nm == "go cue × Q_sum" else "RPE_earned"
+        if col in tr:
+            drawn[nm] = builders[nm]()
+        else:
+            n_draw = {"go cue × Q_sum": len(tr), "rewarded outcome × RPE": int(rewarded.sum()),
+                      "unrewarded outcome × RPE": int((responded & ~rewarded).sum())}[nm]
+            rng.permutation(n_draw)
+    return [drawn[nm] if nm in drawn else builders[nm]() for nm in names]
 
 
 def event_design(pair: dict, kernel_s: Tuple[float, float] = (-1.0, 4.0),

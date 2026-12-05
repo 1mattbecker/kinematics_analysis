@@ -2,6 +2,14 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-05 — branch `remote/dane-movement`: S-3 `task_model` checked on all 3ch sessions
+
+- `shared/task_model.py` against `fip_utils` on all 33 sessions with bottom-camera ME (3 mice): inputs,
+  every event block, `fip_13`'s fits and `fip_14`'s three task models with and without ME agree to
+  rounding. `task_events` with `rng` now draws its permutations in the flat code's order (Q_sum, then the
+  two RPE events) whatever is requested, so `fip_14`'s shuffled-RPE null is reproduced exactly; before,
+  the same seed gave different shuffles. Scripts and results in `docs/dane_ports/s3_task_model_*`.
+
 ## 2026-12-05 — branch `remote/dane-movement`: M-4 `signal_correlation` and M-1 `me_task` ported
 
 - M-4 (merged from `remote/dane-m4-signal-correlation`): `analysis/signal_correlation.py` +
