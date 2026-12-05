@@ -26,5 +26,6 @@ for pf in pairs:
             A=fu.event_design(pf,K,fu.task_events(pf,evs,rng=ga)); B=tm.event_design(pb,K,tm.task_events(pb,evs,rng=gb))
             d=A-B; worst=max(worst,0.0 if d.nnz==0 else float(np.abs(d.data).max()))
         rows.append(dict(session=ses,set=name,max_diff_10_draws=worst))
+import os; os.makedirs("/root/capsule/scratch/dane/task_model", exist_ok=True)
 df=pd.DataFrame(rows); df.to_csv("/root/capsule/scratch/dane/task_model/shuffle_check.csv",index=False)
 print(df.groupby("set").max_diff_10_draws.agg(["count","max"]).to_string())
