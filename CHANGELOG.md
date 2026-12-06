@@ -2,6 +2,16 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-06 — branch `remote/dane-movement`: final runs of M-2, M-4, M-5 and S-9 merged
+
+- Final runs (from `remote/dane-final-runs-1`): M-2, M-4, M-5 on `DANE_bilateral` + ME asset `fa56230e`,
+  106 sessions, 10 mice. `signal_correlation` gains `n_jobs` (pre-drawn shifts, identical tables at 1 and 6
+  workers). Report: `docs/dane_ports/final_runs_1.md`.
+- S-9 (from `remote/dane-s9-shared-consolidation`): `shared/sites.py` (`select_sites_with_me`, the site
+  selection M-2 and M-3 each had a copy of, differences kept as options), `norm_xcorr` / `circular_xcorr` /
+  `circular_shifts` / `band_corr_with_null` in `shared/signal.py`, `shift_p` / `shift_z` in `shared/stats.py`.
+  All 65 output tables of M-2 to M-6 and the site lists identical. Report: `docs/dane_ports/s9_shared_consolidation.md`.
+
 ## 2026-12-05 — branch `remote/dane-movement`: M-3 `task_regression`, M-6 `residual_coupling`, M-1 R² merged
 
 - M-3 (from `remote/dane-m3-task-regression`): port of `fip_14` and `fip_13` §1-3, site rule by default.
