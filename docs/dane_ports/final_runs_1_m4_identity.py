@@ -31,6 +31,6 @@ for p in sorted(glob.glob(os.path.join(before, "*.csv"))):
     rows.append(dict(table=name, shape=f"{a.shape[0]}x{a.shape[1]}", same_shape=same_shape,
                      max_abs_diff=maxdiff, nan_pattern_same=nan_same, text_same=text_same))
 out = pd.DataFrame(rows)
-print(out.to_markdown(index=False))
+print(out.to_string(index=False))
 print("IDENTICAL" if (out.same_shape & out.nan_pattern_same & out.text_same).all()
       and (out.max_abs_diff == 0).all() else "DIFFERENT")
