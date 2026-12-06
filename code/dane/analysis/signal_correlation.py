@@ -139,6 +139,10 @@ _ANIMAL_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*", "h"]
 # --------------------------------------------------------------------------------------
 # cross-correlation and coherence with circular-shift nulls (from signal_utils / stats_utils)
 # --------------------------------------------------------------------------------------
+#: the old private name, kept for code that calls it (same arguments and order)
+_shifts = su.circular_shifts
+
+
 def xcorr_shift_null(a, b, fs, maxlag=MAXLAG_S, n_shift=N_SHIFT, min_shift_s=MIN_SHIFT_S,
                      rng=None):
     """:func:`norm_xcorr` plus a circular-shift null of the whole curve (``b`` shifted).
