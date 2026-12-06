@@ -28,8 +28,9 @@ removes their alignment. Pairs (``PAIRS``): ``("ne", "da")`` (+ = NE later),
 coherence as ``(da, ne)`` (NE shifted), as the notebook did.
 
 The cross-correlation and coherence nulls (:func:`xcorr_shift_null`,
-:func:`coherence_shift_null`, :func:`shift_p`, :func:`shift_z`) are ported here from the flat
-``signal_utils`` / ``stats_utils`` unchanged; no other module uses them yet. One random
+:func:`coherence_shift_null`) are ported here from the flat ``signal_utils`` unchanged; no other
+module uses them yet. ``norm_xcorr``, ``circular_xcorr`` and the shift draws come from
+:mod:`shared.signal`, ``shift_p`` and ``shift_z`` from :mod:`shared.stats` (S-9). One random
 generator (``SEED``) is drawn in the notebook's order (section 1 over all sessions, then
 section 2), so the same sessions in the same order give the notebook's nulls exactly.
 
@@ -57,10 +58,13 @@ from matplotlib.gridspec import GridSpec
 from scipy import signal as sps
 
 from shared import fip_sessions as fsn
+from shared import signal as su
 from shared import stats as st
 from shared import style as sty
 from shared.pairs import PAIR_MIN_SESSIONS, pair_filter
 from shared.selection import session_table_from_asset
+from shared.signal import circular_xcorr, norm_xcorr
+from shared.stats import shift_p, shift_z
 
 __all__ = [
     "FS", "CAMERA", "ME_NORM", "MAXLAG_S", "N_SHIFT", "MIN_SHIFT_S", "COH_NPERSEG",
@@ -135,50 +139,8 @@ _ANIMAL_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*", "h"]
 # --------------------------------------------------------------------------------------
 # cross-correlation and coherence with circular-shift nulls (from signal_utils / stats_utils)
 # --------------------------------------------------------------------------------------
-def _zscore(y, ddof=1):
-    y = np.asarray(y, float)
-    sd = np.nanstd(y, ddof=ddof)
-    if not np.isfinite(sd) or sd == 0:
-        return y - np.nanmean(y)
-    return (y - np.nanmean(y)) / sd
-
-
-def norm_xcorr(a, b, fs, maxlag=MAXLAG_S):
-    """Normalized cross-correlation on one grid: ``out[lag] = mean_t(a[t + lag] * b[t])``
-    with ``a``, ``b`` z-scored, over the overlap at each lag. + lag = ``a`` follows ``b``.
-    Returns ``(lags_s, r)``."""
-    a, b = _zscore(a), _zscore(b)
-    n = len(a)
-    k = int(round(maxlag * fs))
-    lags = np.arange(-k, k + 1)
-    out = np.empty(len(lags), float)
-    for i, lag in enumerate(lags):
-        if lag >= 0:
-            out[i] = np.nanmean(a[lag:] * b[:n - lag])
-        else:
-            out[i] = np.nanmean(a[:n + lag] * b[-lag:])
-    return lags / float(fs), out
-
-
-def circular_xcorr(a, b):
-    """Circular normalized cross-correlation at every shift (FFT); index ``k`` matches
-    :func:`norm_xcorr`'s lag ``k``."""
-    a = np.asarray(a, float)
-    b = np.asarray(b, float)
-    a = (a - a.mean()) / a.std()
-    b = (b - b.mean()) / b.std()
-    n = len(a)
-    return np.fft.irfft(np.fft.rfft(a) * np.conj(np.fft.rfft(b)), n) / n
-
-
-def _shifts(n, fs, n_shift, min_shift_s, rng):
-    """``n_shift`` circular shifts (samples) of at least ``min_shift_s`` either way."""
-    rng = rng if rng is not None else np.random.default_rng(SEED)
-    lo = int(round(min_shift_s * fs))
-    if n - 2 * lo < 1:
-        raise ValueError("signal of %d samples is too short for a %.0f-s minimum shift"
-                         % (n, min_shift_s))
-    return rng.integers(lo, n - lo, size=n_shift)
+#: the old private name, kept for code that calls it (same arguments and order)
+_shifts = su.circular_shifts
 
 
 def xcorr_shift_null(a, b, fs, maxlag=MAXLAG_S, n_shift=N_SHIFT, min_shift_s=MIN_SHIFT_S,
@@ -191,7 +153,7 @@ def xcorr_shift_null(a, b, fs, maxlag=MAXLAG_S, n_shift=N_SHIFT, min_shift_s=MIN
     circ = circular_xcorr(a, b)
     n = len(circ)
     lag_i = np.round(lags * fs).astype(np.int64)
-    shifts = _shifts(n, fs, n_shift, min_shift_s, rng)
+    shifts = su.circular_shifts(n, fs, n_shift, min_shift_s, rng)
     return lags, r, circ[(shifts[:, None] + lag_i[None, :]) % n]
 
 
@@ -204,27 +166,11 @@ def coherence_shift_null(a, b, fs, nperseg=COH_NPERSEG, n_shift=N_SHIFT,
     a = np.asarray(a, float)
     b = np.asarray(b, float)
     f, coh = sps.coherence(a, b, fs=fs, nperseg=nperseg)
-    shifts = _shifts(len(b), fs, n_shift, min_shift_s, rng)
+    shifts = su.circular_shifts(len(b), fs, n_shift, min_shift_s, rng)
     null = np.empty((n_shift, len(f)), np.float32)
     for i, s in enumerate(shifts):
         null[i] = sps.coherence(a, np.roll(b, s), fs=fs, nperseg=nperseg)[1]
     return f, coh, null
-
-
-def shift_p(obs, null):
-    """One-sided p of ``obs`` against a null sample: ``(1 + #{null >= obs}) / (1 + n)``."""
-    null = np.asarray(null, float)
-    null = null[np.isfinite(null)]
-    return (1 + int(np.sum(null >= obs))) / (1.0 + len(null))
-
-
-def shift_z(obs, null):
-    """``obs`` in SDs of the null above the null mean."""
-    null = np.asarray(null, float)
-    null = null[np.isfinite(null)]
-    if len(null) < 2 or np.std(null) == 0:
-        return np.nan
-    return float((obs - np.mean(null)) / np.std(null))
 
 
 # --------------------------------------------------------------------------------------
@@ -334,13 +280,59 @@ def pair_measures(a, b, rng, coh_ab=None, keep_null=False):
     return row, curves
 
 
-def compute_da_ne(recs, roles, rng):
+class _Replay:
+    """Stands in for the generator inside one session's fits: returns shift arrays drawn
+    beforehand, in the order the fits ask for them. This lets sessions run in parallel
+    with exactly the draws a serial run would make."""
+
+    def __init__(self, draws):
+        self._draws = list(draws)
+
+    def integers(self, lo, hi, size=None):
+        out = self._draws.pop(0)
+        if len(out) != size or out.min() < lo or out.max() >= hi:
+            raise RuntimeError("pre-drawn shifts do not match the fit's request")
+        return out
+
+
+def _map_sessions(fn, args, n_jobs=1):
+    """``[fn(*a) for a in args]``, across ``n_jobs`` processes (joblib) when > 1."""
+    if n_jobs is not None and n_jobs != 1 and len(args) > 1:
+        from joblib import Parallel, delayed
+        return Parallel(n_jobs=n_jobs)(delayed(fn)(*a) for a in args)
+    return [fn(*a) for a in args]
+
+
+def _da_ne_session(z, draws):
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="Mean of empty slice")
+        return pair_measures(z["ne"], z["da"], _Replay(draws), coh_ab=(z["da"], z["ne"]),
+                             keep_null=True)
+
+
+def _pairs_session(z, draws):
+    out = []
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="Mean of empty slice")
+        for k, (a, b) in enumerate(PAIRS):
+            out.append(pair_measures(z[a], z[b], _Replay(draws[2 * k:2 * k + 2])))
+    return out
+
+
+def compute_da_ne(recs, roles, rng, n_jobs=1):
     """Section 1: DA x NE in every session. Returns ``(sessions, curves)``; ``curves`` holds
-    per-session ``xc``, ``coh`` and full nulls, ``subjects`` and ``f``."""
+    per-session ``xc``, ``coh`` and full nulls, ``subjects`` and ``f``.
+
+    All shifts are drawn from ``rng`` first, in the serial order (per session: the
+    cross-correlation shifts, then the coherence shifts); the fits then run across
+    ``n_jobs`` processes. The numbers do not depend on ``n_jobs``."""
+    sigs = [_signals(rec, roles) for rec in recs]
+    draws = [[_shifts(len(z["ne"]), FS, N_SHIFT, MIN_SHIFT_S, rng),   # xcorr: (ne, da)
+              _shifts(len(z["ne"]), FS, N_SHIFT, MIN_SHIFT_S, rng)]   # coherence: (da, ne)
+             for z in sigs]
+    out = _map_sessions(_da_ne_session, list(zip(sigs, draws)), n_jobs)
     rows, cur = [], dict(xc=[], xc_null=[], coh=[], coh_null=[], subjects=[])
-    for rec in recs:
-        z = _signals(rec, roles)
-        row, c = pair_measures(z["ne"], z["da"], rng, coh_ab=(z["da"], z["ne"]), keep_null=True)
+    for rec, (row, c) in zip(recs, out):
         rows.append(dict(subject=rec["subject_id"], session=rec["ses_idx"], **row))
         for k in ("xc", "xc_null", "coh", "coh_null"):
             cur[k].append(c[k])
@@ -349,18 +341,26 @@ def compute_da_ne(recs, roles, rng):
     return pd.DataFrame(rows), cur
 
 
-def compute_pairs(recs, roles, rng):
+def compute_pairs(recs, roles, rng, n_jobs=1):
     """Section 2: the three pairs on the sessions with ME (``rec["me"]`` set). Returns
-    ``(sessions, curves)``: one row per session x pair; ``curves[pair]`` per-session lists."""
+    ``(sessions, curves)``: one row per session x pair; ``curves[pair]`` per-session lists.
+
+    Shifts are drawn from ``rng`` first in the serial order (per session, per pair:
+    cross-correlation, then coherence), then sessions run across ``n_jobs`` processes."""
+    sigs = [_signals(rec, roles) for rec in recs]
+    draws = [[d for a, b in PAIRS
+              for d in (_shifts(len(z[a]), FS, N_SHIFT, MIN_SHIFT_S, rng),
+                        _shifts(len(z[b]), FS, N_SHIFT, MIN_SHIFT_S, rng))]
+             for z in sigs]
+    out = _map_sessions(_pairs_session, list(zip(sigs, draws)), n_jobs)
     rows = []
     cur = {pr: dict(xc=[], xc_null=[], coh=[], coh_null=[]) for pr in PAIRS}
     subjects, sessions = [], []
-    for rec in recs:
-        z = _signals(rec, roles)
+    f = None
+    for rec, per_pair in zip(recs, out):
         subjects.append(rec["subject_id"])
         sessions.append(rec["ses_idx"])
-        for a, b in PAIRS:
-            row, c = pair_measures(z[a], z[b], rng)
+        for (a, b), (row, c) in zip(PAIRS, per_pair):
             rows.append(dict(subject=rec["subject_id"], session=rec["ses_idx"],
                              pair=PAIR_KEY[(a, b)], **row))
             for k in ("xc", "xc_null", "coh", "coh_null"):
@@ -456,8 +456,9 @@ def _curve_tables(dane_cur, pair_cur, f):
     return pd.concat(xrows, ignore_index=True), pd.concat(crows, ignore_index=True)
 
 
-def run(recs, roles, seed=SEED, example=EXAMPLE_SESSION):
-    """Sections 1-3 on loaded records (section 2 on those with ME).
+def run(recs, roles, seed=SEED, example=EXAMPLE_SESSION, n_jobs=1):
+    """Sections 1-3 on loaded records (section 2 on those with ME). ``n_jobs`` > 1 runs the
+    sessions' fits in parallel (joblib); the numbers do not depend on it.
 
     Returns a dict of tidy tables (``dane_sess``, ``dane_animal``, ``pair_sess``,
     ``pair_animal``, ``band_animal``, ``pair_cmp``, ``band_cmp``, ``numbers``,
@@ -469,8 +470,8 @@ def run(recs, roles, seed=SEED, example=EXAMPLE_SESSION):
         warnings.filterwarnings("ignore", message="Mean of empty slice")
         warnings.filterwarnings("ignore", message="Sample size too small")
         warnings.filterwarnings("ignore", message="Exact p-value calculation")
-        dane_sess, dane_cur = compute_da_ne(recs, roles, rng)
-        pair_sess, pair_cur = compute_pairs(me_recs, roles, rng)
+        dane_sess, dane_cur = compute_da_ne(recs, roles, rng, n_jobs)
+        pair_sess, pair_cur = compute_pairs(me_recs, roles, rng, n_jobs)
         f = dane_cur["f"]
         dane_animal = st.animal_means(dane_sess, ["peak_r", "peak_lag", "r0", "null_peak",
                                                   "peak_r_effect", "coh_band", "coh_effect"],
@@ -905,12 +906,13 @@ FIGURES = (("da_ne", plot_da_ne), ("pairs_example", plot_pairs_example),
 
 
 def main(data_dir, out_dir="/scratch", subjects=None, me_root=ME_ROOT, window=Z_WINDOW,
-         seed=SEED, cache_dir=None, fig_name="signal_correlation", verbose=True):
+         seed=SEED, cache_dir=None, fig_name="signal_correlation", verbose=True, n_jobs=1):
     """Compute sections 1-3, write the tables to ``<out_dir>/<fig_name>/``, then plot.
 
     ``data_dir`` is the FIP asset root, or a list of roots. ``window`` defaults to the stored
-    rows; pass ``window=NOTEBOOK_WINDOW`` to reproduce fip_10's grid. Returns the results
-    dict of :func:`run` plus ``log`` (N at each step).
+    rows; pass ``window=NOTEBOOK_WINDOW`` to reproduce fip_10's grid. ``n_jobs`` sessions run
+    in parallel; the numbers do not depend on it. Returns the results dict of :func:`run`
+    plus ``log`` (N at each step).
     """
     matplotlib.use("Agg")  # here, not at import, so notebooks keep their own backend
     fig_dir = os.path.join(out_dir, fig_name)
@@ -926,7 +928,7 @@ def main(data_dir, out_dir="/scratch", subjects=None, me_root=ME_ROOT, window=Z_
         tag = "stored" if isinstance(window, str) else "_".join(str(w) for w in window)
         cache_path = os.path.join(cache_dir, f"{fig_name}_{tag}.pkl")
     recs, roles = load(kept, data_dir, me_root, window, cache_path, log, verbose=verbose)
-    res = run(recs, roles, seed)
+    res = run(recs, roles, seed, n_jobs=n_jobs)
     res["log"] = pd.DataFrame(log, columns=["step", "N", "animals"])
     res["animals"] = animals
 
@@ -992,6 +994,8 @@ def main(data_dir, out_dir="/scratch", subjects=None, me_root=ME_ROOT, window=Z_
 # animals_{da_ne,pairs,bands}.csv, {pair,band}_comparisons.csv, {xcorr,coherence}_curves.csv,
 # counts.csv, pair_rule.csv, and da_ne, pairs_example, pairs_summary, signal_me_xcorr,
 # pairs_bands as .png (dpi 150) and .pdf. ``--cache-dir`` caches the loaded sessions.
+# ``--n-jobs N`` (``n_jobs=N``) fits N sessions at a time; all shifts are drawn first, in
+# the serial order, so every number is the same for any N.
 #
 # Importing this module (e.g. from a notebook) defines functions only; nothing below runs.
 # --------------------------------------------------------------------------------------
@@ -1005,6 +1009,9 @@ if __name__ == "__main__":
     p.add_argument("--seed", type=int, default=SEED)
     p.add_argument("--cache-dir", default=None)
     p.add_argument("--fig-name", default="signal_correlation")
+    p.add_argument("--n-jobs", type=int, default=1,
+                   help="sessions in parallel (joblib); results do not depend on it")
     a = p.parse_args()
     main(a.data_dir if len(a.data_dir) > 1 else a.data_dir[0], a.out_dir, a.subjects, a.me_root,
-         NOTEBOOK_WINDOW if a.notebook_window else Z_WINDOW, a.seed, a.cache_dir, a.fig_name)
+         NOTEBOOK_WINDOW if a.notebook_window else Z_WINDOW, a.seed, a.cache_dir, a.fig_name,
+         n_jobs=a.n_jobs)

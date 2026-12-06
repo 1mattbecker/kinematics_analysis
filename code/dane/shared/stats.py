@@ -10,6 +10,9 @@ Pooling
     :func:`mean_sem`, :func:`group_means`, :func:`animal_means`
 Tests and formatting
     :func:`wilcoxon_animals`, :func:`stars`
+Against a null sample (S-9, moved from ``analysis.signal_correlation`` and
+``analysis.transients``, where they were identical copies of the flat ``stats_utils`` ones)
+    :func:`shift_p`, :func:`shift_z`
 """
 
 from __future__ import annotations
@@ -21,7 +24,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-__all__ = ["mean_sem", "group_means", "animal_means", "wilcoxon_animals", "stars"]
+__all__ = ["mean_sem", "group_means", "animal_means", "wilcoxon_animals", "stars", "shift_p",
+           "shift_z"]
 
 
 def mean_sem(arr, axis: int = 0) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -104,3 +108,21 @@ def stars(p: float) -> str:
     if p is None or not np.isfinite(p):
         return "n/a"
     return "***" if p < 0.001 else "**" if p < 0.01 else "*" if p < 0.05 else "n.s."
+
+
+def shift_p(obs, null) -> float:
+    """One-sided p of ``obs`` against a null sample: ``(1 + #{null >= obs}) / (1 + n)``, over
+    the finite null values."""
+    null = np.asarray(null, float)
+    null = null[np.isfinite(null)]
+    return (1 + int(np.sum(null >= obs))) / (1.0 + len(null))
+
+
+def shift_z(obs, null) -> float:
+    """``obs`` in SDs (ddof 0) of the null above the null mean, over the finite null values;
+    NaN with fewer than 2 values or a zero SD."""
+    null = np.asarray(null, float)
+    null = null[np.isfinite(null)]
+    if len(null) < 2 or np.std(null) == 0:
+        return np.nan
+    return float((obs - np.mean(null)) / np.std(null))

@@ -61,6 +61,7 @@ from shared import stats as st
 from shared import style as sty
 from shared.pairs import PAIR_MIN_SESSIONS, pair_filter
 from shared.selection import session_table_from_asset
+from shared.stats import shift_p, shift_z
 
 __all__ = [
     "FS", "CAMERA", "ME_NORM", "LARGE_PROM", "PARTNER_PROM", "MATCH_WIN_S", "MIN_SEP_S",
@@ -179,22 +180,6 @@ def coincidence_null(times, refs, lo, hi, span, n_shift=N_SHIFT, min_shift_s=MIN
     for k, s in enumerate(rng.uniform(min_shift_s, span[1] - span[0] - min_shift_s, n_shift)):
         out[k] = su.near_any(times, shift_times(refs, span, s), lo, hi).mean()
     return out
-
-
-def shift_p(obs, null):
-    """One-sided p of ``obs`` against a null sample: ``(1 + #{null >= obs}) / (1 + n)``."""
-    null = np.asarray(null, float)
-    null = null[np.isfinite(null)]
-    return (1 + int(np.sum(null >= obs))) / (1.0 + len(null))
-
-
-def shift_z(obs, null):
-    """``obs`` in SDs of the null above the null mean."""
-    null = np.asarray(null, float)
-    null = null[np.isfinite(null)]
-    if len(null) < 2 or np.std(null) == 0:
-        return np.nan
-    return float((obs - np.mean(null)) / np.std(null))
 
 
 def large_transients(z_a, z_b, t0, fs, large_prom=LARGE_PROM, partner_prom=PARTNER_PROM,
