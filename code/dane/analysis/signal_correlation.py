@@ -28,8 +28,9 @@ removes their alignment. Pairs (``PAIRS``): ``("ne", "da")`` (+ = NE later),
 coherence as ``(da, ne)`` (NE shifted), as the notebook did.
 
 The cross-correlation and coherence nulls (:func:`xcorr_shift_null`,
-:func:`coherence_shift_null`, :func:`shift_p`, :func:`shift_z`) are ported here from the flat
-``signal_utils`` / ``stats_utils`` unchanged; no other module uses them yet. One random
+:func:`coherence_shift_null`) are ported here from the flat ``signal_utils`` unchanged; no other
+module uses them yet. ``norm_xcorr``, ``circular_xcorr`` and the shift draws come from
+:mod:`shared.signal`, ``shift_p`` and ``shift_z`` from :mod:`shared.stats` (S-9). One random
 generator (``SEED``) is drawn in the notebook's order (section 1 over all sessions, then
 section 2), so the same sessions in the same order give the notebook's nulls exactly.
 
@@ -57,10 +58,13 @@ from matplotlib.gridspec import GridSpec
 from scipy import signal as sps
 
 from shared import fip_sessions as fsn
+from shared import signal as su
 from shared import stats as st
 from shared import style as sty
 from shared.pairs import PAIR_MIN_SESSIONS, pair_filter
 from shared.selection import session_table_from_asset
+from shared.signal import circular_xcorr, norm_xcorr
+from shared.stats import shift_p, shift_z
 
 __all__ = [
     "FS", "CAMERA", "ME_NORM", "MAXLAG_S", "N_SHIFT", "MIN_SHIFT_S", "COH_NPERSEG",
@@ -135,50 +139,8 @@ _ANIMAL_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*", "h"]
 # --------------------------------------------------------------------------------------
 # cross-correlation and coherence with circular-shift nulls (from signal_utils / stats_utils)
 # --------------------------------------------------------------------------------------
-def _zscore(y, ddof=1):
-    y = np.asarray(y, float)
-    sd = np.nanstd(y, ddof=ddof)
-    if not np.isfinite(sd) or sd == 0:
-        return y - np.nanmean(y)
-    return (y - np.nanmean(y)) / sd
-
-
-def norm_xcorr(a, b, fs, maxlag=MAXLAG_S):
-    """Normalized cross-correlation on one grid: ``out[lag] = mean_t(a[t + lag] * b[t])``
-    with ``a``, ``b`` z-scored, over the overlap at each lag. + lag = ``a`` follows ``b``.
-    Returns ``(lags_s, r)``."""
-    a, b = _zscore(a), _zscore(b)
-    n = len(a)
-    k = int(round(maxlag * fs))
-    lags = np.arange(-k, k + 1)
-    out = np.empty(len(lags), float)
-    for i, lag in enumerate(lags):
-        if lag >= 0:
-            out[i] = np.nanmean(a[lag:] * b[:n - lag])
-        else:
-            out[i] = np.nanmean(a[:n + lag] * b[-lag:])
-    return lags / float(fs), out
-
-
-def circular_xcorr(a, b):
-    """Circular normalized cross-correlation at every shift (FFT); index ``k`` matches
-    :func:`norm_xcorr`'s lag ``k``."""
-    a = np.asarray(a, float)
-    b = np.asarray(b, float)
-    a = (a - a.mean()) / a.std()
-    b = (b - b.mean()) / b.std()
-    n = len(a)
-    return np.fft.irfft(np.fft.rfft(a) * np.conj(np.fft.rfft(b)), n) / n
-
-
-def _shifts(n, fs, n_shift, min_shift_s, rng):
-    """``n_shift`` circular shifts (samples) of at least ``min_shift_s`` either way."""
-    rng = rng if rng is not None else np.random.default_rng(SEED)
-    lo = int(round(min_shift_s * fs))
-    if n - 2 * lo < 1:
-        raise ValueError("signal of %d samples is too short for a %.0f-s minimum shift"
-                         % (n, min_shift_s))
-    return rng.integers(lo, n - lo, size=n_shift)
+#: the old private name, kept for code that calls it (same arguments and order)
+_shifts = su.circular_shifts
 
 
 def xcorr_shift_null(a, b, fs, maxlag=MAXLAG_S, n_shift=N_SHIFT, min_shift_s=MIN_SHIFT_S,
@@ -191,7 +153,7 @@ def xcorr_shift_null(a, b, fs, maxlag=MAXLAG_S, n_shift=N_SHIFT, min_shift_s=MIN
     circ = circular_xcorr(a, b)
     n = len(circ)
     lag_i = np.round(lags * fs).astype(np.int64)
-    shifts = _shifts(n, fs, n_shift, min_shift_s, rng)
+    shifts = su.circular_shifts(n, fs, n_shift, min_shift_s, rng)
     return lags, r, circ[(shifts[:, None] + lag_i[None, :]) % n]
 
 
@@ -204,27 +166,11 @@ def coherence_shift_null(a, b, fs, nperseg=COH_NPERSEG, n_shift=N_SHIFT,
     a = np.asarray(a, float)
     b = np.asarray(b, float)
     f, coh = sps.coherence(a, b, fs=fs, nperseg=nperseg)
-    shifts = _shifts(len(b), fs, n_shift, min_shift_s, rng)
+    shifts = su.circular_shifts(len(b), fs, n_shift, min_shift_s, rng)
     null = np.empty((n_shift, len(f)), np.float32)
     for i, s in enumerate(shifts):
         null[i] = sps.coherence(a, np.roll(b, s), fs=fs, nperseg=nperseg)[1]
     return f, coh, null
-
-
-def shift_p(obs, null):
-    """One-sided p of ``obs`` against a null sample: ``(1 + #{null >= obs}) / (1 + n)``."""
-    null = np.asarray(null, float)
-    null = null[np.isfinite(null)]
-    return (1 + int(np.sum(null >= obs))) / (1.0 + len(null))
-
-
-def shift_z(obs, null):
-    """``obs`` in SDs of the null above the null mean."""
-    null = np.asarray(null, float)
-    null = null[np.isfinite(null)]
-    if len(null) < 2 or np.std(null) == 0:
-        return np.nan
-    return float((obs - np.mean(null)) / np.std(null))
 
 
 # --------------------------------------------------------------------------------------

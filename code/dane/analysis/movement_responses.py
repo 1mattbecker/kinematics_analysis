@@ -60,7 +60,8 @@ from shared import stats as st
 from shared import style as sty
 from shared.motion_energy import me_sessions
 from shared.pairs import PAIR_MIN_SESSIONS, pair_filter
-from shared.selection import add_channel, build_site_inventory, session_table_from_asset
+from shared.selection import session_table_from_asset
+from shared.sites import select_sites_with_me
 
 __all__ = [
     "FS", "CAMERA", "ME_NORM", "FS_ONSET", "ETA_LAGS", "INSTRUCTED_S", "LICK_WIN", "PRE_WIN",
@@ -211,6 +212,7 @@ def site_rule_text(need_me=SITE_SESSIONS_NEED_ME, min_sessions=None):
 def select_sites(table, me_ok, subjects=None, min_sessions=None, need_me=SITE_SESSIONS_NEED_ME,
                  log=None):
     """Site rule on the session table, with ME added as one more channel.
+    The rule is :func:`shared.sites.select_sites_with_me`.
 
     ``me_ok`` are the sessions whose camera passes the ME screen. With ``need_me``, only
     those sessions count for any site (see ``SITE_SESSIONS_NEED_ME``).
@@ -220,42 +222,9 @@ def select_sites(table, me_ok, subjects=None, min_sessions=None, need_me=SITE_SE
     of a used session, so the grid does not depend on which sites are kept); and
     ``{ses_idx: [kept site channels in that session, incl. ME]}``.
     """
-    log = [] if log is None else log
-    min_sessions = cfg.MIN_SESSIONS if min_sessions is None else min_sessions
-
-    def n(tab, step):
-        log.append((step, tab["ses_idx"].nunique(), tab["subject_id"].nunique()))
-
-    n(table, "session table: sessions")
-    if subjects is not None:
-        table = table[table["subject_id"].astype(str).isin([str(s) for s in subjects])]
-        n(table, "subjects requested: sessions")
-    me_ok = set(me_ok)
-    if need_me:
-        table = table[table["ses_idx"].isin(me_ok)]
-        n(table, "with usable ME (only these sessions count for a site)")
-    else:
-        n(table[table["ses_idx"].isin(me_ok)], "  of which with usable ME")
-    table = add_channel(table, me_ok, ME_CHANNEL, verbose=False)
-    counts = table.groupby(["subject_id", "channel"])["ses_idx"].nunique()
-    log.append(("candidate sites (animal x channel, incl. ME)", len(counts),
-                counts.index.get_level_values(0).nunique()))
-    sites = build_site_inventory(table, SITE_REGION_MAP, min_sessions, group_col=None,
-                                 channel_order=SITE_CHANNEL_ORDER, verbose=False)
-    kept = set(zip(sites["subject_id"], sites["channel"]))
-    for (subj, ch), k in counts.items():
-        if (subj, ch) not in kept:
-            log.append((f"  dropped site {cfg.site_id(subj, ch)}: sessions < {min_sessions}",
-                        int(k), np.nan))
-    log.append((f"sites with >= {min_sessions} sessions", len(sites), sites["subject_id"].nunique()))
-    for region in SITE_REGIONS:
-        g = sites[sites["region"] == region]
-        log.append((f"  {region} sites", len(g), g["subject_id"].nunique()))
-    use = table.merge(sites[["subject_id", "channel"]], on=["subject_id", "channel"])
-    chans = use.groupby("ses_idx")["channel"].agg(list).to_dict()
-    load_rows = table[table["ses_idx"].isin(chans) & (table["channel"] != ME_CHANNEL)]
-    log.append(("sessions to read", load_rows["ses_idx"].nunique(), load_rows["subject_id"].nunique()))
-    return sites, load_rows[["ses_idx", "subject_id", "channel"]], chans
+    return select_sites_with_me(table, me_ok, subjects, min_sessions, need_me=need_me,
+                                me_channel=ME_CHANNEL, region_map=SITE_REGION_MAP,
+                                channel_order=SITE_CHANNEL_ORDER, regions=SITE_REGIONS, log=log)
 
 
 def load_sites(load_rows, data_dir, me_root=ME_ROOT, window=Z_WINDOW,

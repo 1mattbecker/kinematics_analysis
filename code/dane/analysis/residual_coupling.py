@@ -58,8 +58,9 @@ shifts (raw, then residual). So a seed gives the notebook's band null exactly, a
 can then run in parallel (``n_jobs``) without changing any number.
 
 The band correlation and cross-correlation helpers (:func:`norm_xcorr`,
-:func:`circular_xcorr`, :func:`band_corr_with_null`) are copied from the flat
-``signal_utils``; ``band_corr_with_null`` also accepts pre-drawn shifts.
+:func:`circular_xcorr`, :func:`band_corr_with_null`) come from :mod:`shared.signal` (S-9; there
+``band_corr_with_null`` also accepts pre-drawn shifts); this module's
+:func:`band_corr_with_null` only adds its default bands.
 """
 
 import argparse
@@ -75,11 +76,13 @@ from matplotlib.gridspec import GridSpec
 from scipy import signal as sps
 
 from shared import fip_sessions as fsn
+from shared import signal as su
 from shared import stats as st
 from shared import style as sty
 from shared import task_model as tm
 from shared.pairs import PAIR_MIN_SESSIONS, pair_filter
 from shared.selection import session_table_from_asset
+from shared.signal import circular_xcorr, norm_xcorr  # noqa: F401 (public names)
 
 __all__ = [
     "FS", "CAMERA", "ME_NORM", "KERNEL_S", "ME_LAGS_S", "BANDS", "BAND_NAMES", "N_NULL",
@@ -150,75 +153,17 @@ TASK_COLOR = "#56B4E9"   # Okabe-Ito sky blue
 
 
 # --------------------------------------------------------------------------------------
-# band correlation and cross-correlation (from signal_utils, unchanged)
+# band correlation (the helpers are in shared.signal)
 # --------------------------------------------------------------------------------------
-def _zscore(y, ddof=1):
-    y = np.asarray(y, float)
-    sd = np.nanstd(y, ddof=ddof)
-    if not np.isfinite(sd) or sd == 0:
-        return y - np.nanmean(y)
-    return (y - np.nanmean(y)) / sd
-
-
-def norm_xcorr(a, b, fs, maxlag=MAXLAG_S):
-    """Normalized cross-correlation on one grid: ``out[lag] = mean_t(a[t + lag] * b[t])``
-    with ``a``, ``b`` z-scored, over the overlap at each lag. + lag = ``a`` follows ``b``.
-    Returns ``(lags_s, r)``."""
-    a, b = _zscore(a), _zscore(b)
-    n = len(a)
-    k = int(round(maxlag * fs))
-    lags = np.arange(-k, k + 1)
-    out = np.empty(len(lags), float)
-    for i, lag in enumerate(lags):
-        if lag >= 0:
-            out[i] = np.nanmean(a[lag:] * b[:n - lag])
-        else:
-            out[i] = np.nanmean(a[:n + lag] * b[-lag:])
-    return lags / float(fs), out
-
-
-def circular_xcorr(a, b):
-    """Circular normalized cross-correlation at every shift (FFT); ``out[0]`` is the zero-lag
-    Pearson r and ``out[s]`` that r with ``b`` shifted back by ``s`` samples."""
-    a = np.asarray(a, float)
-    b = np.asarray(b, float)
-    a = (a - a.mean()) / a.std()
-    b = (b - b.mean()) / b.std()
-    n = len(a)
-    return np.fft.irfft(np.fft.rfft(a) * np.conj(np.fft.rfft(b)), n) / n
-
-
-def _shifts(n, fs, n_shift, min_shift_s, rng):
-    """``n_shift`` circular shifts (samples) of at least ``min_shift_s`` either way."""
-    rng = rng if rng is not None else np.random.default_rng(SEED)
-    lo = int(round(min_shift_s * fs))
-    if n - 2 * lo < 1:
-        raise ValueError("signal of %d samples is too short for a %.0f-s minimum shift"
-                         % (n, min_shift_s))
-    return rng.integers(lo, n - lo, size=n_shift)
-
-
 def band_corr_with_null(a, b, fs, bands=BANDS, min_shift_s=MIN_SHIFT_BAND_S, n_null=N_NULL,
                         rng=None, shifts=None):
-    """Zero-lag r of two signals within each band (zero-phase 2nd-order Butterworth
-    band-pass), with a null that shifts ``b`` circularly by at least ``min_shift_s``.
+    """:func:`shared.signal.band_corr_with_null` with this module's defaults (``BANDS``).
 
-    ``shifts`` (samples) may be drawn beforehand (the only change from the flat version, so
-    sessions can run in parallel with the same draws); otherwise drawn here from ``rng``.
-
-    Returns ``(r, null)``, shapes ``(n_bands,)`` and ``(n_bands, n_null)``.
+    Zero-lag r of two signals within each band, with a null that shifts ``b`` circularly by at
+    least ``min_shift_s``; ``shifts`` (samples) may be drawn beforehand. Returns ``(r, null)``,
+    shapes ``(n_bands,)`` and ``(n_bands, n_null)``.
     """
-    if shifts is None:
-        shifts = _shifts(len(a), fs, n_null, min_shift_s, rng)
-    n_null = len(shifts)
-    r = np.full(len(bands), np.nan)
-    null = np.full((len(bands), n_null), np.nan)
-    for k, (f_lo, f_hi) in enumerate(bands):
-        sos = sps.butter(2, [f_lo, f_hi], btype="band", fs=fs, output="sos")
-        cc = circular_xcorr(sps.sosfiltfilt(sos, a), sps.sosfiltfilt(sos, b))
-        r[k] = cc[0]
-        null[k] = cc[shifts]
-    return r, null
+    return su.band_corr_with_null(a, b, fs, bands, min_shift_s, n_null, rng, shifts)
 
 
 # --------------------------------------------------------------------------------------
@@ -423,7 +368,8 @@ def draw_shifts(ns, seed=SEED):
     rng = np.random.default_rng(seed)
     lo = int(MIN_SHIFT_ME_S * FS)
     me = [rng.integers(lo, n - lo, N_SHIFT_ME) for n in ns]
-    band = [(_shifts(n, FS, N_NULL, MIN_SHIFT_BAND_S, rng), _shifts(n, FS, N_NULL, MIN_SHIFT_BAND_S, rng))
+    band = [(su.circular_shifts(n, FS, N_NULL, MIN_SHIFT_BAND_S, rng),
+             su.circular_shifts(n, FS, N_NULL, MIN_SHIFT_BAND_S, rng))
             for n in ns]
     return me, band
 
