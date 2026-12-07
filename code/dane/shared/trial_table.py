@@ -350,7 +350,9 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = "scra
         ("  kept, rewarded / unrewarded", f"{int((trials.kept & trials.rewarded).sum())} / "
                                           f"{int((trials.kept & ~trials.rewarded).sum())}", np.nan),
         ("  kept without RPE_earned", int((trials.kept & trials.RPE_earned.isna()).sum()), np.nan),
-        ("  kept with an ME onset before the choice (rt_me)", int(trials.rt_me.notna().sum()), np.nan),
+        ("  kept with bottom-camera ME", int((trials.kept & trials.me_bottom_ok).sum()), np.nan),
+        ("    with an ME onset in [go cue, choice] (rt_me; not for use)",
+         int((trials.kept & trials.rt_me.notna()).sum()), np.nan),
         ("signal rows (trial x signal)", len(signals), np.nan),
     ] + [(f"  {s}", int((signals.signal == s).sum()), signals[signals.signal == s].subject.nunique())
          for s in ME_TRACES] + [(f"  {reg} sites", signals[signals.region == reg].site.nunique(),

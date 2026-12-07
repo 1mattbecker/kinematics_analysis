@@ -16,7 +16,8 @@ Build: `python -m shared.trial_table OUT_DIR N_JOBS` from `code/dane` (50 s on 1
 | auto water / trial after auto water | 1,161 / 1,094 | |
 | kept (rewarded / unrewarded) | 132,257 (62,024 / 70,233) | |
 | kept without `RPE_earned` | 4,222 | |
-| kept with an ME onset between go cue and choice (`rt_me`) | 8,758 | |
+| kept with bottom-camera ME | 115,123 | |
+| ... with an ME onset between go cue and choice (`rt_me`; not for use) | 8,582 (7.5%) | |
 | signal rows (trial x signal) | 672,173 | |
 | sites in the table (no session minimum): PL / latNAcc / medNAcc | 13 / 25 / 2 | 10 / 15 / 2 |
 
@@ -47,8 +48,8 @@ Chosen on every site in the table (no five-session minimum), all sessions, kept 
 
 ## Notes
 
-- `rt_me` (first bottom-camera ME onset between go cue and choice) exists on only 8,758 of 132,257 kept trials (7%):
-  the onset rule needs a rise from quiet, and the mouse is usually already moving at the cue. Where it exists:
-  median 0.12 s after the cue (quartiles 0.05-0.20 s), 16% under 30 ms (the cue-evoked jump of `men_04`). Too sparse
-  to be the movement RT as it stands.
+- `rt_me` (first bottom-camera ME onset between go cue and choice) exists on 8,582 of the 115,123 kept trials with
+  bottom-camera ME (7.5%; the first build's counts row said 8,758, which counted all trials). Why: ME steps up ~12 ms
+  after the go cue (whiskers, snout, paw) and plateaus until the lick, but the step rarely reaches 2.5 session SDs
+  for 30 ms (`docs/dane_ports/s4_rtme_why.md`). Not for use as an RT.
 - `shared/motion_energy.py`: `load_me` and `motion_energy_to_session` gain `roi=None` (the whisker-pad trace).
