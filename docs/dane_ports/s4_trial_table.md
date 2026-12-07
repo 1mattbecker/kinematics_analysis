@@ -47,7 +47,8 @@ Chosen on every site in the table (no five-session minimum), all sessions, kept 
 
 ## Notes
 
-- `rt_me` (first bottom-camera ME onset between go cue and choice) exists on 8,758 of 132,257 kept trials, and
-  where it exists it is mostly 5-25 ms after the cue: the cue-evoked jump of `men_04`, not movement onset. Do not
-  use it as RT without a better onset rule.
+- `rt_me` (first bottom-camera ME onset between go cue and choice) exists on only 8,758 of 132,257 kept trials (7%):
+  the onset rule needs a rise from quiet, and the mouse is usually already moving at the cue. Where it exists:
+  median 0.12 s after the cue (quartiles 0.05-0.20 s), 16% under 30 ms (the cue-evoked jump of `men_04`). Too sparse
+  to be the movement RT as it stands.
 - `shared/motion_energy.py`: `load_me` and `motion_energy_to_session` gain `roi=None` (the whisker-pad trace).
