@@ -138,8 +138,8 @@ def _me_row(session_id: str, camera: str, me_root: str) -> dict:
 # --------------------------------------------------------------------------------------
 # reading
 # --------------------------------------------------------------------------------------
-def load_me(session_id: str, me_root: str, camera: str = "BottomCamera"
-            ) -> Tuple[np.ndarray, np.ndarray, dict]:
+def load_me(session_id: str, me_root: str, camera: str = "BottomCamera",
+            roi: Optional[str] = None) -> Tuple[np.ndarray, np.ndarray, dict]:
     """Whole-frame ME for one camera, per exposure, on an even Harp-time grid.
 
     1. **Per-exposure ME.** After a dropped frame a value spans 2 (or more) exposures, so each
@@ -148,6 +148,10 @@ def load_me(session_id: str, me_root: str, camera: str = "BottomCamera"
 
     Frame 0 has no ME value, so the grid starts at frame 1.
 
+    ``roi`` reads an ROI trace instead of the whole frame: the column ``me_clean_<roi>``, where
+    ``roi`` is the full id (``SideCameraRight_whiskerpad_box``) or the id without the
+    ``<camera>_`` prefix (``whiskerpad_box``). The ROI inherits the camera's screen and timing.
+
     Returns ``(t_harp, me, info)``: grid times on the Harp clock (s), ME on that grid, and the
     camera's ``index.csv`` row.
 
@@ -155,10 +159,18 @@ def load_me(session_id: str, me_root: str, camera: str = "BottomCamera"
     ``ValueError`` (file and index disagree).
     """
     info = _me_row(session_id, camera, me_root)
+    column = "me_clean"
+    if roi is not None:
+        rois = info.get("rois")
+        rois = rois.split(";") if isinstance(rois, str) and rois else []
+        full = roi if roi in rois else "%s_%s" % (camera, roi)
+        if full not in rois:
+            raise FileNotFoundError("%s %s has no ROI %r (has %s)" % (session_id, camera, roi, rois))
+        column = "me_clean_%s" % full
     frames = pd.read_parquet(
         os.path.join(me_root, info["session"], "%s.parquet" % camera),
-        columns=["harp_time", "frame_number", "me_clean"],
-    )
+        columns=["harp_time", "frame_number", column],
+    ).rename(columns={column: "me_clean"})
     if len(frames) != info["n_frames"]:
         raise ValueError(
             "%s %s: %d rows in the file, index.csv says %d"
@@ -188,6 +200,7 @@ def motion_energy_to_session(
     camera: str = "BottomCamera",
     go_cue_col: str = "goCue_start_time_raw",
     pad_s: Optional[float] = ME_TASK_PAD_S,
+    roi: Optional[str] = None,
 ) -> Tuple[np.ndarray, np.ndarray, float]:
     """ME on the session clock (t = 0 at the first go cue), cut to the task.
 
@@ -200,7 +213,7 @@ def motion_energy_to_session(
     Returns ``(t_session, me, offset)`` with ``offset`` = s from the first frame to the first
     go cue.
     """
-    t_harp, me, info = load_me(session_id, me_root, camera)
+    t_harp, me, info = load_me(session_id, me_root, camera, roi)
     go_cues = df_trials.sort_values("trial")[go_cue_col].dropna()
     first_go_cue = float(go_cues.iloc[0])
     t_session = t_harp - first_go_cue
