@@ -1,0 +1,202 @@
+quantity,n_values,max_abs_diff,nan_mismatch,verdict
+s0 trials (all): da_pre,17509,4.546363285840016e-14,0,Match
+s0 trials (all): ne_pre,17509,4.546363285840016e-14,0,Match
+s0 trials (all): da_early,17509,9.14823772291129e-14,0,Match
+s0 trials (all): da_late,17509,6.061817714453355e-14,0,Match
+s0 trials (all): da_full,17509,4.551914400963142e-14,0,Match
+s0 trials (all): ne_early,17509,4.551914400963142e-14,0,Match
+s0 trials (all): ne_late,17509,4.529709940470639e-14,0,Match
+s0 trials (all): ne_full,17509,4.551914400963142e-14,0,Match
+s0 trials (all): da_lat,17509,0.0,0,Match
+s0 trials (all): ne_lat,17509,0.0,0,Match
+s0 trials (all): da_peak,17509,4.618527782440651e-14,0,Match
+s0 trials (all): ne_peak,17509,4.574118861455645e-14,0,Match
+s0 trials (all): trial_frac,17509,0.0,0,Match
+s0 trials (all): rewarded,17509,0.0,0,Match
+s0 trials (all): responded,17509,0.0,0,Match
+s0 response trials (n),1,0.0,0,Match
+s0 response trials: rpe_x_rew,15142,0.0,0,Match
+s0 response trials: rpe_x_unrew,15142,0.0,0,Match
+s0 response trials: da_full,15142,4.551914400963142e-14,0,Match
+s0 response trials: ne_full,15142,4.551914400963142e-14,0,Match
+s0 flat-RPE sessions equal (['818586_2026-01-05']),1,0.0,0,Match
+"s1 trace ('da', 'ignored (cue)')",363,2.7755575615628914e-16,0,Match
+"s1 trace ('da', 'rew RPE0')",363,8.881784197001252e-16,0,Match
+"s1 trace ('da', 'rew RPE1')",363,8.881784197001252e-16,0,Match
+"s1 trace ('da', 'rew RPE2')",363,1.3322676295501878e-15,0,Match
+"s1 trace ('da', 'rewarded')",363,8.881784197001252e-16,0,Match
+"s1 trace ('da', 'unrew RPE0')",363,8.881784197001252e-16,0,Match
+"s1 trace ('da', 'unrew RPE1')",363,8.881784197001252e-16,0,Match
+"s1 trace ('da', 'unrew RPE2')",363,6.661338147750939e-16,0,Match
+"s1 trace ('da', 'unrewarded')",363,4.440892098500626e-16,0,Match
+"s1 trace ('ne', 'ignored (cue)')",363,2.220446049250313e-16,0,Match
+"s1 trace ('ne', 'rew RPE0')",363,4.440892098500626e-16,0,Match
+"s1 trace ('ne', 'rew RPE1')",363,4.440892098500626e-16,0,Match
+"s1 trace ('ne', 'rew RPE2')",363,4.440892098500626e-16,0,Match
+"s1 trace ('ne', 'rewarded')",363,4.440892098500626e-16,0,Match
+"s1 trace ('ne', 'unrew RPE0')",363,4.440892098500626e-16,0,Match
+"s1 trace ('ne', 'unrew RPE1')",363,2.220446049250313e-16,0,Match
+"s1 trace ('ne', 'unrew RPE2')",363,2.220446049250313e-16,0,Match
+"s1 trace ('ne', 'unrewarded')",363,2.220446049250313e-16,0,Match
+s1 trace keys equal,1,0.0,0,Match
+s1 RPE terms per session: intercept,210,2.220446049250313e-15,0,Match
+s1 RPE terms per session: reward,210,1.7763568394002505e-15,0,Match
+s1 RPE terms per session: rpe_rew,210,2.220446049250313e-15,0,Match
+s1 RPE terms per session: rpe_unrew,210,3.9968028886505635e-15,0,Match
+s1 RPE terms per session: response_time,210,9.769962616701378e-15,0,Match
+s1 RPE terms per session: trial_frac,210,1.3322676295501878e-15,0,Match
+s1 RPE terms per session: n,210,0.0,0,Match
+s1 RPE terms per mouse: intercept,18,8.881784197001252e-16,0,Match
+s1 RPE terms per mouse: reward,18,4.440892098500626e-16,0,Match
+s1 RPE terms per mouse: rpe_rew,18,4.996003610813204e-16,0,Match
+s1 RPE terms per mouse: rpe_unrew,18,7.494005416219807e-16,0,Match
+s1 summary: mean,18,3.885780586188048e-16,0,Match
+s1 summary: p,18,0.0,0,Match
+s1 summary: n_animals,18,0.0,0,Match
+s1 summary: n_positive,18,0.0,0,Match
+"s2 coefficient trace ('covariate', 'da', 'intercept')",213,1.1102230246251565e-15,0,Match
+"s2 coefficient trace ('covariate', 'da', 'reward')",213,1.3322676295501878e-15,0,Match
+"s2 coefficient trace ('covariate', 'da', 'rpe_rew')",213,1.6653345369377348e-15,0,Match
+"s2 coefficient trace ('covariate', 'da', 'rpe_unrew')",213,1.0269562977782698e-15,0,Match
+"s2 coefficient trace ('covariate', 'ne', 'intercept')",213,1.3322676295501878e-15,0,Match
+"s2 coefficient trace ('covariate', 'ne', 'reward')",213,4.85722573273506e-16,0,Match
+"s2 coefficient trace ('covariate', 'ne', 'rpe_rew')",213,4.85722573273506e-16,0,Match
+"s2 coefficient trace ('covariate', 'ne', 'rpe_unrew')",213,5.273559366969494e-16,0,Match
+"s2 coefficient trace ('subtracted', 'da', 'intercept')",213,1.3322676295501878e-15,0,Match
+"s2 coefficient trace ('subtracted', 'da', 'reward')",213,8.881784197001252e-16,0,Match
+"s2 coefficient trace ('subtracted', 'da', 'rpe_rew')",213,4.440892098500626e-16,0,Match
+"s2 coefficient trace ('subtracted', 'da', 'rpe_unrew')",213,6.106226635438361e-16,0,Match
+"s2 coefficient trace ('subtracted', 'ne', 'intercept')",213,8.881784197001252e-16,0,Match
+"s2 coefficient trace ('subtracted', 'ne', 'reward')",213,2.7755575615628914e-16,0,Match
+"s2 coefficient trace ('subtracted', 'ne', 'rpe_rew')",213,4.163336342344337e-16,0,Match
+"s2 coefficient trace ('subtracted', 'ne', 'rpe_unrew')",213,3.3306690738754696e-16,0,Match
+s2 summary: mean,16,4.440892098500626e-16,0,Match
+s2 summary: p,16,0.0,0,Match
+s2 summary: n_positive,16,0.0,0,Match
+s3 coefficients per session (wide): reward_da,105,1.7763568394002505e-15,0,Match
+s3 coefficients per session (wide): reward_ne,105,9.783840404509192e-16,0,Match
+s3 coefficients per session (wide): rpe_rew_da,105,2.220446049250313e-15,0,Match
+s3 coefficients per session (wide): rpe_rew_ne,105,1.4432899320127035e-15,0,Match
+s3 coefficients per session (wide): rpe_unrew_da,105,3.9968028886505635e-15,0,Match
+s3 coefficients per session (wide): rpe_unrew_ne,105,7.077671781985373e-16,0,Match
+s3 trial-level r per mouse: early,3,4.440892098500626e-16,0,Match
+s3 trial-level r per mouse: late,3,1.1102230246251565e-16,0,Match
+s3 trial-level r per mouse: full,3,2.220446049250313e-16,0,Match
+s3 summary: r,21,3.3306690738754696e-16,0,Match
+s3 summary: p,21,0.0,0,Match
+s3 summary: n,21,0.0,0,Match
+s4 r per session: total_early,35,6.106226635438361e-16,0,Match
+s4 r per session: rewarded_early,35,1.0269562977782698e-15,0,Match
+s4 r per session: unrewarded_early,35,7.355227538141662e-16,0,Match
+s4 r per session: residual_early,35,5.273559366969494e-16,0,Match
+s4 r per session: total_late,35,4.440892098500626e-16,0,Match
+s4 r per session: rewarded_late,35,6.661338147750939e-16,0,Match
+s4 r per session: unrewarded_late,35,5.273559366969494e-16,0,Match
+s4 r per session: residual_late,35,4.98732999343332e-16,0,Match
+s4 r per session: total_full,35,4.440892098500626e-16,0,Match
+s4 r per session: rewarded_full,35,7.216449660063518e-16,0,Match
+s4 r per session: unrewarded_full,35,8.326672684688674e-16,0,Match
+s4 r per session: residual_full,35,6.38378239159465e-16,0,Match
+s4 r per mouse: total_early,3,5.551115123125783e-17,0,Match
+s4 r per mouse: rewarded_early,3,1.8041124150158794e-16,0,Match
+s4 r per mouse: unrewarded_early,3,2.7755575615628914e-17,0,Match
+s4 r per mouse: residual_early,3,8.326672684688674e-17,0,Match
+s4 r per mouse: total_late,3,5.551115123125783e-17,0,Match
+s4 r per mouse: rewarded_late,3,8.326672684688674e-17,0,Match
+s4 r per mouse: unrewarded_late,3,5.551115123125783e-17,0,Match
+s4 r per mouse: residual_late,3,8.326672684688674e-17,0,Match
+s4 r per mouse: total_full,3,5.551115123125783e-17,0,Match
+s4 r per mouse: rewarded_full,3,7.632783294297951e-17,0,Match
+s4 r per mouse: unrewarded_full,3,2.7755575615628914e-17,0,Match
+s4 r per mouse: residual_full,3,6.938893903907228e-17,0,Match
+s4 summary: mean_r,12,6.938893903907228e-17,0,Match
+s4 summary: p,12,0.0,0,Match
+s4 summary: n,12,0.0,0,Match
+s4b r per session: outcome + RPE|early,35,5.273559366969494e-16,0,Match
+s4b r per session: outcome + RPE|late,35,4.98732999343332e-16,0,Match
+s4b r per session: outcome + RPE|full,35,6.38378239159465e-16,0,Match
+s4b r per session: + response time|early,35,4.718447854656915e-16,0,Match
+s4b r per session: + response time|late,35,4.952635523913784e-16,0,Match
+s4b r per session: + response time|full,35,6.245004513516506e-16,0,Match
+s4b r per session: + trial position|early,35,4.996003610813204e-16,0,Match
+s4b r per session: + trial position|late,35,4.735795089416683e-16,0,Match
+s4b r per session: + trial position|full,35,5.828670879282072e-16,0,Match
+s4b r per session: + both baselines|early,35,4.163336342344337e-16,0,Match
+s4b r per session: + both baselines|late,35,3.191891195797325e-16,0,Match
+s4b r per session: + both baselines|full,35,3.885780586188048e-16,0,Match
+s4b r per mouse: outcome + RPE|early,3,8.326672684688674e-17,0,Match
+s4b r per mouse: outcome + RPE|late,3,8.326672684688674e-17,0,Match
+s4b r per mouse: outcome + RPE|full,3,6.938893903907228e-17,0,Match
+s4b r per mouse: + response time|early,3,9.020562075079397e-17,0,Match
+s4b r per mouse: + response time|late,3,8.326672684688674e-17,0,Match
+s4b r per mouse: + response time|full,3,5.551115123125783e-17,0,Match
+s4b r per mouse: + trial position|early,3,1.1102230246251565e-16,0,Match
+s4b r per mouse: + trial position|late,3,6.245004513516506e-17,0,Match
+s4b r per mouse: + trial position|full,3,5.551115123125783e-17,0,Match
+s4b r per mouse: + both baselines|early,3,2.7755575615628914e-17,0,Match
+s4b r per mouse: + both baselines|late,3,6.440160904563896e-17,0,Match
+s4b r per mouse: + both baselines|full,3,8.326672684688674e-17,0,Match
+s4b summary: mean_r,12,4.163336342344337e-17,0,Match
+s4b summary: p,12,0.0,0,Match
+s4b summary: n_positive,12,0.0,0,Match
+s4b summary: change_vs_outcome_rpe,12,3.122502256758253e-17,0,Match
+s4b summary: p_change,12,0.0,0,Match
+s5 per session: da_value,36,0.0,0,Match
+s5 per session: ne_value,36,0.0,0,Match
+s5 per session: r_raw,36,3.191891195797325e-16,0,Match
+s5 per session: r_resid,36,3.7470027081099033e-16,0,Match
+s5 per session: r_slow,36,1.1102230246251565e-15,0,Match
+s5 per mouse: da_value,3,0.0,0,Match
+s5 per mouse: ne_value,3,0.0,0,Match
+s5 per mouse: r_raw,3,9.71445146547012e-17,0,Match
+s5 per mouse: r_resid,3,8.326672684688674e-17,0,Match
+s5 per mouse: r_slow,3,5.551115123125783e-17,0,Match
+s5 baseline by Q_sum quintile per mouse: da_pre,15,1.6653345369377348e-16,0,Match
+s5 baseline by Q_sum quintile per mouse: ne_pre,15,5.551115123125783e-17,0,Match
+s6 per session: da_reward,32,6.661338147750939e-16,0,Match
+s6 per session: da_rpe_rew,32,1.2212453270876722e-15,0,Match
+s6 per session: da_rpe_unrew,32,1.2212453270876722e-15,0,Match
+s6 per session: ne_reward,32,7.216449660063518e-16,0,Match
+s6 per session: ne_rpe_rew,32,7.771561172376096e-16,0,Match
+s6 per session: ne_rpe_unrew,32,4.996003610813204e-16,0,Match
+s6 per session: me_reward,32,0.0,0,Match
+s6 per session: me_rpe_rew,32,0.0,0,Match
+s6 per session: me_rpe_unrew,32,0.0,0,Match
+s6 per session: da_reward_withME,32,1.1102230246251565e-15,0,Match
+s6 per session: da_rpe_rew_withME,32,1.3322676295501878e-15,0,Match
+s6 per session: da_rpe_unrew_withME,32,1.2212453270876722e-15,0,Match
+s6 per session: da_me_beta,32,4.718447854656915e-16,0,Match
+s6 per session: ne_reward_withME,32,6.38378239159465e-16,0,Match
+s6 per session: ne_rpe_rew_withME,32,1.0269562977782698e-15,0,Match
+s6 per session: ne_rpe_unrew_withME,32,6.38378239159465e-16,0,Match
+s6 per session: ne_me_beta,32,6.661338147750939e-16,0,Match
+s6 per mouse: da_reward,3,0.0,0,Match
+s6 per mouse: da_rpe_rew,3,1.6653345369377348e-16,0,Match
+s6 per mouse: da_rpe_unrew,3,1.1102230246251565e-16,0,Match
+s6 per mouse: ne_reward,3,5.551115123125783e-17,0,Match
+s6 per mouse: ne_rpe_rew,3,1.3877787807814457e-16,0,Match
+s6 per mouse: ne_rpe_unrew,3,8.326672684688674e-17,0,Match
+s6 per mouse: me_reward,3,0.0,0,Match
+s6 per mouse: me_rpe_rew,3,0.0,0,Match
+s6 per mouse: me_rpe_unrew,3,0.0,0,Match
+s6 per mouse: da_reward_withME,3,2.220446049250313e-16,0,Match
+s6 per mouse: da_rpe_rew_withME,3,1.3877787807814457e-16,0,Match
+s6 per mouse: da_rpe_unrew_withME,3,1.1102230246251565e-16,0,Match
+s6 per mouse: da_me_beta,3,1.3877787807814457e-16,0,Match
+s6 per mouse: ne_reward_withME,3,8.326672684688674e-17,0,Match
+s6 per mouse: ne_rpe_rew_withME,3,1.942890293094024e-16,0,Match
+s6 per mouse: ne_rpe_unrew_withME,3,1.457167719820518e-16,0,Match
+s6 per mouse: ne_me_beta,3,1.1102230246251565e-16,0,Match
+s6 per mouse: da_reward_change,3,2.220446049250313e-16,0,Match
+s6 per mouse: da_rpe_rew_change,3,2.7755575615628914e-16,0,Match
+s6 per mouse: da_rpe_unrew_change,3,2.220446049250313e-16,0,Match
+s6 per mouse: ne_reward_change,3,1.1102230246251565e-16,0,Match
+s6 per mouse: ne_rpe_rew_change,3,5.551115123125783e-17,0,Match
+s6 per mouse: ne_rpe_unrew_change,3,9.71445146547012e-17,0,Match
+s6 ME trace rewarded per mouse,303,0.0,0,Match
+s6 ME trace unrewarded per mouse,303,0.0,0,Match
+s7 numbers: rows equal,1,0.0,0,Match
+s7 numbers: mean,36,3.3306690738754696e-16,0,Match
+s7 numbers: p,36,0.0,0,Match
+s7 numbers: animals positive equal,1,0.0,0,Match
+example session (A 818586_2026-01-16 / B 818586_2026-01-16),1,0.0,0,Match
