@@ -254,8 +254,11 @@ agreed with the group.
    task window themselves (`REFACTOR_PLAN` decision 4). A control of the co-authors' figures has
    to run on their definition; report it on ours as well. The 11/23 notes say the window needs
    to be made consistent.
-4. **`rpe_coding` and Rachel's functions.** `fip_todo.md` records an agreement to move `fip_16`
-   onto her code; `REFACTOR_PLAN` decision 2 says not to use her analysis functions.
+4. **`rpe_coding` and Rachel's functions.** Decided 2026-12-07 (Matt): write our own code where it is
+   cleaner, as long as it neither contradicts nor duplicates `shared/`; don't reinvent what her code or
+   `shared/` already does. `fip_16` stays on our code (the M-7 port); `fip_15` is ported on our own code
+   and checked against her functions. (Before: `fip_todo.md`, 2026-10-02, agreed to move `fip_16` onto her
+   code; `REFACTOR_PLAN` decision 2, in `da-ne-paper-figures`, said not to use her analysis functions.)
 5. **Averaging unit:** animal or site (`REFACTOR_PLAN` open item 1).
 6. **`poor_model_fit` sessions** (10 in `df_sess_agg`) in RPE analyses.
 7. **`data_z` mis-scaling** in `DANE_bilateral` (5 channels that enter Rachel's figures); note
