@@ -43,7 +43,12 @@ Q_sum (``DROP_POOR_FIT``, Matt 2026-12-07; fip_16 kept them, so :func:`run` keep
 given ``poor_fit``, and the notebook check runs that way). Session values are averaged within animal; tests are
 Wilcoxon signed-rank on animal means; bands are SEM over animals. Nothing is random.
 
-Where the S-4 trial table plugs in (step 2, not done here): :func:`trial_table` is the one place
+Step 2 (``source="table"``, the default of :func:`main`; :func:`run_table`): per-trial values
+from the S-4 table, every window set in ``WINDOW_SETS``, site rule per signal for the
+single-signal sections and the pair rule for the DA-NE sections; see
+``docs/dane_ports/m7_rpe_coding_step2.md``. ``source="notebook"`` is the step-1 path below.
+
+How the table maps onto step 1: :func:`trial_table` is the one place
 that computes per-trial values. ``{sig}_pre`` is the table's ``baseline_precue``, and
 ``{sig}_early`` / ``_late`` / ``_full`` are ``early_0_0.5_bs`` / ``late_0.5_2_bs`` /
 ``full_0_2_bs`` (section 6's ``_out`` and ``me_out`` = ``full_0_2_bs`` of the signal and of
@@ -358,18 +363,23 @@ def outcome_traces(pairs, subjects, poor_fit=()):
     return {k: (s, np.stack(v)) for k, (s, v) in peth.items()}
 
 
-def rpe_terms(resp):
+def rpe_terms(resp, windows=None, nuisance=None):
     """Section 1: :func:`shared.task_model.fit_rpe_terms` per session, signal and window.
+
+    ``windows`` (names; default ``RESP_WINS``) and ``nuisance`` (default ``RPE_NUISANCE``) are
+    for the table path (step 2); the defaults are fip_16's.
 
     Returns ``(sessions, animals, summary)``: ``sessions`` tidy (``subject, session, sig,
     window, intercept, reward, rpe_rew, rpe_unrew, response_time, trial_frac, n``);
     ``animals`` the animal means; ``summary`` mean over animals, Wilcoxon p, animals positive.
     """
+    windows = list(RESP_WINS) if windows is None else list(windows)
+    nuisance = RPE_NUISANCE if nuisance is None else list(nuisance)
     rows = []
     for (subj, sess), g in resp.groupby(["subject", "session"]):
         for sig in ("da", "ne"):
-            for w in RESP_WINS:
-                s = tm.fit_rpe_terms(g, f"{sig}_{w}", RPE_COL, RPE_NUISANCE)
+            for w in windows:
+                s = tm.fit_rpe_terms(g, f"{sig}_{w}", RPE_COL, nuisance)
                 rows.append(dict(subject=subj, session=sess, sig=sig, window=w, **s))
     sess = pd.DataFrame(rows)
     animal = sess.groupby(["subject", "sig", "window"])[["intercept"] + TERMS].mean()
@@ -444,7 +454,7 @@ def _corr(df, a, b, min_n=11):
     return float(res[0]), float(res[1])
 
 
-def tuning(rpe_sess, resp):
+def tuning(rpe_sess, resp, windows=None, nuisance=None):
     """Section 3: DA's vs NE's outcome and RPE coefficients.
 
     Returns ``(trial_sessions, trial_animals, coef, coef_centred, coef_animal, summary)``:
@@ -452,25 +462,27 @@ def tuning(rpe_sess, resp):
     (index ``subject, session, window``; columns ``(term, sig)``), centred within animal, and
     animal means; ``summary`` per window and level.
     """
+    windows = list(RESP_WINS) if windows is None else list(windows)
+    nuisance = RPE_NUISANCE if nuisance is None else list(nuisance)
     coef = rpe_sess.pivot_table(index=["subject", "session", "window"], columns="sig", values=TERMS)
     rows = []
     for (subj, sess), g in resp.groupby(["subject", "session"]):
-        g = g.dropna(subset=RPE_NUISANCE)
+        g = g.dropna(subset=nuisance)
         r = g["rewarded"].to_numpy(float)
         rpe = g[RPE_COL].to_numpy(float)
         X = np.c_[r, rpe * r, rpe * (1 - r)]
         d = dict(subject=subj, session=sess)
-        for w in RESP_WINS:
+        for w in windows:
             pred = {sig: X @ coef.loc[(subj, sess, w), [(t, sig) for t in TERMS]].to_numpy(float)
                     for sig in ("da", "ne")}
             d[w] = _corr(pd.DataFrame(pred), "da", "ne")[0]
         rows.append(d)
     trial_sess = pd.DataFrame(rows)
-    trial_animal = st.animal_means(trial_sess, list(RESP_WINS), by_session=False)
+    trial_animal = st.animal_means(trial_sess, windows, by_session=False)
     coef_centred = coef - coef.groupby(level=["subject", "window"]).transform("mean")
     coef_animal = coef.groupby(level=["subject", "window"]).mean()
     rows = []
-    for w in RESP_WINS:
+    for w in windows:
         m, p, n = st.wilcoxon_animals(trial_animal[w])
         rows.append(dict(window=w, level="trial", term="outcome + RPE fit", r=m, p=p, n=n))
         for level, tbl in (("session (within animal)", coef_centred), ("animal", coef_animal)):
@@ -485,21 +497,22 @@ def tuning(rpe_sess, resp):
 # --------------------------------------------------------------------------------------
 # 4. trial coupling beyond outcome and RPE
 # --------------------------------------------------------------------------------------
-def trial_coupling(resp):
+def trial_coupling(resp, windows=None):
     """Section 4: DA-NE r of the outcome responses per session (``total``, within
     ``rewarded`` / ``unrewarded``, ``residual`` after ``RPE_COVS`` per session).
 
     Returns ``(resp, sessions, animals, summary)``; ``resp`` is a copy with the
     ``{sig}_{w}_resid`` columns.
     """
+    windows = list(RESP_WINS) if windows is None else list(windows)
     resp = resp.copy()
-    for w in RESP_WINS:
+    for w in windows:
         for sig in ("da", "ne"):
             resp[f"{sig}_{w}_resid"] = tm.residualize(resp, f"{sig}_{w}", RPE_COVS)
     rows = []
     for (subj, sess), g in resp.groupby(["subject", "session"]):
         d = dict(subject=subj, session=sess)
-        for w in RESP_WINS:
+        for w in windows:
             d[f"total_{w}"] = _corr(g, f"da_{w}", f"ne_{w}")[0]
             d[f"rewarded_{w}"] = _corr(g[g.rewarded], f"da_{w}", f"ne_{w}")[0]
             d[f"unrewarded_{w}"] = _corr(g[~g.rewarded], f"da_{w}", f"ne_{w}")[0]
@@ -511,36 +524,38 @@ def trial_coupling(resp):
     rows = []
     for c in animal:
         m, p, n = st.wilcoxon_animals(animal[c])
-        kind, w = c.rsplit("_", 1)
+        kind, w = c.split("_", 1)  # kinds have no "_"; table window names do
         rows.append(dict(window=w, correlation=kind, mean_r=m, p=p,
                          n_positive=int((animal[c] > 0).sum()), n=n))
     return resp, sess, animal, pd.DataFrame(rows).set_index(["window", "correlation"])
 
 
-def coupling_controls(resp, log=None):
+def coupling_controls(resp, log=None, windows=None, controls=None):
     """Section 4b: residual DA-NE r with each of ``CONTROLS`` added to the outcome + RPE model,
     on the trials that have every control.
 
     Returns ``(sessions, animals, summary)``; ``summary`` has the change against outcome + RPE.
     """
     log = [] if log is None else log
+    windows = list(RESP_WINS) if windows is None else list(windows)
+    CONTROLS = globals()["CONTROLS"] if controls is None else controls  # noqa: N806
     ctrl = resp.dropna(subset=sorted({c for v in CONTROLS.values() for c in v})).copy()
     log.append(("4b: response trials with every control", len(ctrl), ctrl["subject"].nunique()))
     for name, extra_covs in CONTROLS.items():
-        for w in RESP_WINS:
+        for w in windows:
             for sig in ("da", "ne"):
                 ctrl[f"{sig}_{w}_{name}"] = tm.residualize(ctrl, f"{sig}_{w}", RPE_COVS + extra_covs)
     rows = []
     for (subj, sess), g in ctrl.groupby(["subject", "session"]):
         d = dict(subject=subj, session=sess)
         for name in CONTROLS:
-            for w in RESP_WINS:
+            for w in windows:
                 d[f"{name}|{w}"] = _corr(g, f"da_{w}_{name}", f"ne_{w}_{name}")[0]
         rows.append(d)
     sess = pd.DataFrame(rows)
     animal = st.animal_means(sess, [c for c in sess if "|" in c], by_session=False)
     rows = []
-    for w in RESP_WINS:
+    for w in windows:
         base = animal[f"outcome + RPE|{w}"]
         for name in CONTROLS:
             v = animal[f"{name}|{w}"]
@@ -1110,6 +1125,775 @@ def fig_rpe_movement(res):
     return fig
 
 
+# ======================================================================================
+# Step 2: the S-4 trial table path (``source="table"``, the default of :func:`main`)
+# ======================================================================================
+# Per-trial values come from the S-4 table (:mod:`shared.trial_table`): window means after the
+# outcome minus the trial's pre-cue baseline (``<window>_bs``, the standard; ``raw`` as an
+# option), ``baseline_precue``, ``rt`` (go cue -> first lick) and the trial flags. Trials:
+# ``kept`` (responded, no auto water, not the trial after auto water). Selection: the site rule
+# per signal for the single-signal sections (1, 2, baseline vs value, 6), the pair rule for the
+# DA-NE sections (3, 4, 4b, baseline coupling). The traces and the coefficients at every lag
+# (sections 1, 2) are read from the session grid, on the same trials.
+
+#: where ``python -m shared.trial_table`` wrote the table
+TABLE_DIR = "/root/capsule/scratch/dane/s4/trial_table"
+#: S-4 window sets (s from the outcome); ``data_A`` is method A, chosen per region on all the
+#: data (circular until S-4b)
+WINDOW_SETS = ["early_0_0.5", "late_0.5_2", "full_0_2", "rachel_0.33_1", "rachel_0.33_1.5", "data_A"]
+WINDOW_LABEL = {"early_0_0.5": "early\n0–0.5", "late_0.5_2": "late\n0.5–2", "full_0_2": "full\n0–2",
+                "rachel_0.33_1": "Rachel\n0.33–1", "rachel_0.33_1.5": "Rachel\n0.33–1.5",
+                "data_A": "data A"}
+#: window values: ``bs`` = minus the trial's pre-cue baseline (standard), ``raw`` = not
+VALUE_KINDS = ("bs", "raw")
+#: ME trace of section 6 (``shared.trial_table.ME_TRACES``); ``ME_side``, ``ME_whiskerpad``
+ME_TRACE = "ME_bottom"
+ME_TRACE_CAMERA = {"ME_bottom": "BottomCamera", "ME_side": "SideCameraRight",
+                   "ME_whiskerpad": "SideCameraRight"}
+#: RPE nuisance terms on the table: lick RT (go cue -> choice lick; equals df_trials'
+#: ``response_time``, checked in m7_rpe_coding_step2_check.py) and trial position
+TABLE_NUISANCE = ["rt", "trial_frac"]
+TABLE_CONTROLS = {
+    "outcome + RPE": [],
+    "+ response time": ["rt"],
+    "+ trial position": ["trial_frac"],
+    "+ both baselines": ["da_pre", "ne_pre"],
+}
+#: regions of the single-signal sections (DA: latNAcc, medNAcc; NE: PL), in display order
+SITE_REGIONS = ["latNAcc", "PL", "medNAcc"]
+REGION_LABEL = {"latNAcc": "DA latNAcc", "PL": "NE PL", "medNAcc": "DA medNAcc", "ME": "ME"}
+REGION_COLOR = {"latNAcc": SIG_COLOR["da"], "PL": SIG_COLOR["ne"], "medNAcc": "#56B4E9",
+                "ME": ME_COLOR}
+#: default source of :func:`main`: ``"table"`` (step 2) or ``"notebook"`` (step 1, fip_16)
+SOURCE = "table"
+#: worker processes for reading the session grid
+N_JOBS = 5
+
+_TRIAL_KEEP = ["ses_idx", "trial", "go_cue", "outcome", "next_cue", "responded", "auto_water",
+               "after_auto_water", "RPE_earned", "Q_sum", "rt", "trial_frac"]
+
+
+def load_table(table_dir=TABLE_DIR):
+    """``(trials, signals, windows)`` of the S-4 table; ``trials`` gains ``trial_frac``
+    (position in the session over every trial, 0-1, as :func:`shared.task_model.trial_measures`)."""
+    from shared import trial_table as s4
+    trials, signals = s4.load(table_dir)
+    trials = trials.sort_values(["ses_idx", "trial"]).reset_index(drop=True)
+    k = trials.groupby("ses_idx").cumcount()
+    n = trials.groupby("ses_idx")["trial"].transform("size")
+    trials["trial_frac"] = k / np.maximum(n - 1, 1)
+    return trials, signals, s4.load_windows(table_dir)
+
+
+def _count(df, step, log, unit="site"):
+    """Append ``(step, rows, animals)`` plus sites and sessions to ``log``."""
+    n_units = df[unit].nunique() if unit in df else np.nan
+    log.append((f"{step}  [{len(df)} rows; {n_units} {unit}s; {df['ses_idx'].nunique()} sessions]",
+                len(df), df["subject"].nunique()))
+
+
+def site_trials(trials, signals, keep, log=None, poor_fit=(), label="", windows=WINDOW_SETS):
+    """Per-trial rows (one per site x session x trial) for the (``ses_idx``, ``signal``) pairs
+    in ``keep``, filtered as step 1 filters, with N at every step.
+
+    Filters: kept trials (responded, minus auto water, minus the trial after auto water);
+    ``RPE_earned`` present; ``poor_fit`` sessions out; sessions with flat RPE (within-outcome
+    SD < ``MIN_RPE_SD``) out; the baseline and every window value finite (so all windows use
+    the same trials).
+
+    Returns ``(resp, kept)``: ``resp`` after every filter, ``kept`` after the trial flags and
+    the ``poor_fit`` drop only (section 5's input). Columns: ``subject, session, ses_idx, site,
+    region, signal, trial, rewarded, RPE_earned, Q_sum, rt, trial_frac, go_cue, outcome,
+    pre`` (= ``baseline_precue``), ``<window>`` (baseline-subtracted) and ``<window>_raw``,
+    ``rpe_x_rew``, ``rpe_x_unrew`` (``resp`` only).
+    """
+    log = [] if log is None else log
+    poor_fit = set(poor_fit)
+    cols = ["ses_idx", "trial", "subject", "site", "region", "signal", "kept", "rewarded",
+            "baseline_precue"] + [f"{w}_bs" for w in windows] + list(windows)
+    sg = signals.merge(keep[["ses_idx", "signal"]].drop_duplicates(), on=["ses_idx", "signal"])[cols]
+    d = sg.merge(trials[_TRIAL_KEEP], on=["ses_idx", "trial"], how="left")
+    d = d.rename(columns={"baseline_precue": "pre", **{w: f"{w}_raw" for w in windows}})
+    d = d.rename(columns={f"{w}_bs": w for w in windows})
+    d["session"] = d["ses_idx"]
+    me = d["region"] == "ME"  # the table names an ME site by its trace; make it one per animal
+    d.loc[me, "site"] = d.loc[me, "subject"].astype(str) + "|" + d.loc[me, "signal"]
+    p = f"{label}: " if label else ""
+    _count(d, f"{p}trials (site x session x trial)", log)
+    _count(d[d["responded"]], f"{p}  responded", log)
+    log.append((f"{p}  - auto water / - trial after auto water",
+                f"{int(d['auto_water'].sum())} / {int(d['after_auto_water'].sum())}", np.nan))
+    d = d[d["kept"]].copy()
+    _count(d, f"{p}  kept", log)
+    bad = d["session"].isin(poor_fit)
+    if bad.any():
+        log.append((f"{p}  - poor_model_fit sessions: {', '.join(sorted(d.loc[bad, 'session'].unique()))}",
+                    int(bad.sum()), d.loc[bad, "subject"].nunique()))
+    kept = d[~bad].copy()
+    _count(kept, f"{p}  kept, poor_model_fit out (section 5 input)", log)
+    r = kept.dropna(subset=[RPE_COL])
+    _count(r, f"{p}  with {RPE_COL}", log)
+    sd = r.drop_duplicates(["session", "trial"]).groupby(["session", "rewarded"])[RPE_COL].std() \
+          .unstack().min(axis=1)
+    flat = sd.index[sd < MIN_RPE_SD]
+    for s in flat:
+        log.append((f"{p}  - flat RPE (within-outcome SD {sd[s]:.3f}): {s}",
+                    int((r["session"] == s).sum()), np.nan))
+    r = r[~r["session"].isin(flat)]
+    _count(r, f"{p}  RPE not flat", log)
+    r = r.dropna(subset=["pre"] + list(windows)).copy()
+    _count(r, f"{p}  baseline and every window value finite = response trials", log)
+    r["rpe_x_rew"] = r[RPE_COL] * r["rewarded"]
+    r["rpe_x_unrew"] = r[RPE_COL] * (~r["rewarded"])
+    return r, kept
+
+
+def _site_animal(sess, keys, cols):
+    """session rows -> site means -> animal means (each site counts once within its animal)."""
+    site = sess.groupby(keys + ["subject", "site"])[cols].mean()
+    animal = site.groupby(level=keys + ["subject"]).mean()
+    return site, animal
+
+
+def _summarise(animal, keys, cols, sites=None):
+    """Mean over animals, SEM, Wilcoxon p, animals positive, per group of ``keys``."""
+    rows = []
+    for k, g in animal.groupby(level=keys if len(keys) > 1 else keys[0]):
+        k = k if isinstance(k, tuple) else (k,)
+        for c in cols:
+            v = g[c].to_numpy(float)
+            m, p, n = st.wilcoxon_animals(v)
+            sem = np.nanstd(v, ddof=1) / np.sqrt(n) if n > 1 else np.nan
+            d = dict(zip(keys, k), term=c, mean=m, sem=sem, p=p, n_animals=n,
+                     n_positive=int((v > 0).sum()))
+            if sites is not None:
+                d["n_sites"] = int(sites.xs(k, level=keys)[c].notna().sum()) if len(keys) else np.nan
+            rows.append(d)
+    return pd.DataFrame(rows)
+
+
+def site_rpe_terms(resp, windows=WINDOW_SETS, kinds=VALUE_KINDS, nuisance=TABLE_NUISANCE):
+    """Section 1 on the table: :func:`shared.task_model.fit_rpe_terms` per site x session,
+    window and value kind; site means, animal means, summary (by region)."""
+    rows = []
+    for (subj, site, reg, sess), g in resp.groupby(["subject", "site", "region", "session"]):
+        for kind in kinds:
+            for w in windows:
+                y = w if kind == "bs" else f"{w}_raw"
+                b = tm.fit_rpe_terms(g, y, RPE_COL, nuisance)
+                rows.append(dict(subject=subj, site=site, region=reg, session=sess, kind=kind,
+                                 window=w, **b))
+    sess = pd.DataFrame(rows)
+    keys = ["region", "kind", "window"]
+    site, animal = _site_animal(sess, keys, ["intercept"] + TERMS)
+    summary = _summarise(animal, keys, TERMS, site)
+    return sess, site, animal, summary
+
+
+# ---- the grid (sections 1 traces, 2) ---------------------------------------------------
+def _load_chunk(args):
+    sel, roots = args
+    recs = fsn.load_sessions(sel, roots, fs=FS, window=Z_WINDOW, me_root=None,
+                             trial_cols=fsn.TRIAL_COLS, verbose=False)
+    for r in recs:  # only the z-scored traces are used
+        r.pop("dff", None)
+        r.pop("lick_events", None)
+    return recs
+
+
+def load_grid(load_rows, data_dir, n_jobs=N_JOBS):
+    """Every recorded FIP channel of the sessions in ``load_rows`` on the stored-rows grid
+    (as the S-4 table read them, so z is the table's), in ``n_jobs`` processes.
+    Returns ``{ses_idx: record}``."""
+    from concurrent.futures import ProcessPoolExecutor
+    ses = sorted(load_rows["ses_idx"].unique())
+    chunks = [load_rows[load_rows["ses_idx"].isin(ses[i::n_jobs])] for i in range(n_jobs)]
+    chunks = [(c, _roots(data_dir)) for c in chunks if len(c)]
+    with ProcessPoolExecutor(min(n_jobs, len(chunks))) as ex:
+        recs = [r for part in ex.map(_load_chunk, chunks) for r in part]
+    return {r["ses_idx"]: r for r in recs}
+
+
+def grid_traces(grid, kept, resp, trials):
+    """Section 1's traces on the table's trials, per region: raw z around the outcome
+    (rewarded, unrewarded kept trials), around the go cue (trials without a response), and
+    z minus the table's pre-cue baseline by within-session RPE tercile (response trials).
+    session -> site -> animal means. Returns ``{(region, group): (subjects, array)}``."""
+    acc = {}
+    ign = trials[~trials["responded"]]
+    for (subj, site, reg, ses), g in kept.groupby(["subject", "site", "region", "session"]):
+        rec = grid.get(ses)
+        if rec is None:
+            continue
+        z = rec["z"][g["signal"].iloc[0]]
+        groups = {"rewarded": (g["outcome"], g["rewarded"].to_numpy(), None),
+                  "unrewarded": (g["outcome"], ~g["rewarded"].to_numpy(), None)}
+        cue = ign.loc[ign["ses_idx"] == ses, "go_cue"]
+        groups["ignored (cue)"] = (cue, np.ones(len(cue), bool), None)
+        r = resp[(resp["site"] == site) & (resp["session"] == ses)]
+        rpe = r[RPE_COL].to_numpy(float)
+        for cls, m_cls in (("rew", r["rewarded"].to_numpy()), ("unrew", ~r["rewarded"].to_numpy())):
+            v = rpe[m_cls]
+            if len(v) < 3 * N_RPE_BINS:
+                continue
+            edges = np.quantile(v, np.linspace(0, 1, N_RPE_BINS + 1))
+            b = np.digitize(rpe, edges[1:-1])
+            for k in range(N_RPE_BINS):
+                groups[f"{cls} RPE{k}"] = (r["outcome"], m_cls & (b == k), r["pre"].to_numpy())
+        for key, (times, m, pre) in groups.items():
+            if m.sum() >= 3:
+                seg = su.peri_event_grid(z, rec["t0"], FS, np.asarray(times, float)[m], LAGS)
+                if pre is not None:
+                    seg = seg - pre[m][:, None]
+                acc.setdefault((reg, key), []).append((subj, site, np.nanmean(seg, 0)))
+    out = {}
+    for key, v in acc.items():
+        subj, site, arr = zip(*v)
+        sites, s_mean = st.group_means(arr, site)
+        s_subj = [s.split("|")[0] for s in sites]
+        out[key] = st.group_means(s_mean, s_subj)
+    return out
+
+
+def grid_timecourse(grid, resp, nuisance=TABLE_NUISANCE):
+    """Section 2 on the table's response trials: the RPE regression at every lag of
+    ``TR_LAGS`` per site x session (>= ``TC_MIN_TRIALS`` trials), baseline (the table's)
+    subtracted or a covariate; session -> site -> animal means.
+
+    Returns ``(coef, summary)``: ``coef = {(mode, region, term): (subjects, array)}``."""
+    acc = {}
+    for (subj, site, reg, ses), g in resp.groupby(["subject", "site", "region", "session"]):
+        rec = grid.get(ses)
+        if rec is None or len(g) < TC_MIN_TRIALS:
+            continue
+        g = g.dropna(subset=nuisance)
+        r = g["rewarded"].to_numpy(float)
+        rpe = g[RPE_COL].to_numpy(float)
+        X0 = np.c_[np.ones(len(g)), r, rpe * r, rpe * (1 - r), g[nuisance].to_numpy(float)]
+        z = rec["z"][g["signal"].iloc[0]]
+        Y = su.peri_event_grid(z, rec["t0"], FS, g["outcome"].to_numpy(float), TR_LAGS)
+        pre = g["pre"].to_numpy(float)
+        ok = np.isfinite(Y).all(1)
+        for mode in BASELINE_MODES:
+            X, YY = (X0, Y - pre[:, None]) if mode == "subtracted" else (np.c_[X0, pre], Y)
+            beta, *_ = np.linalg.lstsq(X[ok], YY[ok], rcond=None)
+            for k, term in enumerate(("intercept", "reward", "rpe_rew", "rpe_unrew")):
+                acc.setdefault((mode, reg, term), []).append((site, beta[k]))
+    coef = {}
+    for key, v in acc.items():
+        site, arr = zip(*v)
+        sites, s_mean = st.group_means(arr, site)
+        coef[key] = st.group_means(s_mean, [s.split("|")[0] for s in sites])
+    rows = []
+    for (mode, reg, term), (subj, A) in coef.items():
+        if term not in ("reward", "rpe_rew", "rpe_unrew"):
+            continue
+        for name, (a, b) in TC_PARTS.items():
+            v = A[:, (TR_LAGS >= a) & (TR_LAGS < b)].mean(1)
+            m, pv, n = st.wilcoxon_animals(v)
+            rows.append(dict(region=reg, term=term, part=f"{name} {a}-{b} s", baseline=mode,
+                             mean=m, p=pv, n_positive=int((v > 0).sum()), n_animals=n))
+    return coef, pd.DataFrame(rows).set_index(["region", "term", "part", "baseline"]).sort_index()
+
+
+# ---- pair sections (3, 4, 4b, 5 coupling) ------------------------------------------
+def pair_wide(long, roles):
+    """Site rows of the pair sessions -> one row per trial with ``da_<w>``, ``ne_<w>``,
+    ``da_pre``, ``ne_pre`` (trials that both signals have)."""
+    per = []
+    for ses, rl in roles.items():
+        g = long[long["ses_idx"] == ses]
+        if g.empty:
+            continue
+        da, ne = g[g["signal"] == rl["da"]], g[g["signal"] == rl["ne"]]
+        vals = [c for c in g if c in WINDOW_SETS or c == "pre"]
+        a = da.set_index("trial")
+        b = ne.set_index("trial")[vals]
+        w = a.drop(columns=vals + ["site", "region", "signal"]).join(
+            a[vals].add_prefix("da_").join(b.add_prefix("ne_"), how="inner"), how="inner")
+        per.append(w.reset_index())
+    return pd.concat(per, ignore_index=True)
+
+
+def site_baselines(kept):
+    """Section 5, single signal: Spearman of the pre-cue baseline against ``Q_sum`` per site x
+    session, site -> animal means by region; the mean baseline per ``Q_sum`` quintile."""
+    bl = kept.dropna(subset=["pre", "Q_sum"]).copy()
+    rows = []
+    for (subj, site, reg, ses), g in bl.groupby(["subject", "site", "region", "session"]):
+        rows.append(dict(subject=subj, site=site, region=reg, session=ses, n=len(g),
+                         value_rho=stats.spearmanr(g["pre"], g["Q_sum"])[0]))
+    sess = pd.DataFrame(rows)
+    site, animal = _site_animal(sess, ["region"], ["value_rho"])
+    summary = _summarise(animal, ["region"], ["value_rho"], site)
+    bl["q_bin"] = bl.groupby(["site", "session"])["Q_sum"].transform(
+        lambda x: pd.qcut(x.rank(method="first"), N_Q_BINS, labels=False))
+    by_value = bl.groupby(["region", "subject", "site", "session", "q_bin"])["pre"].mean() \
+                 .groupby(level=["region", "subject", "site", "q_bin"]).mean() \
+                 .groupby(level=["region", "subject", "q_bin"]).mean()
+    return sess, animal, summary, by_value
+
+
+# ---- section 6 on the table --------------------------------------------------------
+def table_me_terms(resp, me_resp, me_trace=ME_TRACE, windows=WINDOW_SETS, nuisance=TABLE_NUISANCE):
+    """Section 6 on the table, per window: each FIP site x session's terms without and with
+    the trial's ME (same window; ``data_A``: ME's own method-A window) as a covariate, and
+    ME's own terms per ME session. ``resp`` = FIP sites with ME (site rule, need_me);
+    ``me_resp`` = the ME rows (``signal == me_trace``).
+
+    Returns ``(fip_sess, fip_animal, me_sess, me_animal, summary)``.
+    """
+    me_cols = me_resp[["session", "trial"] + list(windows)].rename(
+        columns={w: f"me_{w}" for w in windows})
+    d = resp.merge(me_cols, on=["session", "trial"], how="inner")
+    rows = []
+    for (subj, site, reg, ses), g in d.groupby(["subject", "site", "region", "session"]):
+        for w in windows:
+            b0 = tm.fit_rpe_terms(g, w, RPE_COL, nuisance)
+            b1 = tm.fit_rpe_terms(g, w, RPE_COL, nuisance + [f"me_{w}"])
+            r = dict(subject=subj, site=site, region=reg, session=ses, window=w, n=b1["n"],
+                     me_beta=b1[f"me_{w}"])
+            for t in TERMS:
+                r[t] = b0[t]
+                r[f"{t}_withME"] = b1[t]
+                r[f"{t}_change"] = b1[t] - b0[t]
+            rows.append(r)
+    fip_sess = pd.DataFrame(rows)
+    cols = TERMS + [f"{t}_withME" for t in TERMS] + [f"{t}_change" for t in TERMS] + ["me_beta"]
+    fip_site, fip_animal = _site_animal(fip_sess, ["region", "window"], cols)
+    rows = []
+    for (subj, ses), g in me_resp.groupby(["subject", "session"]):
+        for w in windows:
+            b = tm.fit_rpe_terms(g, w, RPE_COL, nuisance)
+            rows.append(dict(subject=subj, site=g["site"].iloc[0], region="ME", session=ses,
+                             window=w, **{t: b[t] for t in TERMS}, n=b["n"]))
+    me_sess = pd.DataFrame(rows)
+    me_site, me_animal = _site_animal(me_sess, ["region", "window"], TERMS)
+    summary = pd.concat([_summarise(fip_animal, ["region", "window"], cols, fip_site),
+                         _summarise(me_animal, ["region", "window"], TERMS, me_site)],
+                        ignore_index=True)
+    return fip_sess, fip_animal, me_sess, me_animal, summary
+
+
+def table_me_traces(table_dir, me_trace, sessions):
+    """ME around the outcome by outcome (kept trials) from the table's ``traces.pkl``:
+    session -> animal means. Returns ``{outcome: (subjects, array)}`` on
+    ``shared.trial_table.LAGS``."""
+    tp = pd.read_pickle(os.path.join(table_dir, "traces.pkl"))
+    tp = tp[(tp["signal"] == me_trace) & tp["ses_idx"].isin(set(sessions))]
+    return {o: st.group_means(list(g["trace"]), list(g["subject"])) for o, g in tp.groupby("cond")}
+
+
+# ---- headline -------------------------------------------------------------------------
+def _hrow(section, rule, measure, window, v, ss=None):
+    """One headline row; ``ss`` = the session (x site) rows behind it, for the n columns."""
+    v = pd.Series(v).to_numpy(float)
+    m, p, n = st.wilcoxon_animals(v)
+    sem = np.nanstd(v, ddof=1) / np.sqrt(n) if n > 1 else np.nan
+    has = ss is not None and len(ss)
+    return dict(section=section, rule=rule, measure=measure, window=window, mean=m, sem=sem, p=p,
+                animals_positive=f"{int((v > 0).sum())}/{n}", n_animals=n,
+                n_sites=ss["site"].nunique() if has and "site" in ss else np.nan,
+                n_sessions=ss["session"].nunique() if has else np.nan,
+                n_site_sessions=len(ss) if has and "site" in ss else np.nan)
+
+
+def headline_table(res):
+    """One row per measure and window: mean over animals, SEM, Wilcoxon p, animals positive."""
+    S = []
+    ra, rs = res["rpe_animals"], res["rpe_sessions"]
+    for w in WINDOW_SETS:
+        for reg in SITE_REGIONS:
+            for t in TERMS:
+                key = (reg, "bs", w)
+                if key not in ra.index.droplevel("subject"):
+                    continue
+                g = ra.xs(key, level=["region", "kind", "window"])[t]
+                ss = rs[(rs.region == reg) & (rs.kind == "bs") & (rs.window == w)]
+                S.append(_hrow("1", "site", f"{REGION_LABEL[reg]} {TERM_LABEL[t]}", w, g, ss))
+        S.append(_hrow("3", "pair", "trial-level r of outcome + RPE predictions", w,
+                       res["tuning_trial_animals"][w], res["tuning_trial_sessions"]))
+        for k in ("total", "rewarded", "unrewarded", "residual"):
+            S.append(_hrow("4", "pair", f"DA–NE r, {k}", w, res["coupling_animals"][f"{k}_{w}"],
+                           res["coupling_sessions"]))
+        S.append(_hrow("4b", "pair", "DA–NE residual r, + both baselines", w,
+                       res["controls_animals"][f"+ both baselines|{w}"], res["controls_sessions"]))
+        fa, ms = res["me_fip_animals"], res["me_fip_sessions"]
+        for reg in ("latNAcc", "PL"):
+            if (reg, w) not in fa.index.droplevel("subject"):
+                continue
+            g = fa.xs((reg, w), level=["region", "window"])
+            ss = ms[(ms.region == reg) & (ms.window == w)]
+            for t in TERMS:
+                S.append(_hrow("6", "site, ME", f"{REGION_LABEL[reg]} {TERM_LABEL[t]}", w, g[t], ss))
+                S.append(_hrow("6", "site, ME", f"{REGION_LABEL[reg]} {TERM_LABEL[t]}: change with ME",
+                               w, g[f"{t}_change"], ss))
+        ma, mss = res["me_own_animals"], res["me_own_sessions"]
+        g = ma.xs(("ME", w), level=["region", "window"])
+        ss = mss[mss.window == w]
+        for t in TERMS:
+            S.append(_hrow("6", "ME site", f"ME {TERM_LABEL[t]}", w, g[t], ss))
+    ba = res["site_baseline_animals"]
+    for reg in SITE_REGIONS:
+        if reg in ba.index.get_level_values("region"):
+            bs = res["site_baseline_sessions"]
+            S.append(_hrow("5", "site", f"{REGION_LABEL[reg]} baseline vs Q_sum ρ", "pre-cue",
+                           ba.xs(reg, level="region")["value_rho"], bs[bs.region == reg]))
+    pa = res["baseline_animals"]
+    for c, lab in (("r_raw", "baseline r, trial-by-trial"), ("r_resid", "baseline r | value, trial position"),
+                   ("r_slow", f"baseline r, {BL_WINDOW}-trial mean")):
+        S.append(_hrow("5", "pair", f"DA–NE {lab}", "pre-cue", pa[c], res["baseline_sessions"]))
+    return pd.DataFrame(S)
+
+
+# ---- run ------------------------------------------------------------------------------
+def run_table(table, data_dir, table_dir=TABLE_DIR, me_root=ME_ROOT, me_trace=ME_TRACE,
+              subjects=None, poor_fit=(), log=None, n_jobs=N_JOBS, grid=True, verbose=True):
+    """Step 2: every section on the S-4 table, site rule per signal for single-signal
+    sections and the pair rule for the DA-NE sections.
+
+    ``table`` is the session table of ``data_dir``. ``grid=False`` skips the sections read
+    from the session grid (traces, coefficients at every lag). Returns a dict of tables.
+    """
+    from shared.motion_energy import me_sessions
+    from shared.sites import select_sites_with_me
+    from shared import config as cfg
+    log = [] if log is None else log
+    t_start = time.time()
+    poor_fit = set(poor_fit)
+    trials, signals, windows = load_table(table_dir)
+    if subjects is not None:
+        keep_s = {str(s) for s in subjects}
+        trials = trials[trials["subject"].astype(str).isin(keep_s)]
+        signals = signals[signals["subject"].astype(str).isin(keep_s)]
+    camera = ME_TRACE_CAMERA[me_trace]
+    me_ok = set(me_sessions(me_root, camera))
+
+    def keep_of(chans):
+        k = pd.DataFrame([(s, c) for s, cs in chans.items() for c in cs], columns=["ses_idx", "signal"])
+        k["signal"] = k["signal"].map(cfg.fip_key)
+        return k
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=RuntimeWarning)
+        warnings.filterwarnings("ignore", message="An input array is constant")
+        # site rule, FIP only (sections 1, 2, 5 value)
+        log.append(("== site rule (every session with the channel counts; FIP-only sections)", np.nan, np.nan))
+        sites, load_rows, chans = select_sites_with_me(table, me_ok, subjects, need_me=False, log=log)
+        resp, kept = site_trials(trials, signals, keep_of(chans), log, poor_fit, "site rule")
+        rpe_sess, rpe_site, rpe_animal, rpe_summary = site_rpe_terms(resp)
+        bl_s_sess, bl_s_animal, bl_s_summary, bl_s_value = site_baselines(kept)
+        # site rule with ME (section 6)
+        log.append((f"== site rule with ME ({camera}; only sessions with usable ME count)", np.nan, np.nan))
+        sites_me, _, chans_me = select_sites_with_me(table, me_ok, subjects, need_me=True, log=log)
+        resp_me, _ = site_trials(trials, signals, keep_of(chans_me), log, poor_fit, "site rule, ME")
+        log.append((f"== ME as a site ({me_trace}; >= {cfg.MIN_SESSIONS} sessions with usable ME)", np.nan, np.nan))
+        rmap = dict(cfg.REGION_MAP)
+        rmap[me_trace] = "ME"
+        msites, _, mchans = select_sites_with_me(
+            table, me_ok, subjects, need_me=True, me_channel=me_trace, region_map=rmap,
+            channel_order=list(cfg.CHANNEL_ORDER) + [cfg.fip_key(me_trace)],
+            regions=["ME"], log=log)
+        me_keep = pd.DataFrame([(s, me_trace) for s, cs in mchans.items() if me_trace in
+                                [cfg.fip_key(c) for c in cs]], columns=["ses_idx", "signal"])
+        me_resp, _ = site_trials(trials, signals, me_keep, log, poor_fit, f"{me_trace}")
+        fip_me_sess, fip_me_animal, me_own_sess, me_own_animal, me_summary = table_me_terms(
+            resp_me, me_resp, me_trace)
+        me_traces = table_me_traces(table_dir, me_trace, me_keep["ses_idx"])
+        # pair rule (sections 3, 4, 4b, 5 coupling)
+        log.append(("== pair rule (DA-NE sections)", np.nan, np.nan))
+        kept_pairs, animals = select_pairs(table, subjects, log=log)
+        roles = {s: {"da": cfg.fip_key(d), "ne": cfg.fip_key(n), "side": side}
+                 for s, d, n, side in zip(kept_pairs["ses_idx"], kept_pairs["da"], kept_pairs["ne"],
+                                          kept_pairs["side"])}
+        pkeep = pd.DataFrame([(s, r[k]) for s, r in roles.items() for k in ("da", "ne")],
+                             columns=["ses_idx", "signal"])
+        presp_long, pkept_long = site_trials(trials, signals, pkeep, log, poor_fit, "pair rule")
+        presp, pkept = pair_wide(presp_long, roles), pair_wide(pkept_long, roles)
+        log.append(("pair rule: response trials with DA and NE", len(presp), presp["subject"].nunique()))
+        log.append(("  sessions", presp["session"].nunique(), presp["subject"].nunique()))
+        p_rpe_sess, p_rpe_animal, p_rpe_summary = rpe_terms(presp, WINDOW_SETS, TABLE_NUISANCE)
+        tuning_sess, tuning_animal, coef, coef_c, coef_a, tuning_summary = tuning(
+            p_rpe_sess, presp, WINDOW_SETS, TABLE_NUISANCE)
+        presp, coup_sess, coup_animal, coup_summary = trial_coupling(presp, WINDOW_SETS)
+        ctrl_sess, ctrl_animal, ctrl_summary = coupling_controls(presp, log, WINDOW_SETS, TABLE_CONTROLS)
+        bl_sess, bl_animal, bl_summary, bl_by_value = baselines(pkept, log)
+        # the grid: traces and coefficients at every lag, on the same trials
+        tr_out, tc, tc_summary = {}, {}, pd.DataFrame()
+        if grid:
+            t_g = time.time()
+            g = load_grid(load_rows, data_dir, n_jobs)
+            log.append((f"grid read: sessions ({time.time() - t_g:.0f} s)", len(g), np.nan))
+            tr_out = grid_traces(g, kept, resp, trials)
+            tc, tc_summary = grid_timecourse(g, resp)
+            del g
+    res = dict(
+        windows=windows, sites=sites, sites_me=sites_me, me_sites=msites, pair_rule=animals,
+        resp=resp, rpe_sessions=rpe_sess, rpe_sites=rpe_site, rpe_animals=rpe_animal,
+        rpe_summary=rpe_summary, outcome_traces=tr_out, tc_coef=tc, tc_summary=tc_summary,
+        site_baseline_sessions=bl_s_sess, site_baseline_animals=bl_s_animal,
+        site_baseline_summary=bl_s_summary, site_baseline_by_value=bl_s_value,
+        me_fip_sessions=fip_me_sess, me_fip_animals=fip_me_animal, me_own_sessions=me_own_sess,
+        me_own_animals=me_own_animal, me_summary=me_summary, me_traces=me_traces,
+        me_trace=me_trace, pair_resp=presp, pair_rpe_sessions=p_rpe_sess,
+        pair_rpe_animals=p_rpe_animal, pair_rpe_summary=p_rpe_summary,
+        tuning_trial_sessions=tuning_sess, tuning_trial_animals=tuning_animal, coef=coef,
+        coef_centred=coef_c, coef_animal=coef_a, tuning_summary=tuning_summary,
+        coupling_sessions=coup_sess, coupling_animals=coup_animal, coupling_summary=coup_summary,
+        controls_sessions=ctrl_sess, controls_animals=ctrl_animal, controls_summary=ctrl_summary,
+        baseline_sessions=bl_sess, baseline_animals=bl_animal, baseline_summary=bl_summary,
+        baseline_by_value=bl_by_value, poor_fit=sorted(poor_fit))
+    res["headline"] = headline_table(res)
+    if verbose:
+        print(f"  run_table done ({time.time() - t_start:.0f} s)", flush=True)
+    return res
+
+
+# ---- plots (step 2) -------------------------------------------------------------------
+def _n_text(res, region, window="full_0_2", source="rpe_sessions"):
+    s = res[source]
+    s = s[(s["region"] == region) & (s["window"] == window)]
+    if "kind" in s:
+        s = s[s["kind"] == "bs"]
+    return f"{s['subject'].nunique()} mice, {s['site'].nunique()} sites, {s['session'].nunique()} sessions"
+
+
+def plot_terms_by_window(ax, animal, region, term, color, title=None, extra_level=None):
+    """Per-animal coefficient in every window set (points, joined per animal), mean bar,
+    Wilcoxon stars."""
+    lv = {"region": region, **(extra_level or {})}
+    g = animal.xs(tuple(lv.values()), level=list(lv.keys()))
+    wide = g[term].unstack("window").reindex(columns=WINDOW_SETS)
+    _strip(ax, wide, WINDOW_SETS, [WINDOW_LABEL[w] for w in WINDOW_SETS], [color] * len(WINDOW_SETS),
+           "coefficient", title=title)
+    ax.tick_params(axis="x", labelsize=7, rotation=0)
+    for lab in ax.get_xticklabels():
+        lab.set_ha("center")
+
+
+def fig_terms_by_window(res):
+    """w1: outcome and RPE terms of DA (latNAcc), NE (PL) and ME in every window set."""
+    rows = [("latNAcc", res["rpe_animals"], {"kind": "bs"}),
+            ("PL", res["rpe_animals"], {"kind": "bs"}),
+            ("ME", res["me_own_animals"], {})]
+    fig, axes = plt.subplots(3, 3, figsize=(15, 11))
+    for i, (reg, animal, extra) in enumerate(rows):
+        src = "me_own_sessions" if reg == "ME" else "rpe_sessions"
+        for j, t in enumerate(TERMS):
+            plot_terms_by_window(axes[i, j], animal, reg, t, REGION_COLOR[reg],
+                                 f"{REGION_LABEL[reg]}: {TERM_LABEL[t]}", extra)
+        axes[i, 0].text(-0.3, 0.5, f"{REGION_LABEL[reg]}\n{'ME site' if reg == 'ME' else 'site'} rule\n"
+                        f"{_n_text(res, reg, source=src)}", transform=axes[i, 0].transAxes,
+                        ha="right", va="center", fontsize=8)
+    fig.suptitle("Step 2. Outcome and RPE terms by window set (S-4 table, baseline-subtracted; "
+                 "session -> site -> animal mean; Wilcoxon over animals; data A per region, circular)",
+                 x=0.01, ha="left")
+    fig.tight_layout(rect=(0.06, 0, 1, 0.96))
+    return fig
+
+
+def _shade_windows(ax, res, region):
+    win = res["windows"]
+    a = win[(win.group == region) & (win.window == "data_A")]
+    if len(a):
+        ax.axvspan(a.start_s.iloc[0], a.end_s.iloc[0], color=REGION_COLOR.get(region, "k"),
+                   alpha=0.08, lw=0)
+    for w, y in (("early_0_0.5", 0.97), ("rachel_0.33_1", 0.93), ("full_0_2", 0.89)):
+        r = win[win.window == w].iloc[0]
+        ax.plot([r.start_s, r.end_s], [y, y], transform=ax.get_xaxis_transform(), color="0.4", lw=2)
+        ax.text(r.end_s, y, f" {w.split('_')[0]}", transform=ax.get_xaxis_transform(), fontsize=6,
+                va="center")
+
+
+def fig_traces_timecourse(res):
+    """w2: traces by outcome and by RPE tercile, and coefficients at every lag, for DA latNAcc
+    and NE PL (site rule), with the windows marked."""
+    fig, axes = plt.subplots(2, 4, figsize=(19, 8.5))
+    d, tc = res["outcome_traces"], res["tc_coef"]
+    for i, reg in enumerate(("latNAcc", "PL")):
+        ax = axes[i, 0]
+        for key, col, ls in (("rewarded", OUT_COLOR["rewarded"], "-"), ("unrewarded", "0.35", "-"),
+                             ("ignored (cue)", IGNORED_COLOR, "--")):
+            if (reg, key) in d:
+                _mean_sem(ax, LAGS, d[(reg, key)][1], col, key, ls)
+        n = len(d.get((reg, "rewarded"), ([], []))[0])
+        ax.set_title(f"{REGION_LABEL[reg]} (site rule, {n} mice)", loc="left")
+        ax.set_ylabel("z")
+        for j, cls in enumerate(("rew", "unrew")):
+            ax = axes[i, 1 + j]
+            cmap = plt.cm.Reds if cls == "rew" else plt.cm.Greys
+            cols = cmap(np.linspace(0.4, 0.9, N_RPE_BINS))
+            for k in range(N_RPE_BINS):
+                if (reg, f"{cls} RPE{k}") in d:
+                    _mean_sem(ax, LAGS, d[(reg, f"{cls} RPE{k}")][1], cols[k],
+                              ["low", "mid", "high"][k] + " RPE")
+            ax.set_title(f"{REGION_LABEL[reg]}, {'rewarded' if cls == 'rew' else 'unrewarded'} by RPE tercile",
+                         loc="left")
+            ax.set_ylabel("z − pre-cue baseline")
+        ax = axes[i, 3]
+        for term, col in (("rpe_rew", OUT_COLOR["rewarded"]), ("rpe_unrew", "0.35")):
+            key = ("subtracted", reg, term)
+            if key in tc:
+                A = tc[key][1]
+                _mean_sem(ax, TR_LAGS, A, col, TERM_LABEL[term])
+                p_t = np.array([st.wilcoxon_animals(A[:, k])[1] for k in range(A.shape[1])])
+                y = 0.04 if term == "rpe_rew" else 0.01
+                ax.scatter(TR_LAGS[p_t < 0.05], np.full((p_t < 0.05).sum(), y), s=4, color=col,
+                           transform=ax.get_xaxis_transform())
+        ax.axhline(0, color=_NEUTRAL, lw=0.8, ls=":")
+        n = len(tc.get(("subtracted", reg, "rpe_rew"), ([], []))[0])
+        ax.set_title(f"{REGION_LABEL[reg]} RPE coefficient by lag ({n} mice)", loc="left")
+        ax.set_ylabel("coefficient (z per unit RPE)")
+        for ax in axes[i]:
+            ax.axvline(0, color="k", lw=0.5)
+            ax.set_xlabel("time from outcome (s)")
+            _shade_windows(ax, res, reg)
+            ax.legend(fontsize=7, loc="upper right")
+            _style_ax(ax)
+    fig.suptitle("Step 2. Traces and time-resolved RPE coefficients on the table's trials "
+                 "(shade: data A window of the region; bars: early, Rachel 0.33–1, full; "
+                 "dots: p < 0.05 over mice)", x=0.01, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    return fig
+
+
+def fig_pair_by_window(res):
+    """w3: DA-NE sections (pair rule) by window set."""
+    fig, axes = plt.subplots(1, 4, figsize=(19, 4.8))
+    n = f"pair rule, {res['tuning_trial_animals'].shape[0]} mice, {len(res['coupling_sessions'])} sessions"
+    _strip(axes[0], res["tuning_trial_animals"], WINDOW_SETS, [WINDOW_LABEL[w] for w in WINDOW_SETS],
+           [ACCENT] * len(WINDOW_SETS), "r", title="3. DA–NE r of outcome + RPE predictions")
+    for ax, k, title in ((axes[1], "total", "4. DA–NE r, total"),
+                         (axes[2], "residual", "4. DA–NE r, residual (after outcome + RPE)")):
+        _strip(ax, res["coupling_animals"], [f"{k}_{w}" for w in WINDOW_SETS],
+               [WINDOW_LABEL[w] for w in WINDOW_SETS], [ACCENT] * len(WINDOW_SETS), "r", title=title)
+    _strip(axes[3], res["controls_animals"], [f"+ both baselines|{w}" for w in WINDOW_SETS],
+           [WINDOW_LABEL[w] for w in WINDOW_SETS], ["0.35"] * len(WINDOW_SETS), "r",
+           title="4b. residual r, + both baselines")
+    for ax in axes:
+        ax.tick_params(axis="x", labelsize=7, rotation=0)
+    fig.suptitle(f"Step 2. DA–NE sections by window set ({n}; data A: DA's and NE's own windows)",
+                 x=0.01, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    return fig
+
+
+def fig_me_by_window(res):
+    """w4: section 6 by window set: ME around the outcome, and the change in DA and NE terms
+    when the trial's ME is a covariate."""
+    fig, axes = plt.subplots(2, 4, figsize=(19, 8.5))
+    ax = axes[0, 0]
+    from shared import trial_table as s4
+    for o in ("rewarded", "unrewarded"):
+        if o in res["me_traces"]:
+            _mean_sem(ax, s4.LAGS, res["me_traces"][o][1], OUT_COLOR[o], o)
+    ax.axvline(0, color="k", lw=0.5)
+    _shade_windows(ax, res, res["me_trace"])
+    ax.set_xlabel("time from outcome (s)")
+    ax.set_ylabel(f"ME ({ME_UNIT})")
+    ax.set_title(f"{res['me_trace']} after the outcome ({len(res['me_traces'].get('rewarded', ([],))[0])} mice)",
+                 loc="left")
+    ax.legend(fontsize=7)
+    _style_ax(ax)
+    fa = res["me_fip_animals"]
+    for i, reg in enumerate(("latNAcc", "PL")):
+        for j, t in enumerate(TERMS):
+            a = axes[i, 1 + j]
+            plot_terms_by_window(a, fa, reg, f"{t}_change", REGION_COLOR[reg],
+                                 f"{REGION_LABEL[reg]} {TERM_LABEL[t]}: change with ME")
+    ax = axes[1, 0]
+    plot_terms_by_window(ax, fa, "PL", "me_beta", REGION_COLOR["PL"], "NE PL: ME coefficient")
+    fig.suptitle(f"Step 2. Section 6 by window set (site rule with ME: "
+                 f"{_n_text(res, 'latNAcc', source='me_fip_sessions')} (DA), "
+                 f"{_n_text(res, 'PL', source='me_fip_sessions')} (NE)); covariate = the trial's "
+                 f"{res['me_trace']} in the same window (data A: ME's own)", x=0.01, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    return fig
+
+
+def fig_baselines_table(res):
+    """w5: baseline vs value per region (site rule) and DA-NE baseline coupling (pair rule)."""
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.6))
+    ax = axes[0]
+    bv = res["site_baseline_by_value"]
+    for reg in SITE_REGIONS:
+        if reg not in bv.index.get_level_values("region"):
+            continue
+        c = bv.xs(reg, level="region").unstack("q_bin")
+        m_, se, _ = st.mean_sem(c)
+        ax.errorbar(np.arange(N_Q_BINS) + 1, m_, se, color=REGION_COLOR[reg], marker="o", ms=4,
+                    capsize=2, label=f"{REGION_LABEL[reg]} ({len(c)} mice)")
+    ax.set_xlabel("Q_sum (within-session quintile)")
+    ax.set_ylabel("pre-cue baseline (z)")
+    ax.set_title("baseline vs value (site rule)", loc="left")
+    ax.legend(fontsize=7)
+    _style_ax(ax)
+    ba = res["site_baseline_animals"]["value_rho"].unstack("region")
+    regs = [r for r in SITE_REGIONS if r in ba]
+    _strip(axes[1], ba[regs], regs, [REGION_LABEL[r] for r in regs], [REGION_COLOR[r] for r in regs],
+           "Spearman ρ, baseline vs Q_sum", title="value in the baseline (site rule)", connect=False)
+    plot_baseline_coupling(axes[2], res)
+    axes[2].set_title(f"DA–NE baseline coupling (pair rule, {len(res['baseline_animals'])} mice)",
+                      loc="left", pad=16)
+    fig.suptitle("Step 2. Pre-cue baselines (kept trials)", x=0.01, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    return fig
+
+
+FIGURES_TABLE = (("w1_terms_by_window", fig_terms_by_window),
+                 ("w2_traces_timecourse", fig_traces_timecourse),
+                 ("w3_pair_by_window", fig_pair_by_window),
+                 ("w4_me_by_window", fig_me_by_window),
+                 ("w5_baselines", fig_baselines_table))
+
+
+def write_table_outputs(res, fig_dir, verbose=True):
+    """Tables (CSV) and the w1-w5 figures of :func:`run_table`."""
+    coef_wide = res["coef"].copy()
+    coef_wide.columns = [f"{t}_{s}" for t, s in coef_wide.columns]
+    tables = dict(
+        headline=res["headline"], counts=res["log"], sites=res["sites"], sites_me=res["sites_me"],
+        me_sites=res["me_sites"], pair_rule=res["pair_rule"].reset_index(), windows=res["windows"],
+        rpe_sessions=res["rpe_sessions"], rpe_sites=res["rpe_sites"].reset_index(),
+        rpe_animals=res["rpe_animals"].reset_index(), rpe_summary=res["rpe_summary"],
+        outcome_traces=_tidy_traces(res["outcome_traces"], LAGS, ["region", "group"]),
+        tc_coef=_tidy_traces(res["tc_coef"], TR_LAGS, ["baseline", "region", "term"]),
+        tc_summary=res["tc_summary"].reset_index(),
+        site_baseline_sessions=res["site_baseline_sessions"],
+        site_baseline_animals=res["site_baseline_animals"].reset_index(),
+        site_baseline_summary=res["site_baseline_summary"],
+        me_fip_sessions=res["me_fip_sessions"], me_fip_animals=res["me_fip_animals"].reset_index(),
+        me_own_sessions=res["me_own_sessions"], me_own_animals=res["me_own_animals"].reset_index(),
+        me_summary=res["me_summary"], pair_rpe_sessions=res["pair_rpe_sessions"],
+        pair_rpe_summary=res["pair_rpe_summary"].reset_index(),
+        tuning_trial_sessions=res["tuning_trial_sessions"],
+        tuning_trial_animals=res["tuning_trial_animals"].reset_index(),
+        tuning_summary=res["tuning_summary"].reset_index(), coef_sessions=coef_wide.reset_index(),
+        coupling_sessions=res["coupling_sessions"],
+        coupling_animals=res["coupling_animals"].reset_index(),
+        coupling_summary=res["coupling_summary"].reset_index(),
+        controls_sessions=res["controls_sessions"],
+        controls_animals=res["controls_animals"].reset_index(),
+        controls_summary=res["controls_summary"].reset_index(),
+        baseline_sessions=res["baseline_sessions"],
+        baseline_animals=res["baseline_animals"].reset_index(),
+        baseline_summary=res["baseline_summary"].reset_index())
+    for name, tab in tables.items():
+        tab.to_csv(os.path.join(fig_dir, f"{name}.csv"), index=False)
+    me_tidy = _tidy_traces(res["me_traces"], __import__("shared.trial_table", fromlist=["LAGS"]).LAGS,
+                           ["outcome"])
+    me_tidy.to_csv(os.path.join(fig_dir, "me_traces.csv"), index=False)
+    for name, make in FIGURES_TABLE:
+        if name == "w2_traces_timecourse" and not res["outcome_traces"]:
+            continue
+        fig = make(res)
+        for ext in ("png", "pdf"):
+            fig.savefig(os.path.join(fig_dir, f"{name}.{ext}"), dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        if verbose:
+            print("saved", os.path.join(fig_dir, f"{name}.png"))
+
+
 # --------------------------------------------------------------------------------------
 # main
 # --------------------------------------------------------------------------------------
@@ -1126,8 +1910,14 @@ TRIAL_OUT_COLS = ["subject", "session", "trial", "responded", "rewarded", "extra
 
 def main(data_dir, me_root=ME_ROOT, out_dir="/scratch", subjects=None, window=Z_WINDOW,
          cache_dir=None, fig_name="rpe_coding", drop_poor_fit=DROP_POOR_FIT,
-         poor_fit_fallback=POOR_FIT_FALLBACK, verbose=True):
+         poor_fit_fallback=POOR_FIT_FALLBACK, verbose=True, source=SOURCE, table_dir=TABLE_DIR,
+         me_trace=ME_TRACE, n_jobs=N_JOBS, grid=True):
     """Compute sections 0-7, write the tables to ``<out_dir>/<fig_name>/``, then plot.
+
+    ``source="table"`` (default, step 2): per-trial values from the S-4 table in ``table_dir``,
+    every window set, site rule per signal and pair rule for DA-NE (:func:`run_table`; figures
+    w1-w5, ``headline.csv``); ``window`` and ``cache_dir`` are not used. ``source="notebook"``:
+    step 1, the exact fip_16 port (pair rule, fip_16's windows, figures 1-6, ``numbers.csv``).
 
     ``data_dir`` is the FIP asset root, or a list of roots. ``window`` defaults to the stored
     rows; ``window=NOTEBOOK_WINDOW`` reproduces fip_16's grid. ``drop_poor_fit`` leaves the
@@ -1141,6 +1931,22 @@ def main(data_dir, me_root=ME_ROOT, out_dir="/scratch", subjects=None, window=Z_
     os.makedirs(fig_dir, exist_ok=True)
     log = []
     table = pd.concat([session_table_from_asset(r) for r in _roots(data_dir)], ignore_index=True)
+    if source == "table":
+        poor_fit = poor_fit_sessions(data_dir, poor_fit_fallback, log) if drop_poor_fit else set()
+        res = run_table(table, data_dir, table_dir, me_root, me_trace, subjects, poor_fit, log,
+                        n_jobs, grid, verbose)
+        res["log"] = pd.DataFrame(log, columns=["step", "N", "animals"])
+        if verbose:
+            with pd.option_context("display.width", 250, "display.max_colwidth", 120):
+                print_log(log)
+        write_table_outputs(res, fig_dir, verbose)
+        if verbose:
+            with pd.option_context("display.width", 250):
+                print(res["headline"].to_string(float_format=lambda v: f"{v:.3g}"))
+            print(f"run time {time.time() - t_start:.0f} s")
+        return res
+    if source != "notebook":
+        raise ValueError(f"source must be 'table' or 'notebook', not {source!r}")
     kept, animals = select_pairs(table, subjects, log=log)
     if kept.empty:
         print_log(log)
@@ -1247,7 +2053,14 @@ if __name__ == "__main__":
                    help="keep poor_model_fit sessions (fip_16's behaviour)")
     p.add_argument("--poor-fit-fallback", default=POOR_FIT_FALLBACK,
                    help="asset whose df_sess_*.csv carry poor_model_fit if the data root's do not")
+    p.add_argument("--source", default=SOURCE, choices=("table", "notebook"),
+                   help="table: S-4 table, window sets, site rule (step 2); notebook: fip_16 (step 1)")
+    p.add_argument("--table-dir", default=TABLE_DIR, help="the built S-4 trial table")
+    p.add_argument("--me-trace", default=ME_TRACE, choices=tuple(ME_TRACE_CAMERA))
+    p.add_argument("--n-jobs", type=int, default=N_JOBS)
+    p.add_argument("--no-grid", action="store_true", help="table path: skip traces / lags")
     a = p.parse_args()
     main(a.data_dir if len(a.data_dir) > 1 else a.data_dir[0], a.me_root, a.out_dir, a.subjects,
          NOTEBOOK_WINDOW if a.notebook_window else Z_WINDOW, a.cache_dir, a.fig_name,
-         not a.keep_poor_fit, a.poor_fit_fallback)
+         not a.keep_poor_fit, a.poor_fit_fallback, source=a.source, table_dir=a.table_dir,
+         me_trace=a.me_trace, n_jobs=a.n_jobs, grid=not a.no_grid)
