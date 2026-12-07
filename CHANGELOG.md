@@ -2,6 +2,13 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-07 — branch `remote/dane-movement`: M-7 `rpe_coding` step 1 merged
+
+- Port of `fip_16` (from `remote/dane-m7-rpe-coding`): `analysis/rpe_coding.py`, `fig/fig_rpe_coding.py`; 201/201
+  quantities match the notebook's own code on the 3ch mice (max diff 9.1e-14). `poor_model_fit` sessions dropped by
+  default (no change on `DANE_bilateral`). Report: `docs/dane_ports/m7_rpe_coding.md`.
+- Decisions (Matt): lick RT only until pose tracking; site rule for single-signal analyses, pair rule for DA-NE ones.
+
 ## 2026-12-07 — branch `remote/dane-movement`: S-4 per-trial table merged
 
 - `code/dane/shared/trial_table.py` (from `remote/dane-s4-trial-table`): one row per trial (flags, outcome, choice,
