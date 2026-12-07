@@ -1,0 +1,11 @@
+quantity,n_both_finite,only_module,only_table,max_abs_diff,median_abs_diff,note
+"pre-cue level, all trials",318516,0,734,6.209477376728501e-13,9.2148511043888e-15,
+"pre-cue level, included trials",291534,0,0,6.209477376728501e-13,9.381384558082573e-15,
+"pre-cue ME (bottom camera), all trials",124644,0,288,4.832578781588381e-12,2.4596991110570343e-13,
+"pre-cue ME, included trials",113991,0,247,4.832578781588381e-12,2.4513724383723456e-13,
+go cue (s),143839,0,0,0.0,0.0,
+"RT: response_time vs choice − go cue, all responded",134512,0,0,0.0,0.0,
+"RT, included trials",131561,0,0,0.0,0.0,
+time since last outcome,143112,0,0,0.0,0.0,
+responded: fip_19 vs table,143839,0,0,,,
+fip_19 outcome-usable & previous usable & responded vs table kept,143839,0,0,,,table: auto water = extra_reward > 0 on responded trials; fip_19 adds reward before choice and drops the trial after any unusable outcome

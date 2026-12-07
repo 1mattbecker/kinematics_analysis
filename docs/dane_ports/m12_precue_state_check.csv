@@ -1,0 +1,102 @@
+quantity,n_values,max_abs_diff,nan_mismatch,verdict
+"§2 counts: all trials (trials, sessions)",2,0.0,0,Match
+"§2 counts: responded (trials, sessions)",2,0.0,0,Match
+"§2 counts: outcome usable (trials, sessions)",2,0.0,0,Match
+"§2 counts: previous outcome usable (trials, sessions)",2,0.0,0,Match
+"§2 counts: engaged (trials, sessions)",2,0.0,0,Match
+"§2 counts: RT ≥ 30 ms (trials, sessions)",2,0.0,0,Match
+"§2 counts: pre-cue DA and NE (trials, sessions)",2,0.0,0,Match
+"§2 counts: session ≥ 50 trials (trials, sessions)",2,0.0,0,Match
+§2 per trial: trial,17509,0.0,0,Match
+§2 per trial: go_cue_time,17509,0.0,0,Match
+§2 per trial: responded,17509,0.0,0,Match
+§2 per trial: rewarded,17509,0.0,0,Match
+§2 per trial: extra_reward,17509,0.0,0,Match
+§2 per trial: reward_before_choice,17509,0.0,0,Match
+§2 per trial: outcome_unusable,17509,0.0,0,Match
+§2 per trial: after_unusable,17509,0.0,0,Match
+§2 per trial: rt,17509,0.0,0,Match
+§2 per trial: log_rt,17509,0.0,0,Match
+§2 per trial: me_lat,17509,0.0,0,Match
+§2 per trial: log_me_lat,17509,0.0,0,Match
+§2 per trial: me_before,17509,0.0,0,Match
+§2 per trial: lick_before,17509,0.0,0,Match
+§2 per trial: engaged,17509,0.0,0,Match
+§2 per trial: has_me,17509,0.0,0,Match
+§2 per trial: include,17509,0.0,0,Match
+§2 per trial: reward_history,17509,0.0,0,Match
+§2 per trial: prev_rewarded,17509,0.0,0,Match
+§2 per trial: da_pre,17509,4.546363285840016e-14,0,Match
+§2 per trial: da_peak,17509,4.618527782440651e-14,0,Match
+§2 per trial: da_lat,17509,0.0,0,Match
+§2 per trial: da_cue,17509,1.5187850976872141e-13,0,Match
+§2 per trial: include (da site),17509,0.0,0,Match
+§2 per trial: ne_pre,17509,4.546363285840016e-14,0,Match
+§2 per trial: ne_peak,17509,4.574118861455645e-14,0,Match
+§2 per trial: ne_lat,17509,0.0,0,Match
+§2 per trial: ne_cue,17509,7.593925488436071e-14,0,Match
+§2 per trial: include (ne site),17509,0.0,0,Match
+§3 lick RT median (s),1,0.0,0,Match
+§3 lick RT q25 (s),1,0.0,0,Match
+§3 lick RT q75 (s),1,0.0,0,Match
+§3 fraction RT > 0.3 s,1,0.0,0,Match
+§3 rewarded fraction,1,0.0,0,Match
+§3 fraction with ME onset within 1.0 s (ME sessions),1,0.0,0,Match
+§3 fraction with ME onset −1–0 s (ME sessions),1,0.0,0,Match
+"§3 log RT × log ME latency r, animal mean",1,0.0,0,Match
+"§3 ME onset after first lick, median over animals (s)",1,0.0,0,Match
+§3 per animal r (log RT × log ME latency),2,0.0,0,Match
+§3 per animal median RT − ME latency,2,0.0,0,Match
+§4 per session r,238,0.0,0,Match
+§4 per session p,238,0.0,0,Match
+§4 per session n,238,0.0,0,Match
+§4 summary sessions,8,0.0,0,Match
+§4 summary coupled,8,0.0,0,Match
+§4 summary coupled_pos,8,0.0,0,Match
+§4 summary coupled_neg,8,0.0,0,Match
+§4 summary p_binom,8,0.0,0,Match
+§4 summary animal_mean_r,8,0.0,0,Match
+§4 summary animals_positive,8,0.0,0,Match
+§4 summary p_animals,8,0.0,0,Match
+§5 τ profile R² (subject x τ),39,0.0,0,Match
+§5 best τ per animal,3,0.0,0,Match
+§5 TAU,1,0.0,0,Match
+§5 mediation per session total,144,0.0,0,Match
+§5 mediation per session a,144,6.661338147750939e-16,0,Match
+§5 mediation per session b,144,1.2212453270876722e-15,0,Match
+§5 mediation per session direct,144,4.440892098500626e-16,0,Match
+§5 mediation per session indirect,144,3.2612801348363973e-16,0,Match
+§5 mediation summary total,4,0.0,0,Match
+§5 mediation summary p total,4,0.0,0,Match
+§5 mediation summary total < 0,4,0.0,0,Match
+§5 mediation summary a,4,1.1102230246251565e-16,0,Match
+§5 mediation summary p a,4,0.0,0,Match
+§5 mediation summary a < 0,4,0.0,0,Match
+§5 mediation summary b,4,2.7755575615628914e-17,0,Match
+§5 mediation summary p b,4,0.0,0,Match
+§5 mediation summary b < 0,4,0.0,0,Match
+§5 mediation summary indirect,4,1.3877787807814457e-17,0,Match
+§5 mediation summary p indirect,4,0.0,0,Match
+§5 mediation summary indirect < 0,4,0.0,0,Match
+§5 mediation summary indirect / total,4,5.551115123125783e-17,0,Match
+§6 cue trace animal means da RT 0.3–0.45 s,153,4.440892098500626e-16,0,Match
+§6 cue trace animal means da RT 0.45–1 s,102,4.440892098500626e-16,0,Match
+§6 cue trace animal means ne RT 0.3–0.45 s,153,8.881784197001252e-16,0,Match
+§6 cue trace animal means ne RT 0.45–1 s,102,4.440892098500626e-16,0,Match
+§6 per session r,366,0.0,0,Match
+§6 per session p,366,0.0,0,Match
+§6 per session n,366,0.0,0,Match
+§6 summary sessions,12,0.0,0,Match
+§6 summary coupled,12,0.0,0,Match
+§6 summary coupled_pos,12,0.0,0,Match
+§6 summary coupled_neg,12,0.0,0,Match
+§6 summary p_binom,12,0.0,0,Match
+§6 summary animal_mean_r,12,0.0,0,Match
+§6 summary animals_positive,12,0.0,0,Match
+§6 summary p_animals,12,0.0,0,Match
+"§6 RT ~ pre + cue response, per animal: pre × cue response",10,0.0,0,Match
+"§6 RT ~ pre + cue response, per animal: RT ~ pre (b)",10,8.326672684688674e-17,0,Match
+"§6 RT ~ pre + cue response, per animal: RT ~ cue response (b)",10,1.3877787807814457e-16,0,Match
+§6 RT ~ pre + cue response summary animal mean,12,7.632783294297951e-17,0,Match
+§6 RT ~ pre + cue response summary positive,12,0.0,0,Match
+§6 RT ~ pre + cue response summary p,12,0.0,0,Match
