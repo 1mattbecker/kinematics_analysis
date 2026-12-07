@@ -259,8 +259,8 @@ agreed with the group.
    `shared/` already does. `fip_16` stays on our code (the M-7 port); `fip_15` is ported on our own code
    and checked against her functions. (Before: `fip_todo.md`, 2026-10-02, agreed to move `fip_16` onto her
    code; `REFACTOR_PLAN` decision 2, in `da-ne-paper-figures`, said not to use her analysis functions.)
-5. **Averaging unit:** animal or site (`REFACTOR_PLAN` open item 1).
-6. **`poor_model_fit` sessions** (10 in `df_sess_agg`) in RPE analyses.
+5. **Averaging unit:** animal or site (`REFACTOR_PLAN` open item 1). Decided 2026-12-07 (Matt): it depends on the question; each module states its unit and why.
+6. **`poor_model_fit` sessions** (10 in `df_sess_agg`) in RPE analyses. Decided 2026-12-07 (Matt): drop them for now, reporting n before and after.
 7. **`data_z` mis-scaling** in `DANE_bilateral` (5 channels that enter Rachel's figures); note
    to Rachel pending.
 8. **Stefano's external figure builders** (`analysis.figs` `fig1`, `fig3`, `fig4`, `fig5`,
