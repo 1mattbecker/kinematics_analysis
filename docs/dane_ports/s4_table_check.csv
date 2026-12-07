@@ -1,0 +1,24 @@
+check,item,table,step,equal
+1 counts,sessions,258.0,258.0,True
+1 counts,trials,125439.0,125439.0,True
+1 counts,responded,117111.0,117111.0,True
+1 counts,auto water,1026.0,1026.0,True
+1 counts,after auto water,962.0,962.0,True
+1 counts,kept,115123.0,115123.0,True
+1 lick measures,kept trials matched,115123.0,115123.0,True
+1 lick measures,rt,1.1102230246251565e-16,0.0,True
+1 lick measures,licks_0_2s,1.0,0.0,False
+1 lick measures,licks_to_next_cue,1.0,0.0,False
+1 lick measures,bout_licks,1.0,0.0,False
+1 lick measures,bout_duration,0.4316479999106375,0.0,False
+1 lick measures,bout_rate,4.430345959769349,4.0,False
+1 lick measures,bout_median_ili,0.085616000025766,4.0,False
+1 lick measures,last_lick_after_choice,2.842170943040401e-14,0.0,True
+1 lick measures,time_to_next_cue,1.4210854715202004e-14,0.0,True
+2 windows,trial x signal rows matched,364405.0,364405.0,True
+2 windows,early_0_0.5,0.0,0.0,True
+2 windows,late_0.5_2,0.0,0.0,True
+2 windows,full_0_2,0.0,0.0,True
+3 vs asset 0.33-1.5 column,median r_bs over 662 site-sessions,0.9992225609632557,0.9972896872871265,
+3 vs asset 0.33-1.5 column,median r_raw over 662 site-sessions,0.9016766288009124,0.5764928829033031,
+4 choice coding,"choice 0 = left, 1 = right: share of responded trials",0.9999925657190436,134512.0,True
