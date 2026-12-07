@@ -130,7 +130,7 @@ Half-max of the animal-mean trace (peak in 0-1 s), median over animals:
   same. **Whether NE starts before or after the ME step cannot be decided from this trace.**
 - **NE does not follow the ME onset's trial-to-trial timing**: trials split by ME onset latency (terciles 12 / 20 /
   50 ms) have the same NE half-max (difference 0 ms, p = 0.63, 9 mice) and peak time (+10 ms, p = 0.56); DA half-max likewise
-  (0 ms; peak 10 ms earlier on early-onset trials, p = 0.04). Nor does NE follow the lick (RT terciles: half-max -10 ms, p = 0.06). A response locked to the movement with a fixed delay would
+  (0 ms; peak 10 ms later on early-onset trials, p = 0.04). Nor does NE follow the lick (RT terciles: half-max -10 ms, p = 0.06). A response locked to the movement with a fixed delay would
   shift by ~40 ms; at ±10 ms half-max precision of these averages that is detectable but small, so this weakly favours a
   cue-locked over a movement-locked NE (and DA) response.
 - Alternative: cue-locked and movement-locked are nearly the same event here (ME follows the cue by 12-50 ms in 80% of
