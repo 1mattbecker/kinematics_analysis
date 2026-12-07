@@ -2,6 +2,15 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-07 — branch `remote/dane-movement`: S-4 per-trial table merged
+
+- `code/dane/shared/trial_table.py` (from `remote/dane-s4-trial-table`): one row per trial (flags, outcome, choice,
+  value columns, RT, lick measures incl. other-spout licks) and one row per trial x signal (FIP channels and three ME
+  traces: pre-cue and pre-outcome baselines; five fixed outcome windows plus method A, raw and pre-cue-subtracted),
+  every session of `DANE_bilateral`, cached in `scratch/dane/s4/trial_table/`. Reproduces S-4 steps 1-2; matches the
+  asset's 0.33-1.5 s column at r 0.999. `rt_me` not for use yet (under investigation). `shared/motion_energy.py`:
+  `roi=` option. Report: `docs/dane_ports/s4_trial_table.md`.
+
 ## 2026-12-06 — branch `remote/dane-movement`: final runs of M-2, M-4, M-5 and S-9 merged
 
 - Final runs (from `remote/dane-final-runs-1`): M-2, M-4, M-5 on `DANE_bilateral` + ME asset `fa56230e`,
