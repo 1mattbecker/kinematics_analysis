@@ -175,6 +175,12 @@ pre-cue NE" effect follows pre-cue ME. NE indirect stays ~0.
 
 Reading:
 
+- **Superseded 2026-12-07 (`m12_reward_tail.md`): the time-since-outcome control below was too weak.**
+  A log-time covariate removes the tail's time course but not its outcome-dependent size. Pre-cue DA is
+  mostly an exponential tail of the last outcome response (τ ≈ 6 s, ~6× larger after a reward, scaled
+  by the response size) plus the reward two trials back. Removing those leaves no relation to RT
+  (r −0.126 → −0.008, 9/15 mice negative, p 0.42). The paragraph below is kept as the record of
+  the first control.
 - **DA.** Pre-cue DA predicts the next RT beyond both controls: r −0.11 with both partialled out,
   0/15 animals positive. About a sixth of the coupling, and about a quarter of the mediated reward
   effect, goes with time since the last outcome. Longer gaps lower pre-cue DA (r −0.18) and slow
