@@ -15,8 +15,13 @@ FIP and ME, ~5 min on 4 workers), `m16_cue_startle_raw.py` (numbers + figures, ~
 - **Native FIP rate is 20 Hz** (`df_fip` sample spacing 50.016 ms, all sessions checked); the grid in
   `fip_sessions` is the same rate. Higher-rate FIP is not in the asset.
 - Go cues fall at a uniform phase of the FIP frame clock (first sample after the cue: quartiles 12.3 / 24.9 / 37.7 ms,
-  uniform would be 12.5 / 25 / 37.5), so pooling native samples by their exact time from the cue (10 ms bins) gives a
-  finer *average* than 50 ms. Figure `fig1b_native_vs_grid.png`: the binned average passes through the 20 Hz grid points.
+  uniform would be 12.5 / 25 / 37.5), so interpolating each trial's native samples onto a 10 ms grid by their exact time from the cue gives a
+  finer *average* than 50 ms. Figure `fig1b_native_vs_grid.png`: that average passes through the 20 Hz grid points.
+- **Corrected 2026-12-07 (Matt): the first version put the native samples in 10 ms bins.** Each trial then lands in
+  every fifth bin, so each bin averages a different fifth of the trials and the trace carries a sawtooth that repeats
+  every 50 ms (largest in the small groups, e.g. still trials without a step). Each trial is now interpolated to the 10 ms
+  grid first. Window responses (means of native samples) are unchanged; peaks of the averages were inflated by the
+  sawtooth and are 3-20% lower now; half-max and peak times moved by 0-30 ms. All numbers below are from the rerun.
 - **`df_fip['data']` is low-passed zero-phase.** Its `preprocessing` is `dff-bright_mc-iso-IRLS`, which ends with the
   pipeline's noise filter (2nd-order Butterworth, 3 Hz, `filtfilt`; `fip_utils.NOISE_LOWPASS_HZ`). That is why NE and DA
   start to rise ~50-80 ms *before* the cue in every figure, although ME is flat to the cue and cues are unpredictable.
@@ -68,10 +73,10 @@ from the correlations.
   and beyond. Fast vs slow RT: same step.
 - **NE**: responded and no-response trials share the same rise up to ~0.12 s (to ~0.8 z), then diverge (kept
   plateau ~1.35 z at ~0.33 s, no response peak ~0.9 z at ~0.2 s, decaying). **Fast and slow RT give the same NE trace**
-  up to ~0.4 s (half-max difference 0 ms, p = 0.69, 9 mice), although their licks are 160 ms apart. 0-0.3 s response:
+  up to ~0.4 s (half-max difference -10 ms, p = 0.06, 9 mice), although their licks are 160 ms apart. 0-0.3 s response:
   kept step terciles 0.88 / 1.03 / 1.05 z, no response 0.76 z.
-- **DA**: diverges from the start: no response 1.07 z vs kept ~1.95 z (0-0.3 s); peak at ~0.22 s in both; fast RT
-  a slightly higher peak (2.9 vs 2.6) and faster decay. Same trace in every ME-step tercile.
+- **DA**: diverges from the start: no response 1.07 z vs kept ~1.95 z (0-0.3 s); peak at ~0.21-0.23 s in both; fast RT
+  a slightly higher peak (2.7 vs 2.4) that comes 10 ms later (p = 0.004, 15 mice), and faster decay. Same trace in every ME-step tercile.
 - Alternative: the shared early NE rise on responded and no-response trials is what a cue (auditory) response would
   give as well as a movement-locked one: both are present on all trials.
 
@@ -117,15 +122,15 @@ Half-max of the animal-mean trace (peak in 0-1 s), median over animals:
 
 | | bottom ME | whisker pad | NE | DA |
 |---|---|---|---|---|
-| kept | 16 ms (peak 56 ms) | 22 ms | 75 ms (peak 325 ms) | 85 ms (peak 225 ms) |
-| no response | 16 ms | 20 ms | 45 ms (peak 195 ms) | 95 ms (peak 215 ms) |
+| kept | 16 ms (peak 56 ms) | 22 ms | 65 ms (peak 345 ms) | 85 ms (peak 225 ms) |
+| no response | 16 ms | 20 ms | 45 ms (peak 165 ms) | 85 ms (peak 205 ms) |
 
-- NE and DA reach half-max 30-80 ms after ME. With a 3 Hz zero-phase filter and an unknown indicator rise time
+- NE and DA reach half-max 30-70 ms after ME. With a 3 Hz zero-phase filter and an unknown indicator rise time
   (axonal GCaMP, tens of ms or more), an NE response that started *at* the cue, before the movement, would look the
   same. **Whether NE starts before or after the ME step cannot be decided from this trace.**
 - **NE does not follow the ME onset's trial-to-trial timing**: trials split by ME onset latency (terciles 12 / 20 /
-  50 ms) have the same NE half-max (difference -10 ms, p = 0.67, 9 mice) and peak time (+20 ms, p = 0.57); DA likewise
-  (0 ms). Nor does NE follow the lick (RT terciles: 0 ms). A response locked to the movement with a fixed delay would
+  50 ms) have the same NE half-max (difference 0 ms, p = 0.63, 9 mice) and peak time (+10 ms, p = 0.56); DA half-max likewise
+  (0 ms; peak 10 ms earlier on early-onset trials, p = 0.04). Nor does NE follow the lick (RT terciles: half-max -10 ms, p = 0.06). A response locked to the movement with a fixed delay would
   shift by ~40 ms; at ±10 ms half-max precision of these averages that is detectable but small, so this weakly favours a
   cue-locked over a movement-locked NE (and DA) response.
 - Alternative: cue-locked and movement-locked are nearly the same event here (ME follows the cue by 12-50 ms in 80% of
@@ -149,7 +154,8 @@ Half-max of the animal-mean trace (peak in 0-1 s), median over animals:
 
 - **FIP signal = `df_fip['data']` z-scored as the grid**, baseline -1..0 s (S-4 standard). Alternative: -0.5..0 s or
   no subtraction; baseline choice matters here, because the pre-cue NE level follows pre-cue movement (reported both ways).
-- **Native samples in 10 ms bins** for the averages; the 20 Hz grid agrees (fig 1b). Unaffected conclusions.
+- **Native samples interpolated to 10 ms** for the averages (was 10 ms bins until 2026-12-07; see section 1); the 20 Hz
+  grid agrees (fig 1b). Alternative: average the 20 Hz grid only; same curves, coarser.
 - **Step = mean ME 10-40 ms minus mean -0.5..0 s** (difference; ratio and `me_post` alone also reported); terciles
   within session over kept trials; no-response trials split at their session median (too few for terciles). Alternative:
   peak instead of mean, other windows; likely small.
@@ -165,4 +171,4 @@ Half-max of the animal-mean trace (peak in 0-1 s), median over animals:
 - **medNAcc** (2 sites) left out; DA = lateral NAc only, as asked. ME pooled over all sessions of an animal (not only
   its NE sessions).
 - **Half-max latency** on animal-mean traces (pre-cue ME subtracted for ME; FIP already baseline-subtracted), peak
-  searched in 0-1 s. Noisy per animal at 10 ms bins; per-animal values in the CSV.
+  searched in 0-1 s. Times are on the 10 ms grid; per-animal values in the CSV.

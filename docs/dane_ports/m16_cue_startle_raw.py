@@ -12,9 +12,10 @@ Per trial (bottom camera, 500 Hz, ``floor_sd``):
                + 5 x the session's pre-cue noise for 10 ms (``s4_rtme_why`` rule R0), searched to +0.2 s
 FIP (native df_fip samples, 20 Hz, z-scored as the grid): baseline = mean of the samples in -1..0 s
 (``trial_table.BASELINE_PRECUE``); responses = mean of the samples in a window after the cue, minus baseline.
-Cue-aligned FIP averages bin the native samples by their exact time from the cue (10 ms bins): the cue
-falls at a random phase of the 20 Hz frame clock, so the pooled average is sampled finer than 50 ms
-(each trial still contributes one sample per 50 ms; the indicator and the frame exposure smooth it).
+Cue-aligned FIP averages interpolate each trial's native samples (exact times from the cue) onto a
+10 ms grid before averaging: the cue falls at a random phase of the 20 Hz frame clock, so the average
+is sampled finer than 50 ms. (Until 2026-12-07 the samples were put in 10 ms bins, which averaged a
+different fifth of the trials in each bin and drew a 50 ms sawtooth.)
 
 Pooling: trials -> session mean -> site mean (FIP) -> animal mean -> mean +- SEM over animals.
 Per-trial correlations: Spearman within session -> site mean -> animal mean -> Wilcoxon over animals.
@@ -71,11 +72,17 @@ def r0_latency(me, base, noise, a=500, stop=600):
 
 
 def native_binned(T, V):
-    """Trials x len(BINS): each native sample put in its 10 ms bin (NaN elsewhere)."""
+    """Trials x len(BINS): each trial's native 20 Hz samples linearly interpolated onto the 10 ms grid.
+
+    Binning the native samples instead (one sample per trial in every fifth bin) averages a different
+    fifth of the trials in each bin, which repeats every 50 ms as a sawtooth (worst in small groups).
+    df_fip is low-passed at 3 Hz, so interpolating between its 50 ms samples adds nothing it lacks.
+    """
     out = np.full((len(T), len(BINS)), np.nan, np.float32)
-    ok = np.isfinite(T) & (T >= -1) & (T < 1)
-    r, c = np.nonzero(ok)
-    out[r, ((T[ok] + 1) / BIN).astype(int)] = V[ok]
+    for j in range(len(T)):
+        ok = np.isfinite(T[j]) & np.isfinite(V[j])
+        if ok.sum() > 1:
+            out[j] = np.interp(BINS, T[j, ok], V[j, ok], left=np.nan, right=np.nan)
     return out
 
 
@@ -325,7 +332,7 @@ def main():
                 ax.legend(fontsize=6, frameon=False)
         for ax in axs[-1]:
             ax.set_xlabel("s from go cue")
-        fig.suptitle("Cue-aligned traces; mean +- SEM over animals (FIP: native samples in 10 ms bins)", fontsize=9)
+        fig.suptitle("Cue-aligned traces; mean +- SEM over animals (FIP: native samples interpolated to 10 ms)", fontsize=9)
         fig.tight_layout()
         fig.savefig(f"{ROOT}/fig1_cue_aligned_{tag}.png")
         plt.close(fig)
@@ -335,7 +342,7 @@ def main():
     for ax, s in zip(axs, ("NE", "DA")):
         for c, ls in (("kept", "-"), ("noresp", "--")):
             Am, _ = animal_traces(TR, s, c)
-            plot_band(ax, BINS, Am, COL[s], f"{c}, native 10 ms bins", ls)
+            plot_band(ax, BINS, Am, COL[s], f"{c}, native, interpolated to 10 ms", ls)
             Ag, _ = animal_traces(TR, s + "_grid", c)
             m, _ = msem(Ag)
             ax.plot(np.arange(-20, 21) / 20, m, "o", ms=2, color="k", label=f"{c}, 20 Hz grid" if ls == "-" else None)
