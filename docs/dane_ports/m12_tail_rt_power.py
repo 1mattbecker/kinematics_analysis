@@ -40,3 +40,19 @@ print(x.round(3).to_string(index=False))
 for c in ["b_all", "dDA", "pred_dRT", "obs_dRT", "b_pre_rew", "b_logdt_rew"]:
     print(f"{c}: median {x[c].median():.3f}, {(x[c] > 0).sum()}/{len(x)} > 0, p {wilcoxon(x[c]).pvalue:.3g}")
 print(f"obs - pred: median {(x.obs_dRT - x.pred_dRT).median():.3f}, p {wilcoxon(x.obs_dRT - x.pred_dRT).pvalue:.3g}")
+
+# RT gap (after no reward - after a reward) vs DA gap per dt bin, per mouse; share of the RT gap the
+# within-session DA-RT slope (median b_all) would account for.
+d["tbin"] = pd.cut(d.since_outcome, [5, 6, 7, 8, 10, 13, 20, 60])
+m = (d.groupby(["tbin", "prev_rewarded", "subject"], observed=True)
+     .agg(rt=("log_rt", "mean"), pre=("pre", "mean"), n=("log_rt", "size")).reset_index())
+m = m[m.n >= 20]
+p = m.pivot_table(index=["tbin", "subject"], columns="prev_rewarded", values=["rt", "pre"], observed=True).dropna()
+gap = pd.DataFrame({"rt_gap": p[("rt", 0.0)] - p[("rt", 1.0)], "da_gap": p[("pre", 1.0)] - p[("pre", 0.0)]})
+gap["pred_rt_gap"] = -x.b_all.median() * gap.da_gap
+s = gap.groupby("tbin", observed=True).agg(
+    mice=("rt_gap", "size"), rt_gap=("rt_gap", "mean"), mice_faster=("rt_gap", lambda v: int((v > 0).sum())),
+    p=("rt_gap", lambda v: wilcoxon(v).pvalue), da_gap=("da_gap", "mean"), pred_rt_gap=("pred_rt_gap", "mean"))
+s["share_via_slope"] = s.pred_rt_gap / s.rt_gap
+s.to_csv("/root/capsule/scratch/dane/m12/reward_tail/5_rt_gap_by_bin.csv")
+print(s.round(3).to_string())

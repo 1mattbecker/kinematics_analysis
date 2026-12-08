@@ -43,6 +43,11 @@ Pre-cue DA (z) by the previous outcome and dt; mean over mice. A mouse counts in
   (p 0.42; `m12_tail_rt_power.py`, `5_tail_rt_power.csv`). Within previous-rewarded trials, with log dt in the same
   regression, pre-cue DA still predicts RT (−0.020 log RT per z, 11/15 negative, p 0.026). Longer dt alone slows RT
   (+0.067 per log s, 14/15, p 2e-4).
+- **The RT benefit of a reward outlasts the DA tail** (`5_rt_gap_by_bin.csv`). RT after no reward minus after a reward:
+  0.10–0.15 log units in every bin (13–15/15 mice, p < 0.001), while the DA gap falls from 0.40 to 0.05 z. At the
+  within-session DA–RT slope, the DA gap accounts for 26% of the RT gap at 5–6 s and 3% at 20–60 s. Measurement noise
+  flattens that slope, so these shares are lower bounds. But a single slope cannot turn an eightfold-shrinking DA gap into
+  a constant RT gap.
 - **NE (PL):** rewarded − unrewarded is +0.12 z at 6–7 s (9/10 mice, p 0.006). No other bin is significant, and the sign turns negative beyond 13 s (2/10 mice positive, n.s.).
 
 ## 2. Model (fig2_model)
