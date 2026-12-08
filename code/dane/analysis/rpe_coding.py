@@ -88,6 +88,8 @@ __all__ = [
     "plot_coupling_example", "plot_coupling", "plot_residual_by_window", "plot_controls",
     "plot_baseline_value", "plot_baseline_value_strip", "plot_baseline_coupling",
     "plot_me_outcome", "plot_me_terms", "plot_terms_with_me", "main",
+    "LICK_MEASURES_3", "LICK_COVSETS", "LICK_NUISANCE", "lick_trials", "lick_rpe_terciles",
+    "lick_rpe_stats", "site_lick_rpe_terms", "run_licks",
 ]
 
 # --------------------------------------------------------------------------------------
@@ -1892,6 +1894,191 @@ def write_table_outputs(res, fig_dir, verbose=True):
         plt.close(fig)
         if verbose:
             print("saved", os.path.join(fig_dir, f"{name}.png"))
+
+
+# --------------------------------------------------------------------------------------
+# Step 3a: licks vs RPE within outcome (Matt, 2026-12-06), the raw look
+# --------------------------------------------------------------------------------------
+# Is the RPE term, NE's in particular, tied to licking? Everything is within one outcome
+# (rewarded, unrewarded), so drinking itself cannot drive it. (i) Do the lick measures follow
+# RPE (:func:`lick_trials`, :func:`lick_rpe_terciles`, :func:`lick_rpe_stats`); (ii) the RPE
+# slope of each site's window values within outcome, without and with lick covariates
+# (:func:`site_lick_rpe_terms`). Driven by ``docs/dane_ports/m7_step3_licks_raw.py``
+# (:func:`run_licks`); report ``docs/dane_ports/m7_step3_licks_raw.md``.
+
+#: lick measures of the S-4 table looked at in (i)
+LICK_MEASURES_3 = ["licks_0_2s", "licks_to_next_cue", "bout_licks", "bout_duration", "bout_rate",
+                   "bout_median_ili", "licks_other_spout", "last_lick_after_choice"]
+#: lick covariate sets of (ii); every measure here is defined on every kept trial (bout_rate and
+#: bout_median_ili are NaN on 1-lick bouts, so they stay out and all sets use the same trials)
+LICK_COVSETS = {
+    "none": [],
+    "count": ["licks_0_2s"],
+    "bout": ["bout_licks", "bout_duration"],
+    "count+bout": ["licks_0_2s", "bout_duration"],
+    "all": ["licks_0_2s", "licks_to_next_cue", "bout_licks", "bout_duration",
+            "licks_other_spout", "last_lick_after_choice"],
+}
+#: nuisance terms of every within-outcome fit (as step 2: lick RT, trial position)
+LICK_NUISANCE = ["rt", "trial_frac"]
+#: a session x outcome cell needs this many trials
+LICK_MIN_TRIALS = 20
+OUTCOMES = ("rewarded", "unrewarded")
+
+
+def lick_trials(resp, trials):
+    """One row per session x trial of ``resp`` (sites deduplicated), with the S-4 lick measures,
+    ``Q_chosen``, ``outcome`` ('rewarded' / 'unrewarded') and the within-session, within-outcome
+    RPE tercile ``rpe_bin`` (0 = lowest RPE)."""
+    keep = ["subject", "session", "ses_idx", "trial", "rewarded", RPE_COL, "rt", "trial_frac"]
+    d = resp[keep].drop_duplicates(["session", "trial"])
+    d = d.merge(trials[["ses_idx", "trial", "Q_chosen"] + LICK_MEASURES_3], on=["ses_idx", "trial"],
+                how="left")
+    d["outcome"] = np.where(d["rewarded"], "rewarded", "unrewarded")
+    d["rpe_bin"] = d.groupby(["session", "outcome"])[RPE_COL].transform(
+        lambda v: pd.qcut(v.rank(method="first"), 3, labels=False) if len(v) >= 3 else np.nan)
+    return d.reset_index(drop=True)
+
+
+def lick_rpe_terciles(lt, measures=LICK_MEASURES_3):
+    """Mean of each lick measure per RPE tercile: session x outcome x tercile -> mouse.
+    Returns ``(sessions, animals)``, tidy."""
+    s = lt.replace([np.inf, -np.inf], np.nan)
+    s = s.groupby(["subject", "session", "outcome", "rpe_bin"])[measures].mean()
+    s = s.reset_index().melt(["subject", "session", "outcome", "rpe_bin"], var_name="measure")
+    a = s.groupby(["outcome", "measure", "rpe_bin", "subject"])["value"].mean().reset_index()
+    return s, a
+
+
+def _ols_first(y, X):
+    """Coefficient of the first column of ``X`` (OLS with intercept)."""
+    A = np.column_stack([np.ones(len(y)), X])
+    return np.linalg.lstsq(A, y, rcond=None)[0][1]
+
+
+def lick_rpe_stats(lt, measures=LICK_MEASURES_3, nuisance=LICK_NUISANCE, min_trials=LICK_MIN_TRIALS,
+                   log=None):
+    """(i): per session x outcome, Spearman rho(RPE, measure) and the OLS slope of the measure
+    on RPE (measure per unit RPE), alone and with ``nuisance``. Session -> mouse mean; summary
+    = mean over mice, Wilcoxon p, mice positive.
+
+    Returns ``(sessions, animals, summary)``.
+    """
+    log = [] if log is None else log
+    rows, skipped = [], 0
+    for (subj, ses, o), g in lt.groupby(["subject", "session", "outcome"]):
+        if len(g) < min_trials:
+            skipped += 1
+            continue
+        for m in measures:
+            d = g[[RPE_COL, m] + nuisance].replace([np.inf, -np.inf], np.nan).dropna()
+            if len(d) < min_trials or d[m].nunique() < 2:
+                continue
+            x, y = d[RPE_COL].to_numpy(float), d[m].to_numpy(float)
+            rows.append(dict(subject=subj, session=ses, outcome=o, measure=m, n=len(d),
+                             rho=stats.spearmanr(x, y).correlation, slope=_ols_first(y, x[:, None]),
+                             slope_nuis=_ols_first(y, np.column_stack([x, d[nuisance].to_numpy(float)]))))
+    log.append((f"(i) session x outcome cells skipped (< {min_trials} trials)", skipped, np.nan))
+    sess = pd.DataFrame(rows)
+    cols = ["rho", "slope", "slope_nuis"]
+    animal = sess.groupby(["outcome", "measure", "subject"])[cols].mean()
+    return sess, animal, _summarise(animal, ["outcome", "measure"], cols)
+
+
+def site_lick_rpe_terms(resp, trials, windows=WINDOW_SETS, covsets=None, nuisance=LICK_NUISANCE,
+                        min_trials=LICK_MIN_TRIALS, log=None):
+    """(ii): within each outcome, per site x session, ``y ~ 1 + RPE + nuisance + licks`` for
+    every window (baseline-subtracted) and lick covariate set; all sets fit on the same trials.
+
+    Returns ``(sessions, sites, animals, summary)``; ``summary`` has, per region x outcome x
+    window, the RPE slope of each set (``rpe_<set>``), the change from ``none``
+    (``chg_<set>``) and the signal's slope on ``licks_0_2s`` without RPE (``lick_beta``, per
+    lick), each over mice.
+    """
+    log = [] if log is None else log
+    covsets = LICK_COVSETS if covsets is None else covsets
+    lick_cols = sorted({c for v in covsets.values() for c in v})
+    d = resp.merge(trials[["ses_idx", "trial"] + [c for c in lick_cols if c not in resp]],
+                   on=["ses_idx", "trial"], how="left")
+    d["outcome"] = np.where(d["rewarded"], "rewarded", "unrewarded")
+    n0 = len(d)
+    d = d.dropna(subset=lick_cols + nuisance)
+    log.append(("(ii) rows without a lick measure or nuisance value, dropped", n0 - len(d), np.nan))
+    rows, skipped = [], 0
+    for (subj, site, reg, ses, o), g in d.groupby(["subject", "site", "region", "session", "outcome"]):
+        if len(g) < min_trials:
+            skipped += 1
+            continue
+        x = g[RPE_COL].to_numpy(float)
+        nuis = g[nuisance].to_numpy(float)
+        cov = {k: g[v].to_numpy(float) for k, v in covsets.items()}
+        for w in windows:
+            y = g[w].to_numpy(float)
+            r = dict(subject=subj, site=site, region=reg, session=ses, outcome=o, window=w, n=len(g))
+            for k in covsets:
+                r[f"rpe_{k}"] = _ols_first(y, np.column_stack([x, nuis, cov[k]]))
+            # the signal's own lick term: licks_0_2s alone (+ nuisance), no RPE (units per lick)
+            if "licks_0_2s" in g:
+                r["lick_beta"] = _ols_first(y, np.column_stack([g["licks_0_2s"].to_numpy(float), nuis]))
+            rows.append(r)
+    log.append((f"(ii) site x session x outcome cells skipped (< {min_trials} trials)", skipped, np.nan))
+    sess = pd.DataFrame(rows)
+    for k in covsets:
+        if k != "none":
+            sess[f"chg_{k}"] = sess[f"rpe_{k}"] - sess["rpe_none"]
+    cols = [f"rpe_{k}" for k in covsets] + [f"chg_{k}" for k in covsets if k != "none"]
+    cols += ["lick_beta"] if "lick_beta" in sess else []
+    keys = ["region", "outcome", "window"]
+    site, animal = _site_animal(sess, keys, cols)
+    return sess, site, animal, _summarise(animal, keys, cols, site)
+
+
+def run_licks(table, table_dir=TABLE_DIR, me_root=ME_ROOT, me_trace=ME_TRACE, subjects=None,
+              poor_fit=(), log=None):
+    """Step 3a: selection as :func:`run_table` (site rule per FIP signal, ``need_me=False``;
+    ME as a site), then (i) on the FIP sessions' trials and (ii) on every site. Returns a dict
+    of tables."""
+    from shared.motion_energy import me_sessions
+    from shared.sites import select_sites_with_me
+    from shared import config as cfg
+    log = [] if log is None else log
+    trials, signals, windows = load_table(table_dir)
+    if subjects is not None:
+        keep_s = {str(s) for s in subjects}
+        trials = trials[trials["subject"].astype(str).isin(keep_s)]
+        signals = signals[signals["subject"].astype(str).isin(keep_s)]
+    me_ok = set(me_sessions(me_root, ME_TRACE_CAMERA[me_trace]))
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=RuntimeWarning)
+        warnings.filterwarnings("ignore", message="An input array is constant")
+        log.append(("== site rule (FIP, every session with the channel counts)", np.nan, np.nan))
+        sites, _, chans = select_sites_with_me(table, me_ok, subjects, need_me=False, log=log)
+        keep = pd.DataFrame([(s, cfg.fip_key(c)) for s, cs in chans.items() for c in cs],
+                            columns=["ses_idx", "signal"])
+        resp, _ = site_trials(trials, signals, keep, log, poor_fit, "site rule")
+        log.append((f"== ME as a site ({me_trace})", np.nan, np.nan))
+        rmap = dict(cfg.REGION_MAP)
+        rmap[me_trace] = "ME"
+        msites, _, mchans = select_sites_with_me(
+            table, me_ok, subjects, need_me=True, me_channel=me_trace, region_map=rmap,
+            channel_order=list(cfg.CHANNEL_ORDER) + [cfg.fip_key(me_trace)], regions=["ME"], log=log)
+        me_keep = pd.DataFrame([(s, me_trace) for s, cs in mchans.items() if me_trace in
+                                [cfg.fip_key(c) for c in cs]], columns=["ses_idx", "signal"])
+        me_resp, _ = site_trials(trials, signals, me_keep, log, poor_fit, me_trace)
+        lt = lick_trials(resp, trials)
+        log.append(("(i) trials (unique session x trial of the FIP site-rule response trials)",
+                    len(lt), lt["subject"].nunique()))
+        for o, g in lt.groupby("outcome"):
+            log.append((f"(i)   {o}  [{g['session'].nunique()} sessions]", len(g), g["subject"].nunique()))
+        terc_sess, terc_animal = lick_rpe_terciles(lt)
+        l_sess, l_animal, l_summary = lick_rpe_stats(lt, log=log)
+        both = pd.concat([resp, me_resp], ignore_index=True)
+        t_sess, t_site, t_animal, t_summary = site_lick_rpe_terms(both, trials, log=log)
+    return dict(windows=windows, sites=sites, me_sites=msites, resp=resp, me_resp=me_resp,
+                lick_trials=lt, terc_sessions=terc_sess, terc_animals=terc_animal,
+                lick_sessions=l_sess, lick_animals=l_animal, lick_summary=l_summary,
+                terms_sessions=t_sess, terms_sites=t_site, terms_animals=t_animal,
+                terms_summary=t_summary, log=log)
 
 
 # --------------------------------------------------------------------------------------
