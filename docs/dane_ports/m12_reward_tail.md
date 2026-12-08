@@ -36,7 +36,13 @@ Pre-cue DA (z) by the previous outcome and dt; mean over mice. A mouse counts in
 
 - Every bin has p < 0.001 (Wilcoxon over mice).
 - The gap halves between 5.5 s and ~11 s and has not closed by 20–60 s.
-- Lick RT does not follow DA's decay. After a reward, log RT is nearly flat across dt. After no reward, it slows at longer dt while DA barely moves.
+- Lick RT by dt (fig1 middle row) cannot test whether the DA level sets RT. **Corrected 2026-12-08:** I first read the flat
+  RT after a reward as "RT does not follow DA's decay". It is not evidence either way. The within-session DA–RT slope
+  (−0.066 log RT per z, 0/15 mice positive) times the tail's decay from < 6 s to > 20 s after a reward (−0.46 z) predicts
+  RT only 2.6% slower (+0.026 log units, 15/15). Observed: +0.066 (12/15, p 0.15), not different from the prediction
+  (p 0.42; `m12_tail_rt_power.py`, `5_tail_rt_power.csv`). Within previous-rewarded trials, with log dt in the same
+  regression, pre-cue DA still predicts RT (−0.020 log RT per z, 11/15 negative, p 0.026). Longer dt alone slows RT
+  (+0.067 per log s, 14/15, p 2e-4).
 - **NE (PL):** rewarded − unrewarded is +0.12 z at 6–7 s (9/10 mice, p 0.006). No other bin is significant, and the sign turns negative beyond 13 s (2/10 mice positive, n.s.).
 
 ## 2. Model (fig2_model)
@@ -90,7 +96,10 @@ Pre-cue level vs log lick RT, using M-12's statistic: per site-session detrended
 
 - Once the last two outcomes' tails are removed, pre-cue DA has no remaining relation to RT.
 - The fitted tail alone predicts RT better than the raw level does (−0.22).
-- In this data, pre-cue DA's link to readiness is the recent-outcome history it carries.
+- **What this means:** the part of pre-cue DA that goes with RT is the part set by recent outcomes. That is what a
+  reward/value signal that invigorates would show. It rules out the other reading of M-12, that pre-cue DA predicts RT
+  through a fluctuation unrelated to reward (arousal, readiness noise). It does not tell whether DA carries value to
+  vigor or reports value that reaches vigor another way (alternatives below).
 
 **Alternatives.**
 - (i) Reward history could set both the DA tail and the RT, with no causal role for the DA level. This analysis cannot separate
