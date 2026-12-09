@@ -2,6 +2,13 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-09 — branch `remote/dane-movement`: M-8 step 1 merged
+
+- M-8 `reward_history_movement` step 1 (approved by Matt for now): reward-history kernels of DA, NE and ME with ME,
+  lick and RT covariates on the co-authors' definition (checked exactly against Rachel's code in the asset) and ours.
+  NE's history weights do not survive ME + licks; DA's survive. To do: Stefano's `bayer_glimcher` (baseline as a
+  regressor) when available; the NE result (important).
+
 ## 2026-12-09 — branch `remote/dane-s3-value-cols`: `Q_sum` / `RPE_earned` in the session loader (S-3)
 
 - `shared/fip_sessions.py`: `TRIAL_COLS` now includes `Q_sum` and `RPE_earned`, so the value-weighted events of
