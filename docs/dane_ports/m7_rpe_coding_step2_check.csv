@@ -1,0 +1,24 @@
+quantity,n,max_abs_diff,note
+"response_time (df_trials) vs rt (table), responded trials, all sessions",134512,0.0,NaN mismatches 0; 296 sessions
+response trials A (step 1) / B (table) / both,55285,0.0,"A 55285, B 54998, both 54892"
+  only in step 1: trial after auto water,393,0.0,
+  only in the table: first trial,106,0.0,
+A vs B: da_pre_A vs da_pre_B,54892,4.655165142253281e-13,> 1e-6 on 0 trials (0 first trials); median 1.2e-14
+A vs B: ne_pre_A vs ne_pre_B,54892,1.3911094498553211e-13,> 1e-6 on 0 trials (0 first trials); median 3.3e-15
+A vs B: da_early_0_0.5_A vs da_early_0_0.5_B,54892,8.885392421831284e-13,> 1e-6 on 0 trials (0 first trials); median 2e-14
+A vs B: da_late_0.5_2_A vs da_late_0.5_2_B,54892,4.826139488045555e-13,> 1e-6 on 0 trials (0 first trials); median 1.5e-14
+A vs B: da_full_0_2_A vs da_full_0_2_B,54892,4.884981308350689e-13,> 1e-6 on 0 trials (0 first trials); median 1.4e-14
+A vs B: ne_early_0_0.5_A vs ne_early_0_0.5_B,54892,3.375077994860476e-13,> 1e-6 on 0 trials (0 first trials); median 5.8e-15
+A vs B: ne_late_0.5_2_A vs ne_late_0.5_2_B,54892,2.424727085781342e-13,> 1e-6 on 0 trials (0 first trials); median 4.2e-15
+A vs B: ne_full_0_2_A vs ne_full_0_2_B,54892,2.5845992013273644e-13,> 1e-6 on 0 trials (0 first trials); median 4e-15
+A vs B: response_time vs rt,54892,0.0,> 1e-6 on 0 trials (0 first trials); median 0
+A vs B: trial_frac_A vs trial_frac_B,54892,0.0,> 1e-6 on 0 trials (0 first trials); median 0
+C (all channels) vs B: da_pre_A vs da_pre_B,54892,4.655165142253281e-13,> 1e-6 on 0 trials (0 first trials); median 1.2e-14
+C (all channels) vs B: ne_pre_A vs ne_pre_B,54892,1.3911094498553211e-13,> 1e-6 on 0 trials (0 first trials); median 3.3e-15
+C (all channels) vs B: da_early_0_0.5_A vs da_early_0_0.5_B,54892,8.885392421831284e-13,> 1e-6 on 0 trials (0 first trials); median 2e-14
+C (all channels) vs B: da_late_0.5_2_A vs da_late_0.5_2_B,54892,4.826139488045555e-13,> 1e-6 on 0 trials (0 first trials); median 1.5e-14
+C (all channels) vs B: da_full_0_2_A vs da_full_0_2_B,54892,4.884981308350689e-13,> 1e-6 on 0 trials (0 first trials); median 1.4e-14
+C (all channels) vs B: ne_early_0_0.5_A vs ne_early_0_0.5_B,54892,3.375077994860476e-13,> 1e-6 on 0 trials (0 first trials); median 5.8e-15
+C (all channels) vs B: ne_late_0.5_2_A vs ne_late_0.5_2_B,54892,2.424727085781342e-13,> 1e-6 on 0 trials (0 first trials); median 4.2e-15
+C (all channels) vs B: ne_full_0_2_A vs ne_full_0_2_B,54892,2.5845992013273644e-13,> 1e-6 on 0 trials (0 first trials); median 4e-15
+sessions whose grid differs when every channel is read,127,0.0,0 sessions: 
