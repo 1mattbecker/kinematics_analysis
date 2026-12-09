@@ -1985,8 +1985,16 @@ def lick_rpe_stats(lt, measures=LICK_MEASURES_3, nuisance=LICK_NUISANCE, min_tri
     return sess, animal, _summarise(animal, ["outcome", "measure"], cols)
 
 
+def window_count_col(window, region, signal):
+    """The S-4 version-2 column with the licks inside ``window`` (step 3b): ``licks_<window>``;
+    for ``data_A`` the region's window (``licks_data_A_<region>``; ME: per trace)."""
+    if window == "data_A":
+        return f"licks_data_A_{signal if region == 'ME' else region}"
+    return f"licks_{window}"
+
+
 def site_lick_rpe_terms(resp, trials, windows=WINDOW_SETS, covsets=None, nuisance=LICK_NUISANCE,
-                        min_trials=LICK_MIN_TRIALS, log=None):
+                        min_trials=LICK_MIN_TRIALS, log=None, window_counts=False):
     """(ii): within each outcome, per site x session, ``y ~ 1 + RPE + nuisance + licks`` for
     every window (baseline-subtracted) and lick covariate set; all sets fit on the same trials.
 
@@ -1994,15 +2002,32 @@ def site_lick_rpe_terms(resp, trials, windows=WINDOW_SETS, covsets=None, nuisanc
     window, the RPE slope of each set (``rpe_<set>``), the change from ``none``
     (``chg_<set>``) and the signal's slope on ``licks_0_2s`` without RPE (``lick_beta``, per
     lick), each over mice.
+
+    ``window_counts`` (step 3b; needs the version-2 table): adds the set ``win_count``, the
+    licks inside the window being fit (:func:`window_count_col`), and ``lick_beta_win``, the
+    signal's slope on that count alone (+ nuisance). Trials lacking a window count are dropped
+    for every set, so all sets stay on the same trials.
     """
     log = [] if log is None else log
-    covsets = LICK_COVSETS if covsets is None else covsets
+    covsets = dict(LICK_COVSETS if covsets is None else covsets)
     lick_cols = sorted({c for v in covsets.values() for c in v})
-    d = resp.merge(trials[["ses_idx", "trial"] + [c for c in lick_cols if c not in resp]],
+    win_cols = []
+    if window_counts:
+        covsets["win_count"] = []  # filled per window below
+        win_cols = sorted({window_count_col(w, r, s) for w in windows
+                           for r, s in resp[["region", "signal"]].drop_duplicates().itertuples(index=False)})
+    d = resp.merge(trials[["ses_idx", "trial"] + [c for c in lick_cols + win_cols if c not in resp]],
                    on=["ses_idx", "trial"], how="left")
     d["outcome"] = np.where(d["rewarded"], "rewarded", "unrewarded")
     n0 = len(d)
+    # every row needs the 0-2 s set's measures; the window counts are checked per region below
     d = d.dropna(subset=lick_cols + nuisance)
+    if window_counts:
+        need = np.ones(len(d), bool)
+        for (r, s), idx in d.groupby(["region", "signal"]).groups.items():
+            cols = [window_count_col(w, r, s) for w in windows]
+            need[d.index.get_indexer(idx)] = d.loc[idx, cols].notna().all(axis=1).to_numpy()
+        d = d[need]
     log.append(("(ii) rows without a lick measure or nuisance value, dropped", n0 - len(d), np.nan))
     rows, skipped = [], 0
     for (subj, site, reg, ses, o), g in d.groupby(["subject", "site", "region", "session", "outcome"]):
@@ -2012,14 +2037,20 @@ def site_lick_rpe_terms(resp, trials, windows=WINDOW_SETS, covsets=None, nuisanc
         x = g[RPE_COL].to_numpy(float)
         nuis = g[nuisance].to_numpy(float)
         cov = {k: g[v].to_numpy(float) for k, v in covsets.items()}
+        signal = g["signal"].iloc[0]
         for w in windows:
             y = g[w].to_numpy(float)
             r = dict(subject=subj, site=site, region=reg, session=ses, outcome=o, window=w, n=len(g))
+            if window_counts:
+                wc = g[window_count_col(w, reg, signal)].to_numpy(float)
+                cov["win_count"] = wc[:, None]
             for k in covsets:
                 r[f"rpe_{k}"] = _ols_first(y, np.column_stack([x, nuis, cov[k]]))
             # the signal's own lick term: licks_0_2s alone (+ nuisance), no RPE (units per lick)
             if "licks_0_2s" in g:
                 r["lick_beta"] = _ols_first(y, np.column_stack([g["licks_0_2s"].to_numpy(float), nuis]))
+            if window_counts:  # the same, on the licks inside the window
+                r["lick_beta_win"] = _ols_first(y, np.column_stack([wc, nuis]))
             rows.append(r)
     log.append((f"(ii) site x session x outcome cells skipped (< {min_trials} trials)", skipped, np.nan))
     sess = pd.DataFrame(rows)
@@ -2027,17 +2058,19 @@ def site_lick_rpe_terms(resp, trials, windows=WINDOW_SETS, covsets=None, nuisanc
         if k != "none":
             sess[f"chg_{k}"] = sess[f"rpe_{k}"] - sess["rpe_none"]
     cols = [f"rpe_{k}" for k in covsets] + [f"chg_{k}" for k in covsets if k != "none"]
-    cols += ["lick_beta"] if "lick_beta" in sess else []
+    cols += [c for c in ("lick_beta", "lick_beta_win") if c in sess]
     keys = ["region", "outcome", "window"]
     site, animal = _site_animal(sess, keys, cols)
     return sess, site, animal, _summarise(animal, keys, cols, site)
 
 
 def run_licks(table, table_dir=TABLE_DIR, me_root=ME_ROOT, me_trace=ME_TRACE, subjects=None,
-              poor_fit=(), log=None):
+              poor_fit=(), log=None, window_counts=False):
     """Step 3a: selection as :func:`run_table` (site rule per FIP signal, ``need_me=False``;
     ME as a site), then (i) on the FIP sessions' trials and (ii) on every site. Returns a dict
-    of tables."""
+    of tables. Step 3b: ``table_dir`` = the version-2 table (``trial_table.TABLE_DIR_V2``,
+    refractory-filtered licks) and ``window_counts=True`` (the per-window lick count set,
+    :func:`site_lick_rpe_terms`)."""
     from shared.motion_energy import me_sessions
     from shared.sites import select_sites_with_me
     from shared import config as cfg
@@ -2073,7 +2106,8 @@ def run_licks(table, table_dir=TABLE_DIR, me_root=ME_ROOT, me_trace=ME_TRACE, su
         terc_sess, terc_animal = lick_rpe_terciles(lt)
         l_sess, l_animal, l_summary = lick_rpe_stats(lt, log=log)
         both = pd.concat([resp, me_resp], ignore_index=True)
-        t_sess, t_site, t_animal, t_summary = site_lick_rpe_terms(both, trials, log=log)
+        t_sess, t_site, t_animal, t_summary = site_lick_rpe_terms(both, trials, log=log,
+                                                                  window_counts=window_counts)
     return dict(windows=windows, sites=sites, me_sites=msites, resp=resp, me_resp=me_resp,
                 lick_trials=lt, terc_sessions=terc_sess, terc_animals=terc_animal,
                 lick_sessions=l_sess, lick_animals=l_animal, lick_summary=l_summary,

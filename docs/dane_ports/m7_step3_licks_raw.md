@@ -1,5 +1,8 @@
 # M-7 step 3a: licks vs RPE within outcome, the raw look
 
+> **Step 3b (2026-12-09)** reruns this on the S-4 table with a 40 ms lick refractory filter and per-window lick
+> counts: `m7_step3b_licks.md`. The conclusions below stand; `bout_rate` is usable there.
+
 _2026-12-08, branch `remote/dane-m7-step3` (from `remote/dane-m7-step2`). Question (Matt, 2026-12-06): is the RPE
 term, NE's in particular, tied to licking? Everything here is within one outcome, so drinking itself cannot drive it.
 Part (iii), M-10's matching, is not here._
