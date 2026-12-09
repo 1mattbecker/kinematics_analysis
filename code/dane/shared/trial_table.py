@@ -13,6 +13,13 @@ modules filter on the flags and on the site rule):
     the choice); ``rt_me`` (go cue to the first bottom-camera ME onset in [go cue, choice],
     NaN if none); lick measures (:data:`LICK_MEASURES`); ``me_bottom_ok, me_side_ok``.
     Lick measures and ``rt`` are NaN on trials without a response.
+    Options (both off by default, i.e. the 2026-12-07 table): ``refractory_s`` drops every lick
+    that follows the last kept lick (either spout) by less than that many seconds before any
+    lick measure is computed (:func:`refractory_mask`; choice licks are always kept; 0.040 s
+    decided in M-7 step 3b from the ILI distribution); ``window_licks`` adds ``licks_<window>``,
+    the licks inside each outcome window (:data:`WINDOWS`, s from the choice lick, choice lick
+    included in windows starting at 0, cut at the next go cue) and ``licks_data_A_<group>`` for
+    each method-A window (``group`` = region, or ME trace).
 
 ``signals.parquet`` -- one row per trial x signal
     ``signal`` is a recorded FIP channel (``df_fip`` spelling) or one of :data:`ME_TRACES`;
@@ -37,9 +44,13 @@ passes the ME screen.
 
 Also written: ``windows.csv`` (every window used, per region for ``data_A``), ``traces.pkl``
 (session-average traces around the outcome by outcome, the input of method A),
-``counts.csv`` and ``settings.json``.
+``counts.csv``, ``licks.csv`` (licks per session before / after the refractory filter) and
+``settings.json``.
 
-Build:  ``python -m shared.trial_table OUT_DIR [N_JOBS]`` from ``code/dane``.
+Build:  ``python -m shared.trial_table OUT_DIR [N_JOBS] [--refractory S] [--window-licks]`` from
+``code/dane``. Version 2 (M-7 step 3b, 2026-12-09; :data:`TABLE_DIR_V2`):
+``python -m shared.trial_table /root/capsule/scratch/dane/s4/trial_table_v2 10 --refractory 0.04
+--window-licks``.
 Read:   :func:`load` (``trials, signals``), :func:`load_windows`.
 """
 from __future__ import annotations
@@ -60,7 +71,8 @@ from shared import motion_energy as me_mod
 from shared.selection import session_table_from_asset
 
 __all__ = ["build", "load", "load_windows", "data_driven_windows", "lick_measures",
-           "WINDOWS", "ME_TRACES", "LICK_MEASURES"]
+           "refractory_mask", "window_lick_counts", "WINDOWS", "ME_TRACES", "LICK_MEASURES",
+           "TABLE_DIR", "TABLE_DIR_V2", "REFRACTORY_V2_S"]
 
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
@@ -93,6 +105,13 @@ LICK_MEASURES = [
     "licks_0_2s", "licks_to_next_cue", "bout_licks", "bout_duration", "bout_rate",
     "bout_median_ili", "licks_other_spout", "last_lick_after_choice", "time_to_next_cue",
 ]
+#: the shared cache (2026-12-07: no refractory filter, no per-window lick counts)
+TABLE_DIR = "/root/capsule/scratch/dane/s4/trial_table"
+#: version 2 (M-7 step 3b, 2026-12-09): refractory filter and per-window lick counts
+TABLE_DIR_V2 = "/root/capsule/scratch/dane/s4/trial_table_v2"
+#: refractory period of version 2, s: the double-detection cluster of the inter-lick intervals
+#: sits below ~50-70 ms, real licks start at ~80 ms (docs/dane_ports/m7_step3b_licks.md)
+REFRACTORY_V2_S = 0.040
 
 
 # --------------------------------------------------------------------------------------
@@ -166,6 +185,63 @@ def lick_measures(t: pd.DataFrame, licks: np.ndarray, sides: np.ndarray) -> pd.D
     return pd.DataFrame(rows, index=t.index)
 
 
+def refractory_mask(times: np.ndarray, refractory_s: float,
+                    keep: Optional[np.ndarray] = None) -> np.ndarray:
+    """Which licks survive a refractory period (sorted ``times``, both spouts together).
+
+    A lick is kept when it follows the last *kept* lick by at least ``refractory_s`` s, or when
+    ``keep`` marks it (the choice licks, so a trial never loses the lick the task scored).
+    Positional, so repeated timestamps are handled. The rule of the library's pre-0.5.0
+    ``filter_timestamps_refractory`` (``code/lickometer_qc.refractory_mask``) plus ``keep``.
+
+    Returns
+    -------
+    ndarray of bool, one per lick
+    """
+    t = np.asarray(times, float)
+    forced = np.zeros(len(t), bool) if keep is None else np.asarray(keep, bool)
+    out = np.zeros(len(t), bool)
+    last = -np.inf
+    for i in range(len(t)):
+        if forced[i] or t[i] - last >= refractory_s:
+            out[i] = True
+            last = t[i]
+    return out
+
+
+def window_lick_counts(t: pd.DataFrame, licks: np.ndarray, windows: Dict[str, Tuple[float, float]],
+                       prefix: str = "licks_") -> pd.DataFrame:
+    """Licks inside each window (s from the choice lick; start inclusive with 1 us slack, end
+    exclusive), cut at the next go cue; NaN without a response. Columns ``<prefix><window>``."""
+    licks = np.sort(np.asarray(licks, float))
+    ch, stop = t["choice_time"].to_numpy(float), t["next_cue"].to_numpy(float)
+    ok = t["responded"].to_numpy(bool) & np.isfinite(ch)
+    out = {}
+    for w, (a, b) in windows.items():
+        lo = np.searchsorted(licks, np.where(ok, ch + a - 1e-6, 0), "left")
+        hi = np.searchsorted(licks, np.where(ok, np.minimum(ch + b, stop), 0), "left")
+        out[f"{prefix}{w}"] = np.where(ok, np.maximum(hi - lo, 0), np.nan)
+    return pd.DataFrame(out, index=t.index)
+
+
+def choice_licks(lick_times: np.ndarray, choice_times: np.ndarray, tol: float = 1e-3) -> np.ndarray:
+    """Which licks are a trial's choice lick: for each choice time, the one nearest lick (sorted
+    ``lick_times``) if within ``tol`` s. One lick per choice, so a near-simultaneous lick on the
+    other spout (crosstalk, ~0.1 ms) is not protected with it."""
+    lt_ = np.asarray(lick_times, float)
+    ch = np.asarray(choice_times, float)
+    ch = ch[np.isfinite(ch)]
+    near = np.zeros(len(lt_), bool)
+    if not len(ch) or not len(lt_):
+        return near
+    k = np.clip(np.searchsorted(lt_, ch), 0, len(lt_) - 1)
+    km = np.clip(k - 1, 0, len(lt_) - 1)
+    best = np.where(np.abs(lt_[km] - ch) <= np.abs(lt_[k] - ch), km, k)
+    ok = np.abs(lt_[best] - ch) <= tol
+    near[best[ok]] = True
+    return near
+
+
 def peri(x: np.ndarray, t0: float, fs: float, times: np.ndarray, stops: np.ndarray,
          lags: np.ndarray = LAGS) -> np.ndarray:
     """Trials x lags of ``x`` around ``times``; NaN past each trial's stop and off the grid."""
@@ -191,14 +267,21 @@ def _window_mean(m: np.ndarray, lags: np.ndarray, a: float, b: float) -> np.ndar
 # --------------------------------------------------------------------------------------
 def _session(args) -> dict:
     """Read one session; trial rows, per-trial signal values and outcome traces."""
-    sel, data_dir, me_root, me_ok = args
+    sel, data_dir, me_root, me_ok = args[:4]
+    refractory_s, window_licks = (args[4], args[5]) if len(args) > 4 else (None, False)
     ses, subj = sel["ses_idx"].iloc[0], str(sel["subject_id"].iloc[0])
     rec = fsn.load_sessions(sel, [data_dir], fs=FS, window="stored", me_root=me_root,
                             camera="BottomCamera", me_norm=ME_NORM, onset_fs=100.0,
                             trial_cols=TRIAL_COLS, verbose=False)[0]
     t = trial_flags(rec["trials"])
-    le = rec["lick_events"].sort_values("timestamps")
+    le = rec["lick_events"].sort_values("timestamps", kind="stable")
+    n_licks = len(le)
+    if refractory_s:
+        lt_ = le["timestamps"].to_numpy(float)
+        le = le[refractory_mask(lt_, refractory_s, choice_licks(lt_, t["choice_time"].to_numpy()))]
     t = pd.concat([t, lick_measures(t, le["timestamps"].to_numpy(), le["event"].to_numpy())], axis=1)
+    if window_licks:
+        t = pd.concat([t, window_lick_counts(t, le["timestamps"].to_numpy(), WINDOWS)], axis=1)
     t["me_bottom_ok"] = rec["me_status"] == "ok"
     t["me_side_ok"] = ses in me_ok["SideCameraRight"]
     # movement-onset RT: first bottom-camera ME onset in [go cue, choice]
@@ -242,7 +325,9 @@ def _session(args) -> dict:
                                cond="rewarded" if cond else "unrewarded", n=int(s.sum()), trace=tr))
     t.insert(0, "subject", subj)
     t.insert(1, "ses_idx", ses)
-    return dict(trials=t, signals=rows, traces=traces, ses_idx=ses)
+    return dict(trials=t, signals=rows, traces=traces, ses_idx=ses,
+                lick_times=le["timestamps"].to_numpy(float),
+                lick_count=dict(subject=subj, ses_idx=ses, licks=n_licks, kept=len(le)))
 
 
 # --------------------------------------------------------------------------------------
@@ -297,14 +382,18 @@ def data_driven_windows(traces: pd.DataFrame, key: str = "region") -> pd.DataFra
 # build / load
 # --------------------------------------------------------------------------------------
 def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = "scratch/dane/s4/trial_table",
-          n_jobs: int = 6, sessions: Optional[list] = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Build both tables for every session in ``data_dir`` (or ``sessions``) and write them."""
+          n_jobs: int = 6, sessions: Optional[list] = None, refractory_s: Optional[float] = None,
+          window_licks: bool = False) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Build both tables for every session in ``data_dir`` (or ``sessions``) and write them.
+
+    ``refractory_s`` (None = off) and ``window_licks`` are the lick options of the module
+    docstring; the defaults build the 2026-12-07 table."""
     os.makedirs(out_dir, exist_ok=True)
     table = session_table_from_asset(data_dir)
     if sessions is not None:
         table = table[table["ses_idx"].isin(sessions)]
     me_ok = {cam: set(me_mod.me_sessions(me_root, cam)) for cam in ("BottomCamera", "SideCameraRight")}
-    jobs = [(g[["ses_idx", "subject_id", "channel"]], data_dir, me_root, me_ok)
+    jobs = [(g[["ses_idx", "subject_id", "channel"]], data_dir, me_root, me_ok, refractory_s, window_licks)
             for _, g in table.groupby("ses_idx")]
     with ProcessPoolExecutor(n_jobs) as ex:
         res = list(ex.map(_session, jobs))
@@ -318,6 +407,14 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = "scra
     win_me = data_driven_windows(traces[traces.region == "ME"], "signal")
     data_win = pd.concat([win, win_me], ignore_index=True)
     lookup = {r.group: (r.start_s, r.end_s) for r in data_win.itertuples()}
+    if window_licks:  # licks inside each method-A window, one column per group
+        wa = {f"{DATA_WINDOW}_{g}": ab for g, ab in lookup.items()}
+        trials = pd.concat([pd.concat([r["trials"].reset_index(drop=True),
+                                       window_lick_counts(r["trials"].reset_index(drop=True),
+                                                          r["lick_times"], wa)], axis=1)
+                            for r in res], ignore_index=True)
+    lick_counts = pd.DataFrame([r["lick_count"] for r in res])
+    lick_counts["removed"] = lick_counts["licks"] - lick_counts["kept"]
 
     sig = []
     for r in res:
@@ -364,10 +461,13 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = "scra
     windows.to_csv(f"{out_dir}/windows.csv", index=False)
     pd.to_pickle(traces, f"{out_dir}/traces.pkl")
     counts.to_csv(f"{out_dir}/counts.csv", index=False)
+    lick_counts.to_csv(f"{out_dir}/licks.csv", index=False)
     with open(f"{out_dir}/settings.json", "w") as fh:
         json.dump(dict(data_dir=data_dir, me_root=me_root, fs=FS, me_norm=ME_NORM, bout_gap_s=BOUT_GAP_S,
                        baseline_precue=BASELINE_PRECUE, baseline_preoutcome=BASELINE_PREOUTCOME,
-                       windows=WINDOWS, me_traces=ME_TRACES, n_sessions=int(trials.ses_idx.nunique())),
+                       windows=WINDOWS, me_traces=ME_TRACES, n_sessions=int(trials.ses_idx.nunique()),
+                       refractory_s=refractory_s, window_licks=window_licks,
+                       licks=int(lick_counts["licks"].sum()), licks_removed=int(lick_counts["removed"].sum())),
                   fh, indent=1)
     return trials, signals
 
@@ -382,8 +482,15 @@ def load_windows(out_dir: str = "scratch/dane/s4/trial_table") -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "/root/capsule/scratch/dane/s4/trial_table"
-    n = int(sys.argv[2]) if len(sys.argv) > 2 else 6
-    tr, sg = build(out_dir=out, n_jobs=n)
+    import argparse
+    p = argparse.ArgumentParser(description="Build the S-4 per-trial table.")
+    p.add_argument("out_dir", nargs="?", default=TABLE_DIR)
+    p.add_argument("n_jobs", nargs="?", type=int, default=6)
+    p.add_argument("--refractory", type=float, default=None,
+                   help=f"refractory period in s (version 2: {REFRACTORY_V2_S}); default off")
+    p.add_argument("--window-licks", action="store_true", help="add per-window lick counts")
+    a = p.parse_args()
+    out, n = a.out_dir, a.n_jobs
+    tr, sg = build(out_dir=out, n_jobs=n, refractory_s=a.refractory, window_licks=a.window_licks)
     print(pd.read_csv(f"{out}/counts.csv").to_string(index=False))
     print(load_windows(out).to_string(index=False))

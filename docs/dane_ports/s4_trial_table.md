@@ -53,3 +53,22 @@ Chosen on every site in the table (no five-session minimum), all sessions, kept 
   after the go cue (whiskers, snout, paw) and plateaus until the lick, but the step rarely reaches 2.5 session SDs
   for 30 ms (`docs/dane_ports/s4_rtme_why.md`). Not for use as an RT.
 - `shared/motion_energy.py`: `load_me` and `motion_energy_to_session` gain `roi=None` (the whisker-pad trace).
+
+## Version 2 (2026-12-09, M-7 step 3b; `scratch/dane/s4/trial_table_v2/`)
+
+Decided by Matt 2026-12-09: a refractory filter on the lick times and lick counts per outcome window.
+Build: `python -m shared.trial_table /root/capsule/scratch/dane/s4/trial_table_v2 10 --refractory 0.04 --window-licks`
+(about 1 min). The defaults (`refractory_s=None`, `window_licks=False`) still build the 2026-12-07 table; checked
+identical on 5 sessions.
+
+- **Refractory filter, 40 ms, both spouts together** (`refractory_mask`). A lick is dropped when it follows the last
+  kept lick, on either spout, by < 40 ms. Choice licks are always kept (`choice_licks`; the rule never fired). The
+  threshold comes from the ILI distribution (`docs/dane_ports/m7_step3b_licks.md`). It removes 19,969 of 1,213,122
+  licks (1.65%; per mouse 0.5–4.3%; every session loses some). It changes only the lick measures: every other trial
+  column and `signals.parquet` are identical to version 1.
+- **Per-window lick counts.** `licks_<window>` for every fixed window, and `licks_data_A_<group>` for each method-A
+  window (group = PL, latNAcc, medNAcc, ME_bottom, ME_side, ME_whiskerpad). Licks are counted from the choice lick,
+  start inclusive, end exclusive, cut at the next go cue. `licks_full_0_2` equals `licks_0_2s` on every kept trial.
+- `licks.csv`: licks per session before and after the filter. `settings.json` records both options.
+- **To switch the default cache:** point `rpe_coding.TABLE_DIR` (and any other reader of
+  `scratch/dane/s4/trial_table`) to `trial_table.TABLE_DIR_V2`, or rebuild version 2 into the old folder.
