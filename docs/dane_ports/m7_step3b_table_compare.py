@@ -20,7 +20,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "/root/capsule/scratch/dane/m7/step3
 os.makedirs(OUT, exist_ok=True)
 pd.set_option("display.width", 220)
 
-v1, s1 = tt.load(tt.TABLE_DIR)
+v1, s1 = tt.load(tt.TABLE_DIR_V1)
 v2, s2 = tt.load(tt.TABLE_DIR_V2)
 lk = pd.read_csv(f"{tt.TABLE_DIR_V2}/licks.csv")
 

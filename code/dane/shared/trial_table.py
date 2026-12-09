@@ -13,7 +13,8 @@ modules filter on the flags and on the site rule):
     the choice); ``rt_me`` (go cue to the first bottom-camera ME onset in [go cue, choice],
     NaN if none); lick measures (:data:`LICK_MEASURES`); ``me_bottom_ok, me_side_ok``.
     Lick measures and ``rt`` are NaN on trials without a response.
-    Options (both off by default, i.e. the 2026-12-07 table): ``refractory_s`` drops every lick
+    Options (both on by default since 2026-12-09, Matt; ``refractory_s=None, window_licks=False``
+    gives the 2026-12-07 table): ``refractory_s`` drops every lick
     that follows the last kept lick (either spout) by less than that many seconds before any
     lick measure is computed (:func:`refractory_mask`; choice licks are always kept; 0.040 s
     decided in M-7 step 3b from the ILI distribution); ``window_licks`` adds ``licks_<window>``,
@@ -47,10 +48,10 @@ Also written: ``windows.csv`` (every window used, per region for ``data_A``), ``
 ``counts.csv``, ``licks.csv`` (licks per session before / after the refractory filter) and
 ``settings.json``.
 
-Build:  ``python -m shared.trial_table OUT_DIR [N_JOBS] [--refractory S] [--window-licks]`` from
-``code/dane``. Version 2 (M-7 step 3b, 2026-12-09; :data:`TABLE_DIR_V2`):
-``python -m shared.trial_table /root/capsule/scratch/dane/s4/trial_table_v2 10 --refractory 0.04
---window-licks``.
+Build:  ``python -m shared.trial_table [OUT_DIR] [N_JOBS] [--refractory S] [--no-window-licks]`` from
+``code/dane``. The default (version 2 since 2026-12-09, Matt: M-7 step 3b) filters licks at 40 ms and
+adds per-window lick counts, into :data:`TABLE_DIR`. Version 1 (2026-12-07, no filter, no window counts;
+kept in :data:`TABLE_DIR_V1`): ``--refractory 0 --no-window-licks``.
 Read:   :func:`load` (``trials, signals``), :func:`load_windows`.
 """
 from __future__ import annotations
@@ -72,7 +73,7 @@ from shared.selection import session_table_from_asset
 
 __all__ = ["build", "load", "load_windows", "data_driven_windows", "lick_measures",
            "refractory_mask", "window_lick_counts", "WINDOWS", "ME_TRACES", "LICK_MEASURES",
-           "TABLE_DIR", "TABLE_DIR_V2", "REFRACTORY_V2_S"]
+           "TABLE_DIR", "TABLE_DIR_V1", "TABLE_DIR_V2", "REFRACTORY_V2_S"]
 
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
@@ -105,10 +106,12 @@ LICK_MEASURES = [
     "licks_0_2s", "licks_to_next_cue", "bout_licks", "bout_duration", "bout_rate",
     "bout_median_ili", "licks_other_spout", "last_lick_after_choice", "time_to_next_cue",
 ]
-#: the shared cache (2026-12-07: no refractory filter, no per-window lick counts)
+#: the shared cache: version 2 since 2026-12-09 (40 ms refractory filter, per-window lick counts)
 TABLE_DIR = "/root/capsule/scratch/dane/s4/trial_table"
-#: version 2 (M-7 step 3b, 2026-12-09): refractory filter and per-window lick counts
-TABLE_DIR_V2 = "/root/capsule/scratch/dane/s4/trial_table_v2"
+#: version 1 (2026-12-07: no refractory filter, no per-window lick counts), kept for reference
+TABLE_DIR_V1 = "/root/capsule/scratch/dane/s4/trial_table_v1"
+#: version 2 is now the default cache; kept as a name for the M-7 step 3b scripts
+TABLE_DIR_V2 = TABLE_DIR
 #: refractory period of version 2, s: the double-detection cluster of the inter-lick intervals
 #: sits below ~50-70 ms, real licks start at ~80 ms (docs/dane_ports/m7_step3b_licks.md)
 REFRACTORY_V2_S = 0.040
@@ -382,8 +385,9 @@ def data_driven_windows(traces: pd.DataFrame, key: str = "region") -> pd.DataFra
 # build / load
 # --------------------------------------------------------------------------------------
 def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = "scratch/dane/s4/trial_table",
-          n_jobs: int = 6, sessions: Optional[list] = None, refractory_s: Optional[float] = None,
-          window_licks: bool = False) -> Tuple[pd.DataFrame, pd.DataFrame]:
+          n_jobs: int = 6, sessions: Optional[list] = None,
+          refractory_s: Optional[float] = REFRACTORY_V2_S,
+          window_licks: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Build both tables for every session in ``data_dir`` (or ``sessions``) and write them.
 
     ``refractory_s`` (None = off) and ``window_licks`` are the lick options of the module
@@ -486,11 +490,12 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description="Build the S-4 per-trial table.")
     p.add_argument("out_dir", nargs="?", default=TABLE_DIR)
     p.add_argument("n_jobs", nargs="?", type=int, default=6)
-    p.add_argument("--refractory", type=float, default=None,
-                   help=f"refractory period in s (version 2: {REFRACTORY_V2_S}); default off")
-    p.add_argument("--window-licks", action="store_true", help="add per-window lick counts")
+    p.add_argument("--refractory", type=float, default=REFRACTORY_V2_S,
+                   help=f"refractory period in s (default {REFRACTORY_V2_S}; 0 = off, version 1)")
+    p.add_argument("--no-window-licks", action="store_true", help="omit per-window lick counts (version 1)")
     a = p.parse_args()
     out, n = a.out_dir, a.n_jobs
-    tr, sg = build(out_dir=out, n_jobs=n, refractory_s=a.refractory, window_licks=a.window_licks)
+    tr, sg = build(out_dir=out, n_jobs=n, refractory_s=a.refractory or None,
+                   window_licks=not a.no_window_licks)
     print(pd.read_csv(f"{out}/counts.csv").to_string(index=False))
     print(load_windows(out).to_string(index=False))

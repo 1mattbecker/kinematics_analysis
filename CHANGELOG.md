@@ -2,6 +2,14 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-09 — branch `remote/dane-movement`: M-7 step 3 merged; S-4 table version 2 is the default
+
+- M-7 step 3 (approved by Matt): 3a licks vs RPE within outcome; 3b inter-lick intervals show a double-detection
+  cluster at 15-25 ms (real licks from ~80 ms). `shared/trial_table.py` now filters licks at 40 ms (both spouts,
+  earlier lick kept, choice licks protected) and adds per-window lick counts by default (Matt: filtering is the
+  default). The default cache `scratch/dane/s4/trial_table/` is version 2; version 1 (2026-12-07) is kept in
+  `trial_table_v1/` (`TABLE_DIR_V1`; build it with `--refractory 0 --no-window-licks`). Only lick columns differ.
+
 ## 2026-12-09 — branch `remote/dane-movement`: M-12 `precue_state` merged
 
 - Approved by Matt 2026-12-09. Port of `fip_19` (101/101 on the 3ch mice) plus: reward tail of the last outcome

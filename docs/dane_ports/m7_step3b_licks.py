@@ -152,7 +152,7 @@ def main():
     pd.set_option("display.width", 260)
     pd.set_option("display.max_colwidth", 120)
     pd.set_option("display.max_rows", 500)
-    res_a = compute(f"{OUT_3A}/res.pkl", tt.TABLE_DIR, False)
+    res_a = compute(f"{OUT_3A}/res.pkl", tt.TABLE_DIR_V1, False)
     res_b = compute(f"{OUT}/res.pkl", tt.TABLE_DIR_V2, True)
     s_a, s_b = res_a["terms_summary"], res_b["terms_summary"]
     s3a.OUT = OUT
