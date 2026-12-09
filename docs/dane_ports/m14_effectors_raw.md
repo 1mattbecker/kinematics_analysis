@@ -154,3 +154,31 @@ types.
    the 500 Hz whisker-pad ME (as `men_06` §8) rather than the ROI's 20 Hz mean?
 3. The DA × ME peak at +0.6 s outside bouts: check whether it is the go cue (drop ±1 s around cues) before reading it
    as movement.
+
+## Check 2026-12-09: the DA × ME peak at +0.6 s is not the go cue (open item 3)
+
+Script `docs/dane_ports/m14_gocue_check.py` (reads step 1's cache; outputs `scratch/dane/m14/gocue_check/`,
+figure `xcorr_masks.png`). Same 220 sessions, 13 mice; same masked cross-correlation and shift null. The "outside
+lick bouts" mask is narrowed by removing every cue period (go cue −0.5 to +3 s). Time kept, session medians: outside
+bouts 68%, outside bouts and cue periods 51%, outside cue periods only 60%.
+
+| DA lateral NAc (13 mice) | outside bouts | outside bouts and cue periods |
+|---|---|---|
+| × bottom ME, zero-lag r | +0.030 (10/13, p 0.19) | +0.021 (9/13, p 0.38) |
+| × bottom ME, peak − null | +0.125 (13/13) | +0.136 (13/13) |
+| × side ME, peak − null | +0.120 (13/13) | +0.132 (13/13) |
+| × whisker pad, peak − null | +0.113 (13/13) | +0.125 (13/13) |
+
+- **Not the go cue.** With the cue periods removed, the biphasic curve stays: a dip at about +0.15 s and a peak
+  of about 0.10 at +0.6 s. It is slightly larger, not smaller. Outside licking and outside the task's cue periods, DA
+  is lower ~0.15 s after movement and higher ~0.6 s after it.
+- **NE PL (7 mice) is unchanged.** Peak r 0.47–0.50 at +0.10 s in every mask.
+- **Alternatives:**
+  - the 3 Hz zero-phase filter on `df_fip` rings around a sharp change, which could produce part of a dip–peak pair;
+  - movement outside licking and cues still includes outcome-related movement (bouts end, but the mouse keeps
+    moving after drinking) and grooming;
+  - DA could lead a movement that the ME cross-correlation smears over ±0.5 s.
+- **Choices:**
+  - The cue period is −0.5 to +3 s, which covers the response and most outcomes. Alternative: ±1 s as first
+    proposed. A wider window is stricter.
+  - Shifts and masks as in step 1.
