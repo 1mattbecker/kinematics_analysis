@@ -1,0 +1,241 @@
+quantity,n_values,max_abs_diff,nan_mismatch,tolerance,verdict
+s0 sessions per mouse equal,1,0.0,0,1e-09,Match
+s0 responded trials without extra water (n),1,0.0,0,1e-09,Match
+s0 trials: da_rachel,15624,3.552713678800501e-15,0,1e-09,Match
+s0 trials: da_early,15624,2.6645352591003757e-15,0,1e-09,Match
+s0 trials: da_late,15624,1.7763568394002505e-15,0,1e-09,Match
+s0 trials: da_full,15624,1.7763568394002505e-15,0,1e-09,Match
+s0 trials: ne_rachel,15624,1.3322676295501878e-15,0,1e-09,Match
+s0 trials: ne_early,15624,1.3322676295501878e-15,0,1e-09,Match
+s0 trials: ne_late,15624,1.3322676295501878e-15,0,1e-09,Match
+s0 trials: ne_full,15624,8.881784197001252e-16,0,1e-09,Match
+s0 trials: da_lat,15624,0.0,0,1e-09,Match
+s0 trials: da_peak,15624,0.0,0,1e-09,Match
+s0 trials: da_edge,15624,0.0,0,1e-09,Match
+s0 trials: ne_lat,15624,0.0,0,1e-09,Match
+s0 trials: ne_peak,15624,0.0,0,1e-09,Match
+s0 trials: ne_edge,15624,0.0,0,1e-09,Match
+s0 trials: rewarded,15624,0.0,0,1e-09,Match
+s0 trials: RPE_earned,15624,0.0,0,1e-09,Match
+s0 flat-RPE sessions equal (['818586_2026-01-05']),1,0.0,0,1e-09,Match
+s0 trials before the first reward (n),1,0.0,0,1e-09,Match
+s0 before_first_reward: b,15624,0.0,0,1e-09,Match
+"s0 qbin: our cut of Q_chosen vs the stored Qch-binned3, mismatches of 15624",1,0.0,0,1e-09,Match
+"s0 B's Rachel window vs the stored avg_data_z_norm column, da (15599 trials)",15599,3.552713678800501e-15,0,1e-09,Match
+"s0 B's Rachel window vs the stored avg_data_z_norm column, ne (15599 trials)",15599,1.3322676295501878e-15,0,1e-09,Match
+s1 by outcome: keys equal,1,0.0,0,1e-09,Match
+"s1 by outcome ('da', 'rewarded')",243,4.470348358154297e-07,0,1e-05,Match
+"s1 by outcome ('da', 'unrewarded')",243,2.145767212802241e-07,0,1e-05,Match
+"s1 by outcome ('ne', 'rewarded')",243,2.6433364208600096e-07,0,1e-05,Match
+"s1 by outcome ('ne', 'unrewarded')",243,2.539676169366345e-07,0,1e-05,Match
+s1 by RPE group: keys equal,1,0.0,0,1e-09,Match
+"s1 by RPE group ('da', ('rewarded', 'Qch 0'))",243,3.8743019104003906e-07,0,1e-05,Match
+"s1 by RPE group ('da', ('rewarded', 'Qch 0.33'))",243,4.4432553369944117e-07,0,1e-05,Match
+"s1 by RPE group ('da', ('rewarded', 'Qch 0.66'))",243,3.8472088892405054e-07,0,1e-05,Match
+"s1 by RPE group ('da', ('unrewarded', 'Qch 0'))",243,2.3299997509163006e-07,0,1e-05,Match
+"s1 by RPE group ('da', ('unrewarded', 'Qch 0.33'))",243,2.2216276684972058e-07,0,1e-05,Match
+"s1 by RPE group ('da', ('unrewarded', 'Qch 0.66'))",243,4.1181390941780194e-07,0,1e-05,Match
+"s1 by RPE group ('ne', ('rewarded', 'Qch 0'))",243,3.7388368090418567e-07,0,1e-05,Match
+"s1 by RPE group ('ne', ('rewarded', 'Qch 0.33'))",243,2.7634880739313417e-07,0,1e-05,Match
+"s1 by RPE group ('ne', ('rewarded', 'Qch 0.66'))",243,2.7093020360524633e-07,0,1e-05,Match
+"s1 by RPE group ('ne', ('unrewarded', 'Qch 0'))",243,2.7634880739313417e-07,0,1e-05,Match
+"s1 by RPE group ('ne', ('unrewarded', 'Qch 0.33'))",243,2.7634880739313417e-07,0,1e-05,Match
+"s1 by RPE group ('ne', ('unrewarded', 'Qch 0.66'))",243,2.4383718311149494e-07,0,1e-05,Match
+s1 trace time axis,81,0.0,0,1e-09,Match
+s2 size r per session: total_rachel,36,1.1102230246251565e-16,0,1e-09,Match
+s2 size r per session: total_rachel_p,36,1.8740810753154533e-25,0,1e-09,Match
+s2 size r per session: rewarded_rachel,36,1.6653345369377348e-16,0,1e-09,Match
+s2 size r per session: rewarded_rachel_p,36,1.7763568394002505e-15,0,1e-09,Match
+s2 size r per session: unrewarded_rachel,36,8.326672684688674e-17,0,1e-09,Match
+s2 size r per session: unrewarded_rachel_p,36,1.9984014443252818e-15,0,1e-09,Match
+s2 size r per session: total_early,36,1.1102230246251565e-16,0,1e-09,Match
+s2 size r per session: total_early_p,36,5.273559366969494e-16,0,1e-09,Match
+s2 size r per session: rewarded_early,36,1.1102230246251565e-16,0,1e-09,Match
+s2 size r per session: rewarded_early_p,36,1.6653345369377348e-15,0,1e-09,Match
+s2 size r per session: unrewarded_early,36,6.245004513516506e-17,0,1e-09,Match
+s2 size r per session: unrewarded_early_p,36,2.4424906541753444e-15,0,1e-09,Match
+s2 size r per session: total_late,36,1.1102230246251565e-16,0,1e-09,Match
+s2 size r per session: total_late_p,36,5.823351512373315e-22,0,1e-09,Match
+s2 size r per session: rewarded_late,36,5.724587470723463e-17,0,1e-09,Match
+s2 size r per session: rewarded_late_p,36,5.689893001203927e-16,0,1e-09,Match
+s2 size r per session: unrewarded_late,36,1.1102230246251565e-16,0,1e-09,Match
+s2 size r per session: unrewarded_late_p,36,2.0539125955565396e-15,0,1e-09,Match
+s2 size r per session: total_full,36,1.6653345369377348e-16,0,1e-09,Match
+s2 size r per session: total_full_p,36,4.1152235474513127e-23,0,1e-09,Match
+s2 size r per session: rewarded_full,36,1.1102230246251565e-16,0,1e-09,Match
+s2 size r per session: rewarded_full_p,36,2.0539125955565396e-15,0,1e-09,Match
+s2 size r per session: unrewarded_full,36,1.1102230246251565e-16,0,1e-09,Match
+s2 size r per session: unrewarded_full_p,36,2.7755575615628914e-15,0,1e-09,Match
+s2 size r per mouse: total_rachel,3,5.551115123125783e-17,0,1e-09,Match
+s2 size r per mouse: rewarded_rachel,3,2.7755575615628914e-17,0,1e-09,Match
+s2 size r per mouse: unrewarded_rachel,3,1.3877787807814457e-17,0,1e-09,Match
+s2 size r per mouse: total_early,3,1.3877787807814457e-17,0,1e-09,Match
+s2 size r per mouse: rewarded_early,3,2.0816681711721685e-17,0,1e-09,Match
+s2 size r per mouse: unrewarded_early,3,2.7755575615628914e-17,0,1e-09,Match
+s2 size r per mouse: total_late,3,0.0,0,1e-09,Match
+s2 size r per mouse: rewarded_late,3,4.163336342344337e-17,0,1e-09,Match
+s2 size r per mouse: unrewarded_late,3,6.938893903907228e-18,0,1e-09,Match
+s2 size r per mouse: total_full,3,5.551115123125783e-17,0,1e-09,Match
+s2 size r per mouse: rewarded_full,3,1.3877787807814457e-17,0,1e-09,Match
+s2 size r per mouse: unrewarded_full,3,3.469446951953614e-17,0,1e-09,Match
+"s2 latency: share of trials with both latencies (rewarded, unrewarded)",2,0.0,0,1e-09,Match
+s2 latency trials: ok,15596,0.0,0,1e-09,Match
+s2 latency per session: total,36,0.0,0,1e-09,Match
+s2 latency per session: total_p,36,0.0,0,1e-09,Match
+s2 latency per session: rewarded,36,0.0,0,1e-09,Match
+s2 latency per session: rewarded_p,36,0.0,0,1e-09,Match
+s2 latency per session: unrewarded,36,0.0,0,1e-09,Match
+s2 latency per session: unrewarded_p,36,0.0,0,1e-09,Match
+s2 latency per session: da_lat_rew,36,0.0,0,1e-09,Match
+s2 latency per session: ne_lat_rew,36,0.0,0,1e-09,Match
+s2 latency per session: ne_minus_da_rew,36,0.0,0,1e-09,Match
+s2 latency per session: da_lat_unrew,36,0.0,0,1e-09,Match
+s2 latency per session: ne_lat_unrew,36,0.0,0,1e-09,Match
+s2 latency per session: ne_minus_da_unrew,36,0.0,0,1e-09,Match
+s2 latency per mouse: total,3,0.0,0,1e-09,Match
+s2 latency per mouse: total_p,3,0.0,0,1e-09,Match
+s2 latency per mouse: rewarded,3,0.0,0,1e-09,Match
+s2 latency per mouse: rewarded_p,3,0.0,0,1e-09,Match
+s2 latency per mouse: unrewarded,3,0.0,0,1e-09,Match
+s2 latency per mouse: unrewarded_p,3,0.0,0,1e-09,Match
+s2 latency per mouse: da_lat_rew,3,0.0,0,1e-09,Match
+s2 latency per mouse: ne_lat_rew,3,0.0,0,1e-09,Match
+s2 latency per mouse: ne_minus_da_rew,3,0.0,0,1e-09,Match
+s2 latency per mouse: da_lat_unrew,3,0.0,0,1e-09,Match
+s2 latency per mouse: ne_lat_unrew,3,0.0,0,1e-09,Match
+s2 latency per mouse: ne_minus_da_unrew,3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, rachel: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, rachel: median",3,1.1102230246251565e-16,0,1e-09,Match
+"s2 per-animal table: size r, total, rachel: min",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, total, rachel: max",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, total, rachel: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, rachel: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, rachel: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): size r, total, rachel",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, rachel: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, rachel: median",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, rachel: min",3,6.938893903907228e-18,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, rachel: max",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, rachel: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, rachel: p_min",3,4.1928130889087867e-20,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, rachel: p_max",3,1.7763568394002505e-15,0,1e-09,Match
+"s2 header (mean, p, n): size r, rewarded, rachel",3,2.7755575615628914e-17,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, rachel: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, rachel: median",3,2.7755575615628914e-17,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, rachel: min",3,2.7755575615628914e-17,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, rachel: max",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, rachel: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, rachel: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, rachel: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): size r, unrewarded, rachel",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, early: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, early: median",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, total, early: min",3,2.7755575615628914e-17,0,1e-09,Match
+"s2 per-animal table: size r, total, early: max",3,1.1102230246251565e-16,0,1e-09,Match
+"s2 per-animal table: size r, total, early: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, early: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, early: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): size r, total, early",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, early: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, early: median",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, early: min",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, early: max",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, early: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, early: p_min",3,1.3870164511289168e-20,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, early: p_max",3,1.6653345369377348e-15,0,1e-09,Match
+"s2 header (mean, p, n): size r, rewarded, early",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, early: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, early: median",3,2.7755575615628914e-17,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, early: min",3,2.7755575615628914e-17,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, early: max",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, early: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, early: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, early: p_max",3,2.4424906541753444e-15,0,1e-09,Match
+"s2 header (mean, p, n): size r, unrewarded, early",3,6.938893903907228e-18,0,1e-09,Match
+"s2 per-animal table: size r, total, late: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, late: median",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, total, late: min",3,1.3877787807814457e-17,0,1e-09,Match
+"s2 per-animal table: size r, total, late: max",3,1.1102230246251565e-16,0,1e-09,Match
+"s2 per-animal table: size r, total, late: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, late: p_min",3,1.64652569558166e-43,0,1e-09,Match
+"s2 per-animal table: size r, total, late: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): size r, total, late",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, late: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, late: median",3,2.7755575615628914e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, late: min",3,4.163336342344337e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, late: max",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, late: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, late: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, late: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): size r, rewarded, late",3,1.3877787807814457e-17,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, late: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, late: median",3,1.3877787807814457e-17,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, late: min",3,8.326672684688674e-17,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, late: max",3,1.1102230246251565e-16,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, late: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, late: p_min",3,2.0057740190981832e-18,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, late: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): size r, unrewarded, late",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, full: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, full: median",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, total, full: min",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, total, full: max",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, total, full: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, full: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, total, full: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): size r, total, full",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, full: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, full: median",3,4.163336342344337e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, full: min",3,5.551115123125783e-17,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, full: max",3,1.1102230246251565e-16,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, full: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, full: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, rewarded, full: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): size r, rewarded, full",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, full: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, full: median",3,6.938893903907228e-18,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, full: min",3,1.1102230246251565e-16,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, full: max",3,1.1102230246251565e-16,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, full: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, full: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: size r, unrewarded, full: p_max",3,2.7755575615628914e-15,0,1e-09,Match
+"s2 header (mean, p, n): size r, unrewarded, full",3,2.0816681711721685e-17,0,1e-09,Match
+"s2 per-animal table: latency rho, total: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, total: median",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, total: min",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, total: max",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, total: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, total: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, total: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): latency rho, total",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, rewarded: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, rewarded: median",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, rewarded: min",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, rewarded: max",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, rewarded: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, rewarded: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, rewarded: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): latency rho, rewarded",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, unrewarded: n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, unrewarded: median",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, unrewarded: min",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, unrewarded: max",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, unrewarded: frac_p_lt_05",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, unrewarded: p_min",3,0.0,0,1e-09,Match
+"s2 per-animal table: latency rho, unrewarded: p_max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): latency rho, unrewarded",3,0.0,0,1e-09,Match
+"s2 per-animal table: NE - DA median latency, rewarded (s): n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: NE - DA median latency, rewarded (s): median",3,0.0,0,1e-09,Match
+"s2 per-animal table: NE - DA median latency, rewarded (s): min",3,0.0,0,1e-09,Match
+"s2 per-animal table: NE - DA median latency, rewarded (s): max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): NE - DA median latency, rewarded (s)",3,0.0,0,1e-09,Match
+"s2 per-animal table: NE - DA median latency, unrewarded (s): n_sessions",3,0.0,0,1e-09,Match
+"s2 per-animal table: NE - DA median latency, unrewarded (s): median",3,0.0,0,1e-09,Match
+"s2 per-animal table: NE - DA median latency, unrewarded (s): min",3,0.0,0,1e-09,Match
+"s2 per-animal table: NE - DA median latency, unrewarded (s): max",3,0.0,0,1e-09,Match
+"s2 header (mean, p, n): NE - DA median latency, unrewarded (s)",3,0.0,0,1e-09,Match
+s4 numbers: row count,1,0.0,0,1e-09,Match
+s4 numbers: mean,17,5.551115123125783e-17,0,1e-09,Match
+s4 numbers: p,17,0.0,0,1e-09,Match
+s4 numbers: animals positive equal,1,0.0,0,1e-09,Match
+s4 numbers: sessions p < 0.05 equal,1,0.0,0,1e-09,Match
