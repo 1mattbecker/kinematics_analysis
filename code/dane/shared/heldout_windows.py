@@ -23,6 +23,10 @@ session means by outcome, ``traces.pkl``). :func:`build_trial_traces` rebuilds i
 session reader (:func:`shared.trial_table._session`, unchanged) and writes it once;
 :func:`load_trial_traces` reads it.
 
+Build: ``python -m shared.heldout_windows [OUT_DIR] [N_JOBS]`` from ``code/dane`` (the trace
+cache if missing, ~1 min on 12 workers, 325 MB; then the default split's ``windows_B.csv`` and
+``data_B.parquet``). Read the default with :func:`load_default`.
+
 Use::
 
     keys, M = load_trial_traces(S4B_DIR)
@@ -46,7 +50,8 @@ import pandas as pd
 from shared import trial_table as s4
 
 __all__ = ["build_trial_traces", "load_trial_traces", "split_halves", "half_traces",
-           "choose_windows", "window_values", "heldout_windows", "group_of", "B_WINDOW"]
+           "choose_windows", "window_values", "heldout_windows", "leave_one_mouse_out_windows",
+           "group_of", "write_default", "load_default", "B_WINDOW", "DEFAULT_SPLIT"]
 
 S4_DIR = "/root/capsule/scratch/dane/s4/trial_table"
 S4B_DIR = "/root/capsule/scratch/dane/s4b"
@@ -207,7 +212,7 @@ def heldout_windows(keys: pd.DataFrame, M: np.ndarray, trials: pd.DataFrame, sig
     groups = meta["signal"].map(group_of).to_numpy()
     wins, val = [], np.full(len(meta), np.nan)
     for h in (0, 1):
-        w = choose_windows(half_traces(meta, M, half == h)).assign(half=h)
+        w = choose_windows(half_traces(meta, M, half == h)).assign(half=h, window=name)
         wins.append(w)
         lookup = {r.group: (r.start_s, r.end_s) for r in w.itertuples()}
         test = np.flatnonzero(half == 1 - h)
@@ -221,9 +226,65 @@ def heldout_windows(keys: pd.DataFrame, M: np.ndarray, trials: pd.DataFrame, sig
     return pd.concat(wins, ignore_index=True), out
 
 
+def leave_one_mouse_out_windows(keys: pd.DataFrame, M: np.ndarray, trials: pd.DataFrame,
+                                signals: pd.DataFrame, name: str = "data_LOMO"
+                                ) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Method A chosen on every mouse but one, applied to that mouse's trials (all its trials).
+
+    The window is an across-mouse quantity and the tests are across mice, so this asks whether
+    a mouse's own data pulled the window toward its own response. Same returns as
+    :func:`heldout_windows`, with ``subject`` (the mouse left out) in place of ``half``.
+    """
+    meta = _meta(keys, trials)
+    groups = meta["signal"].map(group_of).to_numpy()
+    tr_all = half_traces(meta, M, np.ones(len(meta), bool))
+    subj = meta["subject"].astype(str).to_numpy()
+    wins, val = [], np.full(len(meta), np.nan)
+    for s in sorted(set(subj)):
+        w = choose_windows(tr_all[tr_all["subject"].astype(str) != s]).assign(subject=s, window=name)
+        mine = set(tr_all.loc[tr_all["subject"].astype(str) == s, "signal"].map(group_of))
+        wins.append(w[w.group.isin(mine)])
+        lookup = {r.group: (r.start_s, r.end_s) for r in w.itertuples()}
+        rows = np.flatnonzero(subj == s)
+        val[rows] = window_values(M, groups, lookup, rows)
+    out = keys[["ses_idx", "trial", "signal"]].copy()
+    out[name] = val
+    bl = signals[["ses_idx", "trial", "signal", "baseline_precue"]]
+    out = out.merge(bl, on=["ses_idx", "trial", "signal"], how="left")
+    out[f"{name}_bs"] = out[name] - out.pop("baseline_precue")
+    return pd.concat(wins, ignore_index=True), out
+
+
+#: the default split (recommended in docs/dane_ports/s4b_heldout_windows.md)
+DEFAULT_SPLIT = ("session", None)
+
+
+def write_default(s4_dir: str = S4_DIR, out_dir: str = S4B_DIR, unit: str = DEFAULT_SPLIT[0],
+                  seed: Optional[int] = DEFAULT_SPLIT[1]) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Method-B windows and values for one split, written as ``windows_B.csv`` and
+    ``data_B.parquet`` (``ses_idx, trial, signal, half, data_B, data_B_bs``; merge onto the S-4
+    ``signals`` on ``ses_idx, trial, signal``)."""
+    trials, signals = s4.load(s4_dir)
+    keys, M = load_trial_traces(out_dir)
+    win, val = heldout_windows(keys, M, trials, signals, split_halves(trials, unit, seed))
+    win = win.assign(split=unit, seed=seed)
+    win.to_csv(f"{out_dir}/windows_B.csv", index=False)
+    val.to_parquet(f"{out_dir}/data_B.parquet")
+    return win, val
+
+
+def load_default(out_dir: str = S4B_DIR) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """``(windows, values)`` written by :func:`write_default`."""
+    return pd.read_csv(f"{out_dir}/windows_B.csv"), pd.read_parquet(f"{out_dir}/data_B.parquet")
+
+
 if __name__ == "__main__":
     import sys
     out = sys.argv[1] if len(sys.argv) > 1 else S4B_DIR
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 6
-    k, m = build_trial_traces(out_dir=out, n_jobs=n)
-    print(len(k), m.shape)
+    if not os.path.exists(f"{out}/trial_traces.npy"):
+        k, m = build_trial_traces(out_dir=out, n_jobs=n)
+        print(len(k), m.shape)
+    w, v = write_default(out_dir=out)
+    print(w.to_string(index=False))
+    print(len(v), "rows;", int(v[B_WINDOW].notna().sum()), "with a value")
