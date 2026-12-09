@@ -2,6 +2,13 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-09 — branch `remote/dane-movement`: M-9 steps 1–3 merged
+
+- M-9 `iti_kernel_prediction` (approved by Matt): ME (+ lick) kernels fit on inter-trial time predict the outcome
+  period; RPE terms on the residual. Default kernel: ITI only, ITI licks kept, ME + lick rate on raised cosines. NE
+  RPE | unrewarded is carried by the movement prediction (across mice); NE RPE | rewarded and DA's RPE terms survive.
+  The copied S-4 lick rule in `iti_kernel_step2/3` now imports `shared.trial_table.refractory_mask` / `choice_licks`.
+
 ## 2026-12-09 — branch `remote/dane-movement`: M-8 step 1 merged
 
 - M-8 `reward_history_movement` step 1 (approved by Matt for now): reward-history kernels of DA, NE and ME with ME,
