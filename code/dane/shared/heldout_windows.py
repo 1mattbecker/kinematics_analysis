@@ -5,6 +5,9 @@ around the peak of the animal-mean rewarded - unrewarded difference where it sta
 the peak, chosen per group (DA latNAcc, DA medNAcc, NE PL; each ME trace) on all the data. A
 value in that window is therefore selected on the same trials it is then tested on (circular).
 
+Method A stays the default data-driven window (Matt, 2026-12-09). Method B is its control: a
+standalone check that choosing the window on the same data does not inflate the effects.
+
 Method B chooses the same window on one half of the data and takes window values only for the
 other half. With two-fold cross-fitting every trial gets a value from the window chosen on the
 half it is not in, so a module can use every trial, and the window is never chosen on the
@@ -24,8 +27,8 @@ session reader (:func:`shared.trial_table._session`, unchanged) and writes it on
 :func:`load_trial_traces` reads it.
 
 Build: ``python -m shared.heldout_windows [OUT_DIR] [N_JOBS]`` from ``code/dane`` (the trace
-cache if missing, ~1 min on 12 workers, 325 MB; then the default split's ``windows_B.csv`` and
-``data_B.parquet``). Read the default with :func:`load_default`.
+cache if missing, ~1 min on 12 workers, 325 MB; then the control split's ``windows_B.csv`` and
+``data_B.parquet``). Read it with :func:`load_heldout`.
 
 Use::
 
@@ -51,7 +54,7 @@ from shared import trial_table as s4
 
 __all__ = ["build_trial_traces", "load_trial_traces", "split_halves", "half_traces",
            "choose_windows", "window_values", "heldout_windows", "leave_one_mouse_out_windows",
-           "group_of", "write_default", "load_default", "B_WINDOW", "DEFAULT_SPLIT"]
+           "group_of", "write_heldout", "load_heldout", "B_WINDOW", "CONTROL_SPLIT"]
 
 S4_DIR = "/root/capsule/scratch/dane/s4/trial_table"
 S4B_DIR = "/root/capsule/scratch/dane/s4b"
@@ -255,12 +258,12 @@ def leave_one_mouse_out_windows(keys: pd.DataFrame, M: np.ndarray, trials: pd.Da
     return pd.concat(wins, ignore_index=True), out
 
 
-#: the default split (recommended in docs/dane_ports/s4b_heldout_windows.md)
-DEFAULT_SPLIT = ("session", None)
+#: the split for the method-B control (docs/dane_ports/s4b_heldout_windows.md; method A is the default)
+CONTROL_SPLIT = ("session", None)
 
 
-def write_default(s4_dir: str = S4_DIR, out_dir: str = S4B_DIR, unit: str = DEFAULT_SPLIT[0],
-                  seed: Optional[int] = DEFAULT_SPLIT[1]) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def write_heldout(s4_dir: str = S4_DIR, out_dir: str = S4B_DIR, unit: str = CONTROL_SPLIT[0],
+                  seed: Optional[int] = CONTROL_SPLIT[1]) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Method-B windows and values for one split, written as ``windows_B.csv`` and
     ``data_B.parquet`` (``ses_idx, trial, signal, half, data_B, data_B_bs``; merge onto the S-4
     ``signals`` on ``ses_idx, trial, signal``)."""
@@ -273,8 +276,8 @@ def write_default(s4_dir: str = S4_DIR, out_dir: str = S4B_DIR, unit: str = DEFA
     return win, val
 
 
-def load_default(out_dir: str = S4B_DIR) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """``(windows, values)`` written by :func:`write_default`."""
+def load_heldout(out_dir: str = S4B_DIR) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """``(windows, values)`` written by :func:`write_heldout`."""
     return pd.read_csv(f"{out_dir}/windows_B.csv"), pd.read_parquet(f"{out_dir}/data_B.parquet")
 
 
@@ -285,6 +288,6 @@ if __name__ == "__main__":
     if not os.path.exists(f"{out}/trial_traces.npy"):
         k, m = build_trial_traces(out_dir=out, n_jobs=n)
         print(len(k), m.shape)
-    w, v = write_default(out_dir=out)
+    w, v = write_heldout(out_dir=out)
     print(w.to_string(index=False))
     print(len(v), "rows;", int(v[B_WINDOW].notna().sum()), "with a value")

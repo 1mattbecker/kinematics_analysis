@@ -20,7 +20,7 @@ trial split and leave-one-mouse-out. The one exception is DA medNAcc, which has 
   - `window_values` takes the mean of each trial's trace over its group's window.
   - `heldout_windows` does two-fold cross-fitting. It chooses windows on half 0 and gives values for half-1 trials, then does the reverse. So every trial gets a value from a window not chosen on it.
   - `leave_one_mouse_out_windows` chooses the window on all other mice, for each mouse.
-  - `write_default` / `load_default` write and read the default split: `windows_B.csv` and `data_B.parquet` (`ses_idx, trial, signal, half, data_B, data_B_bs`).
+  - `write_heldout` / `load_heldout` write and read the control split: `windows_B.csv` and `data_B.parquet` (`ses_idx, trial, signal, half, data_B, data_B_bs`).
   - Build everything with `python -m shared.heldout_windows` from `code/dane`.
 - **`docs/dane_ports/s4b_check_cache.py`** checks that the cache reproduces S-4:
   - Every fixed window and `data_A` value in `signals.parquet` matches to ≤ 3.4e-7 (float32 precision), with 0 NaN mismatches over 672,173 rows.
@@ -38,7 +38,7 @@ Outputs are in `/root/capsule/scratch/dane/s4b/`. The S-4 cache was read only.
 | `windows_lomo.csv` | leave-one-mouse-out windows |
 | `heldout_summary_all.csv`, `heldout_animals_all.csv`, `heldout_comparison.csv` | held-out check |
 | `counts_*.csv` | n at every filter |
-| `windows_B.csv`, `data_B.parquet` | the default split |
+| `windows_B.csv`, `data_B.parquet` | the control split |
 | `fig/` | figures |
 
 Copies of the figures and the two main tables are in `docs/dane_ports/s4b/`.
@@ -175,26 +175,21 @@ Values are mean over mice (Wilcoxon p, mice positive). "≈ A" means the same to
    This is M-7 step 2's window-dependence, unchanged. The data-driven span for NE and ME (to ~3 s) is about 4× longer than Rachel's.
    - *Alternative explanation:* windows that run to 3 s are cut at the next go cue more often, so late windows average fewer samples on short ITIs. The trials are the same across windows, but the samples inside them are not.
 
-## Recommendation
+## Decision (Matt, 2026-12-09)
 
-- **Default split: by session, alternating sessions within each mouse in date order (`seed=None`), with two-fold cross-fitting.**
-  - Sessions are the unit that is close to independent. Trial halves share each session's drift, ME floor and fiber, so the trial split is optimistic: its window end moves about 3× less.
-  - The alternate split is deterministic and needs no seed. In this data its windows lie inside the 20-seed range.
-  - The 20 seeded splits are a robustness check, not a default.
-- **Report B and say A was within ~1%.** Because circularity is ≤ 1% (median) everywhere, the two are interchangeable for every current conclusion. Switching to `data_B` costs nothing and removes the objection, so it should replace `data_A` as planned (S-4b row). Keep `data_A` in the S-4 table as a reference.
-- **How M-7, M-10 and M-11 should use it (not changed here):**
-  1. Read `shared.heldout_windows.load_default()` (`scratch/dane/s4b/`).
-  2. Merge `data_B` / `data_B_bs` onto the S-4 `signals` on `ses_idx, trial, signal`.
-  3. Use the merged column as one more window name in their window list, e.g. M-7's `WINDOW_SETS` and `site_trials(windows=...)`, which already take arbitrary columns (step 3 here ran through that path).
-  4. Quote the two halves' windows from `windows_B.csv`.
-  5. Never use the fold windows to pick which trials enter. The cross-fitting gives every trial a value, so selection stays as it is.
+**Method A (`data_A`, in the S-4 table) stays the default data-driven window. Method B is a control:** a standalone experiment showing that choosing the window on the same data does not inflate the effects (held-out effects within ~1% of A, no p crossing 0.05). Modules use `data_A`; they cite this check rather than switching to `data_B`.
 
-  M-8, if it uses data-driven windows, should do the same. A module that changes the contrast (e.g. RPE within outcome rather than rewarded − unrewarded) is still choosing on a different statistic from the one it tests, so B is safe there too.
+- Split for the control: by session, alternating sessions within each mouse in date order (`seed=None`), two-fold cross-fitted (`CONTROL_SPLIT`, `write_heldout` / `load_heldout`).
+  - Sessions are close to independent; trial halves share each session's drift, ME floor and fiber, so the trial split is optimistic (its window end moves about 3× less).
+  - The 20 seeded splits are the robustness check on the control.
+- A module that wants the control for its own contrast can merge `data_B` / `data_B_bs` from `load_heldout()` onto the S-4 `signals` on `ses_idx, trial, signal` and use it as one more window name.
 - **Do not interpret the method-A/B peak time** for NE or ME; it is unstable (plateau).
+
+The agent's original recommendation (make B the default) is superseded by this decision.
 
 ## Open items
 
-- `data_B` is built against the S-4 cache in `s4/trial_table/`. When `trial_table_v2/` replaces it, rerun `python -m shared.heldout_windows` against it. That means passing `s4_dir`; the trace cache must also be rebuilt if v2 changes how sessions are read.
+- `data_B` was built on S-4 version 1. Version 2 (the default since 2026-12-09) changes only lick columns, which S-4b does not use, so no rerun is needed.
 - The trace cache is 325 MB in scratch. Modules need only `data_B.parquet`.
 - medNAcc has 2 mice, so its window is not checkable by mouse.
 - The pair rule (M-7 sections 3–4, DA–NE coupling) was not rerun with B. With windows this stable it should change by < 1% like the rest, but that is not checked.
