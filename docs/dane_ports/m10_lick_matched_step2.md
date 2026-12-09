@@ -1,0 +1,265 @@
+# M-10 `lick_matched_outcome`, step 2: ME matching, licks to the next cue, pre-outcome baseline
+
+_2026-12-09. Branch `remote/dane-m10-step2`. Code: `code/dane/analysis/lick_matched_outcome_step2.py`
+(imports step 1's `analysis.lick_matched_outcome` and `shared.*`), `code/dane/fig/fig_lick_matched_outcome_step2.py`.
+Outputs and figures: `/root/capsule/scratch/dane/m10/step2/`. S-4 table read-only from
+`/root/capsule/scratch/dane/s4/trial_table/` (`--table-dir` to rerun on `trial_table_v2/`)._
+
+Run from `code/dane`: `python -m analysis.lick_matched_outcome_step2 [--table-dir DIR]` (~1.5 min).
+
+Approved steps (Matt, 2026-12-09): (1) match on post-outcome bottom-camera ME, alone and with the lick
+measures; (2) slopes with the pre-outcome baseline next to the pre-cue one; (3) `licks_to_next_cue` in
+the lick matching.
+
+## Selection and n
+
+All matching variants run on the same trials: sessions with usable bottom-camera ME. The site rule now
+counts only those sessions for every site (`need_me=True`, M-7's section-6 variant), so FIP and ME sites
+use the same sessions.
+
+| step | trials | sessions | mice |
+|---|---|---|---|
+| S-4 table, sessions with usable ME | 125,439 | 258 | 15 |
+| kept (responded, no auto water, not after auto water) | 115,123 | 258 | 15 |
+| − `poor_model_fit` (7 sessions, 6 mice) | 112,106 | 251 | 15 |
+| with RPE and lick measures; flat-RPE sessions; cells < 20 trials | 0 dropped | 251 | 15 |
+| − trials without ME window values (last trial etc., 193 sessions) | 111,805 (−301) | 251 | 15 |
+| unrewarded / rewarded | 59,181 / 52,624 | 251 / 251 | 15 / 15 |
+
+Sites (≥ 5 sessions with ME): 51 in 15 mice. PL 10 sites in **9 mice** (step 1: 12 in 10; 815334's two PL
+sites have 4 ME sessions each and drop, as do 809487 PL(R) and 809491 latNAcc(L)); latNAcc 24 in 15;
+medNAcc 2 in 2 (not interpreted); ME 15 in 15. Sessions: PL 105, latNAcc 251, ME 251 (unrewarded, `me`
+variant). The smallest Wilcoxon p with 9 mice is 0.0039.
+
+## (a) Raw: ME by RPE tercile, and ME vs licks
+
+`m10s2_a_raw_me_by_rpe.png`. ME_bottom raw level (floor_sd), terciles of RPE within session × outcome,
+session → mouse. Spearman ρ with RPE per session, mouse mean, n = 15:
+
+| outcome | pre-cue −1–0 | pre-outcome −0.2–0 | 0–0.5 | 0.5–2 | 0–2 |
+|---|---|---|---|---|---|
+| unrewarded | −0.16 (0/15 > 0, p 6e-5) | +0.10 (13/15, p .003) | −0.06 (2/15, p .01) | +0.02 (8/15, n.s.) | −0.01 (7/15, n.s.) |
+| rewarded | −0.14 (0/15, p 6e-5) | +0.17 (15/15, p 6e-5) | +0.07 (12/15, p .004) | +0.09 (14/15, p 6e-4) | +0.10 (14/15, p 4e-4) |
+
+- **Post-outcome ME level barely depends on RPE** (unrewarded: none in 0–2 s; rewarded: small, +0.1 SD
+  high − low). The positive ME "RPE slope" of step 1 (`_bs` windows) comes mostly from the **pre-cue
+  baseline, which falls with RPE** (mice move more before the cue on high-Q trials) — subtracting it turns
+  a flat post-outcome level into a positive slope.
+- **Pre-outcome ME rises with RPE** in both outcomes (more movement just before the choice lick on low-Q
+  trials).
+- _Alternative:_ pre-cue ME and Q may both drift over the session (engagement), so the pre-cue relation
+  need not be trial-by-trial expectation.
+
+`m10s2_a2_me_vs_licks.png`. ME and licking go together strongly: ME 0–2 s rises monotonically with
+`licks_0_2s` in every mouse (unrewarded ρ +0.48, rewarded +0.33, 15/15 and 14/15). Bout duration likewise
+(+0.43 / +0.29). Licks after 2 s are unrelated to ME in 0–2 s (ρ ≈ 0). Since licking falls with RPE
+(step 1) while post-outcome ME does not, **ME at a given lick count rises with RPE**: lick matching moves
+the ME difference from +0.03 to +0.15 SD (unrewarded) and +0.12 to +0.29 SD (rewarded) (table below).
+_Alternative:_ the bottom camera sees the tongue/jaw, so part of "ME" is licking; what is left at equal
+lick count could be lick vigour (amplitude) rather than other body movement.
+
+## (b) Matching
+
+CEM per session × outcome, weights as in step 1 (`w = p_s · n_b / n_sb`, cell usable if every bin keeps
+≥ 5 matched trials). Variants:
+
+| variant | strata |
+|---|---|
+| `lick` | step 1: `licks_0_2s` exact (cap 14) × `bout_duration` 0.25 s bins |
+| `lick3` | `lick` × licks after 2 s (`licks_to_next_cue − licks_0_2s`: 0, 1, 2, 3–4, 5–7, 8–12, ≥ 13) |
+| `me` | ME_bottom 0–0.5 s quintile × 0.5–2 s quintile (within session × outcome) |
+| `lick3_me` | step 1's coarse licks (pairs; 0.5–1 s bout bins) × licks after 2 s × ME 0–0.5 tercile × 0.5–2 tercile |
+
+Matching on ME 0–2 s alone left the 0–0.5 s difference in place, hence the two ME windows. The fine lick
+scheme × ME keeps too few rewarded trials (6% with `lick3`), hence the coarse lick scheme in `lick3_me`.
+
+**Survival** (trials kept in usable cells; `survival.csv` per mouse and bin, `cells.csv`):
+
+| variant | unrewarded low / mid / high | per-mouse range | rewarded low / mid / high | per-mouse range | usable sessions unr / rew |
+|---|---|---|---|---|---|
+| `lick` | 86 / 87 / 87% | 0.82–0.91 | 72 / 72 / 64% | 0.57–0.78 | 251 / 249 |
+| `lick3` | 70 / 72 / 73% | 0.53–0.83 | 41 / 41 / 37% | 0.13–0.65 | 250 / 228 |
+| `me` | 89 / 89 / 89% | 0.82–0.93 | 84 / 84 / 83% | 0.74–0.89 | 251 / 251 |
+| `lick3_me` | 57 / 57 / 56% | 0.31–0.73 | 18 / 19 / 17% | **0.02**–0.44 | 240 / 174 |
+
+Rewarded `lick3_me` is thin: 174 sessions, and 808057 keeps 42 of ~2,400 trials (rewarded PL: 67
+sessions). Treat rewarded `lick3_me` as indicative only.
+
+**Balance** (`m10s2_b_balance_survival.png`, `balance.csv`): high − low bin in cell SDs, mean over mice,
+before → after.
+
+| outcome | measure | before | `lick` | `lick3` | `me` | `lick3_me` |
+|---|---|---|---|---|---|---|
+| unrewarded | licks_0_2s | −0.33 | 0.00 | 0.00 | −0.29 | −0.07 |
+| | licks_to_next_cue | −0.26 | −0.03 | 0.00 | −0.24 | −0.04 |
+| | bout_duration | −0.21 | +0.02 | +0.03 | −0.18 | −0.02 |
+| | ME 0–0.5 | −0.14 | +0.08 | +0.07 | −0.01 | +0.01 |
+| | ME 0.5–2 | +0.07 | +0.15 | +0.11 | +0.04 | +0.05 |
+| | ME pre-cue (not matched) | −0.26 | −0.29 | −0.30 | −0.26 | −0.31 |
+| | ME pre-outcome (not matched) | +0.23 | +0.14 | +0.14 | +0.18 | +0.17 |
+| rewarded | licks_0_2s | −0.31 | 0.00 | 0.00 | −0.29 | −0.02 |
+| | licks_to_next_cue | −0.23 | −0.05 | −0.01 | −0.20 | −0.04 |
+| | ME 0–0.5 | +0.08 | +0.22 | +0.18 | −0.05 | +0.03 |
+| | ME 0.5–2 | +0.10 | +0.27 | +0.24 | −0.06 | +0.05 |
+| | ME pre-cue (not matched) | −0.19 | −0.23 | −0.25 | −0.21 | −0.30 |
+| | ME pre-outcome (not matched) | +0.40 | +0.34 | +0.30 | +0.34 | +0.30 |
+| both | RPE high − low (raw) | 0.55 / 0.61 | 0.54 / 0.60 | 0.54 / 0.60 | 0.54 / 0.60 | 0.54 / 0.58 |
+
+- Each variant balances what it matches; RPE contrast is kept.
+- **ME matching does not balance licks** (−0.3 SD left) and lick matching unbalances ME (+0.15–0.29 SD);
+  only `lick3_me` balances both (residuals ≤ 0.07 SD).
+- No variant touches the **pre-cue and pre-outcome ME** differences (−0.2 to −0.3 / +0.15 to +0.4 SD).
+  These matter for (c): they enter the `_bs` and `bo` responses.
+
+## (c) RPE slopes, pre-cue vs pre-outcome baseline
+
+OLS slope of the response on `RPE_earned` per site × session × outcome (weighted on matched trials),
+session → site → mouse, Wilcoxon over mice. "Unmatched" = all trials of the usable cells (the `me`
+variant's cells, ~all). Three baselines: `bs` (minus pre-cue −1–0 s, S-4 standard), `bo` (minus
+`baseline_preoutcome`, −0.2–0 s from the outcome), raw (CSV only). A "pre-outcome" row gives the slope of
+the pre-outcome level itself (minus pre-cue), so `slope(bo) = slope(bs) − slope(pre-outcome)`.
+Figures: `m10s2_c_rpe_slope_bs.png`, `m10s2_c_rpe_slope_bo.png`; all numbers in `summary.csv`.
+
+Cell = mouse mean, mice > 0, p.
+
+### Pre-cue baseline (`_bs`)
+
+| outcome | signal | window | unmatched | `lick` | `lick3` | `me` | `lick3_me` |
+|---|---|---|---|---|---|---|---|
+| unrewarded | **NE** PL (9 mice, 10 sites, 105 ses) | early 0–0.5 | +0.14, 9/9, .004 | +0.19, 9/9 | +0.21, 9/9 | +0.16, 9/9 | +0.21, 9/9 |
+| | | late 0.5–2 | +0.27, 9/9 | +0.30, 9/9 | +0.30, 9/9 | +0.25, 9/9 | +0.26, 9/9 |
+| | | full 0–2 | +0.23, 9/9 | +0.27, 9/9 | +0.28, 9/9 | +0.23, 9/9 | +0.25, 9/9 |
+| | | Rachel 0.33–1 | +0.17, 9/9 | +0.22, 9/9 | +0.24, 9/9 | +0.18, 8/9, .008 | +0.22, 9/9 |
+| | | pre-outcome | +0.42, 8/9, .008 | +0.35 | +0.41 | +0.40 | +0.42, 9/9 |
+| | **DA** latNAcc (15 mice, 24 sites, 251 ses) | early | −0.18, 4/15, .02 | −0.01 n.s. | +0.01 n.s. | −0.11, 6/15, n.s. | −0.01 n.s. |
+| | | late | +0.46, 15/15 | +0.45 | +0.44 | +0.46 | +0.47 |
+| | | full | +0.30, 15/15 | +0.33 | +0.34 | +0.31 | +0.35 |
+| | | Rachel | +0.38, 15/15 | +0.42 | +0.42 | +0.39 | +0.43 |
+| | | pre-outcome | +0.30, 13/15, .002 | +0.19, .03 | +0.19, .03 | +0.27, .003 | +0.26, .001 |
+| | **ME** bottom (15 mice, 251 ses) | early | +0.08, 9/15, n.s. | +0.25, 14/15 | +0.26 | +0.18, 13/15, 6e-4 | +0.22 |
+| | | full | +0.22, 13/15, .002 | +0.34 | +0.32 | +0.23, 14/15 | +0.27, 15/15 |
+| rewarded | **NE** PL (9 mice, 105 ses; `lick3_me` 67) | early | +0.24, 7/9, .02 | +0.33, 9/9 | +0.25, 8/9, n.s. | +0.26, 9/9, .004 | +0.26, 8/9, .02 |
+| | | late | +0.43, 9/9 | +0.56, 9/9 | +0.49, 8/9 | +0.40, 9/9 | +0.32, 7/9, .055 |
+| | | full | +0.39, 9/9 | +0.50, 9/9 | +0.43, 8/9 | +0.36, 9/9 | +0.30, 7/9, .03 |
+| | | Rachel | +0.34, 9/9 | +0.50, 9/9 | +0.40, 8/9 | +0.33, 9/9 | +0.27, 7/9, .055 |
+| | | pre-outcome | +0.58, 9/9 | +0.55 | +0.43 | +0.61 | +0.43 |
+| | **DA** latNAcc | early | −0.24, 5/15, .03 | +0.06 n.s. | +0.04 n.s. | −0.24, 3/15, .008 | −0.11 n.s. |
+| | | full | +0.01 n.s. | +0.20, 11/15, .02 | +0.16, .08 | +0.03 n.s. | +0.08 n.s. |
+| | | Rachel | +0.09 n.s. | +0.48, 12/15, .004 | +0.43, .01 | +0.10 n.s. | +0.29, 12/15, .04 |
+| | | pre-outcome | +0.54, 14/15 | +0.49 | +0.44 | +0.52 | +0.48 |
+| | **ME** bottom | full | +0.15, 12/15, .02 | +0.35, 14/15 | +0.35 | +0.10, 11/15, .055 | +0.24, 15/15 |
+
+**Result 1 — NE's RPE slope survives ME matching.** On unrewarded trials NE's slope is unchanged by
+matching on post-outcome ME (full +0.23 → +0.23, 9/9) and by matching on ME and licks together (+0.25,
+9/9), in every window. On rewarded trials it survives ME matching (+0.36, 9/9) and is somewhat smaller
+with ME + licks (+0.30, 7/9, p .03; 67 sessions, 18% of trials). The ME-matched − unmatched change is
+≤ 0.04 for NE in every window (`summary.csv`, `slope_change`). Unlike M-7's ME covariate (which removed
+NE's unrewarded term), matching does not remove it.
+_Alternative:_ matching balances post-outcome ME *level* in two windows; ME timing within the window,
+and the pre-outcome/pre-cue ME differences, stay unbalanced (balance table), and the covariate in M-7
+used lagged ME over more time points — the two answers can differ for that reason, not only because one
+is a model.
+
+**Result 2 — `licks_to_next_cue` changes little.** `lick3` ≈ `lick` for NE and DA (differences ≤ 0.07,
+except rewarded NE late/full where `lick3` is 0.07 smaller, still 8/9). Rewarded trials lose 60% to it.
+_Alternative:_ the after-2 s licks hardly correlate with the 0–2 s responses, so balancing them could
+not matter much for windows ending at 2 s (late and data-A windows extend to ≤ 2 s too).
+
+**Result 3 — DA.** ME matching alone reproduces the unmatched DA pattern (early negative, rewarded
+n.s.), so step 1's DA changes are lick-related, not ME-related: the early negative term goes only when
+licks are matched (any lick variant), and the rewarded positive slope (Rachel window +0.48 lick-matched)
+is smaller with ME added (+0.29, 12/15, p .04; thin). Null check: shuffled-variable matching shifts
+rewarded DA in `lick3_me` by up to +0.09 (+0.17 in the pre-outcome row), so the rewarded `lick3_me` DA
+values are within noise of weighting alone. For `me` the null shift is ≤ 0.04 everywhere.
+
+**Result 4 — ME's own slope.** Matching ME on ME leaves a positive `_bs` ME slope (+0.23 unrewarded, 14/15):
+that slope lives in the pre-cue baseline, not in the post-outcome level (raw level slope with `me` match:
++0.02 / −0.04). Matched for licks, raw post-outcome ME does rise with RPE (rewarded full +0.17, 15/15).
+
+### Pre-outcome baseline (`bo`)
+
+| outcome | signal | window | unmatched | `lick` | `lick3` | `me` | `lick3_me` |
+|---|---|---|---|---|---|---|---|
+| unrewarded | **NE** PL | early | −0.28, 1/9, .01 | −0.17 n.s. | −0.20 n.s. | −0.24, .055 | −0.21 n.s. |
+| | | late | −0.15 n.s. | −0.05 n.s. | −0.11 n.s. | −0.15 n.s. | −0.16 n.s. |
+| | | full | −0.18, 3/9, n.s. | −0.08 n.s. | −0.13 n.s. | −0.17 n.s. | −0.17 n.s. |
+| | | Rachel | −0.25, 1/9, .03 | −0.13 n.s. | −0.17 n.s. | −0.23 n.s. | −0.20 n.s. |
+| | **DA** latNAcc | early | −0.48, 2/15, 6e-4 | −0.20, .08 | −0.17 n.s. | −0.38, .002 | −0.27, .03 |
+| | | late | +0.16, 10/15, n.s. | +0.25, 12/15, .02 | +0.26, .03 | +0.19, .07 | +0.21, .02 |
+| | | full | +0.00 n.s. | +0.14 n.s. | +0.15 n.s. | +0.05 n.s. | +0.09 n.s. |
+| | | Rachel | +0.08 n.s. | +0.22, 12/15, .04 | +0.23, .02 | +0.12, .10 | +0.17 n.s. |
+| | **ME** | full | −0.23, 2/15, .02 | −0.06 n.s. | −0.10 n.s. | −0.18, .06 | −0.18 n.s. |
+| rewarded | **NE** PL | early | −0.34, 0/9, .004 | −0.22, .02 | −0.18 n.s. | −0.35, .004 | −0.17 n.s. |
+| | | late | −0.15 n.s. | +0.01 n.s. | +0.06 n.s. | −0.22, .03 | −0.11 n.s. |
+| | | full | −0.19, .10 | −0.04 n.s. | −0.00 n.s. | −0.25, 1/9, .008 | −0.13 n.s. |
+| | | Rachel | −0.24 n.s. | −0.05 n.s. | −0.04 n.s. | −0.28, .055 | −0.16 n.s. |
+| | **DA** latNAcc | early | −0.78, 2/15, 3e-4 | −0.43, .03 | −0.40, .02 | −0.76, 3e-4 | −0.59, .004 |
+| | | full | −0.53, 1/15, 2e-4 | −0.29, .008 | −0.28, .03 | −0.49, 2e-4 | −0.40, .007 |
+| | | Rachel | −0.45, 3/15, .004 | −0.01 n.s. | −0.00 n.s. | −0.42, .007 | −0.18 n.s. |
+| | **ME** | full | −0.42, 1/15, 1e-4 | −0.23, .002 | −0.21, .005 | −0.44, 6e-5 | −0.34, .001 |
+
+**Result 5 — with the pre-outcome baseline, NE's positive RPE slope is gone (and turns negative).** The
+pre-outcome level (−0.2–0 s, minus pre-cue) already has a larger RPE slope than any post-outcome window:
+NE +0.42 (unrewarded) / +0.58 (rewarded), DA +0.30 / +0.54, ME +0.44 / +0.56. So within outcome, the
+NE difference between RPE bins is present before the outcome and does not grow after it. DA keeps a
+positive late-window slope on unrewarded trials (+0.16, n.s. unmatched; +0.25, 12/15, p .02 lick-matched);
+everything else is ≤ 0.
+
+Within an outcome, RPE = outcome − Q_chosen, so the within-outcome RPE slope is a −Q_chosen slope. A
+difference that exists before the outcome is a Q (expectation) signal or the movement/arousal that goes
+with low Q, not a prediction error.
+
+_Alternatives:_
+- **The −0.2–0 s window is not a baseline for NE or ME.** In the step-1 traces (`../m10_d_traces_matched.png`)
+  NE and ME start rising ~0.4 s before the outcome (the choice lick), so −0.2–0 s sits on the rising
+  flank. An earlier rise on high-RPE trials (slower/longer pre-choice movement on low-Q trials; pre-outcome
+  ME is +0.2–0.4 SD higher in the high bin and no variant balances it) would give a pre-outcome difference
+  that is timing, not level, and subtracting it over-corrects. A baseline before the choice movement
+  (e.g. −0.6 to −0.4 s from the outcome, or go cue → choice) would separate these; it is not in the S-4
+  table.
+- For DA, flat before −0.3 s, the pre-outcome difference is mostly the pre-cue/cue-period offset seen in
+  step 1 (raw pre-outcome DA slope −0.20 unrewarded), so `bo` is reasonable for DA's early window but
+  still sits on the start of the rise.
+
+## Open
+
+- **Baseline before the choice movement.** The decisive check for Result 5: subtract a level taken
+  before NE/ME start rising (−0.6 to −0.4 s from the outcome, or just before the go cue → choice
+  movement), and/or match on pre-outcome ME and RT. Needs a new column in S-4 (a shared change; not
+  made here) or reading the grid as step 1's traces do.
+- **Time-resolved RPE slope** on ME-matched trials around the choice and outcome (where does the RPE
+  difference start?), aligned to the choice lick and to the go cue.
+- **Rewarded `lick3_me`** keeps 18% of trials; a nearest-neighbour or entropy-balancing scheme would keep
+  more.
+- **Rerun on `trial_table_v2`** (lick refractory filter) once built: `--table-dir`.
+
+## Choices I made
+
+- **Session set: only sessions with usable bottom-camera ME, for every variant and signal; site rule
+  with `need_me=True`.** Alternative: FIP signals on all sessions (step 1) with ME variants only where ME
+  exists. Matters for n (PL 9 mice instead of 10; 251 instead of 286 latNAcc sessions); it makes the
+  variants comparable. Lick-only numbers are close to step 1's.
+- **ME matching variable: raw floor_sd level in 0–0.5 and 0.5–2 s (two variables, quintiles within
+  session × outcome).** Alternatives: 0–2 s only (left the 0–0.5 s difference: −0.10 SD), the `_bs` ME
+  (would also balance the pre-cue ME), or finer bins. Raw level = "movement after the outcome", which is
+  what was asked; matching `_bs` ME would mix in the pre-cue baseline and could matter for the `_bs` slopes.
+- **Quantile bins within session × outcome** rather than fixed floor_sd edges: adapts to each session's
+  scale; residual imbalance ≤ 0.06 SD. Likely minor.
+- **`licks_to_next_cue` entered as licks after 2 s** (`licks_to_next_cue − licks_0_2s`, 7 bins), since
+  `licks_0_2s` is already matched exactly. Equivalent to binning `licks_to_next_cue` given the exact
+  0–2 s count; the bin edges are mine. Balance on `licks_to_next_cue` is ≤ 0.01 SD after, so the edges
+  are fine.
+- **Combined variant uses the coarse lick scheme and ME terciles** to keep trials (fine scheme: 6% of
+  rewarded trials). Alternative: nearest-neighbour matching. Matters for rewarded (18% kept, 174
+  sessions); flagged above.
+- **Pre-outcome baseline = S-4's `baseline_preoutcome` (−0.2–0 s)**, as asked. It sits on the NE/ME rise;
+  this likely matters a lot (Result 5 alternatives).
+- **Pre-outcome level reported as a "window"** (minus pre-cue) so the `bs`/`bo` difference is explicit.
+- **"Unmatched" in the figures = the `me` variant's cells** (all trials of ~all cells); per-variant
+  unmatched-on-own-cells and the change are in `summary.csv`. Minor.
+- **Slope model, weights, cell rules, RPE terciles, Wilcoxon over mice:** unchanged from step 1.
+- **Weighting null: 2 shuffles each for `me` and `lick3_me`** (variables shuffled jointly as rows within
+  the cell). Enough to show `me` changes ≤ 0.04 and that rewarded `lick3_me` changes up to ~0.1–0.17
+  are within weighting noise; not a formal test.
+- **No traces in step 2**; the step-1 traces are used for the pre-outcome reading (286 sessions,
+  lick-matched, not ME-matched).
