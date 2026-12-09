@@ -125,13 +125,37 @@ def kernel_of(b, form, n_traces):
     return w @ COS_B.T
 
 
+#: step 3 sets this to keep each trial's choice lick through the refractory filter (S-4 v2's rule)
+LICK_KEEP_CHOICE = False
+
+
+def choice_licks(t, choice_times, tol=1e-3):
+    """Which of the sorted licks ``t`` are a trial's choice lick (nearest lick within ``tol`` s;
+    one per choice). Copy of S-4 v2's ``shared.trial_table.choice_licks`` (on
+    ``remote/dane-movement``, not on this branch's ``shared``)."""
+    ch = np.asarray(choice_times, float)
+    ch = ch[np.isfinite(ch)]
+    near = np.zeros(len(t), bool)
+    if not len(ch) or not len(t):
+        return near
+    k = np.clip(np.searchsorted(t, ch), 0, len(t) - 1)
+    km = np.clip(k - 1, 0, len(t) - 1)
+    best = np.where(np.abs(t[km] - ch) <= np.abs(t[k] - ch), km, k)
+    ok = np.abs(t[best] - ch) <= tol
+    near[best[ok]] = True
+    return near
+
+
 def lick_rate(rec):
-    """Licks/s on the session grid, both spouts, ``LICK_REFRACTORY_S`` refractory."""
+    """Licks/s on the session grid, both spouts, ``LICK_REFRACTORY_S`` refractory (choice licks
+    always kept when ``LICK_KEEP_CHOICE``, as S-4 v2's ``refractory_mask``)."""
     t = np.sort(np.asarray(rec["licks"], float))
+    forced = (choice_licks(t, s4.trial_flags(rec["trials"])["choice_time"].to_numpy())
+              if LICK_KEEP_CHOICE else np.zeros(len(t), bool))
     keep = np.zeros(len(t), bool)
     last = -np.inf
     for i, x in enumerate(t):
-        if x - last >= LICK_REFRACTORY_S:
+        if forced[i] or x - last >= LICK_REFRACTORY_S:
             keep[i] = True
             last = x
     idx = np.floor((t[keep] - rec["t0"]) * FS + 0.5).astype(int)
@@ -190,7 +214,7 @@ def _masks(rec):
     post = ik._ranges_mask(n, rec["t0"], FS, fl["outcome"][resp], fl["outcome"][resp] + NONOUT_GAP_S)
     masks = dict(raw=dict(iti=m["iti"], outcome=m["outcome"]),
                  cos=dict(iti=m["iti"] & valid, outcome=m["outcome"] & valid,
-                          nonout=valid & ~post))
+                          nonout=valid & ~post, iti_span=m["iti_span"] & valid))
     return fl, masks
 
 
