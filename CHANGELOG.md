@@ -2,6 +2,16 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-09 — branch `remote/dane-movement`: M-12 `precue_state` merged
+
+- Approved by Matt 2026-12-09. Port of `fip_19` (101/101 on the 3ch mice) plus: reward tail of the last outcome
+  (`m12_reward_tail.py`), Rachel's streak curve (`m12_streaks.py`), summed outcome impulse responses
+  (`m12_impulse.py`: predicts the streak curve held out, slope 1.01; reward kernel τ 6.6 s), tail vs Q for RT
+  (`m12_tail_vs_q.py`). Report `docs/dane_ports/m12_precue_state.md` reorganized from observations to models,
+  port and first controls in a supplement.
+- The merge commit `63fcbd4` was committed with conflict markers in this plan's M-10 to M-12 rows; fixed in the
+  next commit (HEAD's rows kept, M-12 row updated).
+
 ## 2026-12-09 — branch `remote/dane-movement`: M-7 step 2, M-10, M-14, M-16, M-17 step 1 merged
 
 - Approved by Matt 2026-12-09, merged with `--no-ff`: M-7 step 2 (`rpe_coding` on the S-4 table, every window set,
