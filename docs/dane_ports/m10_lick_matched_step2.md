@@ -3,7 +3,13 @@
 _2026-12-09. Branch `remote/dane-m10-step2`. Code: `code/dane/analysis/lick_matched_outcome_step2.py`
 (imports step 1's `analysis.lick_matched_outcome` and `shared.*`), `code/dane/fig/fig_lick_matched_outcome_step2.py`.
 Outputs and figures: `/root/capsule/scratch/dane/m10/step2/`. S-4 table read-only from
-`/root/capsule/scratch/dane/s4/trial_table/` (`--table-dir` to rerun on `trial_table_v2/`)._
+`/root/capsule/scratch/dane/s4/trial_table/`._
+
+**Table version.** Sections (a)–(c) were run on **S-4 version 1** (no lick refractory filter): a rerun on
+`trial_table_v1/` reproduces `summary.csv` exactly (largest difference 0.000). The default
+`trial_table/` is now version 2 (40 ms lick refractory filter, per-window lick counts). The rerun on v2
+(`/root/capsule/scratch/dane/m10/step2/rerun_v2/`, v1 rerun in `rerun_v1/`) is summarised in
+"(c) on S-4 version 2" below; section (d) runs on v2.
 
 Run from `code/dane`: `python -m analysis.lick_matched_outcome_step2 [--table-dir DIR]` (~1.5 min).
 
@@ -221,17 +227,195 @@ _Alternatives:_
   step 1 (raw pre-outcome DA slope −0.20 unrewarded), so `bo` is reasonable for DA's early window but
   still sits on the start of the rise.
 
+### (c) on S-4 version 2
+
+Rerun of `python -m analysis.lick_matched_outcome_step2` on the default table (v2), compared with v1
+cell by cell (`summary.csv`, slope rows of PL, latNAcc and ME, `bs` and `bo`):
+
+- **Unrewarded trials and the `me` variant: no change > 0.02** (largest 0.022, one `lick3` cell).
+- **Rewarded trials, lick-matched variants change**: cells with |Δ| > 0.02: `lick` 4 matched + 1 unmatched
+  (largest 0.038), `lick3` 12 (largest 0.056), `lick3_me` 22 matched + 10 unmatched (largest 0.111, DA
+  early `bo` −0.59 → −0.48). The filter removes ~20k licks (1.6%), mostly double-counted contacts on
+  rewarded trials, so lick strata and the cells kept change (rewarded survival `lick3_me` 18.2% → 19.1%,
+  `lick3` 39.6% → 40.7%).
+- Significance changes (p crossing 0.05) in 8 cells, all within 0.03–0.10 of it, e.g. rewarded NE early
+  `bs` `lick3` +0.25 (p .098) → +0.29 (p .027); rewarded NE full `bs` `lick3_me` +0.30 (p .027) → +0.28
+  (p .055); rewarded DA early `bs` unmatched (`lick` cells) −0.21 (p .055) → −0.24 (p .030).
+- No result statement of (a)–(c) changes. The tables above keep the v1 numbers.
+
+## (d) Time-resolved RPE slope (pre-cue baseline only)
+
+Approved by Matt 2026-12-09 ("option 1"), instead of a pre-outcome baseline. Question: when does the
+within-outcome RPE difference appear, and does it jump or grow after the outcome, or is it already there
+before and carried through? Code: `code/dane/analysis/rpe_slope_timecourse.py` (imports step 1/2 for the
+selection). Outputs and figures: `/root/capsule/scratch/dane/m10/step2/time_resolved/`. Run from
+`code/dane`: `python -m analysis.rpe_slope_timecourse [--reuse]` (~1.5 min; `--reuse` ~40 s). S-4 v2.
+
+**Method.** Step 2's trials and sites (no matching). Per trial and signal (DA latNAcc z, NE PL z, ME
+bottom floor_sd) on the 20 Hz session grid (read as S-4 reads it; the grid reproduces the table's
+`early_0_0.5` and `baseline_precue` to < 1e-14), minus the trial's S-4 `baseline_precue` (−1–0 s before
+the go cue). Two alignments: go cue (−1…+3 s) and choice lick = `outcome` (−2…+3 s; `outcome` and
+`choice_time` differ by < 1 ms). Both cut at the next go cue. In the choice alignment, samples before the
+trial's own go cue are NaN, so pre-choice samples run back only to the cue. At every lag, per site ×
+session, M-7's model (`shared.task_model.fit_rpe_terms` design): `y ~ 1 + rewarded + RPE·rewarded +
+RPE·(1−rewarded) + rt + trial_frac` on the trials with a value at that lag (≥ 10 per outcome, RPE SD ≥
+0.05); `rpe_unrew` / `rpe_rew` are the within-outcome slopes. Also without `rt` and `trial_frac` (then
+the two slopes are plain within-outcome OLS). session → site → mouse; Wilcoxon over mice per lag with
+Benjamini–Hochberg over the lags of each curve; cluster sign-flip test over lags (threshold p < 0.05,
+cluster mass, 5000 flips or all 2^9 for NE). Lags where < 10% of a curve's trials have data are
+dropped (choice alignment before ≈ −0.3 s). Windows: the same model on per-trial window means.
+
+### n
+
+| step | trials | sessions | mice | sites |
+|---|---|---|---|---|
+| step 2 trial set (ME sessions, kept, − poor fit, ME values) | 111,805 (59,181 unrew / 52,624 rew) | 251 | 15 | |
+| NE PL trial × site rows | 49,577 | 105 | 9 | 10 |
+| DA latNAcc trial × site rows | 167,780 | 251 | 15 | 24 |
+| ME bottom trial × site rows | 111,805 | 251 | 15 | 15 |
+| − rows without a pre-cue baseline | 0 | | | |
+| choice −0.5…−0.2 s window has data (RT > 0.2 s), NE / DA / ME rows unrew + rew | 14,340 / 37,774 / 27,125 | 97 / 218 / 218 | 9 / 15 / 15 | 10 / 24 / 15 |
+| RT > 0.3 s subset (fitted cells), NE / DA / ME rows | 8,938 / 20,077 / 15,031 | 76 / 167 / 167 | 9 / 15 / 15 | 10 / 24 / 15 |
+| RT > 0.5 s subset (fitted cells), NE / DA / ME rows | 2,140 / 3,327 / 2,650 | 37 / 52 / 52 | 7 / 11 / 11 | 8 / 17 / 11 |
+
+Per window and outcome: `counts.csv`. Every cell with ≥ 10 trials per outcome is fitted; for the RT
+subsets most session cells fail that rule, hence the drop in sessions.
+
+### RT and RPE
+
+`m10s2d_d_rt_vs_rpe.png`, `rt_rpe_slope.csv`. RT is short: median 0.16 s, 3.4% of kept trials > 0.5 s.
+**RT rises with RPE (falls with Q_chosen) within outcome in every mouse**: +0.076 s per unit RPE
+unrewarded, +0.114 rewarded (15/15, p 6e-5 each; with `trial_frac` +0.084 / +0.120). By tercile, mean RT
+0.18 → 0.22 s (unrewarded) and 0.18 → 0.24 s (rewarded), and the share of trials with RT > 0.5 s is 1.8%
+→ 4.5% and 2.1% → 7.2%. So RT subsets are not balanced in RPE, and at a fixed time before the choice lick
+high-RPE trials sit later in the cue response.
+_Alternative:_ RT and Q both drift over the session (engagement); `trial_frac` changes the slope little,
+so the drift is not linear in trial position at least.
+
+### Raw traces (raw first)
+
+`m10s2d_a_traces_by_rpe.png`: mean traces by RPE tercile within outcome. In the **go-cue alignment** the
+cue response (NE, ME, DA all start within 0.05–0.1 s of the cue) begins before the median choice lick
+(0.16 s, dotted). "NE and ME start rising ~0.4 s before the choice lick" in step 1's traces is this cue
+response: most trials have no pre-choice period after the cue longer than 0.2 s. NE terciles are
+together at the cue peak (~0.3 s) and separate on the decay (high RPE decays more slowly), more so on
+rewarded trials. DA: the cue peak is larger at low RPE (high Q); after the outcome, the unrewarded dip is
+deepest at low RPE. ME separates a little from the cue onward.
+
+### Slope time courses
+
+`m10s2d_b_rpe_slope_time.png` (all trials; solid + `rt`, `trial_frac`, dashed without), 
+`m10s2d_c_rpe_slope_rt_subsets.png` (choice alignment, all / RT > 0.3 / RT > 0.5 s, with data coverage
+per lag), `m10s2d_e_windows_all.png`, `m10s2d_e_windows_rt03.png`; numbers in `lag_slopes.csv`,
+`clusters.csv`, `window_slopes.csv`, `window_post_minus_pre.csv`.
+
+Key windows, + `rt`, `trial_frac`, all trials (mouse mean, mice > 0, Wilcoxon p). "cue a–b" is s from the
+go cue; "ch a–b" s from the choice lick (NaN before the go cue). "pre-cue level" is the RPE slope of the
+subtracted baseline itself (raw); since the model is linear, the slope without baseline subtraction =
+the table value + this.
+
+| signal | outcome | pre-cue level | cue 0–0.2 | cue 0.5–1 | cue 1–2 | ch −0.5…−0.2 | ch −0.2…0 | ch 0–0.5 | ch 0.5–2 |
+|---|---|---|---|---|---|---|---|---|---|
+| NE PL (9) | unrew | −0.09, 2/9, .039 | +0.08, 7/9, .10 | +0.19, 8/9, .012 | +0.20, 8/9, .008 | −0.09, 5/9, n.s. | +0.15, 7/9, .039 | +0.13, 7/9, .074 | +0.19, 7/9, .020 |
+| | rew | −0.07, 2/9, .055 | +0.10, 8/9, .020 | +0.31, 9/9, .004 | +0.36, 9/9, .004 | −0.00, 4/9, n.s. | +0.21, 8/9, .012 | +0.25, 8/9, .008 | +0.36, 9/9, .004 |
+| DA latNAcc (15) | unrew | −0.50, 0/15, 6e-5 | −0.14, 3/15, .002 | +0.55, 15/15, 6e-5 | +0.43, 15/15, 6e-5 | +0.08, 9/15, n.s. | −0.01, 6/15, n.s. | +0.10, 10/15, n.s. | +0.47, 15/15, 6e-5 |
+| | rew | −0.49, 0/15, 6e-5 | −0.08, 6/15, n.s. | +0.33, 11/15, .064 | +0.15, 10/15, .083 | +0.03, 7/15, n.s. | +0.07, 9/15, n.s. | +0.20, 12/15, .064 | +0.11, 9/15, n.s. |
+| ME bottom (15) | unrew | −0.22, 0/15, 6e-5 | +0.16, 14/15, 4e-4 | +0.21, 11/15, .015 | +0.27, 14/15, 1e-4 | +0.15, 11/15, .030 | +0.22, 13/15, 4e-4 | +0.13, 10/15, .041 | +0.25, 14/15, 3e-4 |
+| | rew | −0.14, 1/15, 3e-4 | +0.14, 14/15, 2e-4 | +0.12, 12/15, .048 | +0.12, 11/15, .055 | +0.05, 9/15, n.s. | +0.22, 13/15, 3e-4 | +0.20, 13/15, 3e-4 | +0.14, 12/15, .026 |
+
+Post − pre per mouse (paired Wilcoxon), + nuisance, all trials:
+
+| signal | outcome | cue 0.5–1 − cue 0–0.2 | cue 1–2 − cue 0–0.2 | ch 0–0.5 − ch −0.2…0 | ch 0.5–2 − ch −0.2…0 | ch 0.5–2 − ch −0.5…−0.2 |
+|---|---|---|---|---|---|---|
+| NE | unrew | +0.11, 7/9, .074 | +0.13, 5/9, .16 | −0.02, 4/9, .73 | +0.05, 5/9, .57 | +0.29, 7/9, .098 |
+| | rew | **+0.21, 7/9, .027** | **+0.25, 8/9, .008** | +0.05, 8/9, .13 | +0.15, 6/9, .074 | +0.36, 8/9, .074 |
+| DA | unrew | **+0.69, 15/15, 6e-5** | **+0.57, 15/15, 6e-5** | +0.10, 8/15, .23 | **+0.48, 15/15, 6e-5** | **+0.39, 12/15, .007** |
+| | rew | **+0.41, 11/15, .022** | **+0.23, 12/15, .012** | +0.13, 9/15, .28 | +0.04, 8/15, .60 | +0.08, 10/15, .39 |
+| ME | unrew | +0.04, 9/15, .33 | **+0.11, 12/15, .026** | **−0.09, 4/15, .048** | +0.03, 9/15, .49 | +0.10, 10/15, .12 |
+| | rew | −0.02, 7/15, .64 | −0.02, 7/15, .89 | −0.02, 7/15, .76 | −0.09, 7/15, .23 | +0.09, 9/15, .23 |
+
+**NE.** Before the cue the slope is ~0 (−1…0 s is the baseline). It steps to ~+0.13 within 0.1–0.3 s of
+the cue (cue response, about when the choice lick happens), stays there until ~0.4 s, then **grows
+over the next ~0.6 s to +0.20 (unrewarded) / +0.37 (rewarded) and stays up to 3 s**. The growth is
+significant across mice on rewarded trials (cue 0.5–1 − cue 0–0.2: +0.21, 7/9, p .027; cue 1–2: +0.25,
+8/9, p .008) and a trend on unrewarded (+0.11, 7/9, p .074). Cluster test: unrewarded 0.5–2.95 s after
+the cue (p .012), rewarded 0.05–3 s (p .004). On RT > 0.3 s trials, where cue 0–0.2 is wholly before the
+choice lick, the rewarded slope is −0.20 before the choice and +0.50 at cue 0.5–1 (growth +0.70, 8/9, p
+.02); unrewarded +0.03 → +0.20 (n.s.). In the choice alignment the picture is muddier: −0.2…0 s already
+has +0.15 / +0.21, and post − pre is not significant (+0.05 / +0.15). That pre-choice slope is more than
+twice as large without `rt` (+0.34 / +0.48, step 2's "pre-outcome" +0.42 / +0.58 included pre-cue samples
+too): at a fixed time before the choice lick, high-RPE (slow) trials are further into the cue response.
+So NE's within-outcome difference is not just carried through from before the choice: most of it
+appears ~0.3–1 s after the outcome, more clearly on rewarded trials. Without baseline subtraction (pre-
+cue level slope −0.09 / −0.07 added back), NE is ~0 at cue 0–0.2 (−0.01 / +0.03) and +0.11 / +0.29 at
+0.5–2 s.
+_Alternative:_ the step at the cue (+0.08–0.13) has the size of the pre-cue level's slope with opposite
+sign, so it may be regression of the baseline rather than a cue-response difference; and the later
+growth may be a slower decay of the same cue/arousal response on low-Q trials (the terciles separate on
+the decay, not at the peak), not an outcome-evoked signal. Movement after the outcome is the other
+candidate (ME also rises with RPE late on rewarded trials, below; step 2's ME matching did not remove
+NE's slope).
+
+**DA.** Flat before the cue; **negative at the cue response** (−0.33 at 0.2 s unrewarded, −0.28 rewarded;
+cue 0–0.2 −0.14, 3/15, p .002): the cue response is larger on high-Q trials. Then **a jump after the
+outcome**: unrewarded to +0.55 by 0.5 s after the cue (~0.35 s after the choice lick), held at +0.32–0.55 to 3
+s (cluster 0.4–3 s, p < 1e-3); rewarded to +0.40 at ~0.75 s, back to 0 by 2 s and slightly negative
+after. In the choice alignment the pre-choice windows are ≈ 0 with `rt` (−0.01 / +0.07), and the
+unrewarded slope grows to +0.47 (ch 0.5–2 − ch −0.2…0: +0.48, 15/15, p 6e-5). On RT > 0.3 s trials the
+same: pre-choice not different from 0 (+0.11 and +0.46, 9/15 and 7/15 mice > 0, n.s.), unrewarded 0–0.5 s
++0.75 (14/15, p .003). This is the profile of a prediction error at the
+outcome on top of a value-scaled cue response. Without `rt`, the choice-aligned 0–0.5 s slope is
+negative (−0.19 / −0.24) and the pre-choice slope positive (+0.16 / +0.35): the cue response's value
+term smeared by RT.
+_Alternative:_ the pre-cue level has a large negative slope (−0.50, 0/15 mice): DA before the cue is
+higher on high-Q trials. Without baseline subtraction the unrewarded ch 0.5–2 slope is ≈ −0.03 (+0.47 −
+0.50): after an omission DA goes to a similar level whatever Q was, and the "RPE slope" is the
+difference from the pre-cue level. A pre-cue state that tracks Q (and decays toward a common floor)
+would give this without a trial-by-trial error signal.
+
+**ME.** Flat before the cue; **steps to +0.21–0.27 at the cue response** (0.1–0.15 s) and stays there on
+unrewarded trials (cluster 0.05–3 s, p < 1e-3; cue 1–2 − cue 0–0.2 +0.11, 12/15, p .026). Rewarded:
++0.22 at the cue, dips to +0.08 at ~1 s, rises again to +0.35 by 2.5–3 s (clusters 0.1–0.65 s and
+1.65–3 s). Choice-aligned pre-choice slopes are as large as the post-outcome ones (+0.22 / +0.22 at −0.2…0
+vs +0.25 / +0.14 at 0.5–2), no significant growth except a small drop at 0–0.5 (unrewarded −0.09, p .048).
+So ME's within-outcome difference is present from the cue response on and is carried through; it does
+not grow at the outcome (rewarded: late licking/movement after ~1.5 s).
+_Alternative:_ the pre-cue ME level slope (−0.22 / −0.14) is about the size of the step at the cue, so
+the step may be the baseline difference (mice move more before the cue on high-Q trials) rather than a
+bigger cue movement on low-Q trials (raw cue 0–0.2: −0.05 / 0.00).
+
+**RT subsets** (`m10s2d_c`, `m10s2d_e_windows_rt03.png`): RT > 0.5 s leaves 37–52 sessions, 7–11 mice,
+1–2k trials per outcome, and the curves are noise (SEM ≈ the effect). RT > 0.3 s (~10–20% of trials, 76–
+167 sessions, all mice) is usable: NE rewarded grows after the choice (above); DA unrewarded jumps after
+the choice from ≈ 0; ME unrewarded pre-choice +0.42 (12/15, p .008) and post 0.5–2 +0.36 (13/15).
+_Alternative:_ slow trials are a selected set (more high-RPE trials, and probably less engaged), so their
+slopes need not hold for typical trials.
+
+**Nuisance terms.** `rt` matters in the choice alignment (DA early sign, NE pre-choice size) and for NE
+late in the cue alignment (unrewarded cue 1–2 +0.34 without, +0.20 with); `trial_frac` adds little. Both
+are in the M-7 default. Since RT itself depends on Q, `rt` may remove part of a real Q effect.
+
+**Answer for Matt's question.** With only the pre-cue baseline: DA's within-outcome RPE difference
+appears after the outcome (jump), NE's appears partly at the cue response (~1/3 of its size, possibly
+baseline regression) and mostly grows over 0.3–1 s after the outcome (clear on rewarded trials, trend on
+unrewarded), and ME's is there from the cue response on and does not grow. Step 2's "pre-outcome level
+already has a larger slope" for NE came mostly from (i) RT-dependent position on the cue response in a
+window that spans the go cue and (ii) the pre-cue baseline slope.
+
 ## Open
 
-- **Baseline before the choice movement.** The decisive check for Result 5: subtract a level taken
-  before NE/ME start rising (−0.6 to −0.4 s from the outcome, or just before the go cue → choice
-  movement), and/or match on pre-outcome ME and RT. Needs a new column in S-4 (a shared change; not
-  made here) or reading the grid as step 1's traces do.
-- **Time-resolved RPE slope** on ME-matched trials around the choice and outcome (where does the RPE
-  difference start?), aligned to the choice lick and to the go cue.
+- **Raw vs pre-cue-subtracted.** DA's unrewarded slope (and much of ME's) is the pre-cue level's slope
+  (section (d)): decide whether the baseline is subtracted, entered as a covariate (M-7's other mode), or
+  dropped for this question.
+- **Is NE's late growth outcome-evoked or a slower decay of the cue response?** Compare NE on trials
+  with the same cue-response peak (match on the peak, or regress the decay on the peak), or
+  NE on ignored trials (no outcome) by Q.
 - **Rewarded `lick3_me`** keeps 18% of trials; a nearest-neighbour or entropy-balancing scheme would keep
   more.
-- **Rerun on `trial_table_v2`** (lick refractory filter) once built: `--table-dir`.
+- ~~Baseline before the choice movement~~: replaced by (d) (Matt, option 1); most trials have < 0.2 s
+  between cue and choice, so a pre-movement baseline after the cue does not exist on most trials.
+- ~~Time-resolved RPE slope~~: (d), on all trials (not ME-matched).
+- ~~Rerun on `trial_table_v2`~~: done, "(c) on S-4 version 2".
 
 ## Choices I made
 
@@ -263,3 +447,32 @@ _Alternatives:_
   are within weighting noise; not a formal test.
 - **No traces in step 2**; the step-1 traces are used for the pre-outcome reading (286 sessions,
   lick-matched, not ME-matched).
+
+### Choices I made in (d)
+
+- **Pre-cue baseline subtracted (S-4 standard), nothing else.** Alternative: baseline as a covariate, or
+  raw. Matters a lot for DA and ME (pre-cue level slopes −0.50 and −0.22); reported next to each result.
+- **Nuisance `rt` + `trial_frac` per lag (M-7's `TABLE_NUISANCE`), joint model over both outcomes.**
+  Alternative: none (also run; dashed lines, `nuis == "none"` in the CSVs) or separate fits per outcome.
+  `rt` matters in the choice alignment (see above).
+- **Choice alignment NaN before the trial's go cue** (as asked) and cut at the next cue. Alternative:
+  keep the pre-cue samples. With them, the pre-choice window mixes pre-cue and cue response (step 2's
+  pre-outcome window did). Matters for the pre-choice windows.
+- **Choice lick = S-4 `outcome`** (differs from `choice_time` by < 1 ms on kept trials). Does not matter.
+- **Cell rule per lag: ≥ 10 trials per outcome with RPE SD ≥ 0.05; lags with data on < 10% of a curve's
+  trials dropped.** Alternative: 5 trials (first run): single cells with 5 slow trials gave slopes of
+  ±100 that dominated mouse means before −0.3 s. Matters only before −0.3 s in the choice alignment and
+  for the RT subsets.
+- **Windows: cue 0–0.2 / 0.5–1 / 1–2 s added to the asked choice windows.** Alternative: only the choice
+  windows. The cue windows avoid the RT smearing, so the NE and ME statements lean on them.
+- **RT > 0.3 s subset added next to RT > 0.5 s.** RT > 0.5 s keeps 3% of trials and 7–11 mice; noisy.
+- **Multiple comparisons: BH over lags per curve, and a cluster sign-flip test (my implementation in the
+  module; `shared/stats.py` has neither).** Alternative: `stats_utils.cluster_test` (flat module, not
+  used in `code/dane/`). The windows carry the main numbers, uncorrected across the 7 windows × 2
+  outcomes × 3 signals; the strongest (p ≤ .008) survive any reasonable correction, the .02–.05 ones
+  may not.
+- **No matching in (d).** Alternative: ME- or lick-matched weights per lag. Step 2 showed matching
+  changes NE's slope ≤ 0.04; not repeated here.
+- **Same sessions and sites as step 2** (`need_me=True`; NE 9 mice). Alternative: all sessions for FIP
+  (step 1, NE 10 mice). Minor.
+
