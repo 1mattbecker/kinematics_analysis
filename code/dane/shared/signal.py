@@ -11,6 +11,10 @@ Two kinds of input:
 
 Event times: :func:`nearest_partner`, :func:`near_any`.
 
+Per-trial sequences (M-12, copied unchanged from the flat ``signal_utils``):
+:func:`rank_corr_shift_null` (Spearman r with a circular-shift null) and
+:func:`running_median_detrend`.
+
 Correlation with circular-shift nulls (S-9, moved here from ``analysis.signal_correlation`` and
 ``analysis.residual_coupling``, where they were identical copies of the flat ``signal_utils``
 ones): :func:`norm_xcorr`, :func:`circular_xcorr`, :func:`circular_shifts`,
@@ -30,7 +34,8 @@ from scipy import signal as sps
 __all__ = [
     "zscore", "floor_scale", "threshold_onsets", "bin_to_grid", "grid_index",
     "peri_event_grid", "window_mean_grid", "nearest_partner", "near_any", "norm_xcorr",
-    "circular_xcorr", "circular_shifts", "band_corr_with_null",
+    "circular_xcorr", "circular_shifts", "band_corr_with_null", "rank_corr_shift_null",
+    "running_median_detrend",
 ]
 
 
@@ -323,3 +328,38 @@ def band_corr_with_null(a, b, fs: float, bands: Sequence[Tuple[float, float]],
         r[k] = cc[0]
         null[k] = cc[shifts]
     return r, null
+
+
+def rank_corr_shift_null(a, b, n_shift: int = 500, min_shift: int = 20,
+                         rng: Optional[np.random.Generator] = None) -> Tuple[float, float, np.ndarray]:
+    """Spearman r of two sequences, with a two-sided p from circular shifts of ``b``.
+
+    For per-trial series that drift (spike counts, reaction times): shifting ``b`` by at least
+    ``min_shift`` samples keeps each series' own autocorrelation and removes only their alignment,
+    so slow co-drift does not count as coupling. Pearson r of the ranks at every shift comes from
+    :func:`circular_xcorr`; the shifts from :func:`circular_shifts` (``fs`` = 1). For a partial
+    correlation, residualise both series on the controls first.
+
+    Returns
+    -------
+    r : float
+        Spearman r at zero shift.
+    p : float
+        ``(1 + #{|null| >= |r|}) / (1 + n_shift)``.
+    null : numpy.ndarray
+        r at each of the ``n_shift`` shifts.
+    """
+    from scipy.stats import rankdata
+    ra, rb = rankdata(a), rankdata(b)
+    circ = circular_xcorr(ra, rb)
+    null = circ[circular_shifts(len(circ), 1.0, n_shift, float(min_shift), rng)]
+    r = float(circ[0])
+    return r, (1 + int(np.sum(np.abs(null) >= abs(r)))) / (1.0 + n_shift), null
+
+
+def running_median_detrend(x, window: int = 50) -> np.ndarray:
+    """``x`` minus its centred running median over ``window`` samples (NaN where fewer than
+    ``window // 5`` samples are available). Removes slow drift from a per-trial sequence."""
+    import pandas as pd
+    s = pd.Series(np.asarray(x, float))
+    return (s - s.rolling(window, center=True, min_periods=max(window // 5, 1)).median()).to_numpy()
