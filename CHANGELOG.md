@@ -2,6 +2,13 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-09 — branch `remote/dane-movement`: M-14 go-cue check and M-11 step 1 merged
+
+- M-14 go-cue check (`docs/dane_ports/m14_gocue_check.py`): with go cue −0.5…+3 s masked as well as lick bouts, DA's
+  dip-then-peak relation to movement persists (peak − null 0.125 → 0.136, 13/13 mice); NE unchanged.
+- M-11 step 1 (`analysis/rpe_decoding.py`, `docs/dane_ports/m11_rpe_decoding_raw.md`), merged as is with the
+  negative out-of-fold R² for within-outcome RPE kept as a TODO.
+
 ## 2026-12-09 — branch `remote/dane-movement`: S-4b merged as a control
 
 - S-4b (`shared/heldout_windows.py`, `docs/dane_ports/s4b_heldout_windows.md`): data-driven outcome windows chosen on
