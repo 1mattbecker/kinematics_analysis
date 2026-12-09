@@ -2,6 +2,13 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-09 — branch `remote/dane-movement`: S-4b merged as a control
+
+- S-4b (`shared/heldout_windows.py`, `docs/dane_ports/s4b_heldout_windows.md`): data-driven outcome windows chosen on
+  held-out sessions (method B). Held-out effects are within ~1% of method A and no p crosses 0.05. Matt decided:
+  method A (`data_A` in the S-4 table) stays the default; method B is the control that validates it
+  (`load_heldout`, session split, alternate sessions, two-fold cross-fitted).
+
 ## 2026-12-09 — branch `remote/dane-movement`: M-7 step 3 merged; S-4 table version 2 is the default
 
 - M-7 step 3 (approved by Matt): 3a licks vs RPE within outcome; 3b inter-lick intervals show a double-detection
