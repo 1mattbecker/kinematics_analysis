@@ -2,6 +2,15 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-09 — branch `remote/dane-movement`: M-7 step 2, M-10, M-14, M-16, M-17 step 1 merged
+
+- Approved by Matt 2026-12-09, merged with `--no-ff`: M-7 step 2 (`rpe_coding` on the S-4 table, every window set,
+  site and pair rules), M-10 step 1 (`lick_matched_outcome`: lick matching removes no RPE slope), M-14 step 1
+  (licks vs whisker pad vs whole frame against DA and NE), M-16 step 1 (`cue_startle` raw look; per-trial
+  interpolation for averages; `df_fip` is 3 Hz zero-phase low-passed), M-17 step 1 (opposite-NAc DA control).
+- Decided: refractory filter on S-4 lick times (30-40 ms) and lick counts per outcome window; M-12 approved, its
+  report to be reorganized around the reward tail, streaks and impulse response.
+
 ## 2026-12-07 — branch `remote/dane-movement`: M-7 `rpe_coding` step 1 merged
 
 - Port of `fip_16` (from `remote/dane-m7-rpe-coding`): `analysis/rpe_coding.py`, `fig/fig_rpe_coding.py`; 201/201
