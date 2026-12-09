@@ -2,6 +2,19 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-09 — branch `remote/dane-s3-value-cols`: `Q_sum` / `RPE_earned` in the session loader (S-3)
+
+- `shared/fip_sessions.py`: `TRIAL_COLS` now includes `Q_sum` and `RPE_earned`, so the value-weighted events of
+  `shared/task_model.task_events` build from the default loader. New `VALUE_COLS`: if a session's `df_trials` lacks
+  either column it is added all NaN (value events then weight every trial 0) instead of being left out. A column
+  asked for twice is read once, at its last place, so modules that add the two columns themselves
+  (`task_regression`, `rpe_coding`, `trial_table`) keep their column order and cache key.
+- All 296 `DANE_bilateral` sessions have both columns; the 10 `poor_model_fit` sessions have them all NaN.
+- Checked (`docs/dane_ports/s3_value_cols_check.py`): loader records identical before/after except the two added
+  `trials` columns (36 3ch pairs, 296 bilateral sessions, the three modules' column lists); M-3 `task_regression`
+  on `DANE_3channels_curated` writes identical tables; `s3_task_model_check_all.py` with the default columns on one
+  session per 3ch mouse gives identical inputs and event blocks.
+
 ## 2026-12-09 — branch `remote/dane-movement`: M-14 go-cue check and M-11 step 1 merged
 
 - M-14 go-cue check (`docs/dane_ports/m14_gocue_check.py`): with go cue −0.5…+3 s masked as well as lick bouts, DA's

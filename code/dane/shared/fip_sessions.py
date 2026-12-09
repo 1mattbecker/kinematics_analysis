@@ -33,7 +33,7 @@ Records
     missing_channels  selected channels not in df_fip (e.g. an ME channel from add_channel)
     dff            {channel: dF/F on the grid}   (float32)
     z              {channel: dF/F z-scored over the grid}
-    trials         df_trials[TRIAL_COLS present]
+    trials         df_trials[TRIAL_COLS present]; a missing VALUE_COLS column is all NaN
     licks          sorted lick times (s, session clock)
     lick_events    the lick rows of df_events (timestamps, event)
     me_status      "ok", or why there is no ME ("not requested", the screen's reason, ...)
@@ -59,14 +59,21 @@ from shared import config as cfg
 from shared import motion_energy as me_mod
 from shared import signal as su
 
-__all__ = ["TRIAL_COLS", "LICK_EVENTS", "session_paths", "load_sessions", "load_report"]
+__all__ = ["TRIAL_COLS", "VALUE_COLS", "LICK_EVENTS", "session_paths", "load_sessions", "load_report"]
 
 #: Trial columns read from ``df_trials`` (those present). ``goCue_start_time_raw`` places ME
-#: on the session clock.
+#: on the session clock. ``Q_sum`` / ``RPE_earned`` weight the value events of
+#: :func:`shared.task_model.task_events`.
 TRIAL_COLS = [
     "trial", "goCue_start_time_in_session", "goCue_start_time_raw",
     "reward_outcome_time_in_session", "animal_response", "earned_reward",
+    "Q_sum", "RPE_earned",
 ]
+
+#: Behavioural-model columns: read when asked for, and an all-NaN column when the session's
+#: ``df_trials`` lacks them (the model was not fit), so the value events weight every trial 0
+#: instead of failing. The asset's 10 ``poor_model_fit`` sessions have the columns, all NaN.
+VALUE_COLS = ("Q_sum", "RPE_earned")
 
 #: ``df_events['event']`` values that are licks.
 LICK_EVENTS = ("left_lick_time", "right_lick_time")
@@ -123,6 +130,9 @@ def _read_one(ses_idx, subject_id, path, channels, fs, window, trial_cols, me_ro
     trials_file = os.path.join(path, "df_trials.parquet")
     present = set(pq.ParquetFile(trials_file).schema_arrow.names)
     trials = pd.read_parquet(trials_file, columns=[c for c in trial_cols if c in present])
+    for c in trial_cols:
+        if c in VALUE_COLS and c not in present:
+            trials[c] = np.nan
     events = pd.read_parquet(os.path.join(path, "df_events.parquet"),
                              columns=["timestamps", "event"])
 
@@ -207,7 +217,8 @@ def load_sessions(
         (``None``: no onsets). Sessions whose camera fails the ME screen keep ``me=None`` and
         the reason in ``me_status``.
     trial_cols : sequence of str
-        ``df_trials`` columns to read (those present).
+        ``df_trials`` columns to read (those present; a repeat is read once, at its last
+        place). A :data:`VALUE_COLS` column the session lacks is all NaN.
     cache_path : str, optional
         Pickle cache, keyed on the sessions, their channels and every setting above.
     on_missing : ``"raise"`` or ``"skip"``
@@ -215,6 +226,9 @@ def load_sessions(
     verbose : bool
         Print N at each step.
     """
+    # a column asked for twice (callers that add Q_sum / RPE_earned to TRIAL_COLS) is read once,
+    # at its last place, so their column order and cache key stay what they were
+    trial_cols = list(dict.fromkeys(list(trial_cols)[::-1]))[::-1]
     selection = selection.copy()
     selection["channel"] = selection["channel"].map(cfg.fip_key)
     channels_of = selection.groupby("ses_idx")["channel"].apply(lambda c: list(dict.fromkeys(c)))
