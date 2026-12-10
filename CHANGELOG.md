@@ -10,6 +10,9 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
   elapsed time, tail parts vs RT, kick scaling (`docs/dane_ports/m12_leftovers*.md`).
 - M-7 `fip_15` port and DA–NE trial coupling (approved): `analysis/task_responses.py`, `analysis/task_coupling.py`.
   Next: reward-peak / dip timing, drift control, `poor_model_fit` out of the RPE control.
+- M-7 `fip_15` step 2 (approved): `analysis/task_coupling_timing.py`. DA reward-peak and dip timing, slow-drift
+  control, movement-shared fraction (window ME level + licks removes ~20–27% of the size coupling, none of the
+  timing coupling). TODO: better peak / onset detection for the timing analysis.
 
 ## 2026-12-09 — branch `remote/dane-movement`: M-9 steps 1–3 merged
 
