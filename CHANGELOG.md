@@ -6,6 +6,9 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 - M-10 step 2 (approved by Matt): ME matching, the pre-outcome baseline check and the time-resolved within-outcome
   RPE slope (`analysis/rpe_slope_timecourse.py`). Next: RT out of the nuisance terms.
+- M-10 (d) rerun (approved): the time course reported without RT (figures) and with RT as a nuisance term, side by
+  side; `trial_frac` kept. In both, DA reverses after the outcome and NE grows after it on rewarded trials; NE's
+  unrewarded growth and ME's growth depend on RT.
 - M-12 follow-ups (approved): seconds vs trials, response by previous outcome, licks/ME in the impulse model,
   elapsed time, tail parts vs RT, kick scaling (`docs/dane_ports/m12_leftovers*.md`).
 - M-7 `fip_15` port and DA–NE trial coupling (approved): `analysis/task_responses.py`, `analysis/task_coupling.py`.
