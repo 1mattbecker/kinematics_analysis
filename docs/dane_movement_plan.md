@@ -12,13 +12,13 @@ Rules: `code/dane/README.md`, "Layout after the 2026-12 reorganization". One bra
 
 | Item | What | Status |
 |---|---|---|
-| R-0 `shared` | `trial_model`, `matching`, `movement_kernel`, mask and basis in `task_model` | started 2026-12-10 |
+| R-0 `shared` | `trial_model`, `matching`, `movement_kernel`, mask and basis in `task_model` | merged 2026-12-10; 71 of 71 comparisons with the old code within 1e-10 (`docs/dane_reorg/equiv_shared.csv`) |
 | R-1 `signals_overview` | stage 1 | started 2026-12-10 |
 | R-2 `signal_relations` | stage 2 | started 2026-12-10 |
-| R-3 `encoding_model` | stage 3 | waits for R-0 |
-| R-4 `outcome_coding` | stage 4; adds the unsubtracted slope time course, the pair-set vs site-rule trace, E3 | waits for R-0 |
-| R-5 `trial_coupling` | stage 5; adds pre-cue / post-outcome / change coupling | waits for R-0 |
-| R-6 `precue_state` | stage 6, its own result; adds the previous-trial carry-over check | waits for R-0 |
+| R-3 `encoding_model` | stage 3 | started 2026-12-10 |
+| R-4 `outcome_coding` | stage 4; adds the unsubtracted slope time course, the pair-set vs site-rule trace, E3 | started 2026-12-10 |
+| R-5 `trial_coupling` | stage 5; adds pre-cue / post-outcome / change coupling | started 2026-12-10 |
+| R-6 `precue_state` | stage 6, its own result; adds the previous-trial carry-over check | started 2026-12-10 |
 | R-7 retirement | old modules to `analysis/legacy/`, step reports to `docs/dane_ports/archive/`, final run of all six | after R-1 to R-6 |
 
 ## Where this work lives
