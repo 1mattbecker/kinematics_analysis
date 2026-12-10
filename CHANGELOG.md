@@ -2,6 +2,15 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-10 — branch `remote/dane-movement`: M-10 step 2, M-12 follow-ups and the fip_15 port merged
+
+- M-10 step 2 (approved by Matt): ME matching, the pre-outcome baseline check and the time-resolved within-outcome
+  RPE slope (`analysis/rpe_slope_timecourse.py`). Next: RT out of the nuisance terms.
+- M-12 follow-ups (approved): seconds vs trials, response by previous outcome, licks/ME in the impulse model,
+  elapsed time, tail parts vs RT, kick scaling (`docs/dane_ports/m12_leftovers*.md`).
+- M-7 `fip_15` port and DA–NE trial coupling (approved): `analysis/task_responses.py`, `analysis/task_coupling.py`.
+  Next: reward-peak / dip timing, drift control, `poor_model_fit` out of the RPE control.
+
 ## 2026-12-09 — branch `remote/dane-movement`: M-9 steps 1–3 merged
 
 - M-9 `iti_kernel_prediction` (approved by Matt): ME (+ lick) kernels fit on inter-trial time predict the outcome
