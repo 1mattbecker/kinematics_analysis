@@ -377,3 +377,95 @@ def task_residuals(pair: dict, kernel_s: Tuple[float, float] = (-1.0, 4.0),
         out[sig + "_r2"] = 1.0 - np.var(y - fit) / np.var(y)
         out[sig + "_beta"] = beta
     return out
+
+
+# ── added 2026-12 (reorganization R-0): masked fits and the raised-cosine basis ─────────────
+# Append-only: the functions above keep their signatures and outputs.
+
+def raised_cosine_basis(fs: float = 20.0, centres: Tuple[float, float] = (-1.0, 3.0),
+                        n: int = 12) -> Tuple[np.ndarray, np.ndarray]:
+    """Raised cosines with linearly spaced centres, half-width = spacing (M-9 step 2).
+
+    ``B[:, j] = 0.5 (1 + cos(pi (lag - c_j) / d))`` for ``|lag - c_j| < d``; the bumps sum to 1
+    between the first and last centre and taper to 0 one spacing beyond them.
+
+    Parameters
+    ----------
+    fs : float
+        Grid rate, Hz.
+    centres : tuple
+        First and last centre, s.
+    n : int
+        Number of bumps.
+
+    Returns
+    -------
+    (lags_s, B)
+        ``lags_s`` the sample lags the basis spans (s, ``(centres[0] - d, centres[1] + d)`` on
+        the grid); ``B`` ``(len(lags_s), n)``. ``lagged_columns(x, fs, (lags_s[0], lags_s[-1])) @ B``
+        is the design of a kernel on this basis.
+    """
+    c = np.linspace(centres[0], centres[1], n)
+    d = c[1] - c[0]
+    k = np.arange(int(np.ceil((centres[0] - d) * fs)), int(np.floor((centres[1] + d) * fs)) + 1)
+    lags = k / fs
+    u = (lags[:, None] - c[None, :]) / d
+    B = np.where(np.abs(u) < 1, 0.5 * (1 + np.cos(np.pi * u)), 0.0)
+    return lags, B
+
+
+def ridge_fit(X: np.ndarray, Y: np.ndarray, rows: Optional[np.ndarray] = None,
+              ridge: float = 1e-3) -> np.ndarray:
+    """Ridge-stabilized least squares on a subset of samples (dense normal equations).
+
+    ``beta = (X_r' X_r + ridge I)^-1 X_r' Y_r`` with ``X_r``, ``Y_r`` the rows in ``rows``
+    (boolean mask or indices; all rows if None). The prediction ``X @ beta`` then covers every
+    sample, also those not fit (M-9's ``fit``).
+
+    Returns
+    -------
+    numpy.ndarray
+        ``(n_columns,)`` or ``(n_columns, Y.shape[1])``.
+    """
+    X = np.asarray(X, float)
+    Y = np.asarray(Y, float)
+    Xs, Ys = (X, Y) if rows is None else (X[rows], Y[rows])
+    G = Xs.T @ Xs
+    return np.linalg.solve(G + ridge * np.eye(G.shape[0]), Xs.T @ Ys)
+
+
+def task_residuals_masked(pair: dict, kernel_s: Tuple[float, float] = (-1.0, 4.0),
+                          ridge: float = 1e-3, extra: Optional[np.ndarray] = None,
+                          task: bool = True, events=None, mask: Optional[np.ndarray] = None) -> dict:
+    """:func:`task_residuals` with the fit restricted to the samples in ``mask``.
+
+    The design is :func:`task_residuals`' (task events, ``extra`` columns, intercept); the
+    coefficients come from the samples where ``mask`` is True, and the fit and residual cover
+    the whole session. ``mask=None`` fits every sample and returns :func:`task_residuals`'
+    result (same normal equations). ``*_r2`` is over the masked samples.
+
+    Returns
+    -------
+    dict
+        As :func:`task_residuals`, plus ``mask``.
+    """
+    n = len(pair["da"])
+    blocks = [event_design(pair, kernel_s, events)] if task else [csr_matrix(np.ones((n, 1)))]
+    if extra is not None:
+        blocks.append(csr_matrix(np.asarray(extra, float)))
+    X = hstack(blocks, format="csr")
+    m = np.ones(n, bool) if mask is None else np.asarray(mask, bool)
+    Xm = X if mask is None else X[np.flatnonzero(m)]
+    XtX = (Xm.T @ Xm).toarray()
+    XtX[np.diag_indices_from(XtX)] += ridge
+    out = {"mask": m}
+    for sig in ("da", "ne"):
+        y = su.zscore(pair[sig])
+        beta = np.linalg.solve(XtX, Xm.T @ y[m])
+        fit = X @ beta
+        out[sig] = y
+        out[sig + "_fit"] = fit
+        out[sig + "_res"] = y - fit
+        out[sig + "_r2"] = 1.0 - np.var(y[m] - fit[m]) / np.var(y[m])
+        out[sig + "_beta"] = beta
+    return out

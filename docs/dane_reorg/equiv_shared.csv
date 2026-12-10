@@ -1,0 +1,72 @@
+what,n_rows,max_abs_diff,pass_1e10,note
+"trial_model.fit_sessions vs task_model.fit_rpe_terms (c1 trial set, every site x session; 3 windows x 2 nuisance x {none, ME level + pre-cue} x {change, post})",14772,2.0872192862952943e-14,True,
+trial_model.fit_sessions vs c1 fits_sessions.csv (stored),75222,6.217248937900877e-15,True,
+"trial_model.summarise vs c1 slopes_summary.csv (mean, p, n_mice, n_pos)",2448,4.440892098500626e-16,True,
+trial_model.decompose: max |sum of products - change| per fit (exact identity),26460,6.683542608243442e-14,True,
+trial_model.decompose + summarise vs c1 identity_summary.csv,432,3.3306690738754696e-16,True,
+"trial_model.fit_sessions (history, by outcome) vs c1 kernels_sessions.csv",24309,2.4424906541753444e-15,True,
+trial_model.summarise vs c1 kernels_summary.csv,693,1.6653345369377348e-16,True,
+trial_model.add_trial_frac + add_reward_lags vs M-8 load_s4,143839,0.0,True,
+"trial_model.fit_sessions (history) vs M-8 fit_kernels, k_all (with and without intercept)",6580,0.0,True,
+"trial_model.summarise vs M-8 mouse_means + summarise, k_all (with and without intercept)",240,0.0,True,
+"trial_model.summarise vs M-8 summarise (mice positive), k_all (with and without intercept)",240,0.0,True,
+"trial_model.fit_sessions (history) vs M-8 fit_kernels, k_cov",26736,0.0,True,
+"trial_model.summarise vs M-8 mouse_means + summarise, k_cov",1584,0.0,True,
+"trial_model.summarise vs M-8 summarise (mice positive), k_cov",1584,0.0,True,
+"trial_model.paired_change vs M-8 change_vs_none, k_cov",960,0.0,True,
+"trial_model.fit_sessions (history) vs M-8 fit_kernels, k_mes",6192,0.0,True,
+"trial_model.summarise vs M-8 mouse_means + summarise, k_mes",240,0.0,True,
+"trial_model.summarise vs M-8 summarise (mice positive), k_mes",240,0.0,True,
+"trial_model.paired_change vs M-8 change_vs_none, k_mes",128,0.0,True,
+"trial_model.fit_sessions vs M-8 fit_rpe (FIP, ME sessions)",17376,0.0,True,
+trial_model.fit_sessions (change from raw - pre / post) vs rpe_coding.site_rpe_terms sessions (bs columns of the table / raw),9528,8.881784197001252e-15,True,"change = window_raw - pre here, the table's _bs column there"
+trial_model.summarise vs rpe_coding._site_animal + _summarise,144,2.220446049250313e-16,True,
+trial_model.fit_cell by lag (post on the baselined matrix) vs rpe_slope_timecourse.lag_terms,8892,0.0,True,"741 site x session cells (all of M-10 (d)'s), 2 alignments, RT subsets, 3 nuisance sets"
+trial_model.fit_cell by lag (change = raw matrix - pre) vs rpe_slope_timecourse.lag_terms,8892,0.0,True,"741 site x session cells (all of M-10 (d)'s), 2 alignments, RT subsets, 3 nuisance sets; raw = baselined + pre, so rounding only"
+matching.add_bins vs lick_matched_outcome.add_rpe_bins,111805,0.0,True,
+"matching.quantile_bins vs lick_matched_outcome_step2.qbin (me_early, 5)",111805,0.0,True,
+"matching.quantile_bins vs lick_matched_outcome_step2.qbin (me_late, 3)",111805,0.0,True,
+"matching.quantile_bins vs lick_matched_outcome_step2.qbin (me_bl_precue, 5)",111805,0.0,True,
+matching.lick_strata vs lick_matched_outcome.strata (fine),111805,0.0,True,
+matching.match vs lick_matched_outcome.match (fine),111805,0.0,True,
+"matching.survival vs lick_matched_outcome.survival (fine), per bin",90,0.0,True,
+"matching.survival vs lick_matched_outcome.survival (fine), cells",30,0.0,True,
+"matching.balance vs lick_matched_outcome.balance (fine), per cell",2510,0.0,True,
+"matching.balance_summary vs lick_matched_outcome.balance (fine), mice",150,0.0,True,
+matching.lick_strata vs lick_matched_outcome.strata (coarse),111805,0.0,True,
+matching.match vs lick_matched_outcome.match (coarse),111805,0.0,True,
+"matching.survival vs lick_matched_outcome.survival (coarse), per bin",90,0.0,True,
+"matching.survival vs lick_matched_outcome.survival (coarse), cells",30,0.0,True,
+"matching.balance vs lick_matched_outcome.balance (coarse), per cell",2510,0.0,True,
+"matching.balance_summary vs lick_matched_outcome.balance (coarse), mice",150,0.0,True,
+matching.match vs lick_matched_outcome_step2.match_on (lick),111805,0.0,True,
+matching.balance_summary vs lick_matched_outcome_step2.balance (lick),300,0.0,True,
+"matching.slope vs lick_matched_outcome._slope (lick; RPE -> me_full, every usable cell, unweighted and weighted)",1004,0.0,True,
+matching.match vs lick_matched_outcome_step2.match_on (lick3),111805,0.0,True,
+matching.balance_summary vs lick_matched_outcome_step2.balance (lick3),300,0.0,True,
+"matching.slope vs lick_matched_outcome._slope (lick3; RPE -> me_full, every usable cell, unweighted and weighted)",962,0.0,True,
+matching.match vs lick_matched_outcome_step2.match_on (me),111805,0.0,True,
+matching.balance_summary vs lick_matched_outcome_step2.balance (me),300,0.0,True,
+"matching.slope vs lick_matched_outcome._slope (me; RPE -> me_full, every usable cell, unweighted and weighted)",1004,0.0,True,
+matching.match vs lick_matched_outcome_step2.match_on (lick3_me),111805,0.0,True,
+matching.balance_summary vs lick_matched_outcome_step2.balance (lick3_me),300,0.0,True,
+"matching.slope vs lick_matched_outcome._slope (lick3_me; RPE -> me_full, every usable cell, unweighted and weighted)",842,0.0,True,
+task_model.raised_cosine_basis vs iti_kernel_step2.raised_cosine_basis,1140,0.0,True,
+movement_kernel.session_masks vs iti_kernel_prediction.session_masks (samples differing),40,0.0,True,40 sessions (15 mice) of M-9's 258
+"movement_kernel.session_fits (raw, lick-free ITI) vs iti_kernel_prediction.session_fits: R² columns",40,0.0,True,40 sessions (15 mice) of M-9's 258
+  ... kernel coefficients,85,0.0,True,40 sessions (15 mice) of M-9's 258
+  ... whole-session prediction,85,0.0,True,40 sessions (15 mice) of M-9's 258
+"movement_kernel.window_values vs iti_kernel_prediction.window_values (raw, residual, prediction)",255,0.0,True,40 sessions (15 mice) of M-9's 258
+movement_kernel step-1 kernel vs M-9 stored kernels.pkl,85,1.1710120720320738e-13,True,40 sessions (15 mice) of M-9's 258
+movement_kernel step-1 R² vs M-9 stored kernel_fits_sessions.csv,85,2.3314683517128287e-15,True,40 sessions (15 mice) of M-9's 258
+movement_kernel.session_masks(COS_SPAN) vs iti_kernel_step2._masks['cos'] (samples differing),40,0.0,True,40 sessions (15 mice) of M-9's 258
+"movement_kernel.lick_rate vs iti_kernel_step2.lick_rate (choice lick kept, step 3)",40,0.0,True,40 sessions (15 mice) of M-9's 258
+"movement_kernel.design vs iti_kernel_step2.design (cos, ME + licks)",40,0.0,True,40 sessions (15 mice) of M-9's 258
+movement_kernel.window_operator vs iti_kernel_step2.window_operator,40,0.0,True,40 sessions (15 mice) of M-9's 258
+"movement_kernel step-3 default kernel (cos ME + lick, ITI span) vs iti_kernel_step2 fit / kernel_of",85,1.27675647831893e-14,True,40 sessions (15 mice) of M-9's 258
+  ... prediction,85,2.2382096176443156e-13,True,40 sessions (15 mice) of M-9's 258
+movement_kernel step-3 ME and lick kernels vs M-9 step3 stored kernels.pkl,83,8.65453542164829e-15,True,"40 sessions (15 mice) of M-9's 258; 2 channels not compared: M-9 steps 2-3 fit only channels with an RPE trial set (poor_model_fit sessions out), step 1 and the new code fit every channel"
+movement_kernel step-3 R² vs M-9 step3 stored fits_sessions.csv,83,6.689093723366568e-15,True,"40 sessions (15 mice) of M-9's 258; 2 channels not compared: M-9 steps 2-3 fit only channels with an RPE trial set (poor_model_fit sessions out), step 1 and the new code fit every channel"
+movement_kernel.window_terms vs iti_kernel_step2._terms,83,0.0,True,40 sessions (15 mice) of M-9's 258
+task_model.task_residuals_masked(mask=None) vs task_model.task_residuals,40,0.0,True,40 sessions (15 mice) of M-9's 258
+"task_model.task_residuals_masked(mask=ITI span) vs task_model.ridge_fit on the dense design (coefficients, prediction)",40,3.3061609006068693e-12,True,40 sessions (15 mice) of M-9's 258
