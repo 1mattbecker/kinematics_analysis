@@ -260,8 +260,8 @@ the go cue). Two alignments: go cue (−1…+3 s) and choice lick = `outcome` (�
 trial's own go cue are NaN, so pre-choice samples run back only to the cue. At every lag, per site ×
 session, M-7's model design (`shared.task_model.fit_rpe_terms`): `y ~ 1 + rewarded + RPE·rewarded +
 RPE·(1−rewarded) + trial_frac` on the trials with a value at that lag (≥ 10 per outcome, RPE SD ≥ 0.05);
-`rpe_unrew` / `rpe_rew` are the within-outcome slopes. Default since 2026-12-10: no `rt` term (Matt);
-first run had `+ rt + trial_frac` (M-7's set), kept for comparison. Also without any nuisance term (then
+`rpe_unrew` / `rpe_rew` are the within-outcome slopes. Two versions reported side by side (Matt 2026-12-10): no `rt` term
+(figures, default) and `+ rt + trial_frac` (M-7's set, the first run). Also without any nuisance term (then
 the two slopes are plain within-outcome OLS). session → site → mouse; Wilcoxon over mice per lag with
 Benjamini–Hochberg over the lags of each curve; cluster sign-flip test over lags (threshold p < 0.05,
 cluster mass, 5000 flips or all 2^9 for NE). Lags where < 10% of a curve's trials have data are
@@ -427,12 +427,34 @@ confounder: with vs without it the window slopes differ by ≤ 0.05 (largest DA 
 on few trials). Kept because it soaks up the within-session drift of DA's responses in sessions where Q
 drifts too, at no cost to the answer.
 
-**With `rt` (first run, for comparison; `with_rt/`).** NE cue 1–2 +0.20 / +0.36 (growth from cue 0–0.2
+**Both versions are reported (Matt, 2026-12-10: "keep both, with and without rt").** Without `rt` is the
+plain within-outcome difference; with `rt` asks what is left once the trial's RT is held fixed. Since RT
+depends on Q, the gap between the two is the part of the time course that goes with RT. What holds in
+both and what depends on RT:
+
+| statement | without `rt` | with `rt` | read |
+|---|---|---|---|
+| NE: small at the cue response (cue 0–0.2) | +0.09 / +0.11 | similar | both |
+| NE: grows after the outcome, rewarded (cue 1–2 − cue 0–0.2) | +0.40, p .004 | +0.25, p .008 | both |
+| NE: grows after the outcome, unrewarded | +0.24, p .012 | +0.13, n.s. | depends on RT |
+| NE: late size (cue 1–2) | +0.33 / +0.51 | +0.20 / +0.36 | ~1/3 goes with RT |
+| DA: negative at the cue response, positive after the outcome | yes | yes | both |
+| DA: unrewarded ch 0.5–2 | +0.46 | +0.47 | both |
+| DA: rewarded cluster after the outcome (0.8–1.8 s) | p .032 | none | depends on RT |
+| DA: timing of the rise | ~0.1–0.4 s later | earlier | depends on RT (alignment) |
+| ME: step at the cue response (cue 0–0.2) | +0.09 / +0.04 | +0.16 / +0.14 | depends on RT |
+| ME: grows after the outcome | both outcomes | unrewarded only (+0.11, p .026) | depends on RT |
+| Choice-aligned pre-choice peak | all signals | ≈ 0 (DA), small (NE) | RT smearing; read the go-cue alignment |
+
+**With `rt` (first run; `with_rt/`, and `nuis == "rt_trial_frac"` in the CSVs).** NE cue 1–2 +0.20 / +0.36 (growth from cue 0–0.2
 +0.13 n.s. / +0.25, p .008); DA cue 0.5–1 +0.55 / +0.33, unrewarded ch 0.5–2 +0.47; ME cue 0–0.2 +0.16 /
 +0.14, growth only unrewarded cue 1–2 (+0.11, p .026); choice-aligned pre-choice slopes ≈ 0 for DA and
 +0.15 / +0.21 for NE.
 
-**Answer for Matt's question** (no `rt`, pre-cue baseline only). DA's within-outcome RPE difference is
+**Answer for Matt's question** (pre-cue baseline only; both versions). In both, DA's difference is negative at the
+cue response and reverses after the outcome, and NE's is small at the cue response and grows after the
+outcome on rewarded trials. Whether NE also grows on unrewarded trials, and whether ME grows after the
+outcome, depends on RT: both do without `rt`, not (or only unrewarded for ME) with it. Without `rt` in detail: DA's within-outcome RPE difference is
 negative at the cue response and appears with the opposite sign after the outcome (jump; unrewarded and,
 more briefly, rewarded). NE's is small at the cue response (+0.13, possibly baseline regression) and grows
 over 0.3–1 s after the outcome to 2–4× that, on both outcomes. ME's is there from the cue response on and
