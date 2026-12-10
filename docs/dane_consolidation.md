@@ -109,7 +109,7 @@ Three things follow.
 
 | Method | Where the gain is estimated | Movement measure | Assumption it adds | Assumption it removes |
 |---|---|---|---|---|
-| Window covariate (M-7 §6, M-8) | same trials, same window | window ME minus pre-cue ME; lick count | linear; one number per trial | — |
+| Window covariate (M-7 §6, M-8) | same trials, same window | window ME minus pre-cue ME (the two parts contribute about equally trial to trial; its within-outcome RPE dependence comes only from the pre-cue part, see "Baseline handling"); lick count | linear; one number per trial | — |
 | Continuous task regression (M-3) | whole session, lagged | continuous ME, lick events | linear, time-invariant | one number per trial |
 | Between-trial kernel (M-9) | between trials only | continuous ME and lick rate | the mapping is the same in and out of the task | the gain cannot have been fit to the outcome period |
 | Matching (M-10) | none (no gain) | post-outcome ME level in two windows; lick counts | none on shape | linearity |
@@ -129,7 +129,7 @@ where no outcome occurs.
 
 | Apparent contradiction | Likely reason (from the reports; untested unless stated) |
 |---|---|
-| ME covariate and kernel remove NE's unrewarded RPE slope; matching on ME does not. | The covariate is window ME *minus pre-cue ME*; matching used the raw post-outcome level. ME's unrewarded slope is mostly in the pre-cue level (pre-cue slope −0.20 against a baseline-subtracted slope of 0.22–0.33). Matching left pre-cue ME unbalanced by −0.26 SD. NE's pre-cue level follows pre-cue ME (ρ 0.39, M-16). So the covariate mainly removes a pre-cue difference that baseline subtraction had put into both the response and the covariate. |
+| ME covariate and kernel remove NE's unrewarded RPE slope; matching on ME does not. | The covariate is window ME *minus pre-cue ME*; matching used the raw post-outcome level. ME's unrewarded slope is mostly in the pre-cue level (pre-cue slope −0.20 against a baseline-subtracted slope of 0.22–0.33). Matching left pre-cue ME unbalanced by −0.26 SD. NE's pre-cue level follows pre-cue ME (ρ 0.39, M-16). So the covariate mainly removes a pre-cue difference that baseline subtraction had put into both the response and the covariate. **Confirmed by E1 (2026-12-10):** post-outcome ME has no RPE slope within outcome; matching on pre-cue ME gives the covariate result (0.24 → 0.04). |
 | NE's reward-history kernel "does not survive" ME + licks, but NE's rewarded RPE slope does. | The kernel pools outcomes: a slope of ≈ 0 on unrewarded trials and half on rewarded trials averages to a small, non-significant kernel (−0.07, p 0.10). Also, the same fit drives NE's current-reward weight negative (0.45 to −0.14), a sign of over-subtraction. |
 | The NE unrewarded change with ME was −0.06 (n.s.) on pair sessions and −0.14 (p 0.004) on the site rule. | Not traced (M-7 step 2). Different mice and sessions. It needs tracing before the result is quoted. |
 | Continuous residual DA–NE r is ≈ 0 after the task model, but trial response sizes co-vary at r 0.11–0.17. | Different quantities. The continuous residual averages over all time, most of it outside responses, and has a negative slow part. The trial measure is the residual inside outcome windows. A residual r by task epoch would connect them. |
@@ -138,6 +138,40 @@ where no outcome occurs.
 | The −0.2–0 s pre-outcome baseline flips NE's slopes negative. | Median RT is 0.16 s, so that window is on the cue response. Resolved in M-10 (d); not a contradiction. |
 
 ---
+
+### Baseline handling (agreed with Matt 2026-12-10)
+
+The three conventions are one model, post level = task terms + g × pre-cue level, with g fixed at 0 (raw), fixed at
+1 (subtracted) or estimated (pre-cue level as a covariate). For NE, g ≈ 0.2 trial to trial. "ME change" makes the
+same restriction on the covariate: equal and opposite weights on post-outcome and pre-cue ME.
+
+- **When it matters.** The conventions agree when the predictor is unrelated to the pre-cue level. Q_chosen, RPE
+  within outcome and reward history are fixed before the cue and are related to it, so there the conventions
+  disagree and statistics alone cannot choose (Lord's paradox). Subtraction is right if the pre-cue difference
+  would have persisted through the trial without an outcome; covariate adjustment is right if it would have faded,
+  and is biased toward too small a g by noise in the 1 s baseline. The estimated g reflects mostly fast
+  fluctuation, so it does not settle how long the slow, Q-related part persists.
+- **By case.**
+
+  | Case | Handling |
+  |---|---|
+  | Describing event-locked responses | subtract a short local baseline, clear of the ~0.3 s the zero-phase filter smears backwards |
+  | Continuous regression (M-3, M-6, M-9 kernels) | no subtraction; drift handled in the model |
+  | Outcome (rewarded or not) | conventions mostly agree; report subtracted, note raw |
+  | Q_chosen, RPE within outcome, reward history | report pre-cue level, post-outcome level and change; claim an outcome response only if the effect arises after the outcome |
+  | ME as a covariate | never as a difference alone: post-outcome level and pre-cue level as two terms |
+  | DA–NE trial-by-trial coupling of response size | subtracting two baselines that co-vary adds their covariance to the correlation; report pre-cue, post-outcome and change coupling separately (size of this in our data not yet checked) |
+
+- **Primary display** for anything involving Q, RPE or history: the slope over time on the unsubtracted signal, from
+  before the cue through the outcome, DA, NE and ME on the same axes. It works as a pre-trend check: flat until the
+  outcome and then moving justifies subtraction; already changing between cue and outcome means the claim has to be
+  about levels. Window statistics are reported as the pre / post / change triple.
+- **For co-authors.** Rachel's subtraction and Stefano's baseline regressor are the g = 1 and estimated-g versions
+  of the same model.
+- **Numbers behind this** (`docs/dane_ports/c1_ne_precue_check.md`): pre-cue and post-outcome ME correlate at
+  r ≈ 0.10–0.14 within session and outcome; ME change correlates +0.53 to +0.67 with the post-outcome part and −0.63
+  to −0.77 with the pre-cue part. Slopes on reward / RPE unrewarded / RPE rewarded: pre-cue ME +0.23 / −0.25 / −0.17,
+  post-outcome ME +0.92 / −0.03 / 0.00.
 
 ## 4. Proposed progression
 
@@ -409,9 +443,10 @@ Two limits of the data that no default removes: NE with usable ME is 9 mice, so 
 1. **The stage structure** (section 4) and the six entry points (section 8): agree, or change the cut.
 2. **E1–E4 before restructuring, or alongside it?** I recommend E1 and E2 first: they are small, they use
    existing tables, and their answer changes how stage 4 is written.
-3. **Baseline convention:** take the three-convention table to Rachel and Stefano as the proposal?
+3. **Baseline convention:** framework agreed 2026-12-10 (section 3, "Baseline handling"). Still open: taking it
+   to Rachel and Stefano.
 4. **RT:** "without RT" as primary with "with RT" beside it, in every stage-4 fit?
-5. **ME covariate:** level with a separate pre-cue term everywhere (this extends your 2026-12-10 decision for
+5. **ME covariate (agreed in principle 2026-12-10 as part of the baseline framework):** level with a separate pre-cue term everywhere (this extends your 2026-12-10 decision for
    `fip_15` to M-7 and M-8, and will change their numbers).
 6. **Primary window:** full 0–2 s, with early and late as the structured split; retire the data-driven and
    0.33–1.5 s windows.
