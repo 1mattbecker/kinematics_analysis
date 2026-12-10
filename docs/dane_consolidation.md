@@ -438,18 +438,23 @@ Two limits of the data that no default removes: NE with usable ME is 9 mice, so 
 
 ---
 
-## 10. Decisions needed from you
+## 10. Decisions (Matt, 2026-12-10)
 
-1. **The stage structure** (section 4) and the six entry points (section 8): agree, or change the cut.
-2. **E1–E4 before restructuring, or alongside it?** I recommend E1 and E2 first: they are small, they use
-   existing tables, and their answer changes how stage 4 is written.
-3. **Baseline convention:** framework agreed 2026-12-10 (section 3, "Baseline handling"). Still open: taking it
-   to Rachel and Stefano.
-4. **RT:** "without RT" as primary with "with RT" beside it, in every stage-4 fit?
-5. **ME covariate (agreed in principle 2026-12-10 as part of the baseline framework):** level with a separate pre-cue term everywhere (this extends your 2026-12-10 decision for
-   `fip_15` to M-7 and M-8, and will change their numbers).
-6. **Primary window:** full 0–2 s, with early and late as the structured split; retire the data-driven and
-   0.33–1.5 s windows.
-7. **Retirements:** decoding and transients to supporting; timing-detection to-dos, M-13 and further M-9
-   variants dropped.
-8. **Where M-12 belongs in the paper.**
+1. **Stage structure and the six entry points:** agreed.
+2. **E1, E2:** done (`docs/dane_ports/c1_ne_precue_check.md`).
+3. **Baseline:** framework agreed (section 3, "Baseline handling"). Discussion with Rachel and Stefano waits
+   until this work is complete.
+4. **RT:** agreed. "Without RT" primary, "with RT" beside it, in every stage-4 fit.
+5. **ME covariate:** agreed. Post-outcome level and pre-cue level as two terms.
+6. **Windows:** all windows are kept. Primary is 0–2 s with the early and late split; 0.33–1 s, 0.33–1.5 s and
+   the data-driven window stay as sensitivity. (This replaces "retire" in section 5.)
+7. **Supplement and retirements:** agreed, with the rule that interesting results and validations are kept as
+   supporting sections (decoding, transients, opposite hemisphere, effectors, cue zoom, held-out windows).
+   Dropped to-dos: timing-detection refinements, M-13, further M-9 variants.
+8. **M-12 (pre-cue state)** is its own result, not supplementary material. It gets its own entry point and
+   results document, written so it can be presented to the group.
+9. **Order of work:** the reorganization and the remaining analyses are completed first; discussion with
+   co-authors follows.
+
+The reorganization is run from the orchestrating session with parallel agents; rules in `code/dane/README.md`,
+status in `docs/dane_movement_plan.md`.
