@@ -6,6 +6,9 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 - `docs/dane_consolidation.md`: review of the movement and DA–NE coupling modules as a whole; five-stage order,
   shared defaults, reassessed to-dos, restructuring plan and a module mapping. Proposal only; no analysis code changed.
+- Checks E1 and E2 from that document (`docs/dane_ports/c1_ne_precue_check.py`, `.md`): where NE's within-outcome
+  RPE slope lives (pre-cue vs post-outcome level, three baseline conventions, ME as level and pre-cue term,
+  matching on pre-cue ME) and M-8's reward-history kernel by current outcome. A check script, not a module.
 
 ## 2026-12-10 — branch `remote/dane-movement`: M-10 step 2, M-12 follow-ups and the fip_15 port merged
 

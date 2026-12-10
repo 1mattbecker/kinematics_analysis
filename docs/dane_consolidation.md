@@ -276,9 +276,17 @@ Two limits of the data that no default removes: NE with usable ME is 9 mice, so 
   movement explains it" and "it is a pre-cue state difference", reconciles the covariate, kernel and matching
   results, and may explain the session-set discrepancy from M-7 step 2 (to be traced either way). Existing
   tables suffice.
+  **Done 2026-12-10** (`docs/dane_ports/c1_ne_precue_check.md`): ME after the outcome has no RPE slope within
+  outcome; its slope under subtraction is its pre-cue level. Matching on pre-cue ME reproduces the covariate
+  result (0.24 → 0.04), so the methods agree. After pre-cue ME, NE's unrewarded change (post − pre) is ≈ 0, while
+  its raw level keeps a slope of ~0.10 that is also present before the cue: a level difference, not an outcome
+  response. NE's rewarded slope is in the post-outcome level and no ME term changes it. The session-set
+  discrepancy is not yet traced.
 - **E2. The reward-history kernel by outcome.** Fit M-8's kernel separately on rewarded and unrewarded trials.
   If the pooled "NE loses its history dependence" is the average of "gone when unrewarded, halved when rewarded",
   the to-do marked important reduces to E1 and E3 and needs no separate explanation.
+  **Done 2026-12-10** (same report): confirmed. With ME + licks the sum of lags 1–6 goes −0.23 → −0.02 on
+  unrewarded trials and −0.34 → −0.14 (8/9 mice) on rewarded trials; pooled −0.27 → −0.07 as in M-8.
 - **E3. What NE's surviving rewarded slope is.** Two cheap tests: NE on no-response trials by Q (cue response
   with no outcome), and the late slope given the cue-response peak (the agreed matching to-do). This is the one
   NE expectation effect that survives movement, so what it is matters.
