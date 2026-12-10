@@ -2,6 +2,9 @@
 
 _Branch `remote/dane-movement` of `kinematics_analysis`. Drafted 2026-12-03, placed here 2026-12-04._
 
+> **2026-12-10:** a review of this work as a whole, with a proposed smaller set of analyses, is in
+> `docs/dane_consolidation.md` (branch `remote/dane-consolidation`; a proposal, not yet agreed).
+
 ## Where this work lives
 
 - **Here first, then migrate.** Modules are built on this branch under `code/dane/`, which mirrors

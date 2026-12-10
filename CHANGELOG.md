@@ -2,6 +2,11 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-10 — branch `remote/dane-consolidation`: scientific consolidation proposal
+
+- `docs/dane_consolidation.md`: review of the movement and DA–NE coupling modules as a whole; five-stage order,
+  shared defaults, reassessed to-dos, restructuring plan and a module mapping. Proposal only; no analysis code changed.
+
 ## 2026-12-10 — branch `remote/dane-movement`: M-10 step 2, M-12 follow-ups and the fip_15 port merged
 
 - M-10 step 2 (approved by Matt): ME matching, the pre-outcome baseline check and the time-resolved within-outcome
