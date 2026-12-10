@@ -20,9 +20,12 @@ Per trial and kept signal (DA latNAcc, NE PL, ME bottom floor_sd), on the 20 Hz 
   period are not mixed into the pre-choice samples).
 
 At every lag, per site x session, ``shared.task_model.fit_rpe_terms``'s design (M-7):
-``y ~ 1 + rewarded + RPE*rewarded + RPE*(1-rewarded) + rt + trial_frac`` on the trials with a
-value at that lag; ``rpe_rew`` / ``rpe_unrew`` are the within-outcome slopes. Without nuisance
-terms the model is the two within-outcome OLS slopes. A cell (site x session x lag) needs
+``y ~ 1 + rewarded + RPE*rewarded + RPE*(1-rewarded) + trial_frac`` on the trials with a
+value at that lag; ``rpe_rew`` / ``rpe_unrew`` are the within-outcome slopes. Default nuisance
+(Matt, 2026-12-10): ``trial_frac`` only, no ``rt`` (:data:`DEFAULT_NUIS`); also fitted without
+nuisance terms (the two within-outcome OLS slopes) and with M-7's ``rt + trial_frac`` (the
+first run), for comparison (:data:`NUIS_SETS`). :func:`trial_frac_terms` gives the evidence on
+``trial_frac`` (its relation to RPE within outcome and to the signal). A cell (site x session x lag) needs
 :data:`MIN_PER_OUTCOME` trials of each outcome with RPE SD >= :data:`MIN_RPE_SD`; lags with
 data on < :data:`MIN_COVERAGE` of a curve's trials are left out. session -> site -> mouse means; Wilcoxon over
 mice per lag, Benjamini-Hochberg over the lags of each curve, and a cluster sign-flip test
@@ -61,7 +64,7 @@ from shared import trial_table as s4
 from shared.selection import session_table_from_asset
 
 __all__ = ["trial_set", "read_grid", "lag_terms", "window_terms", "summarise_lags",
-           "summarise_windows", "cluster_signflip", "rt_terms", "run", "main"]
+           "summarise_windows", "cluster_signflip", "rt_terms", "trial_frac_terms", "run", "main"]
 
 # --------------------------------------------------------------------------------------
 # choices
@@ -77,9 +80,13 @@ LAGS_CUE = np.round(np.arange(-1.0, 3.0 + 1e-9, 1 / FS), 3)
 LAGS_CHOICE = np.round(np.arange(-2.0, 3.0 + 1e-9, 1 / FS), 3)
 ALIGNS = {"cue": LAGS_CUE, "choice": LAGS_CHOICE}
 ALIGN_LABEL = {"cue": "s from go cue", "choice": "s from choice lick (outcome)"}
-#: M-7's nuisance terms on the S-4 table (``rpe_coding.TABLE_NUISANCE``)
-NUISANCE = ["rt", "trial_frac"]
-NUIS_SETS = {"nuis": NUISANCE, "none": []}
+#: nuisance sets fitted at every lag. Default (Matt, 2026-12-10): no ``rt`` in the time course
+#: ("we were just looking at the time course"); ``trial_frac`` (position in the session) kept.
+#: ``rt_trial_frac`` is M-7's ``TABLE_NUISANCE`` (the first run of (d)), kept for comparison.
+NUIS_SETS = {"trial_frac": ["trial_frac"], "none": [], "rt_trial_frac": ["rt", "trial_frac"]}
+DEFAULT_NUIS = "trial_frac"
+NUISANCE = NUIS_SETS[DEFAULT_NUIS]
+NUIS_LABEL = {"trial_frac": "+ trial_frac", "none": "no nuisance", "rt_trial_frac": "+ rt, trial_frac"}
 #: trials of each outcome a site x session x lag cell needs, and their within-outcome RPE SD
 #: (step 1's MIN_RPE_SD); cells below either give NaN
 MIN_PER_OUTCOME = 10
@@ -236,12 +243,13 @@ def _cells(t, sg, grid):
                    precue=bl[:, 0])
 
 
-def _fit_columns(X, Y, rew, rpe, min_n=MIN_PER_OUTCOME, min_sd=MIN_RPE_SD):
+def _fit_columns(X, Y, rew, rpe, min_n=MIN_PER_OUTCOME, min_sd=MIN_RPE_SD, all_coef=False):
     """Per column of Y: OLS on the rows finite in that column; returns rpe_rew, rpe_unrew
-    (columns 2, 3 of X). Columns sharing a finite-row pattern are fit together. A pattern
-    needs ``min_n`` rows of each outcome with RPE SD >= ``min_sd`` in each."""
+    (columns 2, 3 of X), and with ``all_coef`` every coefficient (rows = columns of X).
+    Columns sharing a finite-row pattern are fit together. A pattern needs ``min_n`` rows of
+    each outcome with RPE SD >= ``min_sd`` in each."""
     F = np.isfinite(Y)
-    out = np.full((2, Y.shape[1]), np.nan)
+    out = np.full((X.shape[1], Y.shape[1]), np.nan)
     pats, inv = np.unique(F.T, axis=0, return_inverse=True)
     for k, pat in enumerate(pats):
         if (pat & rew).sum() < min_n or (pat & ~rew).sum() < min_n:
@@ -253,8 +261,8 @@ def _fit_columns(X, Y, rew, rpe, min_n=MIN_PER_OUTCOME, min_sd=MIN_RPE_SD):
         if np.linalg.matrix_rank(Xp) < X.shape[1]:
             continue
         b, *_ = np.linalg.lstsq(Xp, Y[pat][:, cols], rcond=None)
-        out[0, cols], out[1, cols] = b[2], b[3]
-    return out
+        out[:, cols] = b
+    return out if all_coef else out[2:4]
 
 
 def _design(cov, nuis):
@@ -300,13 +308,15 @@ def window_terms(cells):
                                  for al, (a, b) in ALL_WINDOWS.values()] + [c["precue"]])
         for sub, (nk, nuis) in product(RT_SUBSETS, NUIS_SETS.items()):
             m = rt > RT_SUBSETS[sub] if sub != "all" else np.ones(len(rt), bool)
-            b = _fit_columns(_design(c["cov"], nuis)[m], W[m], rew[m], c["cov"][RPE_COL].to_numpy(float)[m])
+            b = _fit_columns(_design(c["cov"], nuis)[m], W[m], rew[m], c["cov"][RPE_COL].to_numpy(float)[m],
+                             all_coef=True)
+            tf = b[4 + nuis.index("trial_frac")] if "trial_frac" in nuis else np.full(W.shape[1], np.nan)
             for j, w in enumerate(list(ALL_WINDOWS) + ["precue_level"]):
                 f = np.isfinite(W[m][:, j])
                 rows.append(dict(region=c["region"], site=c["site"], subject=c["subject"],
                                  ses_idx=c["ses_idx"], subset=sub, nuis=nk, window=w,
                                  n_rew=int((f & rew[m]).sum()), n_unrew=int((f & ~rew[m]).sum()),
-                                 rpe_rew=b[0, j], rpe_unrew=b[1, j]))
+                                 rpe_rew=b[2, j], rpe_unrew=b[3, j], coef_trial_frac=tf[j]))
     return pd.DataFrame(rows)
 
 
@@ -481,6 +491,41 @@ def rt_terms(t):
     return pd.DataFrame(summ), mouse.reset_index(), by_bin, frac
 
 
+def trial_frac_terms(t, wt, sg):
+    """Is ``trial_frac`` a nuisance for the within-outcome RPE slope? A confounder must relate
+    to both: (i) RPE vs trial_frac within outcome (per site x session Spearman over the cell's
+    trials, session -> site -> mouse; per region, since the cells differ); (ii) the signal vs
+    trial_frac given outcome and RPE (the ``trial_frac`` coefficient of the default window fit,
+    all trials, session -> site -> mouse). Returns ``(rho, coef)`` summaries."""
+    rows = []
+    tt = t.set_index(["ses_idx", "trial"])
+    for (reg, site, subj, ses), g in sg.groupby(["region", "site", "subject", "ses_idx"]):
+        cov = tt.loc[list(zip(g["ses_idx"], g["trial"])), ["rewarded", RPE_COL, "trial_frac"]]
+        for o in (False, True):
+            h = cov[cov["rewarded"] == o]
+            if len(h) >= MIN_PER_OUTCOME:
+                rows.append(dict(region=reg, site=site, subject=subj, ses_idx=ses, outcome=OUTCOMES[o],
+                                 rho=stats.spearmanr(h[RPE_COL], h["trial_frac"])[0]))
+    d = pd.DataFrame(rows)
+    mouse = d.groupby(["region", "outcome", "subject", "site"])["rho"].mean().groupby(
+        level=["region", "outcome", "subject"]).mean()
+    rho = []
+    for k, g in mouse.groupby(level=["region", "outcome"]):
+        m, p, n = st.wilcoxon_animals(g.to_numpy(float))
+        rho.append(dict(region=k[0], outcome=k[1], mean_rho=m, p=p, n_mice=n,
+                        n_positive=int((g > 0).sum()), sd_rho_sessions=float(
+                            d[(d.region == k[0]) & (d.outcome == k[1])]["rho"].std())))
+    w = wt[(wt.subset == "all") & (wt.nuis == DEFAULT_NUIS)]
+    cm = (w.groupby(["region", "window", "subject", "site"])["coef_trial_frac"].mean()
+          .groupby(level=["region", "window", "subject"]).mean())
+    coef = []
+    for k, g in cm.groupby(level=["region", "window"]):
+        m, p, n = st.wilcoxon_animals(g.to_numpy(float))
+        coef.append(dict(region=k[0], window=k[1], mean_coef=m, p=p, n_mice=n,
+                         n_positive=int((g > 0).sum())))
+    return pd.DataFrame(rho), pd.DataFrame(coef)
+
+
 # --------------------------------------------------------------------------------------
 # plots
 # --------------------------------------------------------------------------------------
@@ -552,13 +597,14 @@ def fig_slopes(curves, lagtab, clus, med_rt, out, subset="all"):
             ax = axes[i, j]
             lags = ALIGNS[align]
             sub = subset if align == "choice" else "all"
-            for nk, ls in (("nuis", "-"), ("none", "--")):
+            for nk, ls in ((DEFAULT_NUIS, "-"), ("none", "--"), ("rt_trial_frac", ":")):
                 g = lagtab[(lagtab.region == reg) & (lagtab["align"] == align) & (lagtab.subset == sub)
                            & (lagtab.nuis == nk) & (lagtab.outcome == OUTCOMES[o])]
                 m, s = g["mean"].to_numpy(), g["sem"].to_numpy()
-                ax.plot(lags, m, ls, color=REGION_COLOR[reg], lw=1.5 if nk == "nuis" else 1,
-                        label="+ rt, trial_frac" if nk == "nuis" else "no nuisance")
-                if nk == "nuis":
+                ax.plot(lags, m, ls, color=REGION_COLOR[reg] if nk != "rt_trial_frac" else "0.35",
+                        lw=1.5 if nk == DEFAULT_NUIS else 1,
+                        label=NUIS_LABEL[nk] + (" (default)" if nk == DEFAULT_NUIS else ""))
+                if nk == DEFAULT_NUIS:
                     ax.fill_between(lags, m - s, m + s, color=REGION_COLOR[reg], alpha=0.25, lw=0)
                     nm = int(g["n_mice"].max())
             _marks(ax, align, med_rt)
@@ -566,7 +612,7 @@ def fig_slopes(curves, lagtab, clus, med_rt, out, subset="all"):
                 ax.set_xlim(-1.0, 3.05)
             lo, hi = ax.get_ylim()
             top = hi + 0.08 * (hi - lo)
-            _sig_bars(ax, lagtab, clus, (reg, align, sub, "nuis", OUTCOMES[o]), lags, top)
+            _sig_bars(ax, lagtab, clus, (reg, align, sub, DEFAULT_NUIS, OUTCOMES[o]), lags, top)
             ax.set_ylim(lo, hi + 0.15 * (hi - lo))
             ax.set_title(f"{REGION_LABEL[reg]}, {OUTCOMES[o]}, {align} (n={nm} mice)", fontsize=9)
             ax.set_xlabel(ALIGN_LABEL[align], fontsize=8)
@@ -575,7 +621,7 @@ def fig_slopes(curves, lagtab, clus, med_rt, out, subset="all"):
     axes[0, 0].legend(frameon=False, fontsize=7, loc="lower right")
     lab = "" if subset == "all" else f" — choice alignment on trials with {subset.replace('rt', 'RT ')} s"
     fig.suptitle("Within-outcome RPE slope per lag (pre-cue baseline), session → site → mouse, mean ± SEM; "
-                 f"black ticks: Wilcoxon over mice, BH q < 0.05; orange: cluster sign-flip p < 0.05 (both + nuisance); "
+                 f"black ticks: Wilcoxon over mice, BH q < 0.05; orange: cluster sign-flip p < 0.05 (both {NUIS_LABEL[DEFAULT_NUIS]}); "
                  f"lags with data on < {MIN_COVERAGE:.0%} of trials omitted" + lab, fontsize=9)
     fig.tight_layout()
     fig.savefig(out, dpi=130)
@@ -590,7 +636,7 @@ def fig_rt_subsets(curves, frac_lag, out):
         for j, o in enumerate((False, True)):
             ax = axes[i, j]
             for sub in RT_SUBSETS:
-                subj, A = curves[(reg, "choice", sub, "nuis", o)]
+                subj, A = curves[(reg, "choice", sub, DEFAULT_NUIS, o)]
                 m = np.nanmean(A, 0)
                 s = np.nanstd(A, 0, ddof=1) / np.sqrt(np.isfinite(A).sum(0))
                 nm = int(np.nanmax(np.isfinite(A).sum(0)))
@@ -601,7 +647,7 @@ def fig_rt_subsets(curves, frac_lag, out):
             ax.set_title(f"{REGION_LABEL[reg]}, {OUTCOMES[o]}", fontsize=9)
             ax.legend(frameon=False, fontsize=6)
             _style(ax)
-        axes[i, 0].set_ylabel("RPE slope (+ rt, trial_frac)")
+        axes[i, 0].set_ylabel(f"RPE slope ({NUIS_LABEL[DEFAULT_NUIS]})")
     for j, o in enumerate((False, True)):
         ax = axes[-1, j]
         for sub in RT_SUBSETS:
@@ -649,7 +695,7 @@ def fig_rt(t, rt_mouse, by_bin, out):
 
 
 def fig_windows(wmice, wsumm, out, subset="all"):
-    """Key windows (go-cue and choice alignment): per-mouse slopes (+ nuisance)."""
+    """Key windows (go-cue and choice alignment): per-mouse slopes (default nuisance set)."""
     groups = [list(CUE_WINDOWS), list(KEY_WINDOWS)]
     lab = {"cue_0_0.2": "cue\n0–0.2", "cue_0.5_1": "cue\n0.5–1", "cue_1_2": "cue\n1–2",
            "pre_-0.5_-0.2": "ch\n−0.5–−0.2", "pre_-0.2_0": "ch\n−0.2–0", "post_0_0.5": "ch\n0–0.5",
@@ -658,9 +704,9 @@ def fig_windows(wmice, wsumm, out, subset="all"):
     for i, o in enumerate(("unrewarded", "rewarded")):
         for j, reg in enumerate(REGIONS):
             ax = axes[i, j]
-            sel = (wmice.region == reg) & (wmice.subset == subset) & (wmice.nuis == "nuis") & (wmice.outcome == o)
+            sel = (wmice.region == reg) & (wmice.subset == subset) & (wmice.nuis == DEFAULT_NUIS) & (wmice.outcome == o)
             g = wmice[sel].pivot(index="subject", columns="window", values="slope")
-            sm = wsumm[(wsumm.region == reg) & (wsumm.subset == subset) & (wsumm.nuis == "nuis")
+            sm = wsumm[(wsumm.region == reg) & (wsumm.subset == subset) & (wsumm.nuis == DEFAULT_NUIS)
                        & (wsumm.outcome == o)].set_index("window")
             x0 = 0
             ticks, labels = [], []
@@ -680,7 +726,7 @@ def fig_windows(wmice, wsumm, out, subset="all"):
             ax.set_xticks(ticks, labels, fontsize=7)
             ax.set_title(f"{REGION_LABEL[reg]}, {o} (n={len(g)} mice)", fontsize=9)
             _style(ax)
-        axes[i, 0].set_ylabel("RPE slope (+ rt, trial_frac)")
+        axes[i, 0].set_ylabel(f"RPE slope ({NUIS_LABEL[DEFAULT_NUIS]})")
     fig.suptitle(f"Within-outcome RPE slope of window means (pre-cue baseline), {subset} trials; left: s from go "
                  "cue, right: s from choice lick (NaN before the go cue); grey: mice; mean ± SEM; Wilcoxon over mice",
                  fontsize=9)
@@ -711,6 +757,7 @@ def run(table_dir=TABLE_DIR, data_dir=DATA_DIR, me_root=ME_ROOT, out_dir=OUT_DIR
     wsumm, wdiff, wmice = summarise_windows(wt)
     tt = tercile_traces(cells)
     rt_summ, rt_mouse, rt_bin, rt_frac = rt_terms(t)
+    tf_rho, tf_coef = trial_frac_terms(t, wt, sg)
     # coverage per lag, NE PL cells (choice alignment)
     frac_lag = {}
     for sub, thr in RT_SUBSETS.items():
@@ -726,7 +773,8 @@ def run(table_dir=TABLE_DIR, data_dir=DATA_DIR, me_root=ME_ROOT, out_dir=OUT_DIR
             frac_lag[(sub, o)] = num / max(den, 1)
     return dict(t=t, sg=sg, log=log, chk=chk, lag_terms=pd.DataFrame(lt), curves=curves, lagtab=lagtab,
                 clus=clus, wt=wt, wsumm=wsumm, wdiff=wdiff, wmice=wmice, tt=tt, rt_summ=rt_summ,
-                rt_mouse=rt_mouse, rt_bin=rt_bin, rt_frac=rt_frac, frac_lag=frac_lag)
+                rt_mouse=rt_mouse, rt_bin=rt_bin, rt_frac=rt_frac, frac_lag=frac_lag,
+                tf_rho=tf_rho, tf_coef=tf_coef)
 
 
 def counts_table(res):
@@ -734,7 +782,7 @@ def counts_table(res):
     key windows)."""
     wt = res["wt"]
     rows = []
-    for (reg, sub), g in wt[wt.nuis == "nuis"].groupby(["region", "subset"]):
+    for (reg, sub), g in wt[wt.nuis == DEFAULT_NUIS].groupby(["region", "subset"]):
         for o in (False, True):
             term = TERM_OF[o]
             for w in ALL_WINDOWS:
@@ -763,10 +811,12 @@ def main(table_dir=TABLE_DIR, data_dir=DATA_DIR, me_root=ME_ROOT, out_dir=OUT_DI
     res["rt_summ"].to_csv(f"{out_dir}/rt_rpe_slope.csv", index=False)
     res["rt_bin"].to_csv(f"{out_dir}/rt_by_rpe_bin.csv", index=False)
     res["rt_frac"].to_csv(f"{out_dir}/rt_fraction_slow.csv", index=False)
+    res["tf_rho"].to_csv(f"{out_dir}/trial_frac_vs_rpe.csv", index=False)
+    res["tf_coef"].to_csv(f"{out_dir}/trial_frac_coef.csv", index=False)
     counts = counts_table(res)
     counts.to_csv(f"{out_dir}/counts.csv", index=False)
     with open(f"{out_dir}/settings.txt", "w") as f:
-        f.write(f"table_dir={table_dir}\nnuisance={NUISANCE}\nMIN_PER_OUTCOME={MIN_PER_OUTCOME}\n"
+        f.write(f"table_dir={table_dir}\ndefault_nuisance={DEFAULT_NUIS}: {NUISANCE}\nnuisance_sets={NUIS_SETS}\nMIN_PER_OUTCOME={MIN_PER_OUTCOME}\n"
                 f"RT_SUBSETS={RT_SUBSETS}\nKEY_WINDOWS={KEY_WINDOWS}\nCUE_WINDOWS={CUE_WINDOWS}\nMIN_RPE_SD={MIN_RPE_SD}\nMIN_COVERAGE={MIN_COVERAGE}\nCLUSTER_P={CLUSTER_P}\nN_FLIPS={N_FLIPS}\n")
     med_rt = float(res["t"]["rt"].median())
     fig_traces(res["tt"], med_rt, f"{out_dir}/m10s2d_a_traces_by_rpe.png")
