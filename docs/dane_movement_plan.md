@@ -16,7 +16,7 @@ Rules: `code/dane/README.md`, "Layout after the 2026-12 reorganization". One bra
 | R-1 `signals_overview` | stage 1 | merged 2026-12-11; exact equivalence with M-1, M-2, fip_15 traces, M-16. Open: instructed-bout baseline contains the go cue on 38% of trials and auto-water trials are in the instructed split (both inherited from M-2; to change under the new default); independent check pending |
 | R-2 `signal_relations` | stage 2 | started 2026-12-10 |
 | R-3 `encoding_model` | stage 3 | started 2026-12-10 |
-| R-4 `outcome_coding` | stage 4; adds the unsubtracted slope time course, the pair-set vs site-rule trace, E3 | started 2026-12-10 |
+| R-4 `outcome_coding` | stage 4; adds the unsubtracted slope time course, the pair-set vs site-rule trace, E3 | merged 2026-12-11; 28 of 30 comparisons within 1e-10, the other 2 are stale stored M-10 CSVs against the old code run live. Open: colours from `shared/style`; slow-RT time course also cue-aligned; independent check pending |
 | R-5 `trial_coupling` | stage 5; adds pre-cue / post-outcome / change coupling | started 2026-12-10 |
 | R-6 `precue_state` | stage 6, its own result; adds the previous-trial carry-over check | started 2026-12-10 |
 | R-7 retirement | old modules to `analysis/legacy/`, step reports to `docs/dane_ports/archive/`, final run of all six | after R-1 to R-6 |
