@@ -151,8 +151,13 @@ centre):
   (85 %); the tail removed from the level leaves −0.03 (unrewarded, n.s.) and −0.05 (rewarded, 2/15, p 0.003).
   Lags in trials plus elapsed time do less (−0.22). A small Q dependence after a reward remains (raw +0.10).
 - **NE: there is little to explain.** The pre-cue slope is weak (−0.11, p 0.10) and NE has no tail; the tail
-  covariate moves it to −0.05 (n.s.). Lags plus elapsed time make it *more* negative (−0.22, 0/9): that
-  covariate set is collinear with RPE and should not be read as a control here.
+  covariate moves it to −0.05 (n.s.). Lags plus elapsed time make it *more* negative (−0.22, 0/9).
+- **Why the lags are a weaker control than the tail, for every signal.** On unrewarded trials RPE = −Q_chosen, and
+  Q_chosen is close to a weighted sum of the lags R1–R6, so lags and RPE are strongly collinear for DA, NE and ME
+  alike. With collinear covariates the RPE slope can move either way (DA towards zero, NE away from it) without
+  saying anything about carry-over. The held-out tail is fitted on other sessions and on time since each outcome,
+  so it is less collinear with RPE within a session; it is the primary covariate for all three signals, and the
+  lags column is shown for comparison only.
 - **ME: yes.** −0.205 → −0.037 with the tail, 0.000 with the tail removed from the level.
 - What else: the tail is fitted on reward times, and Q is built from rewards; any signal that tracks recent
   rewards would be "explained" by the tail. The test separates seconds from trials (section 3), not reward
@@ -272,8 +277,9 @@ New in the default (no old value): ME as a signal in the impulse, streak and tai
   dependence it is meant to test. Matters: yes, a within-session fit would overstate the answer.
 - **Tail at the response window** = the impulse prediction at the window centre (outcome + 1 s for 0–2 s),
   using only outcomes before the current go cue. Alternative: integrate over the window. Small.
-- **"Lags + elapsed"** = R1–R6 plus log seconds since the last response and since the last reward. For NE it
-  makes the slope more negative; I report it but do not read it as a control there.
+- **"Lags + elapsed"** = R1–R6 plus log seconds since the last response and since the last reward. Collinear with
+  RPE for every signal (Q is close to a weighted sum of the lags), so it is shown for comparison, not read as a
+  control, for DA, NE and ME alike.
 - **Fixed-τ sensitivity** uses one exponential per outcome type (3 regressors) at τ 3, 6.6, 12, 20 s. The
   answer depends on τ (section 6); the free held-out tail is the primary covariate.
 - **Rows**: section 5 compares covariate sets on the 110,461 trials (−1.2 %) with every covariate (the first

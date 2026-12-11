@@ -15,10 +15,10 @@ Rules: `code/dane/README.md`, "Layout after the 2026-12 reorganization". One bra
 | R-0 `shared` | `trial_model`, `matching`, `movement_kernel`, mask and basis in `task_model` | merged 2026-12-10; 71 of 71 comparisons with the old code within 1e-10 (`docs/dane_reorg/equiv_shared.csv`) |
 | R-1 `signals_overview` | stage 1 | merged 2026-12-11; exact equivalence with M-1, M-2, fip_15 traces, M-16. Open: instructed-bout baseline contains the go cue on 38% of trials and auto-water trials are in the instructed split (both inherited from M-2; to change under the new default); independent check pending |
 | R-2 `signal_relations` | stage 2 | merged 2026-12-11; 444 of 446 columns within 1e-10 (2 are a float32 null stored as text). New: outside lick bouts DA–NE r is 0.03 (n.s.), NE–ME 0.46. Independent check pending |
-| R-3 `encoding_model` | stage 3 | started 2026-12-10 |
+| R-3 `encoding_model` | stage 3 | started 2026-12-10; stopped 2026-12-11 by the account spend limit, to resume after it resets |
 | R-4 `outcome_coding` | stage 4; adds the unsubtracted slope time course, the pair-set vs site-rule trace, E3 | merged 2026-12-11; 28 of 30 comparisons within 1e-10, the other 2 are stale stored M-10 CSVs against the old code run live. Open: colours from `shared/style`; slow-RT time course also cue-aligned; independent check pending |
 | R-5 `trial_coupling` | stage 5; adds pre-cue / post-outcome / change coupling | merged 2026-12-11; 210 of 210 columns within 1e-10. At 0–2 s about two thirds of the change coupling involves the pre-cue levels; at 0.33–1 s it is in the responses. Open: output folder nested twice; independent check pending |
-| R-6 `precue_state` | stage 6, its own result; adds the previous-trial carry-over check | started 2026-12-10 |
+| R-6 `precue_state` | stage 6, its own result; adds the previous-trial carry-over check | merged 2026-12-11 (104/104; carry-over: the outcome tail in seconds takes DA's pre-cue RPE slope from −0.52 to −0.08, ME's from −0.21 to −0.04; NE has no tail; open: main file 3,305 lines, check pending) |
 | R-7 retirement | old modules to `analysis/legacy/`, step reports to `docs/dane_ports/archive/`, final run of all six | after R-1 to R-6 |
 
 ## Where this work lives
