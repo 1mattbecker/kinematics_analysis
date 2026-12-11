@@ -88,12 +88,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from scipy import signal as sps
-from scipy.ndimage import gaussian_filter1d
 
 from shared import config as cfg
 from shared import fip_sessions as fsn
 from shared import motion_energy as mem
 from shared import movement_kernel as mk
+from shared import movement_traces as mtr
 from shared import signal as su
 from shared import stats as st
 from shared import style as sty
@@ -224,9 +224,9 @@ LEGACY = {"M-3": LEGACY_M3, "M-6": LEGACY_M6, "M-9": LEGACY_M9, "M-14": LEGACY_M
 REGIONS = list(cfg.REGION_ORDER)
 SIG_LABEL = {"PL": "NE (PL)", "latNAcc": "DA (latNAcc)", "medNAcc": "DA (medNAcc)"}
 BLOCK_LABEL = {"E": "task events", "L": "licks", "M": "ME", "V": "RPE"}
-BLOCK_COLOR = {"E": "#56B4E9", "L": "#009E73", "M": "#CC79A7", "V": "#E69F00", "I": "0.5"}
+BLOCK_COLOR = {"E": "#56B4E9", "L": "#009E73", "M": "0.25", "V": "#E69F00", "I": "0.5"}
 EVENT_COLOR = {"go cue": "#56B4E9", "rewarded outcome": "#E69F00", "unrewarded outcome": "0.55",
-               "lick": "#009E73", "ME": "#CC79A7"}
+               "lick": "#009E73", "ME": "0.25"}   # ME dark grey, as stage 1
 NULL_COLOR = "#9b9b9b"
 NEUTRAL = "#666666"
 REGION_COLOR = dict(sty.region_color)
@@ -263,9 +263,7 @@ def select(settings: Settings, data_dir: str = DATA_DIR, me_root: str = ME_ROOT,
         table = table[table["subject_id"].astype(str).isin([str(s) for s in subjects])]
     me_ok = set(mem.me_sessions(me_root, settings.camera))
     side_ok = set(mem.me_sessions(me_root, settings.side_camera))
-    idx = mem.load_me_index(me_root)
-    wpad_ok = set(idx[(idx["camera"] == settings.side_camera) & (idx["status"] == "ok")
-                      & idx["rois"].fillna("").str.contains("whiskerpad_box")]["ses_idx"])
+    wpad_ok = mtr.usable_sessions(me_root)["wpad"]
     _n(log, "session table", table)
     _n(log, "  with usable bottom-camera ME", table[table["ses_idx"].isin(me_ok)])
     _n(log, "  with usable side camera", table[table["ses_idx"].isin(side_ok)])
@@ -1059,35 +1057,25 @@ def effector_job(i: int) -> dict:
     settings: Settings = _G["settings"]
     chans = _G["eff_chans"][rec["ses_idx"]]
     fs, n = settings.fs, rec["n"]
-    raw = {"bottom": rec["me_raw"], "side": rec["side_raw"], "wpad": rec["wpad_raw"]}
-    finite = np.all([np.isfinite(v) for v in raw.values()], axis=0)
-    i0, i1 = int(np.argmax(finite)), n - int(np.argmax(finite[::-1]))
-    sl = slice(i0, i1)
-    tr = {}
-    for name, r in raw.items():
-        r = np.asarray(r[sl], float).copy()
-        bad = ~np.isfinite(r)
-        if bad.any():
-            r[bad] = np.interp(np.flatnonzero(bad), np.flatnonzero(~bad), r[~bad])
-        tr[name] = mem.normalise_me(r, settings.me_norm).astype(np.float32).astype(float)
     t = np.sort(np.asarray(rec["licks"], float))
     if settings.eff_lick_refractory_s is not None:
         forced = s4.choice_licks(t, s4.trial_flags(rec["trials"])["choice_time"].to_numpy())
         t = t[s4.refractory_mask(t, settings.eff_lick_refractory_s, keep=forced)]
-    k = np.floor((t - rec["t0"]) * fs + 0.5).astype(np.int64)
-    k = k[(k >= 0) & (k < n)]
-    rate = gaussian_filter1d(np.bincount(k, minlength=n).astype(float) * fs, settings.eff_lick_sigma_s * fs,
-                             mode="constant")
-    tr["lick"] = rate[sl].astype(np.float32).astype(float)
+    # shared.movement_traces' span, fill and scale (M-14's _extract), on this module's record
+    shim = dict(ses_idx=rec["ses_idx"], subject_id=rec["subject"], n=n, t0=rec["t0"], fs=rec["fs"], z=rec["z"],
+                channels=list(chans), trials=rec["trials"], licks=t,
+                me_raw_grid={"bottom": rec["me_raw"], "side": rec["side_raw"], "wpad": rec["wpad_raw"]})
+    sp = mtr.traces_on_span(shim, EFF_TRACES, settings.me_norm, settings.eff_lick_sigma_s, float32=True)
+    tr = {k: np.asarray(sp[k], float) for k in EFF_TRACES}
     blocks = [tm.lagged_columns(su.zscore(tr[a]), fs, settings.eff_lags_s) for a in EFF_TRACES]
     models = eff_models(blocks[0].shape[1])
     rows = []
     for ch in chans:
-        y = np.asarray(rec["z"][ch], float)[sl].astype(np.float32).astype(float)
+        y = np.asarray(sp["z"][ch], float)
         r2 = eff_cv_r2_models(y - y.mean(), blocks, models, settings.n_folds, settings.eff_ridge)
         row = dict(ses_idx=rec["ses_idx"], subject_id=rec["subject"], channel=ch, region=cfg.region_of(ch),
-                   site=cfg.site_id(rec["subject"], ch), n_used=i1 - i0, n_grid=n,
-                   n_internal_nan=int((~finite[sl]).sum()), **{f"R2_{k}": v for k, v in r2.items()})
+                   site=cfg.site_id(rec["subject"], ch), n_used=sp["n_used"], n_grid=n,
+                   n_internal_nan=sp["n_internal_nan"], **{f"R2_{k}": v for k, v in r2.items()})
         for a in EFF_TRACES:
             row[f"unique_{a}"] = r2["all"] - r2[f"all-{a}"]
         rows.append(row)
@@ -1549,8 +1537,9 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
         t = time.time()
         eff_ok = sel["eff_ok"]
         slog = []
-        _, _, eff_chans = select_sites_with_me(sel["table"], eff_ok, None, settings.sites_min, need_me=True,
-                                               regions=REGIONS, log=slog)
+        _, _, eff_chans = mtr.effector_selection(sel["table"], {"bottom": sel["me_ok"], "side": sel["side_ok"],
+                                                                 "wpad": eff_ok}, regions=REGIONS,
+                                                 min_sessions=settings.sites_min, log=slog)
         erecs = [r for r in recs if r["ses_idx"] in eff_chans and r["side_raw"] is not None
                  and r["wpad_raw"] is not None]
         want = set(eff_chans) if sessions is None else set(eff_chans) & set(sessions)

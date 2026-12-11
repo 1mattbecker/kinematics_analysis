@@ -31,6 +31,7 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "1")          # one BLAS thread per process (shared machine)
 
 import argparse  # noqa: E402
+import importlib.util  # noqa: E402
 import sys
 import time
 import warnings
@@ -320,6 +321,96 @@ def part_b(n_jobs, n_ses=4):
     compare_frames(f"M-6 run now ({len(ses)} sessions): increments, nulls, Δr split", o, cs, ["session"],
                    [c for c in o if c not in ("subject", "session")])
     print(f"   {time.time() - t:.0f} s", flush=True)
+    part_b_m9(n_jobs, n_ses)
+    part_b_m14(n_jobs, n_ses)
+
+
+def part_b_m9(n_jobs, n_ses=4):
+    """M-9 step 1 (``_session_job``), step 2 and step 3 (``session_job`` with their globals) run now."""
+    import multiprocessing as mp  # noqa: F401
+    from analysis import iti_kernel_prediction as ik
+    from analysis import iti_kernel_step2 as k2
+    from analysis import iti_kernel_step3 as k3
+    from shared.motion_energy import me_sessions
+    from shared.selection import session_table_from_asset
+    from shared.sites import select_sites_with_me
+    t = time.time()
+    print("B. M-9 steps 1-3 run now on a few sessions", flush=True)
+    table = session_table_from_asset(em.DATA_DIR)
+    me_ok = me_sessions(em.ME_ROOT, "BottomCamera")
+    _, load_rows, chans = select_sites_with_me(table, me_ok, need_me=True, regions=ik.REGIONS, log=[])
+    both = set(me_ok) & set(me_sessions(em.ME_ROOT, k2.SIDE))
+    _, _, side_chans = select_sites_with_me(table, both, need_me=True, regions=ik.REGIONS, log=[])
+    side_list = sorted(side_chans)
+    ses = sorted(set(side_list[::50][:n_ses - 1]) | {sorted(chans)[7]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        recs = [ik._read((load_rows[load_rows["ses_idx"] == s], em.DATA_DIR, em.ME_ROOT, chans[s])) for s in ses]
+        old1 = [ik._session_job(r) for r in recs]
+        k2.RECS, k2.SIDE_OK = recs, set(side_chans)
+        k2.PROJ = k2.projections(recs, em.DATA_DIR, [])[0]
+        k2.LICK_KEEP_CHOICE = False
+        old2 = [k2.session_job((i, list(k2.KERNELS), 0)) for i in range(len(recs))]
+        k2.KERNELS.update(k3.STEP3_KERNELS)
+        k2.LICK_KEEP_CHOICE = True
+        old3 = [k2.session_job((i, list(k3.STEP3_KERNELS), 0)) for i in range(len(recs))]
+    new = em.run(em.LEGACY_M9, sections=["kernel"], sessions=ses, n_jobs=n_jobs, cache_dir=CACHE, verbose=False)
+    f = new["kernel_fits"]
+    kern = new["kernels_between_trial_sessions"]
+    o = pd.DataFrame([r for x in old1 for r in x["rows"]]).rename(columns={"iti_s": "fit_s", "r2_iti_cv": "r2_fit_cv"})
+    cols = ["fit_s", "outcome_s", "r2_iti_in", "r2_fit_cv", "r2_transfer", "r2_transfer_shape", "offset_outcome",
+            "r2_outcome_cv"]
+    compare_frames(f"M-9 step 1 run now ({len(ses)} sessions): fits", o, f[f["variant"] == "raw_me_lickfree"],
+                   ["session", "channel"], cols)
+    ok = pd.DataFrame([k for x in old1 for k in x["kernels"]])
+    compare_arrays(f"M-9 step 1 run now ({len(ses)} sessions): kernels", ok, kern[kern["variant"] == "raw_me_lickfree"],
+                   ["session", "channel"], "weight", "me")
+    cols = ["fit_s", "r2_fit_in", "r2_fit_cv", "r2_iti_in", "r2_transfer", "r2_transfer_shape", "offset_outcome",
+            "r2_outcome_cv"]
+    new_name = {v: k for k, v in em.OLD_KERNEL_NAME.items()}
+    side_new = {"side_me_lickfree", "wpad_me_lickfree", "side_me_lick_iti"}
+    rpe_ses = set(f.loc[f["variant"] == "me_lick_iti", "session"])
+    for step, old in (("step 2", old2), ("step 3", old3)):
+        of = pd.DataFrame([r for x in old for r in x["fits"]])
+        ok = pd.DataFrame([r for x in old for r in x["kernels"]])
+        for v, g in of.groupby("variant", sort=False):
+            nv = new_name[v]
+            ng = f[f["variant"] == (nv + "@side_set" if nv in side_new else nv)]
+            gk = kern[kern["variant"] == nv]
+            if v == "raw_bottom":
+                ng, gk = ng[ng["session"].isin(rpe_ses)], gk[gk["session"].isin(rpe_ses)]
+            compare_frames(f"M-9 {step} run now ({len(ses)} sessions): fits {v}", g, ng, ["session", "channel"], cols)
+            for part in ("me", "lick"):
+                compare_arrays(f"M-9 {step} run now ({len(ses)} sessions): kernels {v}, {part}",
+                               ok[ok["variant"] == v], gk, ["session", "channel"], part, part)
+    print(f"   {time.time() - t:.0f} s", flush=True)
+
+
+def part_b_m14(n_jobs, n_ses=4):
+    """M-14 section 3 run now (its ``_extract`` into this script's cache folder, then ``_analyse``)."""
+    t = time.time()
+    print("B. M-14 section 3 run now on a few sessions", flush=True)
+    spec = importlib.util.spec_from_file_location("m14", os.path.join(HERE, "..", "dane_ports", "m14_effectors_raw.py"))
+    m14 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m14)
+    m14.CACHE = os.path.join(os.path.dirname(CACHE), "m14_cache")      # never the old module's folder
+    os.makedirs(m14.CACHE, exist_ok=True)
+    _, load_rows, chans = m14.selection([])
+    ses = sorted(chans)[::55][:n_ses]
+    regions = {ch: em.cfg.region_of(ch) for chs in chans.values() for ch in chs}
+    rows = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for s in ses:
+            m14._extract(load_rows[load_rows["ses_idx"] == s])
+            d = m14.load_cache([s])[0]
+            rows += m14._analyse((d, [c for c in chans[s] if c in d["z"]], regions))[4]
+    old = pd.DataFrame(rows)
+    new = em.run(em.LEGACY_M14, sections=["effectors"], sessions=ses, n_jobs=n_jobs, cache_dir=CACHE, verbose=False)
+    cols = [c for c in old if c.startswith(("R2_", "unique_"))]
+    compare_frames(f"M-14 section 3 run now ({len(ses)} sessions): CV R² and unique shares", old,
+                   new["effectors_sessions"], ["ses_idx", "channel"], cols)
+    print(f"   {time.time() - t:.0f} s", flush=True)
 
 
 # --------------------------------------------------------------------------------------
@@ -416,6 +507,10 @@ if __name__ == "__main__":
     t0 = time.time()
     if "B" in a.only:
         part_b(a.n_jobs)
+    if "B9" in a.only:
+        part_b_m9(a.n_jobs)
+    if "B14" in a.only:
+        part_b_m14(a.n_jobs)
     if "A" in a.only:
         part_a(a.n_jobs)
     if ROWS:
