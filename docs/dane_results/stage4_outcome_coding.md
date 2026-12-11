@@ -208,7 +208,13 @@ survival, lag clusters (cluster sign-flip test), sites.
 
 `docs/dane_reorg/equiv_outcome_coding.py` reruns the old code (c1, M-7, M-8, M-9, M-10 steps 1–2 and (d))
 and compares with the entry point under `LEGACY_*` settings; `docs/dane_reorg/equiv_outcome_coding.csv`.
-EQUIV_SUMMARY
+28 of 30 comparisons pass at 1e-10 (largest difference 6.7e-14, the identity check; all others ≤ 1.3e-14).
+They cover the trial set and long frame, c1 (fits, identity, history kernels, matching, raw terciles),
+M-7 and M-8 fits, M-9's three kernels and its shifted null, M-10 step 2 and step 1 matching (run live), and
+M-10 (d) lag slopes, clusters and session grid. The 2 failures are reference rows, old code against old
+code: the stored M-10 step-1 `fine_sessions.csv` / `coarse_sessions.csv` were written before the S-4 v2
+trial table (35 rows only in the live run; max 0.73), so the old code was rerun live and compared with that.
+The stored M-10 step-2 outputs are stale for the same reason. Run time of the script: 30 min (4 workers).
 
 Old default (c1/M-7: `rt+trial_frac`, change, ME change as one covariate) vs new (`trial_frac`, all
 conventions, ME post + pre); full table `docs/dane_reorg/equiv_outcome_coding_defaults.csv`:
