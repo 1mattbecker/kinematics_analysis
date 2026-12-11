@@ -1,0 +1,1993 @@
+"""
+Stage 3: how much of each signal, and of the DA-NE covariance, is task and how much is movement?
+
+DA is dLight in lateral nucleus accumbens (latNAcc), NE is GCaMP in LC axons in prelimbic cortex (PL),
+movement is video motion energy (ME; bottom camera, whole frame, SDs above the session floor) and the lick
+rate. One continuous-time linear model per session, on the 20 Hz grid, with three blocks of regressors:
+
+``E``  task events: go cue, rewarded outcome, unrewarded outcome; FIR kernels -1...+4 s (50 ms per weight)
+``L``  licks: every lick as an event with its own FIR kernel -1...+4 s (= a kernel on the lick rate)
+``M``  ME: lagged copies of the ME trace, -1 (signal leads) ... +4 s (signal follows)
+
+plus an intercept, ridge 1e-3 on the normal equations. ``V`` (rewarded / unrewarded outcome x RPE, M-3's
+value events) is a fourth block used only by the task-model sensitivity and the RPE supporting section.
+Every model is a subset of these blocks, solved from one Gram matrix per session (M-3's method), so
+"alone", "added last" and both orders of the covariance split come from the same fits.
+
+Takes over ``task_regression`` (M-3), ``residual_coupling`` (M-6), the kernel fitting of
+``iti_kernel_prediction`` / ``_step2`` / ``_step3`` (M-9; their RPE test is stage 4) and section 3 of
+``docs/dane_ports/m14_effectors_raw.py`` (M-14). Equivalence: ``docs/dane_reorg/equiv_encoding_model.py``.
+Results: ``docs/dane_results/stage3_encoding_model.md``.
+
+Sections (``SECTIONS``; status in brackets)
+-------------------------------------------
+``variance``     [primary]     site rule: R² of DA and NE by each block alone and added last (5-fold
+                               contiguous-block cross-validated; in-sample beside it); one session drawn
+                               (signal, fit by block); the fitted kernels.
+``covariance``   [primary]     pair rule: the DA-NE covariance shared by the fitted parts of each model, in
+                               both orders (task first, movement first) and for every subset of blocks; the
+                               residual DA-NE correlation; by timescale (five bands) and cross-correlation.
+``kernel``       [primary]     the same movement blocks fit on between-trial samples only (M-9's kernel,
+                               :mod:`shared.movement_kernel`): ME + lick-rate kernels on raised cosines,
+                               fit on the ITI span with its licks; held-out R² between trials, transfer R²
+                               to the task period and to the outcome period; lick-free and non-outcome fits
+                               as bounds.
+``sensitivity``  [sensitivity] one table: task model (events; + licks; + RPE), ME lag span (-1...+2 s),
+                               kernel leads limited to the filter's reach (0.15 s) against 1 s, side camera.
+``supporting``   [supporting]  shifted-ME nulls (R² and covariance), M-3's RPE unique variance against
+                               shuffled RPE, the split of the change in residual r (numerator /
+                               denominator), slow components of one session, ITI licking and ITI ME onsets
+                               (M-9 step 1 and 3, raw), side / whisker-pad lick-free kernels (M-9 step 2).
+``effectors``    [supporting]  M-14 section 3: cross-validated R² of DA / NE on lagged lick rate, whisker
+                               pad, side and bottom ME, alone, together and unique.
+
+Data and selection
+------------------
+Signals are the asset's ``data`` column (dF/F), interpolated onto a 20 Hz grid over the stored rows and
+z-scored there (:mod:`shared.fip_sessions`). ME is bin-averaged onto the grid, ``floor_sd``; bins with no ME
+frame take the session mean on that scale (the reader's rule). Lagged columns are 0 where a lag runs off
+the grid; the continuous model fits and scores those edge samples as the old code did (the kernel section
+drops them). ``counts`` gives how many samples each rule touches.
+
+* Variance and the between-trial kernel: the site rule (:func:`shared.sites.select_sites_with_me`), a site
+  being an (animal, channel) with >= ``cfg.MIN_SESSIONS`` sessions, counting only sessions with usable
+  bottom-camera ME. Each site's signal is fit on its own; summaries go session -> site -> mouse (within
+  region) and Wilcoxon over mice.
+* Covariance: the pair rule (:func:`shared.pairs.pair_filter`: same-side latNAcc DA + PL NE, one side per
+  animal, >= 3 sessions), then sessions with usable bottom-camera ME; session -> mouse.
+
+Random draws: per session, from ``default_rng([seed, crc32(session), stream])``, so a session's nulls do
+not depend on which other sessions run or on ``n_jobs``. ``LEGACY_M3`` / ``LEGACY_M6`` draw as the old
+modules did (one generator over the sessions in their order).
+
+``LEGACY_M3``, ``LEGACY_M6``, ``LEGACY_M9`` and ``LEGACY_M14`` reproduce the old modules' choices
+(``LEGACY`` maps their names). The default (``Settings()``) follows the 2026-12-10 agreed defaults.
+"""
+
+from __future__ import annotations
+
+import os
+
+# one BLAS thread per process: the fits run in forked workers (set before numpy loads, when it has not)
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import argparse  # noqa: E402
+import dataclasses
+import json
+import multiprocessing as mp
+import pickle
+import time
+import warnings
+import zlib
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import matplotlib
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from scipy import signal as sps
+from scipy.ndimage import gaussian_filter1d
+
+from shared import config as cfg
+from shared import fip_sessions as fsn
+from shared import motion_energy as mem
+from shared import movement_kernel as mk
+from shared import signal as su
+from shared import stats as st
+from shared import style as sty
+from shared import task_model as tm
+from shared import trial_table as s4
+from shared.pairs import pair_filter
+from shared.selection import session_table_from_asset
+from shared.sites import select_sites_with_me
+
+__all__ = ["Settings", "LEGACY", "LEGACY_M3", "LEGACY_M6", "LEGACY_M9", "LEGACY_M14", "SECTIONS",
+           "run", "main", "plot_example", "plot_variance", "plot_kernels", "plot_covariance",
+           "plot_residual_r", "plot_timescales", "plot_between_trial_kernel", "plot_kernel_r2",
+           "plot_sensitivity", "plot_lead", "plot_nulls", "plot_rpe_unique", "plot_dr_split",
+           "plot_iti", "plot_effectors"]
+
+NAME = "encoding_model"
+DATA_DIR = "/root/capsule/data/DANE_bilateral"
+ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
+TABLE_DIR = s4.TABLE_DIR
+OUT_DIR = "/root/capsule/scratch/dane/reorg"
+
+SECTIONS = {
+    "variance": "primary",
+    "covariance": "primary",
+    "kernel": "primary",
+    "sensitivity": "sensitivity",
+    "supporting": "supporting",
+    "effectors": "supporting",
+}
+
+BANDS = ((1 / 600, 1 / 120), (1 / 120, 1 / 30), (1 / 30, 1 / 8), (1 / 8, 0.5), (0.5, 2.0))
+BAND_NAMES = ["2–10 min", "30 s–2 min", "8–30 s", "2–8 s", "0.5–2 s"]
+
+#: between-trial kernel variants: name -> (ME camera / ROI, lag form, fit samples, with lick rate, basis)
+#: (M-9 names in brackets in the module docstring of the old code: step 1 ``raw_bottom``, step 2
+#: ``cos_bottom``, ``cos_side``, ``cos_whiskerpad``, ``cos_bottom_nonout``, ``cos_bottom_lick_nonout``,
+#: step 3 ``cos_bottom_iti``, ``cos_bottom_lick_iti``, ``cos_side_lick_iti``)
+KERNEL_VARIANTS = {
+    "me_lick_iti": ("bottom", "cos", "iti_span", True, "cos"),        # default (step 3)
+    "me_iti": ("bottom", "cos", "iti_span", False, "cos"),            # control: ME alone, same samples
+    "me_lickfree": ("bottom", "cos", "iti", False, "cos"),            # bound: lick-free ITI (step 2)
+    "raw_me_lickfree": ("bottom", "raw", "iti", False, "raw"),        # step 1: 81 raw lags
+    "me_nonout": ("bottom", "cos", "nonout", False, "cos"),           # step 2 control
+    "me_lick_nonout": ("bottom", "cos", "nonout", True, "cos"),       # bound: non-outcome samples
+    "me_lick_iti_lead": ("bottom", "cos", "iti_span", True, "lead"),  # sensitivity: leads <= 0.15 s
+    "side_me_lick_iti": ("side", "cos", "iti_span", True, "cos"),     # side camera check (step 3)
+    "side_me_lickfree": ("side", "cos", "iti", False, "cos"),         # step 2 side check
+    "wpad_me_lickfree": ("wpad", "cos", "iti", False, "cos"),         # step 2 whisker-pad check
+}
+OLD_KERNEL_NAME = {"me_lick_iti": "cos_bottom_lick_iti", "me_iti": "cos_bottom_iti",
+                   "me_lickfree": "cos_bottom", "raw_me_lickfree": "raw_bottom",
+                   "me_nonout": "cos_bottom_nonout", "me_lick_nonout": "cos_bottom_lick_nonout",
+                   "side_me_lick_iti": "cos_side_lick_iti", "side_me_lickfree": "cos_side",
+                   "wpad_me_lickfree": "cos_whiskerpad"}
+SIDE_SOURCES = {"side", "wpad"}
+
+
+# --------------------------------------------------------------------------------------
+# settings
+# --------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Settings:
+    """Every analytic choice of stage 3. ``LEGACY_*`` reproduce the old modules."""
+
+    # --- grid, ME, selection ---
+    fs: float = 20.0                          #: grid rate, Hz
+    camera: str = "BottomCamera"              #: default ME camera
+    side_camera: str = "SideCameraRight"      #: sensitivity camera (whole frame; ROI whiskerpad_box)
+    me_norm: str = "floor_sd"                 #: ME scale: SDs above the session's 1st percentile
+    min_sessions: Optional[int] = None        #: site rule (None: cfg.MIN_SESSIONS = 5)
+    pair_min_sessions: int = 3                #: pair rule: same-side sessions an animal needs
+    pair_grid: str = "session"                #: "session": one grid per session (all recorded channels,
+    #:                                           as the site rule); "pair": DA + NE only (M-6)
+    # --- continuous model ---
+    kernel_s: Tuple[float, float] = (-1.0, 4.0)       #: event and lick FIR kernels, s (end exclusive)
+    me_lags_s: Tuple[float, float] = (-1.0, 4.0)      #: ME lags, s (inclusive); M-6 used -1...+2
+    me_lags_short_s: Tuple[float, float] = (-1.0, 2.0)  #: the ME span sensitivity (M-3's "short")
+    lead_limit_s: float = 0.15                #: lead-limited sensitivity: ME and lick leads <= this, s
+    ridge: float = 1e-3                       #: on the normal equations (intercept included)
+    lick_refractory_s: Optional[float] = 0.040  #: refractory filter on licks (choice licks kept); None off
+    lick_keep_choice: bool = True             #: the choice lick always survives the refractory filter
+    r2: str = "cv"                            #: headline R²: "cv" (contiguous blocks) or "in" (in sample)
+    n_folds: int = 5                          #: contiguous blocks for the cross-validated R²
+    # --- nulls ---
+    seed: int = 0
+    draws: str = "per_session"                #: "per_session", or "m3" / "m6" (the old modules' order)
+    n_shift_me: int = 10                      #: ME circular shifts per session (R² and covariance nulls)
+    min_shift_me_s: float = 60.0
+    n_perm_rpe: int = 10                      #: RPE shuffles per session (supporting RPE increment)
+    # --- covariance, timescales ---
+    bands: Tuple[Tuple[float, float], ...] = BANDS
+    n_null_band: int = 200                    #: circular shifts of NE per band null
+    min_shift_band_s: float = 120.0
+    maxlag_s: float = 3.0                     #: cross-correlation lags, +- s
+    band_fits: Tuple[str, ...] = ("raw", "E+L", "E+L+M")  #: traces whose band r is computed
+    # --- between-trial kernel (M-9) ---
+    kernel_variants: Tuple[str, ...] = tuple(KERNEL_VARIANTS)
+    kernel_nonout_keep_choice: bool = True    #: M-9 step 2 fit the non-outcome lick kernel without it
+    kernel_sessions: str = "all"              #: "all", or "with_rpe" (M-9 steps 2-3 fit only those)
+    lead_basis_centres: Tuple[float, float] = (0.2, 3.0)  #: lead-limited cosines: support -0.15...+3.35 s
+    lead_basis_n: int = 9
+    # --- effectors (M-14 section 3) ---
+    eff_lick_sigma_s: float = 0.1             #: Gaussian smoothing of the lick rate, s
+    eff_lick_refractory_s: Optional[float] = 0.040
+    eff_lags_s: Tuple[float, float] = (-1.0, 2.0)
+    eff_ridge: float = 1e-3                   #: x mean diagonal, intercept unpenalised (M-14)
+
+    def to_json(self) -> str:
+        return json.dumps(dataclasses.asdict(self), indent=1)
+
+    @property
+    def sites_min(self) -> int:
+        return cfg.MIN_SESSIONS if self.min_sessions is None else self.min_sessions
+
+
+#: M-3 ``task_regression``: in-sample R², all licks, its one generator over the sessions
+LEGACY_M3 = Settings(lick_refractory_s=None, r2="in", draws="m3")
+#: M-6 ``residual_coupling``: ME lags -1...+2 s, all licks, DA + NE grid, its draw order, raw and task bands
+LEGACY_M6 = Settings(lick_refractory_s=None, me_lags_s=(-1.0, 2.0), pair_grid="pair", draws="m6",
+                     r2="in", band_fits=("raw", "E+L"))
+#: M-9: non-outcome lick kernel without the choice-lick rule, steps 2-3 summaries on sessions with RPE
+LEGACY_M9 = Settings(kernel_nonout_keep_choice=False, kernel_sessions="with_rpe")
+#: M-14 section 3: no refractory filter on the lick rate
+LEGACY_M14 = Settings(eff_lick_refractory_s=None)
+LEGACY = {"M-3": LEGACY_M3, "M-6": LEGACY_M6, "M-9": LEGACY_M9, "M-14": LEGACY_M14}
+
+# ---- labels and colours ----
+REGIONS = list(cfg.REGION_ORDER)
+SIG_LABEL = {"PL": "NE (PL)", "latNAcc": "DA (latNAcc)", "medNAcc": "DA (medNAcc)"}
+BLOCK_LABEL = {"E": "task events", "L": "licks", "M": "ME", "V": "RPE"}
+BLOCK_COLOR = {"E": "#56B4E9", "L": "#009E73", "M": "#CC79A7", "V": "#E69F00", "I": "0.5"}
+EVENT_COLOR = {"go cue": "#56B4E9", "rewarded outcome": "#E69F00", "unrewarded outcome": "0.55",
+               "lick": "#009E73", "ME": "#CC79A7"}
+NULL_COLOR = "#9b9b9b"
+NEUTRAL = "#666666"
+REGION_COLOR = dict(sty.region_color)
+SIG_COLOR = {"da": sty.region_color["latNAcc"], "ne": sty.region_color["PL"]}
+EVENTS = ["go cue", "rewarded outcome", "unrewarded outcome"]
+VALUE_EVENTS = ["rewarded outcome × RPE", "unrewarded outcome × RPE"]
+CUE = "goCue_start_time_in_session"
+
+
+# --------------------------------------------------------------------------------------
+# selection and loading
+# --------------------------------------------------------------------------------------
+def _n(log, step, tab):
+    log.append(dict(step=step, sessions=tab["ses_idx"].nunique(), mice=tab["subject_id"].nunique(),
+                    sites=np.nan, rows=np.nan))
+
+
+def _log_row(log, step, sessions=np.nan, mice=np.nan, sites=np.nan, rows=np.nan):
+    log.append(dict(step=step, sessions=sessions, mice=mice, sites=sites, rows=rows))
+
+
+def select(settings: Settings, data_dir: str = DATA_DIR, me_root: str = ME_ROOT,
+           subjects: Optional[Sequence[str]] = None, log: Optional[list] = None) -> dict:
+    """The site rule (variance, kernel), the pair rule (covariance) and the side-camera sets.
+
+    Returns a dict: ``table`` (session table), ``sites`` / ``chans`` / ``load_rows`` (site rule with
+    bottom-camera ME), ``pairs`` (pair rule with ME: ``ses_idx, subject_id, side, da, ne``),
+    ``side_chans`` (site rule over sessions with bottom and side camera usable), ``side_ok`` (sessions with a
+    usable side camera) and ``me_ok``.
+    """
+    log = [] if log is None else log
+    table = session_table_from_asset(data_dir)
+    if subjects is not None:
+        table = table[table["subject_id"].astype(str).isin([str(s) for s in subjects])]
+    me_ok = set(mem.me_sessions(me_root, settings.camera))
+    side_ok = set(mem.me_sessions(me_root, settings.side_camera))
+    idx = mem.load_me_index(me_root)
+    wpad_ok = set(idx[(idx["camera"] == settings.side_camera) & (idx["status"] == "ok")
+                      & idx["rois"].fillna("").str.contains("whiskerpad_box")]["ses_idx"])
+    _n(log, "session table", table)
+    _n(log, "  with usable bottom-camera ME", table[table["ses_idx"].isin(me_ok)])
+    _n(log, "  with usable side camera", table[table["ses_idx"].isin(side_ok)])
+    _n(log, "  with bottom and side camera usable", table[table["ses_idx"].isin(me_ok & side_ok)])
+    _n(log, "  with bottom, side and whisker-pad ME usable", table[table["ses_idx"].isin(me_ok & side_ok & wpad_ok)])
+    slog = []
+    sites, load_rows, chans = select_sites_with_me(table, me_ok, None, settings.sites_min, need_me=True,
+                                                   regions=REGIONS, log=slog)
+    for step, nn, an in slog:
+        _log_row(log, "site rule: " + step, sessions=nn, mice=an)
+    for region in REGIONS:
+        g = sites[sites["region"] == region]
+        _log_row(log, f"site rule: {region} sites", sites=len(g), mice=g["subject_id"].nunique())
+    # pair rule, then ME (as M-6)
+    kept, animals = pair_filter(table, settings.pair_min_sessions)
+    _log_row(log, "pair rule: same-side DA + NE (session x side)", rows=int(animals[["L", "R"]].sum().sum()),
+             mice=len(animals))
+    for subj, r in animals[~animals["kept"]].iterrows():
+        _log_row(log, f"pair rule: dropped {subj} ({r['n_used']} sessions < {settings.pair_min_sessions})",
+                 sessions=int(r["n_used"]), mice=1)
+    _log_row(log, f"pair rule: one side per animal, >= {settings.pair_min_sessions} sessions",
+             sessions=len(kept), mice=kept["subject_id"].nunique())
+    pairs = kept[kept["ses_idx"].isin(me_ok)].reset_index(drop=True)
+    _log_row(log, "pair rule: with usable bottom-camera ME", sessions=len(pairs),
+             mice=pairs["subject_id"].nunique())
+    # side-camera site rule (M-9 step 2-3, M-14): sessions with both cameras count
+    slog = []
+    side_sites, _, side_chans = select_sites_with_me(table, me_ok & side_ok, None, settings.sites_min,
+                                                     need_me=True, regions=REGIONS, log=slog)
+    _log_row(log, "side set: site rule over sessions with both cameras", sessions=len(side_chans),
+             mice=side_sites["subject_id"].nunique(), sites=len(side_sites))
+    return dict(table=table, sites=sites, chans=chans, load_rows=load_rows, pairs=pairs, pair_animals=animals,
+                side_sites=side_sites, side_chans=side_chans, side_ok=side_ok, me_ok=me_ok,
+                eff_ok=me_ok & side_ok & wpad_ok)
+
+
+def _read(args) -> dict:
+    """One session onto its grid: z of the selected channels, bottom ME (and its empty bins), side and
+    whisker-pad ME (raw binned) when the side camera is usable, licks, trials, ME onsets."""
+    sel, data_dir, me_root, settings, side = args
+    rec = fsn.load_sessions(sel, [data_dir], fs=settings.fs, window="stored", me_root=me_root,
+                            camera=settings.camera, me_norm=settings.me_norm, onset_fs=100.0,
+                            trial_cols=s4.TRIAL_COLS, verbose=False)[0]
+    out = dict(ses_idx=rec["ses_idx"], subject=str(rec["subject_id"]), t0=rec["t0"], n=rec["n"],
+               fs=rec["fs"], z={c: np.asarray(v, float) for c, v in rec["z"].items()},
+               me=None if rec["me"] is None else np.asarray(rec["me"], float),
+               me_raw=None if rec["me_raw"] is None else np.asarray(rec["me_raw"], float),
+               me_status=rec["me_status"], me_onsets=rec["me_onsets"], licks=rec["licks"],
+               trials=rec["trials"], side_raw=None, wpad_raw=None)
+    if side and rec["me_status"] == "ok":
+        for key, roi in (("side_raw", None), ("wpad_raw", "whiskerpad_box")):
+            try:
+                t_me, y, _ = mem.motion_energy_to_session(rec["ses_idx"], rec["trials"], me_root,
+                                                          camera=settings.side_camera, roi=roi)
+                out[key] = su.bin_to_grid(t_me, y, rec["t0"], rec["fs"], rec["n"])
+            except Exception as e:  # noqa: BLE001 (recorded, the session leaves the side set)
+                out[key] = None
+                out[key + "_error"] = repr(e)
+    return out
+
+
+def load(settings: Settings, sel: dict, data_dir: str = DATA_DIR, me_root: str = ME_ROOT,
+         sessions: Optional[Sequence[str]] = None, n_jobs: int = 4, cache_dir: Optional[str] = None,
+         grid: str = "session", log: Optional[list] = None) -> List[dict]:
+    """Read every session the site rule or the pair rule uses (``grid="session"``: all recorded channels,
+    the site rule's grid; ``grid="pair"``: DA and NE only, M-6's grid). Records are sorted by subject, then
+    session. ``sessions`` restricts to these ``ses_idx``."""
+    log = [] if log is None else log
+    if grid == "session":
+        rows = sel["table"][sel["table"]["ses_idx"].isin(set(sel["chans"]) | set(sel["pairs"]["ses_idx"]))]
+        rows = rows[["ses_idx", "subject_id", "channel"]]
+    else:
+        p = sel["pairs"]
+        rows = pd.concat([p[["ses_idx", "subject_id"]].assign(channel=p[c]) for c in ("da", "ne")],
+                         ignore_index=True)
+    if sessions is not None:
+        rows = rows[rows["ses_idx"].isin(set(sessions))]
+    groups = [g for _, g in rows.groupby("ses_idx", sort=True)]
+    key = (grid, tuple(sorted(rows["ses_idx"].unique())), settings.fs, settings.camera, settings.me_norm)
+    path = None
+    if cache_dir:
+        path = os.path.join(cache_dir, f"records_{grid}_{zlib.crc32(repr(key).encode()):08x}.pkl")
+        if os.path.exists(path):
+            with open(path, "rb") as fh:
+                recs = pickle.load(fh)
+            _log_row(log, f"records read ({grid} grid, from cache)", sessions=len(recs),
+                     mice=len({r["subject"] for r in recs}))
+            return recs
+    jobs = [(g, data_dir, me_root, settings, grid == "session" and g["ses_idx"].iloc[0] in sel["side_ok"])
+            for g in groups]
+    if n_jobs > 1:
+        with mp.get_context("fork").Pool(n_jobs) as pool:
+            recs = pool.map(_read, jobs, chunksize=1)
+    else:
+        recs = [_read(j) for j in jobs]
+    recs.sort(key=lambda r: (r["subject"], r["ses_idx"]))
+    if path:
+        os.makedirs(cache_dir, exist_ok=True)
+        with open(path, "wb") as fh:
+            pickle.dump(recs, fh)
+    _log_row(log, f"records read ({grid} grid)", sessions=len(recs), mice=len({r["subject"] for r in recs}))
+    return recs
+
+
+# --------------------------------------------------------------------------------------
+# the continuous model: design, Gram matrices, subset solves
+# --------------------------------------------------------------------------------------
+def filtered_licks(rec: dict, settings: Settings) -> np.ndarray:
+    """Lick times after the refractory filter (S-4 v2's rule; the choice lick kept), or all licks."""
+    t = np.sort(np.asarray(rec["licks"], float))
+    if settings.lick_refractory_s is None:
+        return t
+    forced = (s4.choice_licks(t, s4.trial_flags(rec["trials"])["choice_time"].to_numpy())
+              if settings.lick_keep_choice else None)
+    return t[s4.refractory_mask(t, settings.lick_refractory_s, keep=forced)]
+
+
+def side_trace(rec: dict, source: str, settings: Settings) -> Optional[np.ndarray]:
+    """ME of ``source`` ("bottom", "side", "wpad") on the grid and scale of :func:`shared.motion_energy.
+    me_on_grid` (empty bins = the session mean on the scale)."""
+    if source == "bottom":
+        return rec["me"]
+    raw = rec.get(f"{source}_raw")
+    if raw is None:
+        return None
+    me = mem.normalise_me(raw, settings.me_norm)
+    return np.where(np.isfinite(me), me, np.nanmean(me) if settings.me_norm != "zscore" else 0.0)
+
+
+def session_pair(rec: dict, settings: Settings, me: Optional[np.ndarray] = None) -> dict:
+    """The task model's ``pair`` dict for one session (only the clock, trials and licks are read for the
+    design; signals are passed separately)."""
+    first = next(iter(rec["z"].values()))
+    tr = rec["trials"]
+    missing = [c for c in ("Q_sum", "RPE_earned") if c not in tr]
+    if missing:                     # value events then weigh 0 (M-3's session_inputs)
+        tr = tr.assign(**{c: np.nan for c in missing})
+    return {"da": first, "ne": first, "t0": rec["t0"], "fs": rec["fs"], "trials": tr,
+            "licks": filtered_licks(rec, settings), "subject": rec["subject"], "session": rec["ses_idx"],
+            "me": rec["me"] if me is None else me}
+
+
+def has_rpe(rec: dict) -> bool:
+    """Any trial with a finite ``RPE_earned`` (a behavioural model fit)."""
+    tr = rec["trials"]
+    return "RPE_earned" in tr and bool(np.isfinite(pd.to_numeric(tr["RPE_earned"], errors="coerce")).any())
+
+
+class Design:
+    """Column groups of the superset design ``[S | M]``: S = FIR event blocks + intercept
+    (:func:`shared.task_model.event_design`), M = lagged ME (:func:`shared.task_model.lagged_columns`).
+
+    Tokens: ``E`` (go cue, rewarded, unrewarded), ``L`` (lick), ``V`` (the two RPE events), ``M`` (ME,
+    ``me_lags_s``), ``Ms`` (ME lags within ``me_lags_short_s``), ``L'`` / ``M'`` (lick / ME lags with leads
+    <= ``lead_limit_s``). A model is a ``+``-joined token string, e.g. ``"E+L+M"``; the intercept is always in.
+    """
+
+    def __init__(self, settings: Settings, events: Sequence[str]):
+        fs = settings.fs
+        self.events = list(events)
+        self.lag_i = np.arange(int(round(settings.kernel_s[0] * fs)), int(round(settings.kernel_s[1] * fs)))
+        self.n_k = len(self.lag_i)
+        self.kernel_t = self.lag_i / fs
+        self.me_i = np.arange(int(round(settings.me_lags_s[0] * fs)), int(round(settings.me_lags_s[1] * fs)) + 1)
+        self.me_t = self.me_i / fs
+        self.icpt = len(self.events) * self.n_k
+        me0 = self.icpt + 1
+        ev = {e: np.arange(j * self.n_k, (j + 1) * self.n_k) for j, e in enumerate(self.events)}
+        lead = int(round(settings.lead_limit_s * fs))
+        lo_s, hi_s = (int(round(x * fs)) for x in settings.me_lags_short_s)
+        self.groups = {
+            "E": np.concatenate([ev[e] for e in EVENTS if e in ev]),
+            "L": ev.get("lick", np.zeros(0, int)),
+            "V": np.concatenate([ev[e] for e in VALUE_EVENTS if e in ev] or [np.zeros(0, int)]),
+            "M": me0 + np.arange(len(self.me_i)),
+            "Ms": me0 + np.flatnonzero((self.me_i >= lo_s) & (self.me_i <= hi_s)),
+            "L'": ev["lick"][self.lag_i >= -lead] if "lick" in ev else np.zeros(0, int),
+            "M'": me0 + np.flatnonzero(self.me_i >= -lead),
+        }
+        self.event_cols = ev
+
+    def cols(self, model: str) -> np.ndarray:
+        toks = [t for t in model.split("+") if t and t != "I"]
+        return np.sort(np.r_[np.concatenate([self.groups[t] for t in toks] or [np.zeros(0, int)]), self.icpt]
+                       ).astype(int)
+
+    def split(self, model: str, beta: np.ndarray) -> Dict[str, Tuple[np.ndarray, np.ndarray]]:
+        """``{event or 'ME': (lags, kernel)}`` plus ``'intercept'`` from one model's coefficients (in
+        :meth:`cols` order); a block cut by the model (``Ms``, ``L'``, ``M'``) keeps only its lags."""
+        cols = self.cols(model)
+        pos = {c: k for k, c in enumerate(cols)}
+        out = {}
+        for e, c in self.event_cols.items():
+            keep = [k for k, cc in enumerate(c) if cc in pos]
+            if keep:
+                out[e] = (self.kernel_t[keep], beta[[pos[c[k]] for k in keep]])
+        keep = [k for k, cc in enumerate(self.groups["M"]) if cc in pos]
+        if keep:
+            out["ME"] = (self.me_t[keep], beta[[pos[self.groups["M"][k]] for k in keep]])
+        out["intercept"] = beta[pos[self.icpt]]
+        return out
+
+
+def normal_eqs(S, M, Y):
+    """``X'X`` and ``X'Y`` for ``X = [S | M]`` (sparse task design, dense ME lags; M-3's ``normal_eqs``,
+    with ``Y`` a matrix of signals)."""
+    StM = np.asarray(S.T @ M)
+    G = np.block([[(S.T @ S).toarray(), StM], [StM.T, M.T @ M]])
+    b = np.r_[np.asarray(S.T @ Y), M.T @ Y]
+    return G, b
+
+
+def solve(G, b, cols, ridge):
+    """Ridge solution on a column subset (M-3's ``solve``) for every column of ``b``."""
+    Gs = G[np.ix_(cols, cols)]
+    return np.linalg.solve(Gs + ridge * np.eye(len(cols)), b[cols])
+
+
+def _r2_in(G, b, yy, ysum, n, cols, beta):
+    """In-sample R² from the Gram matrix: exact residual sum of squares (M-3's ``solve``)."""
+    Gs = G[np.ix_(cols, cols)]
+    rss = yy - 2 * np.einsum("ij,ij->j", beta, b[cols]) + np.einsum("ij,ij->j", beta, Gs @ beta)
+    tss = yy - n * (ysum / n) ** 2
+    return 1.0 - rss / tss
+
+
+class Fitter:
+    """All subset fits of one session's superset design for a matrix of signals ``Y``: in-sample R² from
+    ``G``, cross-validated R² by ``n_folds`` contiguous blocks (training Gram = ``G`` - fold Gram; R²
+    pooled over folds around each training fold's mean, M-14's convention), and the covariance terms of
+    every pair of signals."""
+
+    def __init__(self, S, M, Y, settings: Settings, icpt: int, cv: bool = True, base: "Fitter" = None):
+        """``base``: a fitter on the same ``S`` and ``Y`` whose task-design products are reused (the
+        shifted-ME nulls change only ``M``)."""
+        self.S, self.M, self.Y = S, M, np.asarray(Y, float)
+        self.icpt = icpt
+        self.ridge = settings.ridge
+        self.n = len(self.Y)
+        edges = np.linspace(0, self.n, settings.n_folds + 1).astype(int)
+        self.spans = [(0, self.n)] + (list(zip(edges[:-1], edges[1:])) if cv else [])
+        if base is not None:
+            self._sparts = base._sparts[:len(self.spans)]
+        else:
+            self._sparts = [((S[a:z].T @ S[a:z]).toarray(), np.asarray(S[a:z].T @ self.Y[a:z]))
+                            for a, z in self.spans]
+        grams = []
+        for (a, z), (SS, SY) in zip(self.spans, self._sparts):
+            Ma, Ya = M[a:z], self.Y[a:z]
+            SM = np.asarray(S[a:z].T @ Ma)
+            grams.append((np.block([[SS, SM], [SM.T, Ma.T @ Ma]]), np.r_[SY, Ma.T @ Ya]))
+        self.G, self.b = grams[0]
+        self.yy = np.einsum("ij,ij->j", self.Y, self.Y)
+        self.ysum = self.Y.sum(0)
+        self.YY = self.Y.T @ self.Y
+        self.folds = []
+        for (a, z), (Gf, bf) in zip(self.spans[1:], grams[1:]):
+            yf = self.Y[a:z]
+            self.folds.append((Gf, bf, np.einsum("ij,ij->j", yf, yf), yf.sum(0), z - a))
+        self._beta = {}
+
+    def beta(self, cols_key, cols):
+        if cols_key not in self._beta:
+            self._beta[cols_key] = solve(self.G, self.b, cols, self.ridge)
+        return self._beta[cols_key]
+
+    def r2_in(self, key, cols):
+        return _r2_in(self.G, self.b, self.yy, self.ysum, self.n, cols, self.beta(key, cols))
+
+    def r2_cv(self, cols):
+        sse = np.zeros(self.Y.shape[1])
+        sst = np.zeros(self.Y.shape[1])
+        I = self.ridge * np.eye(len(cols))
+        for Gf, bf, yyf, sf, nf in self.folds:
+            Gtr = (self.G - Gf)[np.ix_(cols, cols)]
+            btr = (self.b - bf)[cols]
+            beta = np.linalg.solve(Gtr + I, btr)
+            Gfs = Gf[np.ix_(cols, cols)]
+            sse += yyf - 2 * np.einsum("ij,ij->j", beta, bf[cols]) + np.einsum("ij,ij->j", beta, Gfs @ beta)
+            ybar = (self.ysum - sf) / (self.n - nf)
+            sst += yyf - 2 * ybar * sf + nf * ybar ** 2
+        return 1.0 - sse / sst
+
+    def fitted(self, cols, beta):
+        """``X[:, cols] @ beta`` over the whole session."""
+        nS = self.S.shape[1]
+        cs, cm = cols[cols < nS], cols[cols >= nS] - nS
+        out = np.asarray(self.S[:, cs] @ beta[:len(cs)])
+        if len(cm):
+            out = out + self.M[:, cm] @ beta[len(cs):]
+        return out
+
+    def cov_terms(self, cols, beta, i, j) -> dict:
+        """Population covariance terms of signals ``i`` (DA) and ``j`` (NE) under one fit (M-6's
+        ``cov_terms``, from the Gram matrix): ``cov_total, cov_fit, cov_res, cross, sd_da_res, sd_ne_res,
+        r_res`` and the fits' in-sample R² ``r2_da``, ``r2_ne``."""
+        n = self.n
+        my = self.ysum / n
+        if cols is None:                              # no fit: the z-scored pair is the residual
+            ct = self.YY[i, j] / n - my[i] * my[j]
+            vi, vj = self.YY[i, i] / n - my[i] ** 2, self.YY[j, j] / n - my[j] ** 2
+            return dict(cov_total=ct, cov_fit=0.0, cov_res=ct, cross=0.0, sd_da_res=np.sqrt(vi),
+                        sd_ne_res=np.sqrt(vj), r_res=ct / np.sqrt(vi * vj), r2_da=0.0, r2_ne=0.0)
+        Gs = self.G[np.ix_(cols, cols)]
+        g1 = self.G[self.icpt][cols]                   # column sums of X (intercept row of the Gram)
+        mf = (g1 @ beta) / n
+        GB = Gs @ beta
+        cf = lambda a, c: beta[:, a] @ GB[:, c] / n - mf[a] * mf[c]          # noqa: E731
+        cyf = lambda a, c: self.b[cols, a] @ beta[:, c] / n - my[a] * mf[c]  # noqa: E731 cov(y_a, f_c)
+        cy = lambda a, c: self.YY[a, c] / n - my[a] * my[c]                  # noqa: E731
+        c_fit = cf(i, j)
+        c_res = cy(i, j) - cyf(i, j) - cyf(j, i) + c_fit
+        v_i = cy(i, i) - 2 * cyf(i, i) + cf(i, i)
+        v_j = cy(j, j) - 2 * cyf(j, j) + cf(j, j)
+        cross = (cyf(j, i) - c_fit) + (cyf(i, j) - c_fit)
+        return dict(cov_total=cy(i, j), cov_fit=c_fit, cov_res=c_res, cross=cross, sd_da_res=np.sqrt(v_i),
+                    sd_ne_res=np.sqrt(v_j), r_res=c_res / np.sqrt(v_i * v_j),
+                    r2_da=1.0 - v_i / cy(i, i), r2_ne=1.0 - v_j / cy(j, j))
+
+
+# --------------------------------------------------------------------------------------
+# random draws
+# --------------------------------------------------------------------------------------
+def _rng(settings: Settings, ses: str, stream: int) -> np.random.Generator:
+    return np.random.default_rng([settings.seed, zlib.crc32(ses.encode()), stream])
+
+
+def site_draws(recs: List[dict], settings: Settings) -> Dict[str, tuple]:
+    """``{session: (ME shifts, shuffled RPE events)}`` for the site fits. ``draws="m3"``: M-3's one
+    generator over the sessions in record order (per session the shifts, then the shuffles)."""
+    lo = int(settings.min_shift_me_s * settings.fs)
+    out = {}
+    g = np.random.default_rng(settings.seed) if settings.draws == "m3" else None
+    for rec in recs:
+        pair = session_pair(rec, settings)
+        r1 = g if g is not None else _rng(settings, rec["ses_idx"], 0)
+        r2 = g if g is not None else _rng(settings, rec["ses_idx"], 1)
+        shifts = r1.integers(lo, rec["n"] - lo, settings.n_shift_me)
+        shuffled = [tm.task_events(pair, SITE_EVENTS, rng=r2) for _ in range(settings.n_perm_rpe)]
+        out[rec["ses_idx"]] = (shifts, shuffled)
+    return out
+
+
+def pair_draws(recs: List[dict], settings: Settings) -> Dict[str, tuple]:
+    """``{session: (ME shifts, [band shifts per trace of settings.band_fits])}``. ``draws="m6"``:
+    M-6's order (every session's ME shifts first, then per session the band shifts of each trace)."""
+    lo = int(settings.min_shift_me_s * settings.fs)
+    nb = len(settings.band_fits)
+    if settings.draws == "m6":
+        g = np.random.default_rng(settings.seed)
+        me = [g.integers(lo, r["n"] - lo, settings.n_shift_me) for r in recs]
+        band = [[su.circular_shifts(r["n"], settings.fs, settings.n_null_band, settings.min_shift_band_s, g)
+                 for _ in range(nb)] for r in recs]
+        return {r["ses_idx"]: (m, b) for r, m, b in zip(recs, me, band)}
+    out = {}
+    for r in recs:
+        me = _rng(settings, r["ses_idx"], 2).integers(lo, r["n"] - lo, settings.n_shift_me)
+        band = [su.circular_shifts(r["n"], settings.fs, settings.n_null_band, settings.min_shift_band_s,
+                                   _rng(settings, r["ses_idx"], 3 + k)) for k in range(nb)]
+        out[r["ses_idx"]] = (me, band)
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# per-session jobs (run in forked workers; inputs in the module global _G)
+# --------------------------------------------------------------------------------------
+_G: dict = {}
+
+SITE_EVENTS = EVENTS + ["lick"] + VALUE_EVENTS
+PAIR_EVENTS = EVENTS + ["lick"]
+PRIMARY_MODELS = ["E", "L", "M", "E+L", "E+M", "L+M", "E+L+M"]
+LEAD_MODELS = ["L'", "M'", "E+L'", "E+M'", "L'+M'", "E+L'+M'"]
+SPAN_MODELS = ["Ms", "E+Ms", "L+Ms", "E+L+Ms"]
+#: M-3's models: name -> tokens; its fits: task alone, + ME, + ME short
+M3_MODELS = {"events": "E", "events + licks": "E+L", "events + RPE": "E+V"}
+M3_FITS = {"task": "", "me": "+M", "me_short": "+Ms"}
+RPE_MODELS = ["E", "E+V", "E+M", "E+V+M"]
+SITE_MODELS = sorted(set(PRIMARY_MODELS + LEAD_MODELS + SPAN_MODELS + RPE_MODELS
+                         + [t + f for t in M3_MODELS.values() for f in M3_FITS.values()]))
+KERNEL_MODELS = ["E+L+M", "E+L'+M'"] + [t + f for t in M3_MODELS.values() for f in M3_FITS.values()]
+#: steps for the split of the change in residual r: name -> (before, after)
+DR_STEPS = {"task_to_task_me": ("E+L", "E+L+M"), "me_to_task_me": ("M", "E+L+M"),
+            "raw_to_task": ("raw", "E+L"), "raw_to_me": ("raw", "M")}
+PAIR_MODELS = PRIMARY_MODELS + LEAD_MODELS + ["Ms", "E+L+Ms"]
+
+
+def _m3_measures(r2: Dict[str, float], me_null: List[dict], q_null: List[dict]) -> dict:
+    """M-3's session measures (``task_regression._measure_names``) from R² by token model."""
+    r = {}
+    for m, tok in M3_MODELS.items():
+        r[m] = r2[tok]
+        r[f"{m} + ME"] = r2[tok + "+M"]
+        r[f"{m} + ME short"] = r2[tok + "+Ms"]
+        for span, key in (("", "+M"), (" short", "+Ms")):
+            add = r2[tok + key] - r2[tok]
+            null = np.median([d[tok + key] - d[tok] for d in me_null]) if me_null else np.nan
+            r[f"ME added to {m}{span}"] = add
+            r[f"ME added to {m}{span} null"] = null
+            r[f"ME added to {m}{span} vs null"] = add - null
+    r["ME only"] = r2["M"]
+    r["ME only short"] = r2["Ms"]
+    r["licks added"] = r2["E+L"] - r2["E"]
+    r["licks added with ME"] = r2["E+L+M"] - r2["E+M"]
+    for key, lab in (("", ""), ("+M", " with ME")):
+        add = r2["E+V" + key] - r2["E" + key]
+        null = np.median([d["E+V" + key] - d["E" + key] for d in q_null]) if q_null else np.nan
+        r[f"RPE added{lab}"] = add
+        r[f"RPE added{lab} null"] = null
+        r[f"RPE added{lab} vs null"] = add - null
+    return r
+
+
+M3_MEASURES = list(_m3_measures({m: 0.0 for m in SITE_MODELS}, [], []))
+
+
+def _r2_all(F: Fitter, D: Design, models: Sequence[str], how: str) -> Dict[str, np.ndarray]:
+    """R² (array over signals) of every model, in sample or cross-validated."""
+    return {m: (F.r2_in(m, D.cols(m)) if how == "in" else F.r2_cv(D.cols(m))) for m in models}
+
+
+def site_job(i: int) -> dict:
+    """Variance section of one session: R² of every model (in sample and cross-validated) for each
+    kept site, M-3's measures with their nulls, the lead and span variants, the kernels."""
+    rec = _G["recs"][i]
+    settings: Settings = _G["settings"]
+    chans = _G["chans"][rec["ses_idx"]]
+    shifts, shuffled = _G["draws"][rec["ses_idx"]]
+    fs, how = settings.fs, settings.r2
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        pair = session_pair(rec, settings)
+        rpe = has_rpe(rec)
+        D = Design(settings, SITE_EVENTS)
+        S = tm.event_design(pair, settings.kernel_s, tm.task_events(pair, SITE_EVENTS))
+        M = tm.lagged_columns(rec["me"], fs, settings.me_lags_s)
+        Y = np.column_stack([rec["z"][c] for c in chans])
+        F = Fitter(S, M, Y, settings, D.icpt, cv=True)
+        r2_in = _r2_all(F, D, SITE_MODELS, "in")
+        r2_cv = _r2_all(F, D, SITE_MODELS, "cv")
+        r_use = r2_in if how == "in" else r2_cv
+        me_models = [m for m in SITE_MODELS if any(t in ("M", "Ms") for t in m.split("+"))]
+        me_null = []
+        for sh in shifts:
+            Fs = Fitter(S, tm.lagged_columns(np.roll(rec["me"], sh), fs, settings.me_lags_s), Y, settings,
+                        D.icpt, cv=how == "cv", base=F)
+            d = dict(r_use)
+            d.update(_r2_all(Fs, D, me_models, how))
+            me_null.append(d)
+        q_null = []
+        if rpe:
+            for ev in shuffled:
+                Fq = Fitter(tm.event_design(pair, settings.kernel_s, ev), M, Y, settings, D.icpt,
+                            cv=how == "cv")
+                q_null.append(_r2_all(Fq, D, RPE_MODELS, how))
+        betas = {m: F.beta(m, D.cols(m)) for m in KERNEL_MODELS}
+        # share of the movement blocks' fitted variance carried by leads beyond the limit
+        lead = int(round(settings.lead_limit_s * fs))
+        cols = D.cols("E+L+M")
+        pos = {c: k for k, c in enumerate(cols)}
+        far = np.sort(np.r_[D.event_cols["lick"][D.lag_i < -lead], D.groups["M"][D.me_i < -lead]])
+        mov = np.sort(np.r_[D.groups["L"], D.groups["M"]])
+        B = betas["E+L+M"]
+        lead_rows = []
+        for j in range(len(chans)):
+            f_mov = F.fitted(mov, B[[pos[c] for c in mov], j])
+            f_far = F.fitted(far, B[[pos[c] for c in far], j])
+            lead_rows.append({"lead var / movement var": np.var(f_far) / np.var(f_mov),
+                              "lead var / signal var": np.var(f_far) / np.var(Y[:, j])})
+        # side camera (whole frame) in place of the bottom camera, on the side set's site x sessions
+        side = {}
+        side_me = side_trace(rec, "side", settings)
+        side_ch = set(_G.get("side_chans", {}).get(rec["ses_idx"], []))
+        if side_me is not None and side_ch & set(chans):
+            Fs = Fitter(S, tm.lagged_columns(side_me, fs, settings.me_lags_s), Y, settings, D.icpt, cv=True, base=F)
+            side = _r2_all(Fs, D, ["M", "E+L+M"], how)
+    rows = []
+    for j, ch in enumerate(chans):
+        row = dict(subject=rec["subject"], session=rec["ses_idx"], site=cfg.site_id(rec["subject"], ch),
+                   channel=ch, region=cfg.region_of(ch), has_rpe=rpe, n_samples=rec["n"])
+        for m in SITE_MODELS:
+            row[f"R2in[{m}]"] = r2_in[m][j]
+            row[f"R2cv[{m}]"] = r2_cv[m][j]
+        m3 = _m3_measures({m: v[j] for m, v in r_use.items()},
+                          [{m: v[j] for m, v in d.items()} for d in me_null],
+                          [{m: v[j] for m, v in d.items()} for d in q_null])
+        if not rpe:
+            m3.update({k: np.nan for k in m3 if "RPE" in k})
+        row.update({f"m3|{k}": v for k, v in m3.items()})
+        add = r_use["E+L+M"][j] - r_use["E+L"][j]
+        null = np.median([d["E+L+M"][j] - d["E+L"][j] for d in me_null])
+        row.update({"ME added last null": null, "ME added last vs null": add - null})
+        row.update(lead_rows[j])
+        if side and ch in side_ch:
+            pre = f"R2{how}"
+            row[f"side {pre}: M alone"] = side["M"][j]
+            row[f"side {pre}: M added last"] = side["E+L+M"][j] - r_use["E+L"][j]
+            row[f"bottom@side {pre}: M alone"] = r_use["M"][j]
+            row[f"bottom@side {pre}: M added last"] = r_use["E+L+M"][j] - r_use["E+L"][j]
+        rows.append(row)
+    kern = []
+    for m, Bm in betas.items():
+        for j, ch in enumerate(chans):
+            for name, val in D.split(m, Bm[:, j]).items():
+                if name != "intercept":
+                    kern.append(dict(subject=rec["subject"], session=rec["ses_idx"],
+                                     site=cfg.site_id(rec["subject"], ch), region=cfg.region_of(ch),
+                                     model=m, regressor=name, has_rpe=rpe, lag=val[0], weight=val[1]))
+    return dict(rows=rows, kernels=kern)
+
+
+def pair_job(i: int) -> dict:
+    """Covariance section of one session: covariance terms of every block subset, both orders,
+    ME-shift nulls, the split of the change in residual r, band r and cross-correlations."""
+    rec = _G["precs"][i]
+    settings: Settings = _G["settings"]
+    roles = _G["roles"][rec["ses_idx"]]
+    me_shifts, band_shifts = _G["pdraws"][rec["ses_idx"]]
+    fs = settings.fs
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        pair = session_pair(rec, settings)
+        D = Design(settings, PAIR_EVENTS)
+        S = tm.event_design(pair, settings.kernel_s, tm.task_events(pair, PAIR_EVENTS))
+        M = tm.lagged_columns(rec["me"], fs, settings.me_lags_s)
+        # z-scored again, as task_model.task_residuals does (M-6)
+        Y = np.column_stack([su.zscore(rec["z"][roles["da"]]), su.zscore(rec["z"][roles["ne"]])])
+        F = Fitter(S, M, Y, settings, D.icpt, cv=True)
+        terms = {"raw": F.cov_terms(None, None, 0, 1)}
+        for m in PAIR_MODELS:
+            cols = D.cols(m)
+            terms[m] = F.cov_terms(cols, F.beta(m, cols), 0, 1)
+            cv = F.r2_cv(cols)
+            terms[m].update(r2cv_da=cv[0], r2cv_ne=cv[1])
+        cf = {m: t["cov_fit"] for m, t in terms.items()}
+        row = dict(subject=rec["subject"], session=rec["ses_idx"], n_samples=rec["n"])
+        row.update({"E first": cf["E"], "L after E": cf["E+L"] - cf["E"], "M after E+L": cf["E+L+M"] - cf["E+L"],
+                    "M first": cf["M"], "L after M": cf["L+M"] - cf["M"],
+                    "E after L+M": cf["E+L+M"] - cf["L+M"],
+                    "task first": cf["E+L"], "ME after task": cf["E+L+M"] - cf["E+L"],
+                    "ME first": cf["M"], "task after ME": cf["E+L+M"] - cf["M"],
+                    "ME' first": cf["M'"], "ME' after task'": cf["E+L'+M'"] - cf["E+L'"],
+                    "max_abs_cross": max(abs(terms[m]["cross"]) for m in ("E+L", "M", "E+L+M"))})
+        null_after, null_first = [], []
+        c_tm, c_m = D.cols("E+L+M"), D.cols("M")
+        for sh in me_shifts:
+            Fs = Fitter(S, tm.lagged_columns(np.roll(rec["me"], sh), fs, settings.me_lags_s), Y, settings,
+                        D.icpt, cv=False, base=F)
+            null_after.append(Fs.cov_terms(c_tm, Fs.beta("E+L+M", c_tm), 0, 1)["cov_fit"] - cf["E+L"])
+            null_first.append(Fs.cov_terms(c_m, Fs.beta("M", c_m), 0, 1)["cov_fit"])
+        for name, nul in (("ME after task", np.array(null_after)), ("ME first", np.array(null_first))):
+            obs = row[name]
+            row[f"{name} null"] = float(np.median(nul))
+            row[f"{name} vs null"] = obs - float(np.median(nul))
+            row[f"{name} p"] = (1 + int(np.sum(np.abs(nul) >= abs(obs)))) / (1.0 + len(nul))
+        for step, (a, b) in DR_STEPS.items():
+            ca, cb = terms[a]["cov_res"], terms[b]["cov_res"]
+            sa = terms[a]["sd_da_res"] * terms[a]["sd_ne_res"]
+            sb = terms[b]["sd_da_res"] * terms[b]["sd_ne_res"]
+            row.update({f"dr[{step}]": cb / sb - ca / sa, f"num[{step}]": (cb - ca) / sa,
+                        f"den[{step}]": cb * (1 / sb - 1 / sa), f"s_ratio[{step}]": sa / sb})
+        traces = {}
+        for name in settings.band_fits:
+            if name == "raw":
+                traces[name] = (Y[:, 0], Y[:, 1])
+            else:
+                cols = D.cols(name)
+                B = F.beta(name, cols)
+                traces[name] = (Y[:, 0] - F.fitted(cols, B[:, 0]), Y[:, 1] - F.fitted(cols, B[:, 1]))
+        band_null = {}
+        for k, name in enumerate(settings.band_fits):
+            r, nul = su.band_corr_with_null(*traces[name], fs, list(settings.bands), settings.min_shift_band_s,
+                                            settings.n_null_band, None, band_shifts[k])
+            band_null[name] = nul
+            for kk, bn in enumerate(BAND_NAMES):
+                row[f"r_{name}[{bn}]"] = r[kk]
+                row[f"null_{name}_median[{bn}]"] = np.median(nul[kk])
+                row[f"p_{name}[{bn}]"] = (1 + int(np.sum(np.abs(nul[kk]) >= abs(r[kk])))) / (1.0 + len(nul[kk]))
+        xc = {name: su.norm_xcorr(tr[1], tr[0], fs, maxlag=settings.maxlag_s)[1] for name, tr in traces.items()}
+        cols = D.cols("E+L")
+        B = F.beta("E+L", cols)
+        row["r_all_fit"] = np.corrcoef(F.fitted(cols, B[:, 0]), F.fitted(cols, B[:, 1]))[0, 1]
+    models_rows = [dict(subject=rec["subject"], session=rec["ses_idx"], model=m, **t) for m, t in terms.items()]
+    return dict(row=row, models=models_rows, band_null=band_null, xc=xc)
+
+
+# --------------------------------------------------------------------------------------
+# between-trial kernel (M-9), ITI licking and onsets, sample accounting
+# --------------------------------------------------------------------------------------
+ONSET_CLEAR_S = (-1.0, 2.0)
+ONSET_LAGS = np.arange(-2.0, 3.0 + 1e-9, 1 / 20.0)
+
+
+def kernel_basis(name: str, settings: Settings):
+    """``(form, lags_s span, basis)`` of a kernel variant's basis name."""
+    if name == "raw":
+        return "raw", mk.ME_LAGS_S, None
+    if name == "cos":
+        return "cos", mk.COS_SPAN, (mk.COS_LAGS, mk.COS_B)
+    lags, B = tm.raised_cosine_basis(settings.fs, settings.lead_basis_centres, settings.lead_basis_n)
+    return "cos", (lags[0], lags[-1]), (lags, B)
+
+
+def kernel_fits(rec, chans, traces, form, basis, masks, fit_set, fl) -> Tuple[list, list]:
+    """:func:`shared.movement_kernel.session_fits` with a basis argument, plus the R² on the task
+    period (go cue to outcome + 3 s of responded trials, lag-valid samples)."""
+    X = mk.design(traces, form, basis=basis)
+    tt = rec["t0"] + np.arange(rec["n"]) / rec["fs"]
+    trial_of = np.searchsorted(fl["go_cue"].to_numpy(), tt, side="right")
+    it, out = masks[fit_set], masks["outcome"]
+    task = masks["task"] & masks["valid"]
+    fs = rec["fs"]
+    rows, kern = [], []
+    for ch in chans:
+        y = np.nan_to_num(rec["z"][ch])
+        b = mk.fit(X, y, it)
+        yhat = X @ b
+        yo, yt = y[out], y[task]
+        rows.append(dict(
+            subject=rec["subject"], session=rec["ses_idx"], channel=ch, site=cfg.site_id(rec["subject"], ch),
+            region=cfg.region_of(ch), fit_s=it.sum() / fs, outcome_s=out.sum() / fs, task_s=task.sum() / fs,
+            r2_fit_in=mk.r2(y[it], yhat[it]), r2_fit_cv=mk.cv_r2(X, y, it),
+            r2_iti_in=mk.r2(y[masks["iti"]], yhat[masks["iti"]]),
+            r2_transfer=mk.r2(yo, yhat[out]), r2_transfer_shape=np.corrcoef(yo, yhat[out])[0, 1] ** 2,
+            offset_outcome=float(np.mean(yo - yhat[out])),
+            r2_outcome_cv=mk.cv_r2(X, y, out, groups=trial_of),
+            r2_task=mk.r2(yt, yhat[task]), r2_task_shape=np.corrcoef(yt, yhat[task])[0, 1] ** 2,
+            offset_task=float(np.mean(yt - yhat[task]))))
+        k = mk.kernel_of(b, form, len(traces), basis=basis)
+        lags = (np.arange(int(round(mk.ME_LAGS_S[0] * fs)), int(round(mk.ME_LAGS_S[1] * fs)) + 1) / fs
+                if form == "raw" else basis[0])
+        kern.append(dict(subject=rec["subject"], session=rec["ses_idx"], channel=ch,
+                         site=cfg.site_id(rec["subject"], ch), region=cfg.region_of(ch), lag=lags,
+                         me=k[0], lick=k[1] if len(traces) > 1 else None))
+    return rows, kern
+
+
+def onset_groups(rec, fl, masks):
+    """ME onsets in the ITI (no lick, no go cue within ``ONSET_CLEAR_S``) and in the task period
+    (M-9 step 1, section 1)."""
+    on = np.asarray(rec["me_onsets"] if rec["me_onsets"] is not None else [], float)
+    idx = np.round((on - rec["t0"]) * rec["fs"]).astype(int)
+    ok = (idx >= 0) & (idx < rec["n"])
+    on, idx = on[ok], idx[ok]
+    a, b = ONSET_CLEAR_S
+    licks, cues = np.asarray(rec["licks"], float), fl["go_cue"].to_numpy(float)
+
+    def clear(ev):
+        ev = np.sort(ev[np.isfinite(ev)])
+        return np.searchsorted(ev, on + b) == np.searchsorted(ev, on + a)
+
+    return {"ITI": on[masks["iti_span"][idx] & clear(licks) & clear(cues)], "task": on[masks["task"][idx]]}, len(on)
+
+
+def iti_licks(rec, fl, masks) -> dict:
+    """ITI minutes with and without the lick exclusion, licks and bouts in the ITI span (M-9 step 3,
+    section 1; cosine-valid samples, S-4 v2 lick rule)."""
+    span, free = masks["iti_span"], masks["iti"]
+    rate = mk.lick_rate(rec, keep_choice=True)[0]
+    t = np.sort(np.asarray(rec["licks"], float))
+    keep = s4.refractory_mask(t, mk.LICK_REFRACTORY_S, keep=s4.choice_licks(t, fl["choice_time"].to_numpy()))
+    t = t[keep]
+    idx = np.floor((t - rec["t0"]) * rec["fs"] + 0.5).astype(int)
+    on = (idx >= 0) & (idx < rec["n"])
+    in_span = np.zeros(len(t), bool)
+    in_span[on] = span[idx[on]]
+    start = np.r_[True, np.diff(t) > s4.BOUT_GAP_S] if len(t) else np.zeros(0, bool)
+    bout_id = np.cumsum(start) - 1
+    bout_len = np.bincount(bout_id[in_span], minlength=int(start.sum())) if len(t) else np.zeros(0)
+    fs = rec["fs"]
+    return dict(subject=rec["subject"], session=rec["ses_idx"], iti_span_min=span.sum() / fs / 60,
+                iti_lickfree_min=free.sum() / fs / 60, excluded_min=(span.sum() - free.sum()) / fs / 60,
+                licks_session=int(keep.sum()), licks_iti=int(in_span.sum()),
+                bouts_start_iti=int((start & in_span).sum()),
+                licks_per_iti_bout=float(bout_len[bout_len > 0].mean()) if (bout_len > 0).any() else np.nan,
+                bins_iti=int(span.sum()), bins_iti_with_lick=int((span & (rate > 0)).sum()))
+
+
+def kernel_job(i: int) -> dict:
+    """Between-trial kernels of one session (every variant), ITI onsets and licking, and how many
+    samples are filled or zero-padded."""
+    rec = _G["recs"][i]
+    settings: Settings = _G["settings"]
+    chans = _G["chans"][rec["ses_idx"]]
+    ses = rec["ses_idx"]
+    rows, kerns, traces_out = [], [], []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        masks_by = {}
+        for bname in ("raw", "cos", "lead"):
+            form, span, basis = kernel_basis(bname, settings)
+            fl, masks_by[bname] = mk.session_masks(rec, span=span)
+        licks = {kc: mk.lick_rate(rec, keep_choice=kc)[0] for kc in (True, False)}
+        rpe = has_rpe(rec)
+        for v in settings.kernel_variants:
+            source, form, fit_set, with_lick, bname = KERNEL_VARIANTS[v]
+            if source in SIDE_SOURCES and ses not in _G["side_chans"]:
+                continue
+            if settings.kernel_sessions == "with_rpe" and v != "raw_me_lickfree" and not rpe:
+                continue
+            me = side_trace(rec, source, settings)
+            if me is None:
+                continue
+            kc = settings.kernel_nonout_keep_choice if fit_set == "nonout" else True
+            tr = [me, licks[kc]] if with_lick else [me]
+            form, span, basis = kernel_basis(bname, settings)
+            use = chans if source not in SIDE_SOURCES else _G["side_chans"][ses]
+            r, k = kernel_fits(rec, use, tr, form, basis, masks_by[bname], fit_set, fl)
+            rows += [dict(variant=v, **x) for x in r]
+            kerns += [dict(variant=v, **x) for x in k]
+        # M-9 step 1 section 1: ITI and task-period ME onsets (raw-lag masks)
+        fl, m_raw = mk.session_masks(rec, span=mk.ME_LAGS_S)
+        groups, n_on = onset_groups(rec, fl, m_raw)
+        for g, on in groups.items():
+            if len(on):
+                for name, x in [("ME", rec["me"])] + [(c, rec["z"][c]) for c in chans]:
+                    p = s4.peri(np.asarray(x, float), rec["t0"], rec["fs"], on, np.full(len(on), np.inf), ONSET_LAGS)
+                    traces_out.append(dict(subject=rec["subject"], session=ses, group=g, channel=name,
+                                           n=len(on), trace=np.nanmean(p, axis=0)))
+        n = rec["n"]
+        on_idx = np.clip(np.round((np.asarray(rec["me_onsets"] if rec["me_onsets"] is not None else [])
+                                   - rec["t0"]) * rec["fs"]).astype(int), 0, n - 1)
+        counts = dict(subject=rec["subject"], session=ses, n_trials=len(fl), grid_s=n / rec["fs"],
+                      iti_span_s=m_raw["iti_span"].sum() / rec["fs"], iti_s=m_raw["iti"].sum() / rec["fs"],
+                      task_s=m_raw["task"].sum() / rec["fs"], n_onsets=n_on,
+                      n_onsets_iti=len(groups["ITI"]), n_onsets_task=len(groups["task"]),
+                      n_onsets_in_iti_any=int(m_raw["iti_span"][on_idx].sum()) if rec["me_onsets"] is not None else 0)
+        licks_row = iti_licks(rec, *mk.session_masks(rec, span=mk.COS_SPAN))
+        # samples the continuous model fits that hold no measured ME
+        lo, hi = (int(round(x * settings.fs)) for x in settings.me_lags_s)
+        me_raw = rec["me_raw"]
+        empty = ~np.isfinite(me_raw) if me_raw is not None else np.zeros(n, bool)
+        lag_empty = np.zeros(n, bool)                     # samples with any lag on an empty ME bin
+        for k in np.flatnonzero(empty):
+            lag_empty[max(0, k + lo):min(n, k + hi + 1)] = True
+        edge = np.zeros(n, bool)
+        edge[:max(hi, 0)] = True
+        edge[n - max(-lo, 0):] = True
+        fill = dict(subject=rec["subject"], session=ses, n_samples=n, me_empty_bins=int(empty.sum()),
+                    samples_with_empty_lag=int(lag_empty.sum()), edge_zero_padded=int(edge.sum()),
+                    signal_nan=int(sum((~np.isfinite(rec["z"][c])).sum() for c in chans)))
+    return dict(rows=rows, kernels=kerns, traces=traces_out, counts=counts, licks=licks_row, fill=fill)
+
+
+# --------------------------------------------------------------------------------------
+# effectors (M-14 section 3)
+# --------------------------------------------------------------------------------------
+EFF_TRACES = ["lick", "wpad", "side", "bottom"]
+
+
+def eff_cv_r2_models(y, blocks, models, n_folds=5, ridge=1e-3):
+    """5-fold contiguous-block CV R² of ``y`` on column subsets of ``[blocks..., intercept]`` (M-14's
+    ``cv_r2_models``: ridge x mean diagonal, intercept unpenalised, SST around the training mean)."""
+    X = np.hstack(blocks + [np.ones((len(y), 1))])
+    n = len(y)
+    edges = np.linspace(0, n, n_folds + 1).astype(int)
+    G = X.T @ X
+    b = X.T @ y
+    sse = {name: 0.0 for name in models}
+    sst = 0.0
+    for f in range(n_folds):
+        te = slice(edges[f], edges[f + 1])
+        Xt, yt = X[te], y[te]
+        Gtr, btr = G - Xt.T @ Xt, b - Xt.T @ yt
+        ntr = n - len(yt)
+        ybar = (y.sum() - yt.sum()) / ntr
+        sst += ((yt - ybar) ** 2).sum()
+        for name, cols in models.items():
+            Gs = Gtr[np.ix_(cols, cols)]
+            reg = ridge * np.trace(Gs) / len(cols) * np.eye(len(cols))
+            reg[-1, -1] = 0.0
+            beta = np.linalg.solve(Gs + reg, btr[cols])
+            sse[name] += ((yt - Xt[:, cols] @ beta) ** 2).sum()
+    return {name: 1 - sse[name] / sst for name in models}
+
+
+def eff_models(n_lag):
+    cols = {tr: list(range(i * n_lag, (i + 1) * n_lag)) for i, tr in enumerate(EFF_TRACES)}
+    icpt = [len(EFF_TRACES) * n_lag]
+    models = {tr: cols[tr] + icpt for tr in EFF_TRACES}
+    models["all"] = sum((cols[tr] for tr in EFF_TRACES), []) + icpt
+    for tr in EFF_TRACES:
+        models[f"all-{tr}"] = sum((cols[o] for o in EFF_TRACES if o != tr), []) + icpt
+    models["me3"] = models["all-lick"]
+    return models
+
+
+def effector_job(i: int) -> dict:
+    """M-14 section 3 for one session: common span of the three ME traces, empty bins interpolated,
+    ``floor_sd``; lick rate Gaussian-smoothed; z cropped (not z-scored again)."""
+    rec = _G["recs"][i]
+    settings: Settings = _G["settings"]
+    chans = _G["eff_chans"][rec["ses_idx"]]
+    fs, n = settings.fs, rec["n"]
+    raw = {"bottom": rec["me_raw"], "side": rec["side_raw"], "wpad": rec["wpad_raw"]}
+    finite = np.all([np.isfinite(v) for v in raw.values()], axis=0)
+    i0, i1 = int(np.argmax(finite)), n - int(np.argmax(finite[::-1]))
+    sl = slice(i0, i1)
+    tr = {}
+    for name, r in raw.items():
+        r = np.asarray(r[sl], float).copy()
+        bad = ~np.isfinite(r)
+        if bad.any():
+            r[bad] = np.interp(np.flatnonzero(bad), np.flatnonzero(~bad), r[~bad])
+        tr[name] = mem.normalise_me(r, settings.me_norm).astype(np.float32).astype(float)
+    t = np.sort(np.asarray(rec["licks"], float))
+    if settings.eff_lick_refractory_s is not None:
+        forced = s4.choice_licks(t, s4.trial_flags(rec["trials"])["choice_time"].to_numpy())
+        t = t[s4.refractory_mask(t, settings.eff_lick_refractory_s, keep=forced)]
+    k = np.floor((t - rec["t0"]) * fs + 0.5).astype(np.int64)
+    k = k[(k >= 0) & (k < n)]
+    rate = gaussian_filter1d(np.bincount(k, minlength=n).astype(float) * fs, settings.eff_lick_sigma_s * fs,
+                             mode="constant")
+    tr["lick"] = rate[sl].astype(np.float32).astype(float)
+    blocks = [tm.lagged_columns(su.zscore(tr[a]), fs, settings.eff_lags_s) for a in EFF_TRACES]
+    models = eff_models(blocks[0].shape[1])
+    rows = []
+    for ch in chans:
+        y = np.asarray(rec["z"][ch], float)[sl].astype(np.float32).astype(float)
+        r2 = eff_cv_r2_models(y - y.mean(), blocks, models, settings.n_folds, settings.eff_ridge)
+        row = dict(ses_idx=rec["ses_idx"], subject_id=rec["subject"], channel=ch, region=cfg.region_of(ch),
+                   site=cfg.site_id(rec["subject"], ch), n_used=i1 - i0, n_grid=n,
+                   n_internal_nan=int((~finite[sl]).sum()), **{f"R2_{k}": v for k, v in r2.items()})
+        for a in EFF_TRACES:
+            row[f"unique_{a}"] = r2["all"] - r2[f"all-{a}"]
+        rows.append(row)
+    return dict(rows=rows)
+
+
+# --------------------------------------------------------------------------------------
+# summaries
+# --------------------------------------------------------------------------------------
+def site_mouse(df: pd.DataFrame, cols: Sequence[str], keys=("region",)):
+    """Session rows -> site means -> mouse means within ``keys`` (M-9's ``site_mouse``)."""
+    keys = list(keys)
+    site = df.groupby(keys + ["subject", "site"])[list(cols)].mean()
+    return site, site.groupby(level=keys + ["subject"]).mean()
+
+
+def summarise(mouse: pd.DataFrame, cols: Sequence[str], keys=("region",)) -> pd.DataFrame:
+    """Mean, SEM, median, Wilcoxon p over mice and mice positive, per ``keys`` x measure."""
+    rows = []
+    keys = list(keys)
+    for k, g in mouse.groupby(level=keys if len(keys) > 1 else keys[0]):
+        k = k if isinstance(k, tuple) else (k,)
+        for c in cols:
+            v = g[c].to_numpy(float)
+            m, p, n = st.wilcoxon_animals(v)
+            rows.append(dict(zip(keys, k), measure=c, mean=m,
+                             sem=np.nanstd(v, ddof=1) / np.sqrt(n) if n > 1 else np.nan,
+                             median=np.nanmedian(v) if n else np.nan, p=p, n_mice=n,
+                             n_positive=int((v > 0).sum())))
+    return pd.DataFrame(rows)
+
+
+def _numbers_by_unit(sess: pd.DataFrame, measures: Sequence[str]) -> pd.DataFrame:
+    """M-3's ``numbers_table``: per region x measure, mean, SEM, Wilcoxon p, positive, n over animals
+    and over sites (site = mean of its sessions; animal = mean of its sites within region)."""
+    site = sess.groupby(["region", "subject", "site", "channel"])[list(measures)].mean()
+    animal = site.groupby(level=["region", "subject"]).mean()
+    rows = []
+    for region in REGIONS:
+        if region not in animal.index.get_level_values("region"):
+            continue
+        for measure in measures:
+            r = dict(region=region, measure=measure)
+            for unit, tab in (("animals", animal), ("sites", site)):
+                v = tab.xs(region, level="region")[measure]
+                m, p, n = st.wilcoxon_animals(v)
+                r.update({f"mean ({unit})": m,
+                          f"sem ({unit})": v.std(ddof=1) / np.sqrt(v.notna().sum()) if n > 1 else np.nan,
+                          f"p ({unit})": p, f"positive ({unit})": f"{int((v > 0).sum())}/{n}",
+                          f"n ({unit})": n})
+            rows.append(r)
+    return pd.DataFrame(rows).set_index(["region", "measure"])
+
+
+#: kernel model tokens -> (M-3 model, fit) names
+KERNEL_NAMES = {t + f: (m, fit) for m, t in M3_MODELS.items() for fit, f in M3_FITS.items()}
+KERNEL_NAMES["E+L'+M'"] = ("events + licks, leads <= limit", "me")
+
+
+def kernel_tables(kern: pd.DataFrame) -> pd.DataFrame:
+    """Kernels averaged within site, then within mouse (region): ``region, subject, model, fit,
+    regressor, lag, weight`` (M-3's ``kernels_animals``; ``events + RPE`` only from sessions with RPE)."""
+    rows = []
+    kern = kern[~((kern["model"].str.contains("V")) & ~kern["has_rpe"])]
+    for (region, model, reg), g in kern.groupby(["region", "model", "regressor"], sort=False):
+        s_lab, s_mean = st.group_means(list(g["weight"]), list(g["site"]))
+        a_lab, a_mean = st.group_means(list(s_mean), [s.split("|")[0] for s in s_lab])
+        m, f = KERNEL_NAMES[model]
+        for lab, w in zip(a_lab, a_mean):
+            rows.append(pd.DataFrame(dict(region=region, subject=lab, model=m, fit=f, regressor=reg,
+                                          lag=g["lag"].iloc[0], weight=w)))
+    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+
+
+def variance_tables(rows: List[dict]) -> dict:
+    """Session table with the block measures, its mouse summary, M-3's tables."""
+    sess = pd.DataFrame(rows)
+    for how in ("cv", "in"):
+        full = sess[f"R2{how}[E+L+M]"]
+        sess[f"R2{how}: all three"] = full
+        for b in ("E", "L", "M"):
+            rest = "+".join(x for x in ("E", "L", "M") if x != b)
+            sess[f"R2{how}: {b} alone"] = sess[f"R2{how}[{b}]"]
+            sess[f"R2{how}: {b} added last"] = full - sess[f"R2{how}[{rest}]"]
+        # lead-limited movement blocks (L', M') and ME span -1...+2 s
+        sess[f"R2{how}: M added last, leads <= limit"] = sess[f"R2{how}[E+L'+M']"] - sess[f"R2{how}[E+L']"]
+        sess[f"R2{how}: L+M added last"] = full - sess[f"R2{how}[E]"]
+        sess[f"R2{how}: L+M added last, leads <= limit"] = sess[f"R2{how}[E+L'+M']"] - sess[f"R2{how}[E]"]
+        sess[f"R2{how}: M added last, -1...+2 s"] = sess[f"R2{how}[E+L+Ms]"] - sess[f"R2{how}[E+L]"]
+        sess[f"R2{how}: M alone, -1...+2 s"] = sess[f"R2{how}[Ms]"]
+        sess[f"R2{how}: full, leads <= limit"] = sess[f"R2{how}[E+L'+M']"]
+        for tok, name in (("E", "events"), ("E+V", "events + RPE")):
+            sess[f"R2{how}: task model {name}"] = sess[f"R2{how}[{tok}]"]
+            sess[f"R2{how}: M added to {name}"] = sess[f"R2{how}[{tok}+M]"] - sess[f"R2{how}[{tok}]"]
+        sess[f"R2{how}: task model events + licks"] = sess[f"R2{how}[E+L]"]
+        sess[f"R2{how}: M added to events + licks"] = full - sess[f"R2{how}[E+L]"]
+    meas = [c for c in sess.columns if c.startswith("R2cv: ") or c.startswith("R2in: ")]
+    meas += ["ME added last null", "ME added last vs null", "lead var / movement var", "lead var / signal var"]
+    meas += [c for c in sess if c.startswith(("side R2", "bottom@side R2"))]
+    rpe_sess = sess[sess["has_rpe"]]
+    for c in [c for c in sess if c.startswith("R2") and "[" in c and "V" in c]:
+        sess.loc[~sess["has_rpe"], c] = np.nan
+    site, mouse = site_mouse(sess, meas)
+    m3 = sess[["subject", "session", "site", "channel", "region", "has_rpe"]
+              + [f"m3|{m}" for m in M3_MEASURES]].rename(columns=lambda c: c.replace("m3|", ""))
+    return dict(variance_sessions=sess, variance_summary=summarise(mouse, meas),
+                m3_sessions=m3, m3_numbers=_numbers_by_unit(m3, M3_MEASURES), _variance_mouse=mouse,
+                _n_rpe=len(rpe_sess))
+
+
+COV_TERMS = ["cov_total", "cov_fit", "cov_res", "cross", "sd_da_res", "sd_ne_res", "r_res", "r2_da", "r2_ne",
+             "r2cv_da", "r2cv_ne"]
+ORDER_TERMS = {"task first (E -> L -> M)": ["E first", "L after E", "M after E+L"],
+               "movement first (M -> L -> E)": ["M first", "L after M", "E after L+M"]}
+
+
+def covariance_tables(out: List[dict], settings: Settings) -> dict:
+    """Session, model and mouse tables of the covariance section; bands with the grand-mean null;
+    cross-correlation curves per mouse."""
+    sess = pd.DataFrame([o["row"] for o in out])
+    models = pd.DataFrame([m for o in out for m in o["models"]])
+    wide = models.pivot_table(index=["subject", "session"], columns="model",
+                              values=[c for c in COV_TERMS if c in models], dropna=False)
+    wide.columns = [f"{t}[{m}]" for t, m in wide.columns]
+    wide = wide.reset_index().merge(sess, on=["subject", "session"])
+    for m in ["raw"] + PAIR_MODELS:
+        wide[f"sd_product[{m}]"] = wide[f"sd_da_res[{m}]"] * wide[f"sd_ne_res[{m}]"]
+    cols = [c for c in wide.columns if c not in ("subject", "session")]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        animals = st.animal_means(wide, cols, by_session=False)
+    subjects = sess["subject"].tolist()
+    band_rows, xc_rows = [], []
+    lags = np.arange(-int(round(settings.maxlag_s * settings.fs)), int(round(settings.maxlag_s * settings.fs)) + 1) / settings.fs
+    for name in settings.band_fits:
+        labs, arr = st.group_means(sess[[f"r_{name}[{b}]" for b in BAND_NAMES]].to_numpy(), subjects)
+        gm_null = st.group_means([o["band_null"][name] for o in out], subjects)[1].mean(0)
+        for k, b in enumerate(BAND_NAMES):
+            m, p, n = st.wilcoxon_animals(arr[:, k])
+            lo, hi = np.percentile(gm_null[k], [2.5, 97.5])
+            ps = sess[f"p_{name}[{b}]"]
+            band_rows.append(dict(trace=name, band=b, f_lo_hz=settings.bands[k][0], f_hi_hz=settings.bands[k][1],
+                                  r=m, null_2_5=lo, null_97_5=hi, p=p, positive=f"{int((arr[:, k] > 0).sum())}/{n}",
+                                  n_mice=n, sessions_p_lt_05=f"{int((ps < 0.05).sum())}/{int(ps.notna().sum())}"))
+        _, xc = st.group_means([o["xc"][name] for o in out], subjects)
+        for s, y in zip(labs, xc):
+            xc_rows.append(pd.DataFrame(dict(trace=name, subject=s, lag_s=lags, value=y)))
+    meas = (["cov_total[raw]"] + [f"cov_fit[{m}]" for m in PAIR_MODELS] + [f"r_res[{m}]" for m in ["raw"] + PAIR_MODELS]
+            + [c for terms in ORDER_TERMS.values() for c in terms]
+            + ["task first", "ME after task", "ME first", "task after ME", "ME' first", "ME' after task'",
+               "ME after task null", "ME after task vs null", "ME first null", "ME first vs null", "r_all_fit"]
+            + [f"{k}[{s}]" for s in DR_STEPS for k in ("dr", "num", "den", "s_ratio")]
+            + [f"r2cv_{s}[{m}]" for s in ("da", "ne") for m in PAIR_MODELS]
+            + [f"r2_{s}[{m}]" for s in ("da", "ne") for m in PAIR_MODELS])
+    rows = []
+    for c in meas:
+        v = animals[c]
+        m, p, n = st.wilcoxon_animals(v)
+        r = dict(measure=c, mean=m, sem=v.std(ddof=1) / np.sqrt(v.notna().sum()) if n > 1 else np.nan, p=p,
+                 mice_positive=f"{int((v > 0).sum())}/{n}", n_mice=n, sessions_beyond_every_shift="")
+        if c in ("ME after task", "ME first"):
+            k = int((sess[f"{c} p"] <= 1 / (1 + settings.n_shift_me) + 1e-12).sum())
+            r["sessions_beyond_every_shift"] = f"{k}/{len(sess)}"
+        rows.append(r)
+    return dict(covariance_sessions=sess, covariance_models=models, covariance_mice=animals.reset_index(),
+                covariance_summary=pd.DataFrame(rows), bands=pd.DataFrame(band_rows),
+                xcorr=pd.concat(xc_rows, ignore_index=True))
+
+
+KERNEL_FCOLS = ["r2_fit_in", "r2_fit_cv", "r2_iti_in", "r2_transfer", "r2_transfer_shape", "offset_outcome",
+                "r2_outcome_cv", "r2_task", "r2_task_shape", "offset_task", "fit_s"]
+SIDE_SET_VARIANTS = ["me_lick_iti", "side_me_lick_iti", "me_lickfree", "side_me_lickfree", "wpad_me_lickfree"]
+
+
+def kernel_tables_m9(out: List[dict], side_chans: dict) -> dict:
+    """Fit rows (every variant; ``<variant>@side_set`` = the same site x sessions for every camera),
+    mouse summaries, kernel shapes by mouse, ITI onset traces and counts, ITI licking."""
+    fits = pd.DataFrame([r for o in out for r in o["rows"]])
+    kern = pd.DataFrame([k for o in out for k in o["kernels"]])
+    side_keys = {(s, cfg.site_id(s.split("_")[0], c)) for s, cs in side_chans.items() for c in cs}
+    ext = [fits[~fits["variant"].str.startswith(("side_", "wpad_"))]]
+    for v in SIDE_SET_VARIANTS:
+        f = fits[fits["variant"] == v]
+        ext.append(f[[(s, si) in side_keys for s, si in zip(f["session"], f["site"])]].assign(variant=v + "@side_set"))
+    fits_all = pd.concat(ext, ignore_index=True)
+    _, mouse = site_mouse(fits_all, KERNEL_FCOLS, ("variant", "region"))
+    summ = summarise(mouse, KERNEL_FCOLS, ("variant", "region"))
+    shapes = []
+    for (v, region), g in kern.groupby(["variant", "region"]):
+        for part in ("me", "lick"):
+            gg = g[g[part].map(lambda x: x is not None and not (np.isscalar(x) and np.isnan(x)))]
+            if gg.empty:
+                continue
+            ws = list(gg[part])
+            s_lab, s_mean = st.group_means(ws, list(gg["site"]))
+            a_lab, a_mean = st.group_means(list(s_mean), [s.split("|")[0] for s in s_lab])
+            for lab, w in zip(a_lab, a_mean):
+                shapes.append(pd.DataFrame(dict(variant=v, region=region, trace=part, subject=lab,
+                                                lag=gg["lag"].iloc[0], weight=w)))
+    traces = pd.DataFrame([t for o in out for t in o["traces"]])
+    counts = pd.DataFrame([o["counts"] for o in out])
+    licks = pd.DataFrame([o["licks"] for o in out])
+    g = licks.groupby("subject")
+    lmouse = g.agg(sessions=("session", "size"), iti_span_min=("iti_span_min", "sum"),
+                   iti_lickfree_min=("iti_lickfree_min", "sum"), excluded_min=("excluded_min", "sum"),
+                   licks_session=("licks_session", "sum"), licks_iti=("licks_iti", "sum"),
+                   bouts_start_iti=("bouts_start_iti", "sum"), bins_iti=("bins_iti", "sum"),
+                   bins_iti_with_lick=("bins_iti_with_lick", "sum"))
+    lmouse["licks_per_iti_min"] = lmouse["licks_iti"] / lmouse["iti_span_min"]
+    lmouse["frac_bins_with_lick"] = lmouse["bins_iti_with_lick"] / lmouse["bins_iti"]
+    lmouse["frac_iti_licks_of_session"] = lmouse["licks_iti"] / lmouse["licks_session"]
+    lmouse["frac_span_excluded"] = lmouse["excluded_min"] / lmouse["iti_span_min"]
+    fill = pd.DataFrame([o["fill"] for o in out])
+    return dict(kernel_fits=fits_all, kernel_summary=summ, kernel_shapes=pd.concat(shapes, ignore_index=True),
+                kernels_between_trial_sessions=kern,
+                kernel_onset_traces=traces, kernel_iti_counts=counts, iti_licks_sessions=licks,
+                iti_licks_mice=lmouse.reset_index(), missing_samples=fill, _kernel_mouse=mouse)
+
+
+def _paired_row(setting, region, measure, mouse, col_def, col_alt, label_def, label_alt):
+    g = mouse.xs(region, level="region") if "region" in mouse.index.names else mouse
+    d, a = g[col_def].astype(float), g[col_alt].astype(float)
+    ok = d.notna() & a.notna()
+    diff = (a - d)[ok]
+    m, p, n = st.wilcoxon_animals(diff)
+    return dict(setting=setting, region=region, measure=measure, default=label_def, alternative=label_alt,
+                default_mean=d[ok].mean(), alternative_mean=a[ok].mean(), difference=m, p=p, n_mice=n,
+                mice_alt_higher=f"{int((diff > 0).sum())}/{n}")
+
+
+def sensitivity_table(var_mouse, kern_mouse, cov_mice, settings: Settings) -> pd.DataFrame:
+    """One row per (choice, signal, measure): the default against the alternative, over mice."""
+    how = settings.r2
+    rows = []
+    for region in [r for r in REGIONS if var_mouse is not None and r in var_mouse.index.get_level_values("region")]:
+        R = lambda s: f"R2{how}: {s}"  # noqa: E731
+        for name in ("events", "events + RPE"):
+            rows.append(_paired_row("task model", region, "task R²", var_mouse, R("task model events + licks"),
+                                    R(f"task model {name}"), "events + licks", name))
+            rows.append(_paired_row("task model", region, "ME added to the task model", var_mouse,
+                                    R("M added to events + licks"), R(f"M added to {name}"), "events + licks", name))
+        rows.append(_paired_row("ME lag span", region, "ME alone", var_mouse, R("M alone"),
+                                R("M alone, -1...+2 s"), "-1...+4 s", "-1...+2 s"))
+        rows.append(_paired_row("ME lag span", region, "ME added last", var_mouse, R("M added last"),
+                                R("M added last, -1...+2 s"), "-1...+4 s", "-1...+2 s"))
+        lim = f"leads <= {settings.lead_limit_s:g} s"
+        rows.append(_paired_row("kernel leads", region, "ME added last", var_mouse, R("M added last"),
+                                R("M added last, leads <= limit"), "leads <= 1 s", lim))
+        rows.append(_paired_row("kernel leads", region, "licks + ME added last", var_mouse, R("L+M added last"),
+                                R("L+M added last, leads <= limit"), "leads <= 1 s", lim))
+        rows.append(_paired_row("kernel leads", region, "full model R²", var_mouse, R("all three"),
+                                R("full, leads <= limit"), "leads <= 1 s", lim))
+        if "side R2cv: M alone" in var_mouse:
+            pre = "side R2cv" if how == "cv" else "side R2in"
+            rows.append(_paired_row("camera", region, "ME alone (side set)", var_mouse, f"bottom@{pre}: M alone",
+                                    f"{pre}: M alone", "bottom", "side"))
+            rows.append(_paired_row("camera", region, "ME added last (side set)", var_mouse,
+                                    f"bottom@{pre}: M added last", f"{pre}: M added last", "bottom", "side"))
+    if kern_mouse is not None:
+        for region in REGIONS:
+            for col in ("r2_fit_cv", "r2_transfer", "r2_task"):
+                for v_def, v_alt, setting, ld, la in (
+                        ("me_lick_iti", "me_lick_iti_lead", "kernel leads (between trials)", "leads <= 1.36 s",
+                         f"leads <= {settings.lead_limit_s:g} s"),
+                        ("me_lick_iti@side_set", "side_me_lick_iti@side_set", "camera (between trials)", "bottom", "side")):
+                    try:
+                        a = kern_mouse.xs(v_def, level="variant").xs(region, level="region")[col]
+                        b = kern_mouse.xs(v_alt, level="variant").xs(region, level="region")[col]
+                    except KeyError:
+                        continue
+                    df = pd.DataFrame({"d": a, "a": b})
+                    rows.append(_paired_row(setting, region, col, df, "d", "a", ld, la))
+    if cov_mice is not None:
+        cm = cov_mice.set_index("subject")
+        rows.append(_paired_row("kernel leads", "DA–NE", "cov shared with ME, ME first", cm, "ME first", "ME' first",
+                                "leads <= 1 s", f"leads <= {settings.lead_limit_s:g} s"))
+        rows.append(_paired_row("kernel leads", "DA–NE", "cov shared with ME, after task", cm, "ME after task",
+                                "ME' after task'", "leads <= 1 s", f"leads <= {settings.lead_limit_s:g} s"))
+        rows.append(_paired_row("ME lag span", "DA–NE", "residual r, task + ME removed", cm, "r_res[E+L+M]",
+                                "r_res[E+L+Ms]", "-1...+4 s", "-1...+2 s"))
+    return pd.DataFrame(rows)
+
+
+def effector_tables(out: List[dict]) -> dict:
+    reg = pd.DataFrame([r for o in out for r in o["rows"]])
+    cols = [c for c in reg if c.startswith("R2_") or c.startswith("unique_")]
+    df = reg.rename(columns={"subject_id": "subject", "ses_idx": "session"})
+    _, mouse = site_mouse(df, cols)
+    return dict(effectors_sessions=reg, effectors_summary=summarise(mouse, cols))
+
+
+# --------------------------------------------------------------------------------------
+# examples
+# --------------------------------------------------------------------------------------
+WIN_S = 30.0
+
+
+def example_session(rec: dict, ch: str, settings: Settings) -> pd.DataFrame:
+    """One session's 30-s window (from 2 s before the first go cue at or after the median go cue):
+    the signal, ME, and the E+L+M fit split by block (each block's columns times its weights)."""
+    pair = session_pair(rec, settings)
+    D = Design(settings, PAIR_EVENTS)
+    S = tm.event_design(pair, settings.kernel_s, tm.task_events(pair, PAIR_EVENTS))
+    M = tm.lagged_columns(rec["me"], settings.fs, settings.me_lags_s)
+    y = rec["z"][ch]
+    F = Fitter(S, M, y[:, None], settings, D.icpt, cv=False)
+    cols = D.cols("E+L+M")
+    B = F.beta("E+L+M", cols)[:, 0]
+    pos = {c: k for k, c in enumerate(cols)}
+    part = {}
+    for blk in ("E", "L", "M"):
+        c = np.sort(D.groups[blk])
+        part[blk] = F.fitted(c, B[[pos[x] for x in c]])
+    t = rec["t0"] + np.arange(rec["n"]) / rec["fs"]
+    cues = pair["trials"][CUE].to_numpy()
+    start = cues[cues >= np.nanmedian(cues)][0] - 2.0
+    w = (t >= start) & (t < start + WIN_S)
+    df = pd.DataFrame(dict(time=t[w] - start, signal=y[w], me=rec["me"][w], fit=F.fitted(cols, B)[w],
+                           task_events=part["E"][w], licks=part["L"][w], me_part=part["M"][w]))
+    df.attrs.update(session=rec["ses_idx"], channel=ch, start=start)
+    fl = s4.trial_flags(pair["trials"])
+    ev = []
+    for name, times in (("go cue", fl["go_cue"]), ("outcome", fl["outcome"]), ("lick", pair["licks"])):
+        tt = np.asarray(times, float)
+        tt = tt[(tt >= start) & (tt < start + WIN_S)] - start
+        ev += [dict(event=name, time=x) for x in tt]
+    df.attrs["events"] = pd.DataFrame(ev)
+    return df
+
+
+def slow_example(rec: dict, roles: dict, settings: Settings) -> pd.DataFrame:
+    """DA and NE of one session low-passed below 1/120 Hz (the slow part of the coupling)."""
+    sos = sps.butter(2, (1 / 120) / (settings.fs / 2), "low", output="sos")
+    t = rec["t0"] + np.arange(rec["n"]) / rec["fs"]
+    out = pd.DataFrame(dict(time_min=(t - t[0]) / 60,
+                            da=sps.sosfiltfilt(sos, su.zscore(rec["z"][roles["da"]])),
+                            ne=sps.sosfiltfilt(sos, su.zscore(rec["z"][roles["ne"]]))))
+    out.attrs["session"] = rec["ses_idx"]
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# run
+# --------------------------------------------------------------------------------------
+def _pool(fn, n, n_jobs):
+    if n_jobs > 1 and n > 1:
+        with mp.get_context("fork").Pool(min(n_jobs, n)) as pool:
+            return pool.map(fn, range(n), chunksize=1)
+    return [fn(i) for i in range(n)]
+
+
+def _limit_threads():
+    try:
+        from threadpoolctl import threadpool_limits
+        return threadpool_limits(1)
+    except ImportError:  # pragma: no cover
+        return None
+
+
+def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str = ME_ROOT,
+        table_dir: str = TABLE_DIR, sections: Optional[Sequence[str]] = None, n_jobs: int = 4,
+        sessions: Optional[Sequence[str]] = None, cache_dir: Optional[str] = None,
+        verbose: bool = True) -> dict:
+    """Every section's tables (tidy DataFrames) and a ``counts`` table.
+
+    ``sections``: names of :data:`SECTIONS` (default all). ``sessions``: restrict to these
+    ``ses_idx`` (selection is still made on the whole asset). ``cache_dir``: where the read records
+    are cached. ``table_dir`` is unused here (the trial table is stage 4's) and kept for the common
+    entry-point signature.
+    """
+    t_start = time.time()
+    secs = list(SECTIONS) if sections is None else list(sections)
+    bad = set(secs) - set(SECTIONS)
+    if bad:
+        raise ValueError(f"unknown sections {sorted(bad)}; valid: {list(SECTIONS)}")
+    _limit_threads()
+    log: list = []
+    sel = select(settings, data_dir, me_root, log=log)
+    need_site = bool({"variance", "sensitivity", "supporting", "kernel", "effectors"} & set(secs))
+    need_pair = bool({"covariance", "sensitivity", "supporting"} & set(secs))
+    recs = load(settings, sel, data_dir, me_root, sessions, n_jobs, cache_dir, "session", log)
+    for r in recs:
+        if r["me_status"] != "ok":
+            _log_row(log, f"  dropped, ME not usable on the grid: {r['ses_idx']} ({r['me_status']})", sessions=1)
+    recs = [r for r in recs if r["me_status"] == "ok"]
+    res: dict = {}
+    site_recs = [r for r in recs if r["ses_idx"] in sel["chans"]]
+    _G.clear()
+    _G.update(settings=settings, chans=sel["chans"], side_chans=sel["side_chans"])
+    if need_site:
+        _log_row(log, "variance / kernel: sessions with a kept site", sessions=len(site_recs),
+                 mice=len({r["subject"] for r in site_recs}),
+                 sites=len({cfg.site_id(r["subject"], c) for r in site_recs for c in sel["chans"][r["ses_idx"]]}),
+                 rows=sum(len(sel["chans"][r["ses_idx"]]) for r in site_recs))
+        _G.update(recs=site_recs)
+    if {"variance", "sensitivity", "supporting"} & set(secs):
+        _G["draws"] = site_draws(site_recs, settings)
+        t = time.time()
+        out = _pool(site_job, len(site_recs), n_jobs)
+        v = variance_tables([r for o in out for r in o["rows"]])
+        res.update({k: x for k, x in v.items()})
+        kern = pd.DataFrame([k for o in out for k in o["kernels"]])
+        res["kernels_continuous"] = kernel_tables(kern)
+        _log_row(log, "variance: site x session fits", sessions=len(site_recs),
+                 mice=res["variance_sessions"]["subject"].nunique(), sites=res["variance_sessions"]["site"].nunique(),
+                 rows=len(res["variance_sessions"]))
+        _log_row(log, "variance: site x session fits with RPE values (RPE measures)",
+                 sessions=res["variance_sessions"].loc[res["variance_sessions"]["has_rpe"], "session"].nunique(),
+                 mice=res["variance_sessions"].loc[res["variance_sessions"]["has_rpe"], "subject"].nunique(),
+                 rows=int(res["variance_sessions"]["has_rpe"].sum()))
+        for region in REGIONS:
+            g = res["variance_sessions"][res["variance_sessions"]["region"] == region]
+            _log_row(log, f"variance: {region}", sessions=g["session"].nunique(), mice=g["subject"].nunique(),
+                     sites=g["site"].nunique(), rows=len(g))
+        side_rows = res["variance_sessions"].filter(like="side R2").notna().any(axis=1)
+        g = res["variance_sessions"][side_rows]
+        _log_row(log, "variance: side-camera rows (both cameras usable)", sessions=g["session"].nunique(),
+                 mice=g["subject"].nunique(), sites=g["site"].nunique(), rows=len(g))
+        # example session: NE (PL) ME added last closest to the median
+        vs = res["variance_sessions"]
+        g = vs[vs["region"] == "PL"] if (vs["region"] == "PL").any() else vs
+        d = g[f"R2{settings.r2}: M added last"].to_numpy()
+        row = g.iloc[int(np.argmin(np.abs(d - np.median(d))))]
+        rec = next(r for r in site_recs if r["ses_idx"] == row["session"])
+        res["example"] = example_session(rec, row["channel"], settings)
+        if verbose:
+            print(f"  variance: {len(site_recs)} sessions in {time.time() - t:.0f} s", flush=True)
+    if need_pair:
+        t = time.time()
+        if settings.pair_grid == "pair":
+            precs = load(settings, sel, data_dir, me_root, sessions, n_jobs, cache_dir, "pair", log)
+            precs = [r for r in precs if r["me_status"] == "ok"]
+        else:
+            precs = [r for r in recs if r["ses_idx"] in set(sel["pairs"]["ses_idx"])]
+        if settings.draws == "m6":
+            precs = sorted(precs, key=lambda r: r["ses_idx"])
+        roles = {r.ses_idx: {"da": r.da, "ne": r.ne} for r in sel["pairs"].itertuples()}
+        _log_row(log, "covariance: DA + NE sessions read", sessions=len(precs), mice=len({r["subject"] for r in precs}))
+        _G.update(precs=precs, roles=roles, pdraws=pair_draws(precs, settings))
+        out = _pool(pair_job, len(precs), n_jobs)
+        res.update(covariance_tables(out, settings))
+        cs = res["covariance_sessions"]
+        d = (cs["ME after task"]).to_numpy()
+        ex = precs[int(np.argmin(np.abs(d - np.median(d))))]
+        res["slow_example"] = slow_example(ex, roles[ex["ses_idx"]], settings)
+        if verbose:
+            print(f"  covariance: {len(precs)} sessions in {time.time() - t:.0f} s", flush=True)
+    if {"kernel", "sensitivity", "supporting"} & set(secs):
+        t = time.time()
+        out = _pool(kernel_job, len(site_recs), n_jobs)
+        k = kernel_tables_m9(out, sel["side_chans"])
+        res.update(k)
+        for v, g in res["kernel_fits"].groupby("variant", sort=False):
+            _log_row(log, f"kernel {v}: site x session fits", sessions=g["session"].nunique(),
+                     mice=g["subject"].nunique(), sites=g["site"].nunique(), rows=len(g))
+        if verbose:
+            print(f"  kernel: {len(site_recs)} sessions in {time.time() - t:.0f} s", flush=True)
+    if "effectors" in secs:
+        t = time.time()
+        eff_ok = sel["eff_ok"]
+        slog = []
+        _, _, eff_chans = select_sites_with_me(sel["table"], eff_ok, None, settings.sites_min, need_me=True,
+                                               regions=REGIONS, log=slog)
+        erecs = [r for r in recs if r["ses_idx"] in eff_chans and r["side_raw"] is not None
+                 and r["wpad_raw"] is not None]
+        want = set(eff_chans) if sessions is None else set(eff_chans) & set(sessions)
+        for s in sorted(want - {r["ses_idx"] for r in erecs}):
+            _log_row(log, f"  effectors: dropped {s} (side or whisker-pad ME not read)", sessions=1)
+        erecs.sort(key=lambda r: (r["subject"], r["ses_idx"]))
+        _G.update(recs=erecs, eff_chans=eff_chans)
+        out = _pool(effector_job, len(erecs), n_jobs)
+        res.update(effector_tables(out))
+        e = res["effectors_sessions"]
+        _log_row(log, "effectors: site rule over sessions with bottom, side and whisker-pad ME",
+                 sessions=e["ses_idx"].nunique(), mice=e["subject_id"].nunique(), sites=e["site"].nunique(),
+                 rows=len(e))
+        if verbose:
+            print(f"  effectors: {len(erecs)} sessions in {time.time() - t:.0f} s", flush=True)
+    if "sensitivity" in secs:
+        res["sensitivity"] = sensitivity_table(res.get("_variance_mouse"), res.get("_kernel_mouse"),
+                                               res.get("covariance_mice"), settings)
+    _log_row(log, f"run time {time.time() - t_start:.0f} s")
+    res["counts"] = pd.DataFrame(log)
+    return res
+
+
+# --------------------------------------------------------------------------------------
+# plots
+# --------------------------------------------------------------------------------------
+def _style(ax):
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    return ax
+
+
+def _axes(ax, n=1, size=(4.0, 3.2)):
+    if ax is not None:
+        return ax.figure, np.atleast_1d(ax)
+    fig, axs = plt.subplots(1, n, figsize=(size[0] * n, size[1]), squeeze=False)
+    return fig, axs[0]
+
+
+def _mean_sem(ax, x, arr, color, label=None, ls="-"):
+    arr = np.asarray(arr, float)
+    m = np.nanmean(arr, 0)
+    s = np.nanstd(arr, 0, ddof=1) / np.sqrt(np.sum(np.isfinite(arr), 0)) if len(arr) > 1 else np.zeros_like(m)
+    ax.plot(x, m, color=color, lw=sty.GROUP_LINEWIDTH, ls=ls, label=label)
+    ax.fill_between(x, m - s, m + s, color=color, alpha=0.2, lw=0)
+
+
+def _strip(ax, groups: Dict[str, np.ndarray], colors, ylabel, seed=0):
+    rng = np.random.default_rng(seed)
+    for k, (lab, v) in enumerate(groups.items()):
+        v = np.asarray(v, float)
+        v = v[np.isfinite(v)]
+        c = colors[k] if isinstance(colors, (list, tuple)) else colors
+        ax.scatter(k + rng.uniform(-0.12, 0.12, len(v)), v, s=14, color=c, alpha=0.7, lw=0)
+        if len(v):
+            ax.errorbar(k + 0.25, v.mean(), v.std(ddof=1) / np.sqrt(len(v)) if len(v) > 1 else 0, fmt="o",
+                        color="k", ms=4, capsize=2)
+    ax.set_xticks(range(len(groups)))
+    ax.set_xticklabels(list(groups), rotation=30, ha="right")
+    ax.axhline(0, color=NEUTRAL, lw=0.6, ls=":")
+    ax.set_ylabel(ylabel)
+    _style(ax)
+
+
+def _mouse_col(tables, col, region):
+    m = tables["_variance_mouse"]
+    return m.xs(region, level="region")[col].to_numpy(float)
+
+
+def plot_example(tables, ax=None):
+    """One session: ME, the signal with the full fit, and the fit split into its three blocks."""
+    ex = tables["example"]
+    if ax is None:
+        fig, ax = plt.subplots(3, 1, figsize=(9, 6.2), sharex=True, gridspec_kw=dict(height_ratios=[1, 2, 2]))
+    else:
+        fig = ax[0].figure
+    t = ex["time"]
+    ax[0].plot(t, ex["me"], color=EVENT_COLOR["ME"], lw=0.8)
+    ax[0].set_ylabel("ME (SD above floor)")
+    ax[1].plot(t, ex["signal"], color="k", lw=0.9, label="signal")
+    ax[1].plot(t, ex["fit"], color="#D55E00", lw=1.0, label="fit: events + licks + ME")
+    ax[1].set_ylabel(f"{SIG_LABEL.get(cfg.region_of(ex.attrs['channel']), '')} (z)")
+    ax[1].legend(frameon=False, fontsize=8, loc="upper right")
+    for col, blk in (("task_events", "E"), ("licks", "L"), ("me_part", "M")):
+        ax[2].plot(t, ex[col], color=BLOCK_COLOR[blk], lw=1.0, label=f"{BLOCK_LABEL[blk]} part")
+    ax[2].set_ylabel("fitted part (z)")
+    ax[2].legend(frameon=False, fontsize=8, loc="upper right", ncol=3)
+    ev = ex.attrs["events"]
+    for a in ax:
+        for _, e in ev[ev["event"] != "lick"].iterrows():
+            a.axvline(e["time"], color=EVENT_COLOR["go cue"] if e["event"] == "go cue" else "#E69F00",
+                      lw=0.6, alpha=0.7)
+        _style(a)
+    lk = ev[ev["event"] == "lick"]["time"]
+    ax[0].plot(lk, np.full(len(lk), np.nanmax(ex["me"]) * 1.05), "|", color=EVENT_COLOR["lick"], ms=5)
+    ax[2].set_xlabel("time (s); blue lines go cue, orange outcome, green ticks licks")
+    ax[0].set_title(f"{ex.attrs['session']}, {ex.attrs['channel']}", fontsize=9)
+    fig.tight_layout()
+    return fig
+
+
+def plot_variance(tables, ax=None, how=None):
+    """R² of each block alone and added last (mice), NE and DA."""
+    how = how or ("cv" if any(c.startswith("R2cv: ") for c in tables["_variance_mouse"]) else "in")
+    regions = [r for r in ("PL", "latNAcc") if r in tables["_variance_mouse"].index.get_level_values("region")]
+    fig, axs = _axes(ax, len(regions), (4.6, 3.6))
+    for a, region in zip(axs, regions):
+        groups = {}
+        for b in ("E", "L", "M"):
+            groups[f"{BLOCK_LABEL[b]} alone"] = _mouse_col(tables, f"R2{how}: {b} alone", region)
+            groups[f"{BLOCK_LABEL[b]} added last"] = _mouse_col(tables, f"R2{how}: {b} added last", region)
+        groups["all three"] = _mouse_col(tables, f"R2{how}: all three", region)
+        colors = [BLOCK_COLOR[b] for b in ("E", "E", "L", "L", "M", "M")] + ["0.3"]
+        _strip(a, groups, colors, f"R² ({'cross-validated' if how == 'cv' else 'in sample'})")
+        n = len(groups["all three"])
+        a.set_title(f"{SIG_LABEL[region]}, {n} mice", fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
+def _pivot(g):
+    w = g.pivot_table(index="subject", columns="lag", values="weight")
+    return w.columns.to_numpy(float), w.to_numpy(float)
+
+
+def plot_kernels(tables, ax=None, model="events + licks", fit="me"):
+    """Fitted kernels of the default model (mouse mean ± SEM)."""
+    k = tables["kernels_continuous"]
+    k = k[(k["model"] == model) & (k["fit"] == fit)]
+    regions = [r for r in ("PL", "latNAcc") if r in set(k["region"])]
+    fig, axs = _axes(ax, len(regions), (4.4, 3.4))
+    for a, region in zip(axs, regions):
+        g = k[k["region"] == region]
+        for reg, gg in g.groupby("regressor", sort=False):
+            _mean_sem(a, *_pivot(gg), EVENT_COLOR.get(reg, "k"), reg)
+        a.axhline(0, color=NEUTRAL, lw=0.6, ls=":")
+        a.axvline(0, color=NEUTRAL, lw=0.6, ls=":")
+        a.set_xlabel("lag (s; + = signal after the event / ME)")
+        a.set_ylabel("weight (z per event or per SD of ME)")
+        a.set_title(f"{SIG_LABEL[region]}, {g['subject'].nunique()} mice", fontsize=10)
+        _style(a)
+    axs[0].legend(frameon=False, fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def plot_covariance(tables, ax=None):
+    """DA–NE covariance shared by the fitted parts, in both orders over the three blocks (mice)."""
+    cm = tables["covariance_mice"]
+    fig, axs = _axes(ax, 2, (4.4, 3.6))
+    for a, (title, terms) in zip(axs, ORDER_TERMS.items()):
+        groups = {"total": cm["cov_total[raw]"]}
+        groups.update({t: cm[t] for t in terms})
+        groups["all three"] = cm["cov_fit[E+L+M]"]
+        groups["residual"] = cm["cov_res[E+L+M]"]
+        cols = ["0.3"] + [BLOCK_COLOR[t[0]] for t in terms] + ["0.3", "0.6"]
+        _strip(a, groups, cols, "DA–NE covariance (z²)")
+        a.set_title(f"{title}, {len(cm)} mice", fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
+def plot_residual_r(tables, ax=None):
+    """DA–NE correlation of the residuals after each fit (mice, lines join a mouse)."""
+    cm = tables["covariance_mice"]
+    fig, axs = _axes(ax, 1, (5.2, 3.6))
+    a = axs[0]
+    names = {"raw": "raw", "M": "− ME", "E+L": "− task", "E+L+M": "− task − ME", "E": "− events",
+             "L+M": "− licks − ME"}
+    vals = np.column_stack([cm[f"r_res[{m}]"] for m in names])
+    for row in vals:
+        a.plot(range(len(names)), row, color="0.7", lw=0.7)
+    a.errorbar(range(len(names)), vals.mean(0), vals.std(0, ddof=1) / np.sqrt(len(vals)), fmt="o-", color="k", ms=4)
+    a.set_xticks(range(len(names)))
+    a.set_xticklabels(list(names.values()), rotation=30, ha="right")
+    a.axhline(0, color=NEUTRAL, lw=0.6, ls=":")
+    a.set_ylabel("DA–NE r of the residuals")
+    a.set_title(f"{len(cm)} mice", fontsize=10)
+    _style(a)
+    fig.tight_layout()
+    return fig
+
+
+def plot_timescales(tables, ax=None):
+    """DA–NE r by frequency band, raw and after each fit, with the shifted-NE null (2.5-97.5 %)."""
+    b = tables["bands"]
+    fig, axs = _axes(ax, 1, (5.6, 3.6))
+    a = axs[0]
+    cols = {"raw": "0.3", "E+L": BLOCK_COLOR["E"], "E+L+M": BLOCK_COLOR["M"]}
+    labs = {"raw": "raw", "E+L": "task residual", "E+L+M": "task + ME residual"}
+    for k, (name, g) in enumerate(b.groupby("trace", sort=False)):
+        x = np.arange(len(g)) + (k - 1) * 0.15
+        a.plot(x, g["r"], "o-", color=cols.get(name, "k"), label=labs.get(name, name), ms=4)
+        a.vlines(x, g["null_2_5"], g["null_97_5"], color=cols.get(name, "k"), alpha=0.35, lw=4)
+    a.set_xticks(range(len(BAND_NAMES)))
+    a.set_xticklabels(BAND_NAMES, rotation=30, ha="right")
+    a.axhline(0, color=NEUTRAL, lw=0.6, ls=":")
+    a.set_ylabel("DA–NE r in band (mean of mice)")
+    a.legend(frameon=False, fontsize=8)
+    a.set_title(f"bars: shifted-NE null, {int(b['n_mice'].iloc[0])} mice", fontsize=9)
+    _style(a)
+    fig.tight_layout()
+    return fig
+
+
+def plot_between_trial_kernel(tables, ax=None, variants=("me_lick_iti", "me_lick_iti_lead")):
+    """ME and lick-rate kernels fit between trials (mouse mean ± SEM), default and lead-limited."""
+    s = tables["kernel_shapes"]
+    fig, axs = _axes(ax, 2, (4.4, 3.4))
+    for a, part in zip(axs, ("me", "lick")):
+        for region in ("PL", "latNAcc"):
+            for v, ls in zip(variants, ("-", "--")):
+                g = s[(s["variant"] == v) & (s["region"] == region) & (s["trace"] == part)]
+                if g.empty:
+                    continue
+                _mean_sem(a, *_pivot(g), REGION_COLOR[region], f"{SIG_LABEL[region]}, {v}", ls)
+        a.axhline(0, color=NEUTRAL, lw=0.6, ls=":")
+        a.axvline(0, color=NEUTRAL, lw=0.6, ls=":")
+        a.set_xlabel("lag (s; + = signal after movement)")
+        a.set_ylabel("weight (z per SD)" if part == "me" else "weight (z per lick/s)")
+        a.set_title("ME kernel" if part == "me" else "lick-rate kernel", fontsize=10)
+        _style(a)
+    axs[0].legend(frameon=False, fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def plot_kernel_r2(tables, ax=None, variants=("me_lick_iti", "me_iti", "me_lickfree", "me_lick_nonout",
+                                               "me_lick_iti_lead")):
+    """Between-trial kernel: held-out R² between trials, R² on the task period and on the outcome period."""
+    m = tables["_kernel_mouse"]
+    fig, axs = _axes(ax, 2, (5.2, 3.8))
+    for a, region in zip(axs, ("PL", "latNAcc")):
+        for k, (col, lab, c) in enumerate((("r2_fit_cv", "between trials, held out", "0.3"),
+                                           ("r2_task", "task period", BLOCK_COLOR["E"]),
+                                           ("r2_transfer", "outcome period", "#E69F00"))):
+            for i, v in enumerate(variants):
+                try:
+                    vals = m.xs(v, level="variant").xs(region, level="region")[col].to_numpy(float)
+                except KeyError:
+                    continue
+                x = i + (k - 1) * 0.25
+                a.scatter(np.full(len(vals), x), vals, s=8, color=c, alpha=0.5, lw=0)
+                a.errorbar(x, np.nanmean(vals), np.nanstd(vals, ddof=1) / np.sqrt(len(vals)), fmt="o", color=c,
+                           ms=4, label=lab if i == 0 else None)
+        a.set_xticks(range(len(variants)))
+        a.set_xticklabels(variants, rotation=30, ha="right", fontsize=8)
+        a.axhline(0, color=NEUTRAL, lw=0.6, ls=":")
+        a.set_ylabel("R²")
+        a.set_title(SIG_LABEL[region], fontsize=10)
+        _style(a)
+    axs[0].legend(frameon=False, fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def plot_sensitivity(tables, ax=None):
+    """Each choice against the default: difference over mice (alternative − default), mean ± SEM."""
+    s = tables["sensitivity"]
+    fig, axs = _axes(ax, 1, (7.5, 0.28 * len(s) + 1.2))
+    a = axs[0]
+    y = np.arange(len(s))[::-1]
+    col = [REGION_COLOR.get(r, "0.3") for r in s["region"]]
+    a.scatter(s["difference"], y, color=col, s=18, zorder=3)
+    a.axvline(0, color=NEUTRAL, lw=0.6, ls=":")
+    a.set_yticks(y)
+    a.set_yticklabels([f"{r.setting}: {r.region}, {r.measure} ({r.alternative} − {r.default})"
+                       for r in s.itertuples()], fontsize=7)
+    a.set_xlabel("difference, mean over mice")
+    _style(a)
+    fig.tight_layout()
+    return fig
+
+
+def plot_supporting(tables, ax=None):
+    """Shifted-ME nulls (ME added last against its null), RPE added against shuffled RPE, and the split
+    of the change in residual r into numerator and denominator parts."""
+    fig, axs = _axes(ax, 3, (4.0, 3.4))
+    vm = tables["_variance_mouse"]
+    how = "cv" if any(c.startswith("R2cv: ") for c in vm) else "in"
+    g = {}
+    for region in ("PL", "latNAcc"):
+        g[f"{region}: observed"] = _mouse_col(tables, f"R2{how}: M added last", region)
+        g[f"{region}: null"] = _mouse_col(tables, "ME added last null", region)
+    _strip(axs[0], g, [REGION_COLOR["PL"], NULL_COLOR, REGION_COLOR["latNAcc"], NULL_COLOR], "ME added last, R²")
+    axs[0].set_title("ME against shifted ME", fontsize=9)
+    num = tables["m3_numbers"]
+    g = {}
+    m3 = tables["m3_sessions"]
+    _, mouse = site_mouse(m3.assign(), ["RPE added", "RPE added null", "RPE added with ME"])
+    for region in ("PL", "latNAcc"):
+        x = mouse.xs(region, level="region")
+        g[f"{region}: RPE added"] = x["RPE added"]
+        g[f"{region}: null"] = x["RPE added null"]
+    _strip(axs[1], g, [REGION_COLOR["PL"], NULL_COLOR, REGION_COLOR["latNAcc"], NULL_COLOR], "RPE added, R²")
+    axs[1].set_title("RPE events against shuffled RPE", fontsize=9)
+    cm = tables["covariance_mice"]
+    g = {"Δr": cm["dr[task_to_task_me]"], "numerator": cm["num[task_to_task_me]"],
+         "denominator": cm["den[task_to_task_me]"]}
+    _strip(axs[2], g, ["0.3", BLOCK_COLOR["M"], "0.6"], "change in residual r")
+    axs[2].set_title("removing ME after the task", fontsize=9)
+    del num
+    fig.tight_layout()
+    return fig
+
+
+def plot_iti(tables, ax=None):
+    """Between-trial ME onsets: ME and the signals around onsets in the ITI and in the task period."""
+    tr = tables["kernel_onset_traces"]
+    fig, axs = _axes(ax, 3, (3.6, 3.2))
+    for a, ch in zip(axs, ("ME", "PL", "latNAcc")):
+        for grp, ls in (("ITI", "-"), ("task", "--")):
+            g = tr[(tr["group"] == grp) & ((tr["channel"] == "ME") if ch == "ME"
+                                          else tr["channel"].map(cfg.region_of) == ch)]
+            if g.empty:
+                continue
+            _, arr = st.group_means(list(g["trace"]), list(g["subject"]))
+            _mean_sem(a, ONSET_LAGS, arr, EVENT_COLOR["ME"] if ch == "ME" else REGION_COLOR[ch],
+                      f"{grp} onsets", ls)
+        a.axvline(0, color=NEUTRAL, lw=0.6, ls=":")
+        a.set_xlabel("time from ME onset (s)")
+        a.set_title("ME" if ch == "ME" else SIG_LABEL[ch], fontsize=10)
+        _style(a)
+    axs[0].legend(frameon=False, fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def plot_effectors(tables, ax=None):
+    """M-14 section 3: unique cross-validated R² of each movement trace (mice)."""
+    e = tables["effectors_sessions"].rename(columns={"subject_id": "subject"})
+    _, mouse = site_mouse(e, [f"unique_{a}" for a in EFF_TRACES] + ["R2_all"])
+    fig, axs = _axes(ax, 2, (4.2, 3.4))
+    colors = {"lick": EVENT_COLOR["lick"], "wpad": "#CC79A7", "side": "#E69F00", "bottom": "0.3"}
+    for a, region in zip(axs, ("PL", "latNAcc")):
+        x = mouse.xs(region, level="region")
+        g = {f"unique {t}": x[f"unique_{t}"] for t in EFF_TRACES}
+        g["all (R²)"] = x["R2_all"]
+        _strip(a, g, [colors[t] for t in EFF_TRACES] + ["0.5"], "cross-validated R²")
+        a.set_title(f"{SIG_LABEL[region]}, {len(x)} mice", fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
+FIGURES = {
+    "example": ("variance", plot_example), "variance": ("variance", plot_variance),
+    "kernels": ("variance", plot_kernels), "covariance": ("covariance", plot_covariance),
+    "residual_r": ("covariance", plot_residual_r), "timescales": ("covariance", plot_timescales),
+    "between_trial_kernel": ("kernel", plot_between_trial_kernel), "kernel_r2": ("kernel", plot_kernel_r2),
+    "sensitivity": ("sensitivity", plot_sensitivity), "supporting": ("supporting", plot_supporting),
+    "iti_onsets": ("supporting", plot_iti), "effectors": ("effectors", plot_effectors),
+}
+
+
+# --------------------------------------------------------------------------------------
+# main
+# --------------------------------------------------------------------------------------
+def _to_disk(v):
+    if isinstance(v, pd.DataFrame):
+        v = v.copy()
+        for c in v.columns:
+            if v[c].dtype == object and v[c].map(lambda x: isinstance(x, np.ndarray)).any():
+                v[c] = v[c].map(lambda x: None if x is None else np.asarray(x).tolist())
+    return v
+
+
+def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str = DATA_DIR,
+         me_root: str = ME_ROOT, table_dir: str = TABLE_DIR, sections: Optional[Sequence[str]] = None,
+         n_jobs: int = 4, sessions: Optional[Sequence[str]] = None, name: str = NAME,
+         figures: bool = True) -> dict:
+    """Run, then write ``<out_dir>/<name>/``: one CSV per table (array columns as JSON lists in
+    ``.parquet`` instead), the PNGs and ``settings.json``."""
+    matplotlib.use("Agg")
+    out = os.path.join(out_dir, name)
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "settings.json"), "w") as fh:
+        fh.write(settings.to_json())
+    res = run(settings, data_dir, me_root, table_dir, sections, n_jobs, sessions,
+              cache_dir=os.path.join(out_dir, name, "cache"))
+    for k, v in res.items():
+        if k.startswith("_") or not isinstance(v, pd.DataFrame):
+            continue
+        v = _to_disk(v)
+        if any(v[c].map(lambda x: isinstance(x, list)).any() for c in v.columns if v[c].dtype == object):
+            v.to_parquet(os.path.join(out, f"{k}.parquet"))
+        else:
+            v.to_csv(os.path.join(out, f"{k}.csv"), index=isinstance(v.index, pd.MultiIndex))
+    for k in ("_variance_mouse", "_kernel_mouse"):
+        if k in res:
+            res[k].to_csv(os.path.join(out, f"{k[1:]}.csv"))
+    if figures:
+        secs = list(SECTIONS) if sections is None else list(sections)
+        for fname, (sec, fn) in FIGURES.items():
+            if sec not in secs:
+                continue
+            try:
+                fig = fn(res)
+            except KeyError as e:   # a table the figure needs was not run
+                print(f"  figure {fname} skipped: {e!r}")
+                continue
+            fig.savefig(os.path.join(out, f"{fname}.png"), dpi=150, bbox_inches="tight")
+            plt.close(fig)
+    print(res["counts"].to_string(index=False))
+    return res
+
+
+# Usage
+# -----
+# Command line (from code/dane):
+#   python -m analysis.encoding_model                          # default settings, every section
+#   python -m analysis.encoding_model --sections variance covariance --n-jobs 4
+#   python -m analysis.encoding_model --legacy M-3 --name encoding_model_legacy_m3
+#   python -m analysis.encoding_model --sessions 800886_2025-08-18 --name test
+# Notebook:
+#   from analysis import encoding_model as em
+#   res = em.run(em.Settings(), sections=["variance"])        # tables only, nothing written
+#   fig = em.plot_variance(res)
+#   res = em.main("/root/capsule/scratch/dane/reorg", em.LEGACY_M6, sections=["covariance"])
+# Arguments:
+#   --sections   any of variance, covariance, kernel, sensitivity, supporting, effectors (default all);
+#                sensitivity and supporting need the site, pair and kernel fits, so they run those too
+#   --legacy     M-3, M-6, M-9 or M-14 (the old module's choices; default: the agreed defaults)
+#   --n-jobs     worker processes (<= 4 on the shared machine), --sessions ses_idx values to restrict to
+#   --data-dir / --me-root / --out-dir as the constants above; --name the output folder name
+# Output: <out-dir>/<name>/ (default /root/capsule/scratch/dane/reorg/encoding_model/): one CSV (or parquet
+# for tables with array columns) per table of run(), counts.csv, the PNGs of FIGURES, settings.json,
+# and cache/ with the read session records.
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description="Stage 3: encoding model (task events, licks, ME)")
+    p.add_argument("--out-dir", default=OUT_DIR)
+    p.add_argument("--data-dir", default=DATA_DIR)
+    p.add_argument("--me-root", default=ME_ROOT)
+    p.add_argument("--sections", nargs="*", default=None, choices=list(SECTIONS))
+    p.add_argument("--legacy", default=None, choices=list(LEGACY))
+    p.add_argument("--n-jobs", type=int, default=4)
+    p.add_argument("--sessions", nargs="*", default=None)
+    p.add_argument("--name", default=NAME)
+    a = p.parse_args()
+    main(a.out_dir, LEGACY[a.legacy] if a.legacy else Settings(), a.data_dir, a.me_root, TABLE_DIR, a.sections,
+         a.n_jobs, a.sessions, a.name)
