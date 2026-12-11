@@ -25,9 +25,12 @@ nothing else outside this folder.
 """
 from __future__ import annotations
 
-import argparse
-import importlib.util
 import os
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")          # one BLAS thread per process (shared machine)
+
+import argparse  # noqa: E402
 import sys
 import time
 import warnings

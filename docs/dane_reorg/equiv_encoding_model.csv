@@ -1,0 +1,6 @@
+what,n_rows,max_abs_diff,pass_1e10,note
+M-3 run now (4 sessions): every session measure,11,9.325873406851315e-15,True,
+M-3 run now (4 sessions): kernels by animal,32688,6.947997732709155e-12,True,
+"M-6 run now (4 sessions): residual r, R², bands",4,1.9987397154030973e-12,True,
+M-6 run now (4 sessions): covariance terms,16,1.7988894464122203e-14,True,
+"M-6 run now (4 sessions): increments, nulls, Δr split",4,1.2878587085651816e-14,True,

@@ -1864,7 +1864,7 @@ def plot_iti(tables, ax=None):
     for a, ch in zip(axs, ("ME", "PL", "latNAcc")):
         for grp, ls in (("ITI", "-"), ("task", "--")):
             g = tr[(tr["group"] == grp) & ((tr["channel"] == "ME") if ch == "ME"
-                                          else tr["channel"].map(cfg.region_of) == ch)]
+                                          else tr["channel"].map(lambda c: None if c == "ME" else cfg.region_of(c)) == ch)]
             if g.empty:
                 continue
             _, arr = st.group_means(list(g["trace"]), list(g["subject"]))
