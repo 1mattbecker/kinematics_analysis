@@ -16,6 +16,30 @@ results: **response timing** (do the peaks move together?), **pre-cue level** (s
 coherence over the whole session belong to **stage 2**; the split of that continuous covariance into task and
 movement parts, and the residual continuous correlation, belong to **stage 3**. Transients are a separate stage.
 
+## Answer in brief
+
+1. **Given task and movement, DA and NE response sizes co-vary weakly, r ≈ 0.1, in every window.** With movement
+   (ME, two terms, and licks), RPE and trial position partialled out, the within-outcome r is 0.07–0.11 in five of
+   six windows (0–2 s: 0.095 rewarded, p .002; 0.079 unrewarded, p .014; 10 mice). This is the statement that does
+   not depend on window or on how the baseline is handled (sections 3 and 4).
+2. **Without covariates the number depends on the window and the baseline convention.** At 0.33–1 s it is
+   0.13–0.17 rewarded and 0.10–0.13 unrewarded under every convention, in 8 to 10 of 10 mice. At 0–2 s the change r
+   is 0.093 / 0.096, about two thirds of which involves the pre-cue levels, and the r of post-outcome levels is
+   0.04 / 0.06, not significant (section 2). So the 0–2 s raw coupling is weak and convention-dependent; the
+   0.33–1 s coupling is not.
+3. **Movement shares about a third of the rewarded coupling at 0.33–1 s (CI 7–48 %) and none at 0–2 s.** RT, RPE
+   and trial position share none. ME on its own appears to remove most of it only because ME stands in for licking
+   (section 3).
+4. Supporting (section 6): on rewarded trials the DA and NE peak times co-vary (ρ 0.09, 10 of 10 mice, with every
+   covariate set), which may be the size coupling seen through the 3 Hz filter; nothing on unrewarded trials.
+   Pre-cue levels do not co-vary trial by trial (r 0.04, n.s.) and co-drift over 20-trial means (r 0.12).
+   Sessions with a larger DA coefficient do not have a larger NE coefficient, except weakly for RPE on rewarded
+   trials.
+
+What r ≈ 0.1 could be instead of a DA–NE link: a movement these covariates measure poorly (tongue and jaw are not
+in the set); a shared measurement term (both fibres in one head, one patch cord; the isosbestic channel was not
+examined); a task variable the model RPE does not capture.
+
 ## Terms
 
 - **DA**: dopamine release in lateral nucleus accumbens (dLight). **NE**: LC axon activity in prelimbic cortex
@@ -387,8 +411,10 @@ on its own rows) removed 6 % (rewarded) and 30 % (unrewarded) and left the unrew
   Alternative: per set (old fip_15). No session is lost at this n.
 - **ME as two terms (window level + pre-cue level)**, licks separate. Alternative: ME change alone (M-7 style) or ME
   level alone (fip_15); both in section 5. Matters a lot when used without licks (suppression).
-- **Change kept as the headline convention** (matches the old reports) with post and post_adj beside it. Alternative:
-  post_adj as headline, which drops the 0–2 s result below significance. Matters; section 2 says so.
+- **Headline = the partial r given task and movement** ("Answer in brief"), with the change convention kept in the
+  tables because the old reports used it, and post and post_adj beside it. Alternative: the raw 0–2 s change r as
+  headline (the old reports), which is about two thirds pre-cue-related and falls below significance under
+  post_adj. Matters; section 2 says so.
 - **Drift = trial position (linear)**; the 50-trial running median as sensitivity. Alternative: session block terms.
   Small.
 - **RPE covariate within outcome = the model RPE**, with the 4 `poor_model_fit` sessions dropped from the whole
