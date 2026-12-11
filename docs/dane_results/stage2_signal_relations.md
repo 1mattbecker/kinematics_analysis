@@ -85,8 +85,9 @@ All p ≤ 0.004 (Wilcoxon over mice; with 9–10 mice the smallest possible p is
 
 - **NE goes with ME, DA goes with licking.** NE–ME exceeds NE–lick rate by 0.21 (9/9 mice). DA–lick rate exceeds
   DA–ME by 0.21 (15/15). DA–ME is about as large as NE–lick rate (difference −0.02, p 0.43).
-- **Coherence** shows the same order in every band. All pairs fall off above 0.5 Hz. NE–ME is 0.63 (0.02–0.1 Hz) and
-  0.56 (0.1–0.5 Hz) above null; DA–NE is 0.11 and 0.13.
+- **Coherence**: the top pairs keep their order in every band (NE–ME, then DA–lick rate and ME–lick rate); the two
+  weak pairs do not (DA–ME minus NE–lick rate is +0.03 over all time and −0.04 at 0.1–0.5 Hz). All pairs fall off above 0.5 Hz. NE–ME is 0.63 (0.02–0.1 Hz) and
+  0.56 (0.1–0.5 Hz) above null; DA–NE is 0.11 and 0.12.
 - *Else:* lick rate is also a reward signal (rewarded trials have long consummatory bouts and a large DA response),
   so "DA goes with licking" includes outcome. The task model in stage 3 separates the two.
 
@@ -105,7 +106,7 @@ All p ≤ 0.004 (Wilcoxon over mice; with 9–10 mice the smallest possible p is
 
 - **Outside licking, DA is not correlated at zero lag with NE or with ME.** The DA–NE correlation is the same inside
   bouts as over all time (0.20 vs 0.21) and near zero outside (0.03). So the whole-session DA–NE correlation is
-  carried by the 13% of time the mouse licks.
+  found only in the 13% of time the mouse licks.
 - **NE–ME survives outside licking almost intact** (0.53 → 0.46). Inside bouts it is lower (0.29), and NE barely
   follows lick rate there (0.08).
 - *Else:* outside bouts each signal varies less and the time covers the inter-trial interval. A smaller variance of
@@ -124,7 +125,7 @@ All p ≤ 0.004 (Wilcoxon over mice; with 9–10 mice the smallest possible p is
 | side × bottom | 0.93 | 0.75 | 0.95 |
 | whisker pad × bottom | 0.92 | 0.68 | 0.94 |
 | whisker pad × side | 0.90 | 0.57 | 0.93 |
-| lick rate × bottom / side / whisker pad | 0.55 / 0.46 / 0.46 | 0.25 / 0.15 / 0.16 | undefined |
+| lick rate × bottom / side / whisker pad | 0.55 / 0.46 / 0.46 | 0.25 / 0.15 / 0.15 | undefined |
 
 Inside bouts ME is about 3× higher (bottom 2.30 vs 0.74 SD above floor) but varies no more (SD 0.71 vs 0.81).
 Lick rate puts 78% of its variance in bouts (13% of the time). The ME traces put 22–28% of theirs in bouts and
@@ -134,14 +135,15 @@ Lick rate puts 78% of its variance in bouts (13% of the time). The ME traces put
 
 | | lick rate | whisker pad | side frame | bottom frame |
 |---|---|---|---|---|
-| DA latNAcc (13 mice), all | **0.51** | 0.23 | 0.27 | 0.30 |
+| DA latNAcc (13 mice), all | **0.51** | 0.23 | 0.26 | 0.30 |
 | DA, inside bouts | **0.32** | 0.03 (7/13, p 0.31) | 0.15 | 0.11 |
 | DA, outside bouts | — | 0.01 (p 0.46) | 0.02 (p 0.38) | 0.03 (p 0.19) |
 | NE PL (7 mice), all | 0.32 | 0.49 | **0.52** | 0.51 |
 | NE, inside bouts | 0.07 (6/7) | 0.18 | **0.32** | 0.27 |
 | NE, outside bouts | — | 0.44 | 0.45 | 0.45 |
 
-- DA's relation with ME is about what licking passes on through ME: lick × bottom is 0.55, DA × bottom 0.30, and
+- DA's relation with ME is consistent with what licking passes on through ME (no partial correlation here; stage 3
+  separates them): lick × bottom is 0.55, DA × bottom 0.30, and
   outside licking it is gone.
 - NE goes with face and body movement whichever camera trace is used. Inside bouts it goes with the side whole frame
   (0.32) more than with the whisker pad (0.18).
@@ -155,7 +157,7 @@ Lick rate puts 78% of its variance in bouts (13% of the time). The ME traces put
 `sensitivity.png`.
 
 - **Side camera instead of bottom** (effector set). NE: 0.52 vs 0.51 all time; 0.45 vs 0.45 outside bouts. Every
-  mouse is within 0.05. DA: 0.27 vs 0.30 all time (side lower in 12/13 mice); 0.02 vs 0.03 outside bouts. Inside
+  mouse is within 0.05. DA: 0.26 vs 0.30 all time (side lower in 12/13 mice); 0.02 vs 0.03 outside bouts. Inside
   bouts the side camera gives higher r for both (DA +0.05, 9/13 mice; NE +0.05, 7/7). No conclusion changes.
 - **Peak r and its lag instead of zero-lag r.** Over all time, peak r is close to r0 (DA–NE 0.217 vs 0.209; NE–ME
   0.575 vs 0.529, peak at +0.10 s, NE later). But in sessions or masks where the coupling is weak, peak r picks the
@@ -177,22 +179,26 @@ Lick rate puts 78% of its variance in bouts (13% of the time). The ME traces put
   - DA×NE coherence − null: 0.049 vs 0.046;
   - DA×ME r: 0.307 vs 0.311 (38 sessions).
 
-  The two NAc DA signals correlate at r 0.88–0.94 per mouse. **The coupling is not a same-hemisphere effect.**
-  With 5 mice the smallest Wilcoxon p is 0.0625, so this is a lack of difference, not a test of equality.
+  The two NAc DA signals correlate at r 0.88–0.94 per mouse. **No same-hemisphere advantage was detected in 5 mice.**
+  With 5 mice the smallest Wilcoxon p is 0.0625, so this is a lack of difference, not a test of equality, and one mouse
+  (816212) differs a lot between same and opposite side. *Else:* the two NAc DA signals are nearly the same signal
+  (r 0.88–0.94), so same and opposite could hardly differ whatever the anatomy.
 - **Transients (M-5).** 127 sessions, 10 mice. Large (≥ 2 z) transients:
   - rate: DA 9.1/min, NE 25.7/min;
   - fraction without a ≥ 1 z partner within ±0.5 s: DA 0.15 (chance 0.29); NE 0.59 (chance 0.70);
   - chance-corrected coupling: DA → NE 0.46, NE → DA 0.16 (10/10 mice);
-  - NE lags DA by 0.09 s (centre of the excess, 10/10).
+  - NE comes after DA by 0.09 s on average (centre of the excess, 10/10 mice, SEM 0.01 s). This is under two 50 ms
+    samples, both signals are filtered at 3 Hz, and the two indicators have different kinetics, so it is not a
+    neural delay.
 
   ME is higher around shared than solo transients (DA −0.32, NE −0.37 SD solo minus shared, 0/10 mice the other way;
   106 sessions with ME). So most DA transients have an NE partner, many NE transients do not, and shared transients
   come with more movement. *Else:* transient detection depends on threshold (the sweep, `tr_threshold_sweep.csv`,
   keeps the order) and on each signal's noise level.
 - **Go-cue check (M-14).** Outside lick bouts, DA × ME has a small biphasic cross-correlation: a dip at about
-  +0.15 s and a peak of about 0.10 at +0.6 s. Peak − null is 0.125 for bottom ME (13/13 mice). Removing every cue
+  +0.25 s and a peak of about 0.10 at +0.65 to +0.70 s (50 ms samples, smoothed curve). Peak − null is 0.125 for bottom ME (13/13 mice). Removing every cue
   period (go cue −0.5 to +3 s) leaves it in place (0.136), so **the go cue does not make it**. NE × ME is unchanged
-  (peak r 0.48–0.50 at +0.10 s). *Else:* the 3 Hz zero-phase filter on dF/F can ring; movement after drinking and
+  (peak r 0.48–0.50 at +0.10 s, a lag that indicator kinetics alone could give). *Else:* the 3 Hz zero-phase filter on dF/F can ring; movement after drinking and
   grooming remain in the mask.
 
 ## Equivalence with the old code
@@ -203,7 +209,7 @@ columns):
 
 | old code | tables (columns) | max abs difference | tables passing at 1e-10 |
 |---|---|---|---|
-| M-4 `analysis/signal_correlation.py` | 14 (102) | 4.2e-10 (`coh_null` only); all else ≤ 1e-16 | 12 of 14 (100 of 102 columns) |
+| M-4 `analysis/signal_correlation.py` | 12 distinct tables, 14 comparisons (102 columns) | 4.2e-10 (`coh_null` only); all else ≤ 1e-16 | 12 of 14 (100 of 102 columns) |
 | M-14 `docs/dane_ports/m14_effectors_raw.py` §1–2 | 5 (39) | 1.1e-16 | all |
 | M-14 go-cue check `docs/dane_ports/m14_gocue_check.py` | 2 (20) | 1.1e-16 | all |
 | M-17 `docs/dane_ports/m17_contralateral_raw.py` | 7 (184) | 4.4e-16 | all |
