@@ -13,7 +13,7 @@ Rules: `code/dane/README.md`, "Layout after the 2026-12 reorganization". One bra
 | Item | What | Status |
 |---|---|---|
 | R-0 `shared` | `trial_model`, `matching`, `movement_kernel`, mask and basis in `task_model` | merged 2026-12-10; 71 of 71 comparisons with the old code within 1e-10 (`docs/dane_reorg/equiv_shared.csv`) |
-| R-1 `signals_overview` | stage 1 | started 2026-12-10 |
+| R-1 `signals_overview` | stage 1 | merged 2026-12-11; exact equivalence with M-1, M-2, fip_15 traces, M-16. Open: instructed-bout baseline contains the go cue on 38% of trials and auto-water trials are in the instructed split (both inherited from M-2; to change under the new default); independent check pending |
 | R-2 `signal_relations` | stage 2 | started 2026-12-10 |
 | R-3 `encoding_model` | stage 3 | started 2026-12-10 |
 | R-4 `outcome_coding` | stage 4; adds the unsubtracted slope time course, the pair-set vs site-rule trace, E3 | started 2026-12-10 |

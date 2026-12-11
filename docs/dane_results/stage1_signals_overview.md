@@ -79,7 +79,7 @@ outcome could be partly movement-locked; the go-cue window 0–2 s contains the 
 are not independent. Supporting: the same traces split by Q_chosen third (`fig_task_traces_rpe.png`; 7 sessions out,
 697 trials before the first reward out; Rachel's PSTH plot). On the unsubtracted signal the thirds differ mostly before
 the choice: DA's pre-choice level rises with Q_chosen (by ~0.35–0.4 z from lowest to highest third), and the peaks near
-the choice follow the same order, so these traces should not be read as RPE coding without the pre-choice level (stage 2).
+the choice follow the same order, so these traces should not be read as RPE coding without the pre-choice level (stage 4).
 
 ## 3. Four kinds of movement (primary) — `fig_movement_types.png`
 
