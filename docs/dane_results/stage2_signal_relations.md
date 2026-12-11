@@ -1,0 +1,274 @@
+# Stage 2. How do DA, NE and movement relate, and through which movement?
+
+_2026-12-11. Entry points `code/dane/analysis/signal_relations.py` (primary and sensitivity) and
+`code/dane/analysis/signal_relations_supp.py` (supporting), run with their default settings. Tables and
+figures: `/root/capsule/scratch/dane/reorg/signal_relations/` (supporting: `.../supp/`). Figures copied to
+`docs/dane_results/figures/stage2/`. Branch `remote/dane-c-signal-relations`._
+
+## What this stage asks, in plain words
+
+Three continuous signals are recorded together at 20 Hz in head-fixed mice doing a foraging task:
+
+- **DA**: dopamine in the nucleus accumbens (lateral NAc unless stated);
+- **NE**: noradrenaline (LC axons) in prelimbic cortex (PL);
+- **movement**: motion energy (ME) of the face and body from the bottom camera, plus lick rate from the
+  lickometer (licks per second, smoothed with a 0.1 s Gaussian).
+
+The question: when one signal goes up, do the others go up at the same moment, and which movement carries this?
+"Inside lick bouts" means while the mouse is licking (licks less than 0.7 s apart, ± 25 ms). "Outside lick bouts"
+means more than 0.5 s from any lick. The 0.5 s guard around bouts belongs to neither.
+
+The main number is the **zero-lag correlation r** between two traces over the session. Each session's r is compared
+with 200 circular shifts of one trace (at least 60 s apart) as a null. Sessions are averaged into sites, sites into
+mice. Means ± SEM are over mice, and the p values come from a Wilcoxon test over mice. **Coherence** (Welch, 51.2 s
+segments) shows the same relation by frequency. It is reported minus the median of its shift null, for all time
+only, because a 51 s segment cannot be restricted to licking.
+
+## Inputs and n at every filter
+
+Data: `DANE_bilateral` (fiber photometry, 296 sessions, 15 mice) and `fip_motion_energy_aligned` (ME).
+
+**DA–NE (pair rule):** same-side lateral-NAc DA and PL NE in one session, one side per mouse, ≥ 3 sessions.
+
+| step | sessions | mice |
+|---|---|---|
+| session table | 296 | 15 |
+| same-side DA + NE pairs (session × side) | 134 | 10 |
+| pair rule (one side per mouse, ≥ 3 sessions) | 127 | 10 |
+
+**Signal × movement (site rule):** a site (mouse × fiber) is kept if it has ≥ 5 sessions with usable bottom-camera ME.
+
+| step | sessions | sites | mice |
+|---|---|---|---|
+| session table | 296 | | 15 |
+| with usable bottom-camera ME | 258 | 40 candidates | 15 |
+| dropped (< 5 sessions): 809487 PL(R) 1, 809491 latNAcc(L) 2, 815334 PL(L) 4 and PL(R) 4 | | −4 | |
+| kept | 258 | 36: latNAcc 24 (15 mice), medNAcc 2 (2), PL 10 (9) | 15 |
+| fits: DA × ME / × lick rate (latNAcc + medNAcc) | 258 | 446 session × site fits (latNAcc 392) | 15 |
+| fits: NE × ME / × lick rate (PL) | 106 | 111 | 9 |
+| ME × lick rate (one per session) | 258 | | 15 |
+
+**Effector set** (which movement): sessions where the bottom camera, side camera and side whisker-pad ROI are all
+usable, then the site rule on those sessions.
+
+| step | sessions | mice |
+|---|---|---|
+| usable bottom camera | 258 | 15 |
+| usable side camera (whisker-pad ROI present in all) | 231 | 14 |
+| all three usable | 224 | 14 |
+| site rule: 31 of 36 sites kept (dropped 809491 latNAcc(L) 2; 815334 PL(L) 4, PL(R) 4; 818586 PL(L) 4, latNAcc(L) 4) | 220 | 13 |
+| fits: latNAcc 21 sites (340 session × site fits, 13 mice); medNAcc 2 (53, 2); PL 8 (77, 7) | 220 | 13 |
+
+medNAcc (2 mice) is in the tables but not discussed. Time per session (medians): 12.9% inside bouts, 68.1% outside,
+about 19% in the guard. About 4000 licks and 870 bouts per session. No session was lost after selection (no empty ME
+bins inside the recording; the ME trace is cropped to its finite span).
+
+## 1. Raw: one session
+
+`correlation.png`, top: 90 s of `800886_2025-09-03`. DA and lick rate rise together at every lick bout (green). ME
+has many more peaks than lick rate, outside bouts as well. NE follows ME peaks, inside and outside bouts.
+
+## 2. Description: all time
+
+`correlation.png`, middle left (strip of mouse means) and bottom (coherence spectra; coherence by band).
+
+| pair | zero-lag r (mean ± SEM) | mice > 0 | sessions above null | coherence − null, 0.02–2 Hz |
+|---|---|---|---|---|
+| DA–NE (127 sessions, 10 mice) | 0.21 ± 0.03 | 10/10 | 121/127 | 0.048 ± 0.008 |
+| DA–ME (392 fits, 15 mice) | 0.30 ± 0.02 | 15/15 | 392/392 | 0.115 ± 0.008 |
+| NE–ME (111 fits, 9 mice) | 0.53 ± 0.03 | 9/9 | 111/111 | 0.274 ± 0.023 |
+| DA–lick rate (392, 15) | 0.50 ± 0.02 | 15/15 | 392/392 | 0.202 ± 0.015 |
+| NE–lick rate (111, 9) | 0.32 ± 0.03 | 9/9 | 111/111 | 0.075 ± 0.006 |
+| ME–lick rate (258 sessions, 15) | 0.55 ± 0.02 | 15/15 | 258/258 | 0.245 ± 0.021 |
+
+All p ≤ 0.004 (Wilcoxon over mice; with 9–10 mice the smallest possible p is 0.002–0.004).
+
+- **NE goes with ME, DA goes with licking.** NE–ME exceeds NE–lick rate by 0.21 (9/9 mice). DA–lick rate exceeds
+  DA–ME by 0.21 (15/15). DA–ME is about as large as NE–lick rate (difference −0.02, p 0.43).
+- **Coherence** shows the same order in every band. All pairs fall off above 0.5 Hz. NE–ME is 0.63 (0.02–0.1 Hz) and
+  0.56 (0.1–0.5 Hz) above null; DA–NE is 0.11 and 0.13.
+- *Else:* lick rate is also a reward signal (rewarded trials have long consummatory bouts and a large DA response),
+  so "DA goes with licking" includes outcome. The task model in stage 3 separates the two.
+
+## 3. Conditional: inside vs outside lick bouts
+
+`correlation.png`, middle (three strips: all time, inside, outside).
+
+| pair | all time | inside bouts | outside bouts | outside − all (mice) |
+|---|---|---|---|---|
+| DA–NE (10 mice) | 0.21 ± 0.03 | 0.20 ± 0.03 | **0.03 ± 0.03 (7/10, p 0.28)** | −0.18 (0/10, p 0.002) |
+| DA–ME (15 mice) | 0.30 ± 0.02 | 0.11 ± 0.02 | **0.03 ± 0.02 (12/15, p 0.11)** | −0.27 (0/15) |
+| NE–ME (9 mice) | 0.53 ± 0.03 | 0.29 ± 0.02 | **0.46 ± 0.02 (9/9)** | −0.07 (0/9) |
+| DA–lick rate | 0.50 | 0.31 ± 0.01 | undefined (rate 0) | |
+| NE–lick rate | 0.32 | 0.08 ± 0.03 (7/9, p 0.04) | undefined | |
+| ME–lick rate | 0.55 | 0.25 ± 0.03 | undefined | |
+
+- **Outside licking, DA is not correlated at zero lag with NE or with ME.** The DA–NE correlation is the same inside
+  bouts as over all time (0.20 vs 0.21) and near zero outside (0.03). So the whole-session DA–NE correlation is
+  carried by the 13% of time the mouse licks.
+- **NE–ME survives outside licking almost intact** (0.53 → 0.46). Inside bouts it is lower (0.29), and NE barely
+  follows lick rate there (0.08).
+- *Else:* outside bouts each signal varies less and the time covers the inter-trial interval. A smaller variance of
+  DA there would lower r even with the same coupling. Inside bouts DA and NE could both respond to reward rather
+  than to each other. The 95/127 sessions "above null" for DA–NE outside bouts are two-sided: sessions with small
+  r of either sign.
+
+## 4. Which movement: lick rate, whisker pad, side or bottom whole frame (effector set)
+
+`effectors.png`.
+
+**The camera traces are one signal outside licking.** Mouse means over 13 mice:
+
+| pair | all time | inside bouts | outside bouts |
+|---|---|---|---|
+| side × bottom | 0.93 | 0.75 | 0.95 |
+| whisker pad × bottom | 0.92 | 0.68 | 0.94 |
+| whisker pad × side | 0.90 | 0.57 | 0.93 |
+| lick rate × bottom / side / whisker pad | 0.55 / 0.46 / 0.46 | 0.25 / 0.15 / 0.16 | undefined |
+
+Inside bouts ME is about 3× higher (bottom 2.30 vs 0.74 SD above floor) but varies no more (SD 0.71 vs 0.81).
+Lick rate puts 78% of its variance in bouts (13% of the time). The ME traces put 22–28% of theirs in bouts and
+51–55% outside (67% of the time).
+
+**DA and NE against each trace (zero-lag r, mouse means):**
+
+| | lick rate | whisker pad | side frame | bottom frame |
+|---|---|---|---|---|
+| DA latNAcc (13 mice), all | **0.51** | 0.23 | 0.27 | 0.30 |
+| DA, inside bouts | **0.32** | 0.03 (7/13, p 0.31) | 0.15 | 0.11 |
+| DA, outside bouts | — | 0.01 (p 0.46) | 0.02 (p 0.38) | 0.03 (p 0.19) |
+| NE PL (7 mice), all | 0.32 | 0.49 | **0.52** | 0.51 |
+| NE, inside bouts | 0.07 (6/7) | 0.18 | **0.32** | 0.27 |
+| NE, outside bouts | — | 0.44 | 0.45 | 0.45 |
+
+- DA's relation with ME is about what licking passes on through ME: lick × bottom is 0.55, DA × bottom 0.30, and
+  outside licking it is gone.
+- NE goes with face and body movement whichever camera trace is used. Inside bouts it goes with the side whole frame
+  (0.32) more than with the whisker pad (0.18).
+- So one ME trace (bottom whole frame, the default) is enough for stage 3 onward.
+- *Else:* 20 Hz bins average away whisking (8–15 Hz), and the whisker-pad ROI also contains the face edge, so this
+  does not test whisking itself. The lagged regression of these traces (unique variance, M-14 §3) is stage 3's: its
+  code is in `docs/dane_ports/m14_effectors_raw.py` (`cv_r2_models`, `_models`, section 3 of `_analyse`).
+
+## 5. Sensitivity
+
+`sensitivity.png`.
+
+- **Side camera instead of bottom** (effector set). NE: 0.52 vs 0.51 all time; 0.45 vs 0.45 outside bouts. Every
+  mouse is within 0.05. DA: 0.27 vs 0.30 all time (side lower in 12/13 mice); 0.02 vs 0.03 outside bouts. Inside
+  bouts the side camera gives higher r for both (DA +0.05, 9/13 mice; NE +0.05, 7/7). No conclusion changes.
+- **Peak r and its lag instead of zero-lag r.** Over all time, peak r is close to r0 (DA–NE 0.217 vs 0.209; NE–ME
+  0.575 vs 0.529, peak at +0.10 s, NE later). But in sessions or masks where the coupling is weak, peak r picks the
+  largest |r| within ±3 s and can **flip sign**:
+  - DA–NE: 6/127 sessions all time; 44/127 inside bouts; 38/127 outside;
+  - DA–ME: 180/392 fits inside bouts, 87/392 outside;
+  - lags of ≥ 0.5 s in 75/127 DA–NE sessions outside bouts.
+
+  **Peak lags in these cases are not interpretable**, so this stage reports zero-lag r. The cross-correlation curves
+  are shown once (top right): every all-time curve peaks within about 0.1 s of zero.
+
+## 6. Supporting findings
+
+`supp_opposite_hemisphere.png`, `supp_transients.png`, `supp_gocue_check.png`.
+
+- **Opposite hemisphere (M-17).** 50 sessions, 5 mice with lateral-NAc DA on both sides and PL NE. DA from the NAc on
+  the NE fiber's side vs the other side:
+  - DA×NE zero-lag r: 0.200 vs 0.216 (same > opposite in 1/5 mice, p 0.44);
+  - DA×NE coherence − null: 0.049 vs 0.046;
+  - DA×ME r: 0.307 vs 0.311 (38 sessions).
+
+  The two NAc DA signals correlate at r 0.88–0.94 per mouse. **The coupling is not a same-hemisphere effect.**
+  With 5 mice the smallest Wilcoxon p is 0.0625, so this is a lack of difference, not a test of equality.
+- **Transients (M-5).** 127 sessions, 10 mice. Large (≥ 2 z) transients:
+  - rate: DA 9.1/min, NE 25.7/min;
+  - fraction without a ≥ 1 z partner within ±0.5 s: DA 0.15 (chance 0.29); NE 0.59 (chance 0.70);
+  - chance-corrected coupling: DA → NE 0.46, NE → DA 0.16 (10/10 mice);
+  - NE lags DA by 0.09 s (centre of the excess, 10/10).
+
+  ME is higher around shared than solo transients (DA −0.32, NE −0.37 SD solo minus shared, 0/10 mice the other way;
+  106 sessions with ME). So most DA transients have an NE partner, many NE transients do not, and shared transients
+  come with more movement. *Else:* transient detection depends on threshold (the sweep, `tr_threshold_sweep.csv`,
+  keeps the order) and on each signal's noise level.
+- **Go-cue check (M-14).** Outside lick bouts, DA × ME has a small biphasic cross-correlation: a dip at about
+  +0.15 s and a peak of about 0.10 at +0.6 s. Peak − null is 0.125 for bottom ME (13/13 mice). Removing every cue
+  period (go cue −0.5 to +3 s) leaves it in place (0.136), so **the go cue does not make it**. NE × ME is unchanged
+  (peak r 0.48–0.50 at +0.10 s). *Else:* the 3 Hz zero-phase filter on dF/F can ring; movement after drinking and
+  grooming remain in the mask.
+
+## Equivalence with the old code
+
+`docs/dane_reorg/equiv_signal_relations.py` runs each old module on `DANE_bilateral` and the new entry points with
+`LEGACY` settings. It then compares every numeric table column by column (`equiv_signal_relations.csv`, 446
+columns):
+
+| old code | tables (columns) | max abs difference | tables passing at 1e-10 |
+|---|---|---|---|
+| M-4 `analysis/signal_correlation.py` | 14 (102) | 4.2e-10 (`coh_null` only); all else ≤ 1e-16 | 12 of 14 (100 of 102 columns) |
+| M-14 `docs/dane_ports/m14_effectors_raw.py` §1–2 | 5 (39) | 1.1e-16 | all |
+| M-14 go-cue check `docs/dane_ports/m14_gocue_check.py` | 2 (20) | 1.1e-16 | all |
+| M-17 `docs/dane_ports/m17_contralateral_raw.py` | 7 (184) | 4.4e-16 | all |
+| M-5 `analysis/transients.py` | 16 (101) | 0 | all |
+
+The two columns above 1e-10 are M-4's `coh_null` (per-session median of the coherence shift null) in
+`sessions_da_ne` and `sessions_pairs`. This is not a code difference. M-4 keeps the null as float32, and its CSV holds
+that value as 8-digit text; the new parquet holds the same float32 exactly. Written the same way they are equal (rows
+"coh_null as float32 text", difference 0). `coh_effect`, `p_coh` and `z_coh`, which use the same null, pass. The
+tolerance was not changed.
+
+Not compared: figure-only intermediates (M-5 peak traces and lag histogram, M-14 `curves.pkl`), and M-14 §3
+(regression, not part of this stage). The M-5 schematic panel was not ported.
+
+## Old default vs new default (headline numbers)
+
+`docs/dane_reorg/equiv_signal_relations_defaults.csv`. The "old" column is the old code's own default run. The defaults
+that changed are:
+
+- movement pairs on the site rule (was the pair rule);
+- ME gaps cropped (were filled with the mean);
+- the stored-rows grid of all channels;
+- a random-number generator per session (was one serial generator);
+- lick rate as a pair, and the inside/outside masks;
+- FFT coherence (equal to scipy's to 1e-16);
+- float64 traces in the effector section.
+
+| headline | old (mice, n) | new (mice, n) |
+|---|---|---|
+| DA–NE r0 | 0.209 (10, 127) | 0.209 (10, 127) |
+| DA–NE coherence − null | 0.048 | 0.048 |
+| DA–ME r0 | 0.306 (10, 106 sessions) | 0.297 (15, 392 fits) |
+| DA–ME coherence − null | 0.113 | 0.115 |
+| NE–ME r0 | 0.528 (10, 106) | 0.529 (9, 111) |
+| NE–ME coherence − null | 0.276 | 0.274 |
+| DA × lick / bottom r0, effector set (all, in, out) | 0.510, 0.316; 0.297, 0.107, 0.030 | identical |
+| NE × lick / bottom r0, effector set (all, in, out) | 0.315, 0.074; 0.514, 0.274, 0.445 | identical |
+| M-17 same − opposite, DA×NE r0 / coherence − null | −0.016 / 0.0026 | −0.016 / 0.0025 |
+| M-5 solo fraction DA / NE | 0.147 / 0.588 | 0.147 / 0.588 |
+| M-5 chance solo DA / NE; transient lag | 0.288 / 0.704; 0.096 s | 0.288 / 0.704; 0.093 s |
+
+The new default moves no headline by more than 0.01. The site rule adds 5 DA mice and drops one NE mouse (PL sites
+need ≥ 5 ME sessions). Nulls (p, chance levels) move slightly with the generator.
+
+## Step reports this draws on
+
+`docs/dane_ports/m4_signal_correlation.md`, `m14_effectors_raw.md` (with its 2026-12-09 go-cue check),
+`m17_contralateral_raw.md`, `m5_transients.md`; plan `docs/dane_consolidation.md`, stage 2.
+
+## Choices I made
+
+- **Two rules side by side.** DA–NE uses the pair rule (same-side DA and NE in one session). Signal × movement uses
+  the site rule, as the README's defaults ask. Alternative: everything on the pair rule (old M-4). This changes the DA
+  mice (10 → 15) and NE mice (10 → 9) but no headline by more than 0.01.
+- **ME gaps cropped**, not filled with the session mean (M-14's way, not M-4's). It matters little here (no internal
+  gaps in the effector set); filling would add flat stretches that lower r slightly.
+- **Coherence for all time only.** Welch segments are 51 s and bouts last seconds, so there is no inside/outside
+  coherence. Alternative: short segments (≤ 2.5 s) in the masks, which lose the < 0.4 Hz range where most coherence is.
+- **Lick rate outside bouts is not reported**: it is 0 there by construction.
+- **Outside = more than 0.5 s from a bout**, so the guard is in neither mask (M-14). Alternative: outside = not
+  inside. That would put pre-lick movement in "outside" and likely raise DA × ME there.
+- **One random-number generator per session** (seeded by seed, mouse, date), so a session's null does not depend on
+  which other sessions are selected. `LEGACY` keeps M-4's serial generator and M-17's index seeds for the
+  equivalence.
+- **Two new shared files.** `shared/coupling.py` (shift nulls, masked circular r, FFT coherence, lick rate, bout
+  masks) and `shared/movement_traces.py` (camera usability, loading, effector selection). Stage 3 needs the lick rate,
+  bout masks and effector loading too. Old modules keep their own copies.
+- **Figures** recomputed once per entry point; example session `800886_2025-09-03` (M-4's).

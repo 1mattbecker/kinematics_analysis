@@ -608,6 +608,8 @@ def run_effectors(s, loader, table, usable, log, n_jobs):
     summ = []
     for k, g in sig_an.groupby(["region", "trace", "mask"]):
         for col in ("r0", "peak_effect", "peak_r", "peak_lag"):
+            if g[col].notna().sum() == 0:      # lick rate outside bouts: undefined (rate is 0)
+                continue
             ss = sig[(sig["region"] == k[0]) & (sig["trace"] == k[1]) & (sig["mask"] == k[2])]
             summ.append(_summary_row(dict(region=k[0], trace=k[1], mask=k[2], measure=col),
                                      g[col].to_numpy(), ss[col].to_numpy(),
@@ -615,13 +617,18 @@ def run_effectors(s, loader, table, usable, log, n_jobs):
                                      if col != "peak_lag" else None))
     for k, g in mm_an.groupby("pair"):
         for col in mcols:
+            if g[col].notna().sum() == 0:
+                continue
             summ.append(_summary_row(dict(region="movement", trace=k, mask=col.split("_")[-1]
                                           if col.startswith("r0") else "all", measure=col),
                                      g[col].to_numpy(), mm[mm["pair"] == k][col].to_numpy(), None))
     for k, g in var_an.groupby("trace"):
+        with np.errstate(divide="ignore"):
+            v = np.log2(g["sd_in"] / g["sd_out"]).replace([np.inf, -np.inf], np.nan)
+        if v.notna().sum() == 0:              # lick rate: SD outside bouts is 0
+            continue
         summ.append(_summary_row(dict(region="movement", trace=k, mask="in/out",
-                                      measure="log2 SD inside / outside"),
-                                 np.log2(g["sd_in"] / g["sd_out"]).to_numpy(), None, None))
+                                      measure="log2 SD inside / outside"), v.to_numpy(), None, None))
     # curves
     cdf = pd.DataFrame([{k: v for k, v in c.items() if k != "xc"} for c in curves])
     X = np.stack([c["xc"] for c in curves]).astype(float)
@@ -935,7 +942,7 @@ def plot_side_vs_bottom(t, ax=None, mask="all"):
     ax.set_xticks([0, 1, 2, 3])
     ax.set_xticklabels(["DA bottom", "DA side", "NE bottom", "NE side"], fontsize=8)
     ax.set_ylabel("zero-lag r with ME (mouse means)")
-    ax.set_title(MASK_LABEL[mask], loc="left", fontsize=9)
+    ax.set_title(f"{MASK_LABEL[mask]} (effector set: DA latNAcc, NE PL; lines = mice)", loc="left", fontsize=9)
     return ax
 
 
@@ -955,8 +962,9 @@ def plot_peak_vs_r0(t, ax=None, pair="ne_da"):
     ax.axhline(0, color="0.7", lw=0.6)
     ax.axvline(0, color="0.7", lw=0.6)
     ax.set(xlabel="zero-lag r", ylabel="peak r (±3 s)")
-    ax.set_title(f"{PAIR_LABEL[pair]}: {int(flip.sum())}/{len(g)} units with opposite sign (red)",
-                 loc="left", fontsize=9)
+    unit = "sessions" if region in ("pair", "ME") else "session × site fits"
+    ax.set_title(f"{PAIR_LABEL[pair]} ({region} rows): {int(flip.sum())}/{len(g)} {unit}\n"
+                 "with peak r of opposite sign to zero-lag r (red)", loc="left", fontsize=9)
     return ax
 
 
@@ -1000,13 +1008,19 @@ def fig_correlation(t):
 
 
 def fig_effectors(t):
-    fig = plt.figure(figsize=(15, 9))
-    gs = GridSpec(2, 4, figure=fig, hspace=0.7, wspace=0.35)
+    fig = plt.figure(figsize=(15, 13))
+    gs = GridSpec(3, 3, figure=fig, hspace=0.75, wspace=0.3)
     plot_movement_pairs(t, fig.add_subplot(gs[0, :2]))
-    plot_in_out(t, fig.add_subplot(gs[0, 2:]))
+    plot_in_out(t, fig.add_subplot(gs[0, 2]))
+    masks = [m for m in ("all", "in", "out") if m in set(t["signal_movement"]["mask"])]
     for i, rg in enumerate(("latNAcc", "PL")):
-        for j, mk in enumerate(("all", "out")):
-            plot_signal_traces(t, fig.add_subplot(gs[1, 2 * i + j]), rg, mk)
+        axes = [fig.add_subplot(gs[1 + i, j]) for j in range(len(masks))]
+        for ax, mk in zip(axes, masks):
+            plot_signal_traces(t, ax, rg, mk)
+        lo = min(ax.get_ylim()[0] for ax in axes)
+        hi = max(ax.get_ylim()[1] for ax in axes)
+        for ax in axes:
+            ax.set_ylim(lo, hi)   # one scale per signal, so all / in / out compare by eye
     n = t["effector_sessions"]
     fig.suptitle(f"Stage 2, effectors (primary): which movement each signal follows "
                  f"({len(n)} sessions, {n['subject_id'].nunique()} mice, identical rows)", x=0.01, ha="left")

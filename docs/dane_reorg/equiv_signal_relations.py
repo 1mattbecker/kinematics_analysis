@@ -382,7 +382,7 @@ def run_defaults():
     en = pd.read_csv(f"{FINAL}/effector_summary.csv")
     for rg, sig in (("latNAcc", "DA"), ("PL", "NE")):
         for tr_ in ("lick", "bottom"):
-            for mk in ("all", "in", "out"):
+            for mk in ("all", "in", "out") if tr_ != "lick" else ("all", "in"):   # lick rate is 0 outside
                 sel = lambda d: d[(d["region"] == rg) & (d["trace"] == tr_) & (d["mask"] == mk)  # noqa: E731
                                   & (d["measure"] == "r0")]
                 rows.append(_row(f"{sig} ({rg}) × {tr_} r0, {mk}", sel(eo), sel(en),

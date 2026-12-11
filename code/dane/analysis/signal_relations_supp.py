@@ -1006,7 +1006,7 @@ def plot_me_strip(t, ax=None):
     return ax
 
 
-def plot_gocue_xcorr(t, ax=None, region="latNAcc", trace="bottom"):
+def plot_gocue_xcorr(t, ax=None, region="latNAcc", trace="bottom", legend=False):
     """Masked cross-correlation outside lick bouts, with and without the cue periods."""
     ax = _ax(ax)
     c = t["cue_curves"]
@@ -1025,8 +1025,13 @@ def plot_gocue_xcorr(t, ax=None, region="latNAcc", trace="bottom"):
     ax.axvline(0, color="k", lw=0.5)
     sig = "DA" if region != "PL" else "NE"
     ax.set(xlabel="lag (s, + = signal later)", ylabel="r")
-    ax.set_title(f"{sig} ({region}) × {trace} ({n} mice)", loc="left", fontsize=9)
-    ax.legend(fontsize=6.5, frameon=False)
+    tlab = {"lick": "lick rate", "wpad": "whisker pad", "side": "side whole frame",
+            "bottom": "bottom whole frame"}
+    ax.set_title(f"{sig} ({region}) × {tlab.get(trace, trace)} ({n} mice)"
+                 + ("\n(outside cue periods only)" if trace == "lick" else ""),
+                 loc="left", fontsize=9)
+    if legend:
+        ax.legend(fontsize=7, frameon=False, loc="upper left", bbox_to_anchor=(1.0, 1.0))
     return ax
 
 
@@ -1067,13 +1072,14 @@ def fig_transients(t):
 
 
 def fig_gocue(t):
-    fig = plt.figure(figsize=(16, 6.5))
-    gs = GridSpec(2, 4, figure=fig, hspace=0.55, wspace=0.3)
+    fig = plt.figure(figsize=(18, 7))
+    gs = GridSpec(2, 4, figure=fig, hspace=0.6, wspace=0.35, right=0.84)
     for i, rg in enumerate(("latNAcc", "PL")):
         for j, tr_ in enumerate(("lick", "wpad", "side", "bottom")):
-            plot_gocue_xcorr(t, fig.add_subplot(gs[i, j]), rg, tr_)
+            plot_gocue_xcorr(t, fig.add_subplot(gs[i, j]), rg, tr_, legend=(i == 0 and j == 3))
     fig.suptitle("Supporting, go-cue check: masked cross-correlation outside lick bouts, with and without "
-                 "the cue periods (go cue −0.5 to +3 s); mean ± SEM over mice", x=0.01, ha="left")
+                 "the cue periods (go cue −0.5 to +3 s); mean ± SEM over mice. Lick rate is 0 outside bouts, so "
+                 "only its 'outside cue periods' curve exists", x=0.01, ha="left")
     return fig
 
 
