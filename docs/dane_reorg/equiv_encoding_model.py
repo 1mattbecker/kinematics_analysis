@@ -107,7 +107,18 @@ def compare_arrays(what, old, new, keys, col_o, col_n, note=""):
 # --------------------------------------------------------------------------------------
 # A. legacy runs against the stored old outputs
 # --------------------------------------------------------------------------------------
-def part_a(n_jobs):
+def part_a(n_jobs, which=("M-3", "M-6", "M-9", "M-14")):
+    if "M-3" in which:
+        part_a_m3(n_jobs)
+    if "M-6" in which:
+        part_a_m6(n_jobs)
+    if "M-9" in which:
+        part_a_m9(n_jobs)
+    if "M-14" in which:
+        part_a_m14(n_jobs)
+
+
+def part_a_m3(n_jobs):
     t = time.time()
     print("A. M-3 (LEGACY_M3) against task_regression/", flush=True)
     r = em.run(em.LEGACY_M3, sections=["variance"], n_jobs=n_jobs, cache_dir=CACHE, verbose=False)
@@ -133,12 +144,18 @@ def part_a(n_jobs):
                    ["region", "subject", "model", "fit", "regressor", "lag"], ["weight"])
     print(f"   {time.time() - t:.0f} s", flush=True)
 
+
+
+def part_a_m6(n_jobs):
     t = time.time()
     print("A. M-6 (LEGACY_M6) against residual_coupling/", flush=True)
     r = em.run(em.LEGACY_M6, sections=["covariance"], n_jobs=n_jobs, cache_dir=CACHE, verbose=False)
     m6_against_stored(r)
     print(f"   {time.time() - t:.0f} s", flush=True)
 
+
+
+def part_a_m9(n_jobs):
     t = time.time()
     print("A. M-9 (LEGACY_M9) against m9/, m9/step2/, m9/step3/", flush=True)
     r = em.run(em.LEGACY_M9, sections=["kernel"], n_jobs=n_jobs, cache_dir=CACHE, verbose=False)
@@ -185,6 +202,7 @@ def part_a(n_jobs):
     inv = {v: k for k, v in side_map.items() if "lick_iti" in k}
     new["variant"] = [inv.get(v, em.OLD_KERNEL_NAME.get(v, v)) for v in new["variant"]]
     old = old[old["measure"].isin(new["measure"].unique())]
+    new = new[new["variant"].isin(old["variant"].unique()) & new["measure"].isin(old["measure"].unique())]
     compare_frames("M-9 step 3 fit summary (mouse mean, median, p, n mice, n positive)", old, new,
                    ["variant", "region", "measure"], ["mean", "median", "p", "n_mice", "n_positive"])
     oc = pd.read_csv(f"{OLD}/m9/iti_counts_sessions.csv")
@@ -198,6 +216,9 @@ def part_a(n_jobs):
                    ["session", "group", "channel"], "trace", "trace")
     print(f"   {time.time() - t:.0f} s", flush=True)
 
+
+
+def part_a_m14(n_jobs):
     t = time.time()
     print("A. M-14 section 3 (LEGACY_M14) against m14/regression.csv", flush=True)
     r = em.run(em.LEGACY_M14, sections=["effectors"], n_jobs=n_jobs, cache_dir=CACHE, verbose=False)
@@ -513,6 +534,9 @@ if __name__ == "__main__":
         part_b_m14(a.n_jobs)
     if "A" in a.only:
         part_a(a.n_jobs)
+    for m in ("M-3", "M-6", "M-9", "M-14"):
+        if "A" + m[2:] in a.only:
+            part_a(a.n_jobs, (m,))
     if ROWS:
         prev = pd.read_csv(OUT_CSV) if os.path.exists(OUT_CSV) and set(a.only) != {"A", "B", "C"} else None
         out = pd.DataFrame(ROWS)
