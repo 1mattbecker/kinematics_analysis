@@ -240,7 +240,7 @@ M12_PAIRS = [  # (old dir under OLD, old file, new file under NEW_M12/precue_sta
     ("reward_tail", "4_rt_coupling_summary.csv", "tail_rt_coupling_summary.csv", {}),
     ("reward_tail", "5_tail_rt_power.csv", "tail_rt_power_per_mouse.csv", {}),
     ("reward_tail", "5_rt_gap_by_bin.csv", "tail_rt_gap_by_bin.csv", {}),
-    ("tail_vs_q", "counts.csv", "tvq_counts.csv", {}),
+    ("tail_vs_q", "counts.csv", "tvq_counts.csv", dict(steps=True)),
     ("tail_vs_q", "correlations.csv", "tvq_correlations.csv",
      dict(round_new=4, note="old script rounds this table to 4 decimals before writing; new rounded the same")),
     ("tail_vs_q", "fits_per_mouse.csv", "tvq_fits_per_mouse.csv", {}),
@@ -248,7 +248,7 @@ M12_PAIRS = [  # (old dir under OLD, old file, new file under NEW_M12/precue_sta
     ("tail_vs_q", "cv_increments.csv", "tvq_cv_increments.csv", {}),
 ]
 LEFT_PAIRS = [
-    ("leftovers/seconds_vs_trials", "counts.csv", "svt_counts.csv", {}),
+    ("leftovers/seconds_vs_trials", "counts.csv", "svt_counts.csv", dict(steps=True, skip_old=1)),
     ("leftovers/seconds_vs_trials", "cv_r2_per_mouse.csv", "svt_cv_per_mouse.csv", {}),
     ("leftovers/seconds_vs_trials", "kernels_per_mouse.csv", "svt_kernels_per_mouse.csv", {}),
     ("leftovers/seconds_vs_trials", "exp_params_per_mouse.csv", "svt_exp_params_per_mouse.csv", {}),
@@ -266,16 +266,16 @@ LEFT_PAIRS = [
     ("leftovers/impulse_events", "cv_r2_summary.csv", "ev_cv_summary.csv", {}),
     ("leftovers/impulse_events", "reward_kernel_stats_per_mouse.csv", "ev_reward_kernel_stats_per_mouse.csv", {}),
     ("leftovers/impulse_events", "reward_kernel_stats_summary.csv", "ev_reward_kernel_stats_summary.csv", {}),
-    ("leftovers/impulse_events", "kernels_mean.csv", "ev_kernels_mean.csv", {}),
+    ("leftovers/impulse_events", "kernels_mean.csv", "ev_kernels_mean.csv", dict(pivot_new=True)),
     ("leftovers/impulse_events", "lick_me_kernels_mean.csv", "ev_lick_me_kernels_mean.csv", {}),
-    ("leftovers/response_by_prev", "counts.csv", "prev_counts.csv", {}),
+    ("leftovers/response_by_prev", "counts.csv", "prev_counts.csv", dict(steps=True)),
     ("leftovers/response_by_prev", "cells_per_mouse.csv", "prev_cells_per_mouse.csv", {}),
     ("leftovers/response_by_prev", "prev_diff_per_mouse.csv", "prev_diff_per_mouse.csv", {}),
     ("leftovers/response_by_prev", "prev_diff_summary.csv", "prev_diff_summary.csv", {}),
     ("leftovers/response_by_prev", "cells_summary.csv", "prev_cells_summary.csv", {}),
     ("leftovers/response_by_prev", "regress_per_mouse.csv", "prev_regress_per_mouse.csv", {}),
     ("leftovers/response_by_prev", "regress_summary.csv", "prev_regress_summary.csv", {}),
-    ("leftovers2/elapsed_time", "counts.csv", "el_counts.csv", {}),
+    ("leftovers2/elapsed_time", "counts.csv", "el_counts.csv", dict(steps=True)),
     ("leftovers2/elapsed_time", "elapsed_corr_rt_rows.csv", "el_corr_rt_rows.csv", {}),
     ("leftovers2/elapsed_time", "cv_r2_per_mouse.csv", "el_cv_per_mouse.csv", {}),
     ("leftovers2/elapsed_time", "term_curves_per_mouse.csv", "el_term_curves_per_mouse.csv", {}),
@@ -285,7 +285,7 @@ LEFT_PAIRS = [
     ("leftovers2/elapsed_time", "raw_cells_summary.csv", "el_raw_cells_summary.csv", {}),
     ("leftovers2/elapsed_time", "raw_slopes_per_mouse.csv", "el_raw_slopes_per_mouse.csv", {}),
     ("leftovers2/elapsed_time", "raw_slopes_summary.csv", "el_raw_slopes_summary.csv", {}),
-    ("leftovers2/kick_scaling", "counts.csv", "kick_counts.csv", {}),
+    ("leftovers2/kick_scaling", "counts.csv", "kick_counts.csv", dict(steps=True)),
     ("leftovers2/kick_scaling", "event_weights_per_mouse.csv", "kick_event_weights.csv", {}),
     ("leftovers2/kick_scaling", "raw_slopes_per_mouse.csv", "kick_raw_slopes_per_mouse.csv", {}),
     ("leftovers2/kick_scaling", "raw_slopes_summary.csv", "kick_raw_slopes_summary.csv", {}),
@@ -295,17 +295,47 @@ LEFT_PAIRS = [
     ("leftovers2/kick_scaling", "cv_r2_summary.csv", "kick_cv_summary.csv", {}),
     ("leftovers2/kick_scaling", "cv_vs_shuffle.csv", "kick_cv_vs_shuffle.csv", {}),
     ("leftovers2/kick_scaling", "kernel_bands_summary.csv", "kick_kernel_bands_summary.csv", {}),
-    ("leftovers2/tail_parts", "counts.csv", "parts_counts.csv", {}),
+    ("leftovers2/tail_parts", "counts.csv", "parts_counts.csv", dict(steps=True)),
     ("leftovers2/tail_parts", "da_model_r2_per_mouse.csv", "parts_da_r2_per_mouse.csv", {}),
     ("leftovers2/tail_parts", "raw_correlations.csv", "parts_raw_correlations.csv", {}),
     ("leftovers2/tail_parts", "fits_per_mouse.csv", "parts_fits_per_mouse.csv", {}),
-    ("leftovers2/tail_parts", "fits_summary.csv", "parts_fits_summary.csv", {}),
+    ("leftovers2/tail_parts", "fits_summary.csv", "parts_fits_summary.csv", dict(fmt_parts=True)),
     ("leftovers2/tail_parts", "cv_increments.csv", "parts_cv_increments.csv", {}),
 ]
 SUPP = ["readiness", "readiness_animals", "pre_rt", "pre_rt_summary", "tau_profile", "best_tau", "mediation",
         "mediation_summary", "cue_rt", "cue_rt_summary", "tonic_phasic_summary", "numbers", "control_coupling",
         "control_coupling_summary", "control_mediation_summary", "covariate_relations_summary",
         "since_outcome_quantiles"]
+
+
+def _special(o, n, kw):
+    """Layout differences that carry no numbers (each noted in the csv row):
+    ``steps``: counts tables whose step labels were reworded (M-12 -> neutral); compared row by row on
+    the numbers. ``skip_old``: leading rows of the old table the new one does not recompute.
+    ``pivot_new``: the new table is long (lag, h), the old one wide. ``fmt_parts``: the old summary
+    wrote each coefficient as one string "mean (k/n neg, p ...)"; the new one has three columns."""
+    o, n = _read(o), _read(n)
+    note = []
+    if kw.pop("steps", False):
+        o, n = o.drop(columns="step"), n.drop(columns="step")
+        note.append("step labels reworded; compared row by row on the numbers")
+    k = kw.pop("skip_old", 0)
+    if k:
+        note.append(f"old table's first {k} row(s) (site-trials of every region, 320,656) not recomputed")
+        o = o.iloc[k:].reset_index(drop=True)
+    if kw.pop("pivot_new", False):
+        n = n.pivot_table(index=["subset", "model", "type"], columns="lag", values="h", sort=False).reset_index()
+        n.columns = [c if isinstance(c, str) else str(float(c)) for c in n.columns]
+        note.append("new table long (lag, h), pivoted to the old wide layout")
+    if kw.pop("fmt_parts", False):
+        out = n[["model", "cv_r2_mean", "cv_r2_median"]].copy()
+        for c in [c for c in o.columns if c.startswith("b_")]:
+            out[c] = [f"{m:+.4f} ({neg} neg, p {p:.2g})" if pd.notna(m) else np.nan
+                      for m, neg, p in zip(n[c], n[f"{c}_neg"], n[f"{c}_p"])]
+        n = out
+        note.append("old coefficient strings rebuilt from the new columns (exact string match)")
+    kw["note"] = "; ".join(note)
+    return o, n
 
 
 def run_compare():
@@ -316,8 +346,9 @@ def run_compare():
     o_s, n_s = pd.read_parquet(f"{od}/site_trials.parquet"), pd.read_parquet(f"{nd}/site_trials.parquet")
     compare("old module: site_trials (site x trial, every column)", o_s, n_s[[c for c in o_s if c in n_s]],
             keys=["session", "site", "trial"])
-    compare("old module: counts (N at each filter step)", f"{od}/counts.csv", f"{nd}/counts.csv",
-            keys=["step"])
+    nc = pd.read_csv(f"{nd}/counts.csv")
+    nc = nc[nc["set"] == "fip_19 trial inclusion"].rename(columns={"mice": "animals"})
+    compare("old module: counts (N at each filter step)", f"{od}/counts.csv", nc, keys=["step"])
     compare("old module: cue_traces (§6)", f"{od}/cue_traces.csv", f"{nd}/cue_traces.csv")
     for name in SUPP:
         compare(f"old module -> supp: {name}", f"{od}/{name}.csv", f"{nd}/supp/{name}.csv")
@@ -327,7 +358,17 @@ def run_compare():
             if not (os.path.exists(o) and os.path.exists(n)):
                 record(f"{odir}/{of} -> {nf}", 0, np.inf, f"missing: old {os.path.exists(o)} new {os.path.exists(n)}")
                 continue
-            compare(f"{odir}/{of} -> {nf}", o, n, **kw)
+            compare(f"{odir}/{of} -> {nf}", *_special(o, n, kw), **kw)
+    # stage 4 consistency: section 5's no-covariate pre-cue slopes on all of stage 4's rows (default run)
+    s6 = pd.read_csv(f"{DEFAULT_OUT}/s5_slope_summary.csv")
+    s6 = s6[s6.covset == "none, all stage 4 rows"]
+    s4w = pd.read_csv(os.path.join(os.path.dirname(DEFAULT_OUT), "outcome_coding", "window_summary.csv"))
+    s4w = s4w[(s4w.convention == "pre") & (s4w.covset == "none") & (s4w.window == "full_0_2")
+              & s4w.term.isin(["reward", "rpe_rew", "rpe_unrew"])]
+    compare("stage 4 consistency: pre-cue slopes, no covariate, all stage 4 rows vs outcome_coding window_summary "
+            "(convention pre)", s4w[["region", "nuisance", "term", "mean", "sem", "p", "n_mice", "n_sessions"]],
+            s6[["region", "nuisance", "term", "mean", "sem", "p", "n_mice", "n_sessions"]],
+            keys=["region", "nuisance", "term"])
     pd.DataFrame(ROWS).to_csv(OUT_CSV, index=False)
     print(f"wrote {OUT_CSV}: {sum(r['pass_1e10'] for r in ROWS)}/{len(ROWS)} pass")
 
@@ -336,12 +377,18 @@ def run_compare():
 # 4. old defaults vs new defaults
 # --------------------------------------------------------------------------------------
 def run_defaults():
-    old = pd.read_csv(f"{NEW_M12}/precue_state/headline.csv")
+    old = pd.concat([pd.read_csv(f"{NEW_M12}/precue_state/headline.csv"),
+                     pd.read_csv(f"{NEW_LEFT}/precue_state/headline.csv")]).drop_duplicates(["what", "region"])
     new = pd.read_csv(f"{DEFAULT_OUT}/headline.csv")
-    keys = [c for c in old.columns if not pd.api.types.is_float_dtype(old[c])]
-    m = old.merge(new, on=keys, how="outer", suffixes=(" (M-12 / LEGACY)", " (new default)"))
+    # rows the M-12 code produced (LEGACY_M12 run: sections raw, tail, behaviour, supporting); section 5 is
+    # new and has no old value. The new default adds ME to the impulse and tail fits (other regions'
+    # fits are per mouse and region, so unchanged) and puts unresponded rewarded trials at the reward time.
+    m = old.merge(new, on=["what", "region"], how="left", suffixes=(" M-12 (LEGACY_M12)", " new default"))
+    m["difference"] = m["value new default"] - m["value M-12 (LEGACY_M12)"]
     m.to_csv(DEF_CSV, index=False)
-    print(m.to_string(index=False))
+    print(f"{len(m)} rows; {int((m['difference'].abs() > 1e-12).sum())} differ; "
+          f"{int(m['value new default'].isna().sum())} without a new value")
+    print(m[m["difference"].abs() > 1e-12].to_string(index=False))
 
 
 if __name__ == "__main__":

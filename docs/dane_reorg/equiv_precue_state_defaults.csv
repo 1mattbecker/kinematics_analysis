@@ -1,0 +1,180 @@
+what,region,value M-12 (LEGACY_M12),detail M-12 (LEGACY_M12),value new default,detail new default,difference
+"pre-cue rewarded - unrewarded, (5, 6] s since outcome",PL,0.0875760428424678,"7/10 mice positive, p 0.19",0.0875760428424678,"7/10 mice positive, p 0.19",0.0
+"pre-cue rewarded - unrewarded, (6, 7] s since outcome",PL,0.1169760681505458,"9/10 mice positive, p 0.0059",0.1169760681505458,"9/10 mice positive, p 0.0059",0.0
+"pre-cue rewarded - unrewarded, (7, 8] s since outcome",PL,0.080196047691045,"8/10 mice positive, p 0.064",0.080196047691045,"8/10 mice positive, p 0.064",0.0
+"pre-cue rewarded - unrewarded, (8, 10] s since outcome",PL,0.0504835408198129,"7/10 mice positive, p 0.16",0.0504835408198129,"7/10 mice positive, p 0.16",0.0
+"pre-cue rewarded - unrewarded, (10, 13] s since outcome",PL,0.0074638876183924,"5/10 mice positive, p 0.85",0.0074638876183924,"5/10 mice positive, p 0.85",0.0
+"pre-cue rewarded - unrewarded, (13, 20] s since outcome",PL,-0.0399477782901832,"2/10 mice positive, p 0.11",-0.0399477782901832,"2/10 mice positive, p 0.11",0.0
+"pre-cue rewarded - unrewarded, (20, 60] s since outcome",PL,-0.046788751946179,"2/8 mice positive, p 0.38",-0.046788751946179,"2/8 mice positive, p 0.38",0.0
+"pre-cue rewarded - unrewarded, (5, 6] s since outcome",latNAcc,0.4031917399137734,"15/15 mice positive, p 6.1e-05",0.4031917399137734,"15/15 mice positive, p 6.1e-05",0.0
+"pre-cue rewarded - unrewarded, (6, 7] s since outcome",latNAcc,0.3454931538774983,"15/15 mice positive, p 6.1e-05",0.3454931538774983,"15/15 mice positive, p 6.1e-05",0.0
+"pre-cue rewarded - unrewarded, (7, 8] s since outcome",latNAcc,0.2890403510015568,"15/15 mice positive, p 6.1e-05",0.2890403510015568,"15/15 mice positive, p 6.1e-05",0.0
+"pre-cue rewarded - unrewarded, (8, 10] s since outcome",latNAcc,0.2322571644602817,"15/15 mice positive, p 6.1e-05",0.2322571644602817,"15/15 mice positive, p 6.1e-05",0.0
+"pre-cue rewarded - unrewarded, (10, 13] s since outcome",latNAcc,0.1721657063971254,"15/15 mice positive, p 6.1e-05",0.1721657063971254,"15/15 mice positive, p 6.1e-05",0.0
+"pre-cue rewarded - unrewarded, (13, 20] s since outcome",latNAcc,0.1125666890504179,"15/15 mice positive, p 6.1e-05",0.1125666890504179,"15/15 mice positive, p 6.1e-05",0.0
+"pre-cue rewarded - unrewarded, (20, 60] s since outcome",latNAcc,0.0526792991729841,"12/14 mice positive, p 0.00061",0.0526792991729841,"12/14 mice positive, p 0.00061",0.0
+"kernel_R_exp1_tau (s), median over mice",PL,9.322293385237632,mean 21.5; IQR 4.59-11.6; 10 mice,9.322293385237632,mean 21.5; IQR 4.59-11.6; 10 mice,0.0
+"exp1_tau (s), median over mice",PL,5.615942938033504,mean 149; IQR 3.71-179; 10 mice,5.615942938033504,mean 149; IQR 3.71-179; 10 mice,0.0
+"exp2_tau1 (s), median over mice",PL,6.034176336545164,mean 9.11; IQR 4.05-16.5; 10 mice,6.034176336545164,mean 9.11; IQR 4.05-16.5; 10 mice,0.0
+"exp2_tau2 (s), median over mice",PL,72.21088202039394,mean 262; IQR 20-600; 10 mice,72.21088202039394,mean 262; IQR 20-600; 10 mice,0.0
+"kernel_R_exp1_tau (s), median over mice",latNAcc,6.627436149638327,mean 7.59; IQR 5.38-9.18; 15 mice,6.627436149638327,mean 7.59; IQR 5.38-9.18; 15 mice,0.0
+"exp1_tau (s), median over mice",latNAcc,9.937681285551564,mean 11.2; IQR 8.43-13.8; 15 mice,9.937681285551564,mean 11.2; IQR 8.43-13.8; 15 mice,0.0
+"exp2_tau1 (s), median over mice",latNAcc,6.034176336545164,mean 7.11; IQR 2.47-9.99; 15 mice,6.034176336545164,mean 7.11; IQR 2.47-9.99; 15 mice,0.0
+"exp2_tau2 (s), median over mice",latNAcc,93.85312716862695,mean 121; IQR 20-128; 15 mice,93.85312716862695,mean 121; IQR 20-128; 15 mice,0.0
+"kernel_R_exp1_tau (s), median over mice",medNAcc,28.63149151424744,mean 28.6; IQR 26.6-30.7; 2 mice,28.63149151424744,mean 28.6; IQR 26.6-30.7; 2 mice,0.0
+"exp1_tau (s), median over mice",medNAcc,26.583311393155576,mean 26.6; IQR 21.4-31.7; 2 mice,26.583311393155576,mean 26.6; IQR 21.4-31.7; 2 mice,0.0
+"exp2_tau1 (s), median over mice",medNAcc,16.70701586924521,mean 16.7; IQR 15.1-18.4; 2 mice,16.70701586924521,mean 16.7; IQR 15.1-18.4; 2 mice,0.0
+"exp2_tau2 (s), median over mice",medNAcc,174.18720424674285,mean 174; IQR 174-174; 2 mice,174.18720424674285,mean 174; IQR 174-174; 2 mice,0.0
+"impulse kernel N at 5 s (z), mean over mice",PL,0.1824045182611909,median 0.0335; 10 mice,0.1824045182611909,median 0.0335; 10 mice,0.0
+"impulse kernel R at 5 s (z), mean over mice",PL,0.0666628894072373,median -0.00102; 10 mice,0.0666628894072373,median -0.00102; 10 mice,0.0
+"impulse kernel U at 5 s (z), mean over mice",PL,-0.0308589870302339,median -0.0632; 10 mice,-0.0308589870302339,median -0.0632; 10 mice,0.0
+"impulse kernel N at 5 s (z), mean over mice",latNAcc,0.0544694412871039,median 0.0459; 15 mice,0.0544694412871039,median 0.0459; 15 mice,0.0
+"impulse kernel R at 5 s (z), mean over mice",latNAcc,0.4325274827227655,median 0.431; 15 mice,0.4325274827227655,median 0.431; 15 mice,0.0
+"impulse kernel U at 5 s (z), mean over mice",latNAcc,0.0694237115779767,median 0.0669; 15 mice,0.0694237115779767,median 0.0669; 15 mice,0.0
+"impulse kernel N at 5 s (z), mean over mice",medNAcc,0.0181520602051682,median 0.0182; 2 mice,0.0181520602051682,median 0.0182; 2 mice,0.0
+"impulse kernel R at 5 s (z), mean over mice",medNAcc,0.2633979962360651,median 0.263; 2 mice,0.2633979962360651,median 0.263; 2 mice,0.0
+"impulse kernel U at 5 s (z), mean over mice",medNAcc,-0.0231117988636699,median -0.0231; 2 mice,-0.0231117988636699,median -0.0231; 2 mice,0.0
+"held-out R2 trend only, median over mice",PL,0.0003540214820122,mean 0.0005189,0.0003540214820122,mean 0.0005189,0.0
+"held-out R2 last_only, median over mice",PL,0.0019640039998033,mean -0.1425,0.0019640039998033,mean -0.1425,0.0
+"held-out R2 exp1, median over mice",PL,0.0071005163488555,mean 0.01569,0.0071005163488555,mean 0.01569,0.0
+"held-out R2 exp2, median over mice",PL,0.0112329665217331,mean 0.01898,0.0112329665217331,mean 0.01898,0.0
+"held-out R2 fir, median over mice",PL,0.0101874702361554,mean 0.01343,0.0101874702361554,mean 0.01343,0.0
+"held-out R2 fir_hist, median over mice",PL,0.0080307077662628,mean 0.006876,0.0080307077662628,mean 0.006876,0.0
+"held-out R2 trend only, median over mice",latNAcc,0.0195384541384419,mean 0.02439,0.0195384541384419,mean 0.02439,0.0
+"held-out R2 last_only, median over mice",latNAcc,0.1222504430394105,mean 0.08838,0.1222504430394105,mean 0.08838,0.0
+"held-out R2 exp1, median over mice",latNAcc,0.1633310528604743,mean 0.1829,0.1633310528604743,mean 0.1829,0.0
+"held-out R2 exp2, median over mice",latNAcc,0.1666556311094805,mean 0.1921,0.1666556311094805,mean 0.1921,0.0
+"held-out R2 fir, median over mice",latNAcc,0.1600363428445785,mean 0.1914,0.1600363428445785,mean 0.1914,0.0
+"held-out R2 fir_hist, median over mice",latNAcc,0.156201648538846,mean 0.1909,0.156201648538846,mean 0.1909,0.0
+"held-out R2 trend only, median over mice",medNAcc,0.008967626689902,mean 0.008968,0.008967626689902,mean 0.008968,0.0
+"held-out R2 last_only, median over mice",medNAcc,0.0288522331415207,mean 0.02885,0.0288522331415207,mean 0.02885,0.0
+"held-out R2 exp1, median over mice",medNAcc,0.066016693431303,mean 0.06602,0.066016693431303,mean 0.06602,0.0
+"held-out R2 exp2, median over mice",medNAcc,0.0710176699807206,mean 0.07102,0.0710176699807206,mean 0.07102,0.0
+"held-out R2 fir, median over mice",medNAcc,0.0732944795861559,mean 0.07329,0.0732944795861559,mean 0.07329,0.0
+"held-out R2 fir_hist, median over mice",medNAcc,0.0729736458329097,mean 0.07297,0.0729736458329097,mean 0.07297,0.0
+"streak curve observed on predicted (pred_exp2): slope, median",PL,0.8803434972960718,r median 0.551; slope mean 0.929,0.8803434972960718,r median 0.551; slope mean 0.929,0.0
+"streak curve observed on predicted (pred_fir): slope, median",PL,1.074049768168827,r median 0.744; slope mean 1.03,1.074049768168827,r median 0.744; slope mean 1.03,0.0
+"streak curve observed on predicted (pred_last_only): slope, median",PL,0.9331288221005454,r median 0.542; slope mean 0.738,0.9331288221005454,r median 0.542; slope mean 0.738,0.0
+"streak curve observed on predicted (pred_exp2): slope, median",latNAcc,1.0024876886909768,r median 0.986; slope mean 1.01,1.0024876886909768,r median 0.986; slope mean 1.01,0.0
+"streak curve observed on predicted (pred_fir): slope, median",latNAcc,1.0067286876999832,r median 0.987; slope mean 1.01,1.0067286876999832,r median 0.987; slope mean 1.01,0.0
+"streak curve observed on predicted (pred_last_only): slope, median",latNAcc,1.309975513167891,r median 0.927; slope mean 1.34,1.309975513167891,r median 0.927; slope mean 1.34,0.0
+"streak curve observed on predicted (pred_exp2): slope, median",medNAcc,0.9716043482571096,r median 0.986; slope mean 0.972,0.9716043482571096,r median 0.986; slope mean 0.972,0.0
+"streak curve observed on predicted (pred_fir): slope, median",medNAcc,0.9972099338264157,r median 0.986; slope mean 0.997,0.9972099338264157,r median 0.986; slope mean 0.997,0.0
+"streak curve observed on predicted (pred_last_only): slope, median",medNAcc,1.4238842338651652,r median 0.884; slope mean 1.42,1.4238842338651652,r median 0.884; slope mean 1.42,0.0
+"last-outcome tail tau (s), exp+resp, median",PL,3.8805677720765335,mean 15.3,3.8805677720765335,mean 15.3,0.0
+"last-outcome tail tau (s), exp+resp, median",latNAcc,6.140718889326499,mean 6.67,6.140718889326499,mean 6.67,0.0
+"last-outcome tail LOSO R2 linear, median",PL,0.0063252486163583,mean 0.01319,0.0063252486163583,mean 0.01319,0.0
+"last-outcome tail LOSO R2 exp, median",PL,0.006677948178786,mean 0.01285,0.006677948178786,mean 0.01285,0.0
+"last-outcome tail LOSO R2 exp+resp, median",PL,0.0063468446923042,mean 0.01282,0.0063468446923042,mean 0.01282,0.0
+"last-outcome tail LOSO R2 exp+resp+2back, median",PL,0.0069847391339695,mean 0.01354,0.0069847391339695,mean 0.01354,0.0
+"last-outcome tail LOSO R2 linear, median",latNAcc,0.1159117041330451,mean 0.1218,0.1159117041330451,mean 0.1218,0.0
+"last-outcome tail LOSO R2 exp, median",latNAcc,0.120669015760412,mean 0.126,0.120669015760412,mean 0.126,0.0
+"last-outcome tail LOSO R2 exp+resp, median",latNAcc,0.1213065129707974,mean 0.1334,0.1213065129707974,mean 0.1334,0.0
+"last-outcome tail LOSO R2 exp+resp+2back, median",latNAcc,0.1416050478814919,mean 0.1562,0.1416050478814919,mean 0.1562,0.0
+"pre x log RT detrended r: pre-cue level, mean over mice",PL,0.0020039831872344,"4/10 mice negative, p 0.92",0.0020039831872344,"4/10 mice negative, p 0.92",0.0
+"pre x log RT detrended r: minus linear step model, mean over mice",PL,0.0156616286432898,"4/10 mice negative, p 0.49",0.0156616286432898,"4/10 mice negative, p 0.49",0.0
+"pre x log RT detrended r: minus exp tail, mean over mice",PL,0.0153078672295933,"4/10 mice negative, p 0.49",0.0153078672295933,"4/10 mice negative, p 0.49",0.0
+"pre x log RT detrended r: minus exp tail + response size, mean over mice",PL,0.0173015118206011,"4/10 mice negative, p 0.43",0.0173015118206011,"4/10 mice negative, p 0.43",0.0
+"pre x log RT detrended r: minus exp + response + 2-back, mean over mice",PL,0.0177377877723313,"4/10 mice negative, p 0.43",0.0177377877723313,"4/10 mice negative, p 0.43",0.0
+"pre x log RT detrended r: fitted tail (exp + response), mean over mice",PL,-0.0676586025760844,"6/10 mice negative, p 0.28",-0.0676586025760844,"6/10 mice negative, p 0.28",0.0
+"pre x log RT detrended r: pre-cue level, mean over mice",latNAcc,-0.126169046784334,"15/15 mice negative, p 6.1e-05",-0.126169046784334,"15/15 mice negative, p 6.1e-05",0.0
+"pre x log RT detrended r: minus linear step model, mean over mice",latNAcc,-0.0391322885500568,"12/15 mice negative, p 0.002",-0.0391322885500568,"12/15 mice negative, p 0.002",0.0
+"pre x log RT detrended r: minus exp tail, mean over mice",latNAcc,-0.041965512446142,"13/15 mice negative, p 0.00061",-0.041965512446142,"13/15 mice negative, p 0.00061",0.0
+"pre x log RT detrended r: minus exp tail + response size, mean over mice",latNAcc,-0.0273183568019658,"12/15 mice negative, p 0.022",-0.0273183568019658,"12/15 mice negative, p 0.022",0.0
+"pre x log RT detrended r: minus exp + response + 2-back, mean over mice",latNAcc,-0.0082905375654197,"9/15 mice negative, p 0.42",-0.0082905375654197,"9/15 mice negative, p 0.42",0.0
+"pre x log RT detrended r: fitted tail (exp + response), mean over mice",latNAcc,-0.2232162937749336,"15/15 mice negative, p 6.1e-05",-0.2232162937749336,"15/15 mice negative, p 6.1e-05",0.0
+"log RT held-out R2 tail, mean over mice",latNAcc,0.0617662930331924,,0.0617662930331924,,0.0
+"log RT held-out R2 Q_sum, mean over mice",latNAcc,0.0548271410430187,,0.0548271410430187,,0.0
+"log RT held-out R2 Q_max, mean over mice",latNAcc,0.0592799472796367,,0.0592799472796367,,0.0
+"log RT held-out R2 Q_chosen, mean over mice",latNAcc,0.0758007659438307,,0.0758007659438307,,0.0
+"log RT held-out R2 pre, mean over mice",latNAcc,0.014281181100121,,0.014281181100121,,0.0
+"log RT held-out R2 tail + Q_sum, mean over mice",latNAcc,0.0698226743581203,,0.0698226743581203,,0.0
+"log RT held-out R2 tail + Q_max, mean over mice",latNAcc,0.0725416815963832,,0.0725416815963832,,0.0
+"log RT held-out R2 tail + Q_chosen, mean over mice",latNAcc,0.0845033698741127,,0.0845033698741127,,0.0
+"log RT held-out R2 tail + Q_sum + resid, mean over mice",latNAcc,0.0701798347773955,,0.0701798347773955,,0.0
+"log RT held-out R2 pre + Q_sum, mean over mice",latNAcc,0.0572024268637556,,0.0572024268637556,,0.0
+log RT held-out R2 gain tail + Q_sum - Q_sum,latNAcc,0.0149955333151015,"15/15 mice, p 6.1e-05",0.0149955333151015,"15/15 mice, p 6.1e-05",0.0
+log RT held-out R2 gain tail + Q_sum - tail,latNAcc,0.0080563813249278,"14/15 mice, p 0.00018",0.0080563813249278,"14/15 mice, p 0.00018",0.0
+log RT held-out R2 gain tail + Q_max - Q_max,latNAcc,0.0132617343167465,"15/15 mice, p 6.1e-05",0.0132617343167465,"15/15 mice, p 6.1e-05",0.0
+log RT held-out R2 gain tail + Q_max - tail,latNAcc,0.0107753885631907,"15/15 mice, p 6.1e-05",0.0107753885631907,"15/15 mice, p 6.1e-05",0.0
+log RT held-out R2 gain tail + Q_chosen - Q_chosen,latNAcc,0.0087026039302819,"11/15 mice, p 0.0067",0.0087026039302819,"11/15 mice, p 0.0067",0.0
+log RT held-out R2 gain tail + Q_chosen - tail,latNAcc,0.0227370768409202,"15/15 mice, p 6.1e-05",0.0227370768409202,"15/15 mice, p 6.1e-05",0.0
+log RT held-out R2 gain tail + Q_sum + resid - tail + Q_sum,latNAcc,0.0003571604192752,"7/15 mice, p 0.8",0.0003571604192752,"7/15 mice, p 0.8",0.0
+log RT held-out R2 gain pre + Q_sum - Q_sum,latNAcc,0.0023752858207368,"9/15 mice, p 0.19",0.0023752858207368,"9/15 mice, p 0.19",0.0
+log RT held-out R2 gain pre + Q_sum - pre,latNAcc,0.0429212457636346,"14/15 mice, p 0.00012",0.0429212457636346,"14/15 mice, p 0.00012",0.0
+log RT held-out R2 gain Q_sum - tail,latNAcc,-0.0069391519901737,"6/15 mice, p 0.21",-0.0069391519901737,"6/15 mice, p 0.21",0.0
+log RT held-out R2 gain pre - tail,latNAcc,-0.0474851119330714,"0/15 mice, p 6.1e-05",-0.0474851119330714,"0/15 mice, p 6.1e-05",0.0
+"reward kernel 5-10 s, base (ME sessions)",latNAcc,0.2905469833931935,,0.2905469833931935,,0.0
+"reward kernel 5-10 s, +lick (ME sessions)",latNAcc,0.1231378931924319,,0.1231378931924319,,0.0
+"reward kernel 5-10 s, +me (ME sessions)",latNAcc,0.259175029493969,,0.259175029493969,,0.0
+"reward kernel 5-10 s, +lick+me (ME sessions)",latNAcc,0.1297946012137369,,0.1297946012137369,,0.0
+"reward kernel 5-10 s, base (all sessions)",latNAcc,0.2914152143493486,,0.2914152143493486,,0.0
+"reward kernel 5-10 s, +lick (all sessions)",latNAcc,0.1244240406204564,,0.1244240406204564,,0.0
+"reward kernel 5-10 s, +lick split (all sessions)",latNAcc,0.1120495433778726,,0.1120495433778726,,0.0
+elapsed-time held-out R2 gain Eprev+Rlast - Eprev (DA),latNAcc,0.1035150546622995,"15/15 mice, p 6.1e-05",0.1035150546622995,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain Eprev+impulse - Eprev (DA),latNAcc,0.1385090843587031,"15/15 mice, p 6.1e-05",0.1385090843587031,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain Elick+Rlast - Elick (DA),latNAcc,0.0683700840369449,"15/15 mice, p 6.1e-05",0.0683700840369449,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain Elick+impulse - Elick (DA),latNAcc,0.1027607091523479,"15/15 mice, p 6.1e-05",0.1027607091523479,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain Eprev+impulse - impulse (DA),latNAcc,-0.0004931544709288,"5/15 mice, p 0.28",-0.0004931544709288,"5/15 mice, p 0.28",0.0
+elapsed-time held-out R2 gain Elick+impulse - impulse (DA),latNAcc,0.0118953619216406,"15/15 mice, p 6.1e-05",0.0118953619216406,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain E+Rlast - E (DA),latNAcc,0.0606414146438983,"15/15 mice, p 6.1e-05",0.0606414146438983,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain E+impulseR - E (DA),latNAcc,0.0925331261957885,"15/15 mice, p 6.1e-05",0.0925331261957885,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain E+impulse - E (DA),latNAcc,0.0939189246971477,"15/15 mice, p 6.1e-05",0.0939189246971477,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain E+impulse - impulse (DA),latNAcc,0.010063205680964,"14/15 mice, p 0.00012",0.010063205680964,"14/15 mice, p 0.00012",0.0
+elapsed-time held-out R2 gain E+Rlast - Rlast (DA),latNAcc,0.0139682747109445,"15/15 mice, p 6.1e-05",0.0139682747109445,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain E+impulseR - impulseR (DA),latNAcc,0.0141956910168247,"15/15 mice, p 6.1e-05",0.0141956910168247,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain impulse - E (DA),latNAcc,0.0838557190161836,"15/15 mice, p 6.1e-05",0.0838557190161836,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain Rlast - E (DA),latNAcc,0.0466731399329537,"15/15 mice, p 6.1e-05",0.0466731399329537,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain Eprev+Rlast - Eprev (RT),latNAcc,0.0562690911253667,"15/15 mice, p 6.1e-05",0.0562690911253667,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain Eprev+impulse - Eprev (RT),latNAcc,0.0993947882796592,"15/15 mice, p 6.1e-05",0.0993947882796592,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain Elick+Rlast - Elick (RT),latNAcc,0.0261695911002041,"15/15 mice, p 6.1e-05",0.0261695911002041,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain Elick+impulse - Elick (RT),latNAcc,0.0368767478847044,"12/15 mice, p 0.0043",0.0368767478847044,"12/15 mice, p 0.0043",0.0
+elapsed-time held-out R2 gain Eprev+impulse - impulse (RT),latNAcc,0.0286575170962484,"15/15 mice, p 6.1e-05",0.0286575170962484,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain Elick+impulse - impulse (RT),latNAcc,0.0100718108709121,"14/15 mice, p 0.00012",0.0100718108709121,"14/15 mice, p 0.00012",0.0
+elapsed-time held-out R2 gain E+Rlast - E (RT),latNAcc,0.0208209971682739,"15/15 mice, p 6.1e-05",0.0208209971682739,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain E+impulseR - E (RT),latNAcc,0.0270750403489598,"14/15 mice, p 0.00031",0.0270750403489598,"14/15 mice, p 0.00031",0.0
+elapsed-time held-out R2 gain E+impulse - E (RT),latNAcc,0.0507982908718344,"14/15 mice, p 0.00012",0.0507982908718344,"14/15 mice, p 0.00012",0.0
+elapsed-time held-out R2 gain E+impulse - impulse (RT),latNAcc,0.0454053235038299,"15/15 mice, p 6.1e-05",0.0454053235038299,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain E+Rlast - Rlast (RT),latNAcc,0.0326680854317796,"15/15 mice, p 6.1e-05",0.0326680854317796,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain E+impulseR - impulseR (RT),latNAcc,0.0294959301681467,"15/15 mice, p 6.1e-05",0.0294959301681467,"15/15 mice, p 6.1e-05",0.0
+elapsed-time held-out R2 gain impulse - E (RT),latNAcc,0.0053929673680045,"6/15 mice, p 0.72",0.0053929673680045,"6/15 mice, p 0.72",0.0
+elapsed-time held-out R2 gain Rlast - E (RT),latNAcc,-0.0118470882635056,"2/15 mice, p 0.0084",-0.0118470882635056,"2/15 mice, p 0.0084",0.0
+"seconds vs trials held-out R2 trend only (DA), mean",latNAcc,0.0243869675372178,,0.0243869675372178,,0.0
+"seconds vs trials held-out R2 sec_exp (DA), mean",latNAcc,0.182496127507735,,0.1826161385761306,,0.00012001106839559794
+"seconds vs trials held-out R2 trial_exp (DA), mean",latNAcc,0.1395947175565267,,0.1395947167618219,,-7.947048019651959e-10
+"seconds vs trials held-out R2 both_exp (DA), mean",latNAcc,0.1966015003357479,,0.1966967361167097,,9.523578096182206e-05
+"seconds vs trials held-out R2 sec_fir (DA), mean",latNAcc,0.1913563095972886,,0.1914385671821721,,8.225758488347723e-05
+"seconds vs trials held-out R2 trial_fir (DA), mean",latNAcc,0.1391898491201573,,0.1391959093207567,,6.060200599400378e-06
+"seconds vs trials held-out R2 both_fir (DA), mean",latNAcc,0.1907255262488977,,0.1908051815702879,,7.965532139020404e-05
+"seconds vs trials held-out R2 trend only (RT), mean",latNAcc,0.002723876516084,,0.002723876516084,,0.0
+"seconds vs trials held-out R2 sec_exp (RT), mean",latNAcc,0.0904243632990464,,0.0904610248873121,,3.6661588265693434e-05
+"seconds vs trials held-out R2 trial_exp (RT), mean",latNAcc,0.0842386535391424,,0.0842385936483334,,-5.989080899271304e-08
+"seconds vs trials held-out R2 both_exp (RT), mean",latNAcc,0.0918678071368306,,0.0918052425311718,,-6.256460565880195e-05
+"seconds vs trials held-out R2 sec_fir (RT), mean",latNAcc,0.082896539642289,,0.0828949691926633,,-1.5704496257040734e-06
+"seconds vs trials held-out R2 trial_fir (RT), mean",latNAcc,0.078171835782519,,0.0781753495581969,,3.5137756778935714e-06
+"seconds vs trials held-out R2 both_fir (RT), mean",latNAcc,0.0790495251742272,,0.0790762342960556,,2.6709121828408233e-05
+kick scaling gain vs fixed: early_bs fixed + w (all sessions),latNAcc,0.0099034485924523,"13/15 mice, p 0.0054",0.009916818773797,"13/15 mice, p 0.0043",1.3370181344700069e-05
+kick scaling gain vs fixed: early_bs fixed + w shuffled (all sessions),latNAcc,-0.0030439608165998,"2/15 mice, p 0.0067",-0.0030567678089537,"2/15 mice, p 0.0067",-1.2806992353900197e-05
+kick scaling gain vs fixed: early_bs w only (all sessions),latNAcc,-0.0042230824058903,"7/15 mice, p 0.33",-0.0042526867293514,"7/15 mice, p 0.33",-2.9604323461099834e-05
+kick scaling gain vs fixed: pre_ev fixed + pre_ev (all sessions),latNAcc,0.055286233044222,"15/15 mice, p 6.1e-05",0.0552378369194566,"15/15 mice, p 6.1e-05",-4.839612476539856e-05
+kick scaling gain vs fixed: pre_ev fixed + resp_raw + pre_ev (all sessions),latNAcc,0.0787039693148392,"15/15 mice, p 6.1e-05",0.0786772934924804,"15/15 mice, p 6.1e-05",-2.6675822358795953e-05
+kick scaling gain vs fixed: resp_bs fixed + w (all sessions),latNAcc,0.0255056871093125,"14/15 mice, p 0.0012",0.025512431185466,"14/15 mice, p 0.00085",6.744076153499673e-06
+kick scaling gain vs fixed: resp_bs fixed + w shuffled (all sessions),latNAcc,-0.0034718393670212,"0/15 mice, p 6.1e-05",-0.0034743119145986,"0/15 mice, p 6.1e-05",-2.4725475773999805e-06
+kick scaling gain vs fixed: resp_bs w only (all sessions),latNAcc,0.0018406930637463,"7/15 mice, p 0.85",0.0018609405947178,"7/15 mice, p 0.85",2.0247530971499988e-05
+kick scaling gain vs fixed: resp_raw fixed + w (all sessions),latNAcc,0.0567636135460581,"15/15 mice, p 6.1e-05",0.0567589531543536,"15/15 mice, p 6.1e-05",-4.660391704498779e-06
+kick scaling gain vs fixed: resp_raw fixed + w shuffled (all sessions),latNAcc,-0.0045826864431311,"0/15 mice, p 6.1e-05",-0.0045923216053473,"0/15 mice, p 6.1e-05",-9.6351622161997e-06
+kick scaling gain vs fixed: resp_raw w only (all sessions),latNAcc,0.0469110202832773,"14/15 mice, p 0.00031",0.0469127680314539,"14/15 mice, p 0.00031",1.7477481766003944e-06
+kick scaling gain vs fixed: early_bs fixed + w (good-fit sessions),latNAcc,0.0096410111028243,"13/15 mice, p 0.012",0.0096514092587399,"13/15 mice, p 0.012",1.039815591559988e-05
+kick scaling gain vs fixed: early_bs fixed + w shuffled (good-fit sessions),latNAcc,-0.0031882094965682,"2/15 mice, p 0.00031",-0.0031792161268683,"2/15 mice, p 0.00031",8.993369699900142e-06
+kick scaling gain vs fixed: early_bs w only (good-fit sessions),latNAcc,-0.0043966089959583,"6/15 mice, p 0.39",-0.00442849045336,"6/15 mice, p 0.39",-3.1881457401699946e-05
+kick scaling gain vs fixed: pre_ev fixed + pre_ev (good-fit sessions),latNAcc,0.0550328588577182,"15/15 mice, p 6.1e-05",0.0549690334979427,"15/15 mice, p 6.1e-05",-6.382535977549758e-05
+kick scaling gain vs fixed: pre_ev fixed + resp_raw + pre_ev (good-fit sessions),latNAcc,0.0781047867093199,"15/15 mice, p 6.1e-05",0.0780804703464204,"15/15 mice, p 6.1e-05",-2.4316362899498567e-05
+kick scaling gain vs fixed: resp_bs fixed + w (good-fit sessions),latNAcc,0.0248545431692133,"13/15 mice, p 0.00085",0.0248664262515335,"13/15 mice, p 0.00085",1.1883082320199995e-05
+kick scaling gain vs fixed: resp_bs fixed + w shuffled (good-fit sessions),latNAcc,-0.002474155853583,"0/15 mice, p 6.1e-05",-0.002487071346986,"0/15 mice, p 6.1e-05",-1.2915493402999943e-05
+kick scaling gain vs fixed: resp_bs w only (good-fit sessions),latNAcc,0.0009243533853908,"7/15 mice, p 0.85",0.000954423302271,"7/15 mice, p 0.85",3.006991688019999e-05
+kick scaling gain vs fixed: resp_raw fixed + w (good-fit sessions),latNAcc,0.0564130750862734,"15/15 mice, p 6.1e-05",0.056430352195398,"15/15 mice, p 6.1e-05",1.7277109124601286e-05
+kick scaling gain vs fixed: resp_raw fixed + w shuffled (good-fit sessions),latNAcc,-0.0036268829734725,"0/15 mice, p 6.1e-05",-0.0036010994758739,"0/15 mice, p 6.1e-05",2.5783497598600054e-05
+kick scaling gain vs fixed: resp_raw w only (good-fit sessions),latNAcc,0.0465307628534534,"14/15 mice, p 0.00085",0.0465545060994595,"14/15 mice, p 0.00085",2.374324600609712e-05
+kick scaling gain vs fixed: rpe fixed + w (good-fit sessions),latNAcc,0.0006572431268825,"9/15 mice, p 0.45",0.0006297020566306,"9/15 mice, p 0.45",-2.754107025189996e-05
+kick scaling gain vs fixed: rpe fixed + w shuffled (good-fit sessions),latNAcc,-0.0040588092644831,"0/15 mice, p 6.1e-05",-0.0040775385495204,"0/15 mice, p 6.1e-05",-1.8729285037299634e-05
+kick scaling gain vs fixed: rpe w only (good-fit sessions),latNAcc,-0.0910873000486249,"0/15 mice, p 6.1e-05",-0.0911552876266763,"0/15 mice, p 6.1e-05",-6.798757805139e-05

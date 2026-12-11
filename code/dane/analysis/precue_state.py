@@ -340,7 +340,6 @@ def load_records(s: Settings, data_dir=DATA_DIR, me_root=ME_ROOT, n_jobs: int = 
     step. Records are read in ``s.record_chunks`` chunks (the cache files), ``n_jobs`` at a time."""
     log = []
     table = pd.concat([session_table_from_asset(r) for r in _roots(data_dir)], ignore_index=True)
-    log.append(("session table: sessions", table["ses_idx"].nunique(), table["subject_id"].nunique()))
     me_ok = me_sessions(me_root, s.camera) if me_root else []
     sites, load_rows, chans = select(table, me_ok, s, log)
     roots = _roots(data_dir)
@@ -2675,9 +2674,11 @@ def s5_frame(d, inputs, mats, fit, s: Settings, counts) -> pd.DataFrame:
     lags = [f"R{k}" for k in range(1, s.n_lags + 1)]
     need = ["tail_cue", "tail_win", "log_s_lastR", "log_s_resp"] + lags
     _count(counts, "section 5", "  rows with a held-out tail (mouse x signal fitted), lags R1-R6, elapsed time", d.dropna(subset=need))
-    d = d.dropna(subset=need).reset_index(drop=True)
+    # rows without every covariate are kept, flagged: the no-covariate fit is also run on all of stage 4's
+    # rows (it reproduces stage 4's pre-cue slopes); every comparison uses the flagged rows only
+    d["s5_ok"] = d[need].notna().all(axis=1)
     for reg in ("latNAcc", "PL", "ME"):
-        _count(counts, "section 5", f"    {LABEL[reg]}", d[d.region == reg])
+        _count(counts, "section 5", f"    {LABEL[reg]}", d[d.s5_ok & (d.region == reg)])
     w = s.s5_window
     d["post"] = d[w]
     d["change"] = d[w] - d["pre"]
@@ -2704,6 +2705,7 @@ def carryover(d: pd.DataFrame, s: Settings) -> dict:
     removed; the reward-history weights of change with and without the tail removed."""
     T = {}
     model = trm.Model(expectation=s.expectation)
+    d_all, d = d, d[d["s5_ok"]].reset_index(drop=True)
     x = d.copy()
     # previous trial: rewarded, responded unrewarded, or no response (no outcome time)
     x["prev"] = np.where(~np.isfinite(x.dt1), "N", np.where(x["R1"] > 0, "R", "U"))
@@ -2740,6 +2742,10 @@ def carryover(d: pd.DataFrame, s: Settings) -> dict:
                 idn = trm.decompose(d, {"pre": "pre_resp"}, model, nuis, covs, conventions=("post",),
                                     min_trials=s.s5_min_trials, min_per_outcome=s.s5_min_per_outcome)
                 idents.append(idn.assign(nuisance=nname, covset=cname))
+    for nname, nuis in s.nuis.items():   # stage 4's rows, no covariate: stage 4's pre-cue slopes
+        f = trm.fit_sessions(d_all, {"pre": "pre_resp"}, model, nuis, (), conventions=("post",),
+                             min_trials=s.s5_min_trials, min_per_outcome=s.s5_min_per_outcome)
+        fits.append(f.assign(nuisance=nname, covset="none, all stage 4 rows"))
     fits = pd.concat(fits, ignore_index=True)
     T["s5_slope_fits"] = fits
     r = trm.summarise(fits, ["region", "nuisance", "covset"], ["reward", "rpe_rew", "rpe_unrew"])
@@ -3075,7 +3081,9 @@ def plot_kernels(T, ax=None):
         a.axhline(0, color="k", lw=0.5)
         _logx(a, (5, 10, 20, 50, 100, 300))
         t = tau[tau.region == reg]["kernel_R_exp1_tau"].median() if tau is not None else np.nan
-        a.set(xlabel="time from the outcome (s)", title=f"{LABEL[reg]}  (reward τ ≈ {t:.1f} s)")
+        # a time constant only where the reward kernel has a tail (NE has none: its fitted tau is noise)
+        a.set(xlabel="time from the outcome (s)",
+              title=LABEL[reg] if reg == "PL" else f"{LABEL[reg]}  (reward τ ≈ {t:.1f} s)")
     axs[0].set_ylabel("contribution to the pre-cue level (z)")
     axs[0].legend(frameon=False)
     fig.suptitle("Each outcome leaves a decaying tail in the pre-cue level (mean ± SEM over mice); nothing is "
@@ -3097,7 +3105,8 @@ def plot_streak_prediction(T, ax=None):
             a.errorbar(x.index, x["mean"], x["sem"], color=c or COLOR[reg], ls=ls, marker="o" if m == "obs" else None,
                        capsize=2, lw=2, label=lab)
         a.axvline(0, color="k", lw=0.5)
-        a.set(xlabel="streak before the trial", title=LABEL[reg])
+        a.set_xticks(range(-6, 7, 2))
+        a.set(xlabel="streak before the trial (− no reward, + reward)", title=LABEL[reg])
     axs[0].set_ylabel("pre-cue level within site-session (z)")
     axs[0].legend(frameon=False)
     fig.suptitle("The summed tails, fitted on other sessions, reproduce the streak curve", y=1.02)
@@ -3162,7 +3171,7 @@ def plot_tail_removed(T, ax=None, nuisance="trial_frac", term="rpe_unrew"):
     M = T["s5_tc_mouse"]
     M = M[M.nuisance == nuisance]
     regs = [r for r in PLOT_REGIONS if r in set(M.region)]
-    fig, axs = _axes(ax, len(regs))
+    fig, axs = _axes(ax, len(regs), w=6.2)
     groups = ["pre", "pre_tc", "post", "post_tc", "change", "change_tc"]
     for a, reg in zip(axs, regs):
         _bar_mice(a, M[M.region == reg], groups, term, COLOR[reg])
@@ -3197,18 +3206,22 @@ def plot_sensitivity(T, ax=None, nuisance="trial_frac", term="rpe_unrew"):
     """Pre-cue RPE slope with fixed-tau exponential tails as covariates; impulse fits by pre-cue window."""
     M = T["s5_slope_mouse"]
     M = M[(M.nuisance == nuisance) & (M.region == "latNAcc")]
-    groups = ["none"] + [g for g in dict.fromkeys(M.covset) if g.startswith("exp tail")] + ["tail"]
+    exp = sorted([g for g in set(M.covset) if g.startswith("exp tail")], key=lambda g: float(g.split()[2]))
+    groups = ["none"] + exp + ["tail"]
     fig, axs = _axes(ax, 2, w=6.0)
     _bar_mice(axs[0], M, groups, term, COLOR["latNAcc"])
     axs[0].axhline(0, color="k", lw=0.5)
-    axs[0].set_xticks(range(len(groups)), [g.replace("exp tail ", "τ ").replace(" s", "") for g in groups], rotation=0)
-    axs[0].set(ylabel="pre-cue RPE slope, unrewarded", title="DA: tail time constant (covariate)")
+    axs[0].set_xticks(range(len(groups)), ["none"] + [f"exp\nτ {g.split()[2]} s" for g in exp] + ["fitted\ntail"])
+    axs[0].set(ylabel="pre-cue RPE slope, unrewarded", title="DA: one exponential tail per outcome type")
     if "sens_prewin_cv" in T:
         cv = pd.concat([T["impulse_cv_summary"].assign(window="-1..0 s"), T["sens_prewin_cv"]])
         cv = cv[cv.model == "fir"]
+        order = {"-0.5..0 s": 0, "-1..0 s": 1, "-2..0 s": 2}
+        cv = cv.assign(o=cv.window.map(order)).sort_values("o")
         for i, reg in enumerate([r for r in PLOT_REGIONS if r in set(cv.region)]):
             x = cv[cv.region == reg]
-            axs[1].plot(x.window, x.cv_r2_median, marker="o", lw=2, color=COLOR[reg], label=LABEL[reg])
+            axs[1].plot([w.replace("..", "–") for w in x.window], x.cv_r2_median, marker="o", lw=2, color=COLOR[reg],
+                        label=LABEL[reg])
         axs[1].set(xlabel="pre-cue window", ylabel="held-out R² (median, mice)", title="impulse model by window")
         axs[1].legend(frameon=False)
     fig.tight_layout()
