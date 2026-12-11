@@ -1,0 +1,292 @@
+# Stage 1: what DA, NE and movement look like
+
+_2026-12-10. Entry point `code/dane/analysis/signals_overview.py` (primary and sensitivity sections) and
+`analysis/signals_overview_supp.py` (supporting sections); figure script `code/dane/fig/fig_signals_overview.py`.
+Outputs in `/root/capsule/scratch/dane/reorg/signals_overview/` (supporting: `supp/`); figures also in
+`docs/dane_results/figures/stage1/`._
+
+## The signals, in one paragraph
+
+Mice are head-fixed and do a two-spout foraging task. A go cue (a tone) starts each trial. The mouse licks one spout
+(the choice), and the choice is rewarded with water or not. Three signals are recorded at the same time:
+
+- **DA**: dopamine release in lateral nucleus accumbens (dLight, fiber photometry).
+- **NE**: activity of locus coeruleus axons in prelimbic cortex (axonal GCaMP, fiber photometry). NE here means
+  "the LC axon signal", not a measured NE concentration.
+- **ME** (motion energy): how much the image of the mouse changes from frame to frame. Bottom camera by default, 500 Hz,
+  on a 20 Hz grid for the main sections. Scale: standard deviations above the session's floor (1st percentile).
+
+Photometry is 20 Hz and z-scored per session. It is low-pass filtered (3 Hz, forwards and backwards) by the
+acquisition pipeline before we see it. Each animal counts once: trials -> session -> site (one fiber) -> animal; tests
+are Wilcoxon signed-rank over animals.
+
+## n at every filter
+
+| Step | Sessions | Sites | Mice | Trials |
+|---|---|---|---|---|
+| DANE_bilateral session table | 296 | | 15 | 143,839 (S-4 trial table) |
+| with usable bottom-camera ME (only these count for a site) | 258 | | 15 | 125,439 |
+| site rule: candidate sites (mouse x channel, incl. ME) | | 55 | 15 | |
+| dropped: fewer than 5 sessions (809487 PL(R) 1; 809491 latNAcc(L) 2; 815334 PL(L) 4, PL(R) 4) | | -4 | | |
+| sites kept: NE (PL) / DA (latNAcc) / medNAcc / ME | 106 / 258 / 54 / 258 | 10 / 24 / 2 / 15 | 9 / 15 / 2 / 15 | |
+| trials: responded / - auto water / - trial after auto water / kept | | | | 134,512 / 1,161 / 1,094 / 132,257 (all sessions) |
+| kept trials in the site-rule sessions | 258 | | 15 | 115,123 |
+| licks removed by the 40 ms refractory filter (site-rule sessions) | 258 | | | 18,309 |
+| RPE groups: sessions with flat RPE or `poor_model_fit` dropped; trials before the first reward dropped | -7 | | | -3,017; -697 |
+| movement kinds, events (sessions with >= 3 events enter): instructed rewarded / instructed unrewarded / uninstructed bout / movement without licking | 258 / 258 / 258 / 251 | | | 56,480 / 66,170 / 112,943 / 18,417 |
+| ME-only sections: ME table / with trial tables / bottom usable / side usable | 300 / 294 / 258 / 231 | | 15 / 15 / 15 / 14 | |
+| ME by outcome, bottom: trials -> responded -> - auto water -> rewarded / unrewarded | 258 | | 15 | 125,439 -> 117,111 -> -1,026 -> 54,550 / 61,535 |
+| ME vs Q_chosen, bottom: sessions with >= 100 complete responded trials | 251 (-7) | | 15 | 113,994 |
+| ME vs Q_chosen, side: the same | 225 (-6) | | 14 | 103,206 |
+| cue zoom (500 Hz ME): sessions / kept / no response / responded but not kept (dropped) | 258 | 36 | 15 | 115,123 / 8,328 / 1,988 |
+| cue zoom, NE / DA sessions | 106 / 258 | 10 / 24 | 9 / 15 | kept 47,887 / 115,123 |
+| Rachel check: 3-channel asset, pair rule | 36 | | 3 | 15,624 responded, no extra water |
+
+Full tables: `counts.csv` and `supp/counts.csv`.
+
+## 1. One session (primary) — `fig_example_session.png`
+
+Sixty seconds of session 818586_2026-01-20, eight trials (two rewarded). Raw observation: at every go cue ME jumps
+within one frame of the 20 Hz grid and stays high while the mouse licks; DA rises sharply after each cue; NE rises at
+each cue too, but it also fluctuates by about 2 z between trials, when the mouse is not licking. ME onsets outside
+licking (pink ticks) are rare in this stretch.
+
+What else could explain it: one session is chosen by eye; the between-trial NE fluctuations may be movement the
+bottom camera does not see.
+
+## 2. DA, NE and ME around the go cue and the choice, by outcome (primary) — `fig_task_traces.png`
+
+Kept trials, each trace cut at the next go cue, on the unsubtracted signal (no baseline removed). Mean of 0–2 s after the
+event, mean ± SEM over mice:
+
+| Signal (mice) | Go cue: rewarded | unrewarded | rewarded − unrewarded | Choice: rewarded | unrewarded | rewarded − unrewarded |
+|---|---|---|---|---|---|---|
+| DA (15) | 1.26 ± 0.04 z | 0.03 ± 0.04 (p = 0.45) | 1.23 ± 0.04 (15/15, p = 6e-5) | 1.16 ± 0.04 | −0.11 ± 0.04 | 1.28 ± 0.05 (15/15) |
+| NE (9) | 0.72 ± 0.08 | 0.34 ± 0.07 | 0.38 ± 0.03 (9/9, p = 0.004) | 0.69 ± 0.09 | 0.25 ± 0.07 | 0.44 ± 0.04 (9/9) |
+| ME (15) | 2.14 ± 0.05 | 1.31 ± 0.07 | 0.83 ± 0.05 (15/15) | 2.10 ± 0.06 | 1.17 ± 0.06 | 0.93 ± 0.05 (15/15) |
+
+Raw observation: all three rise at the go cue, before the outcome is known, and are the same for rewarded and
+unrewarded trials up to the choice. After the choice they split. DA on unrewarded trials falls below its pre-cue level
+(dip to about −0.55 z at 1 s); on rewarded trials it rises to about 2.8 z at 0.35 s. NE peaks at about 1.2 z in both and
+decays more slowly after a reward. ME stays high for about 2 s after a reward (the mouse keeps licking) and falls
+within about 0.5 s without one.
+
+Description: the first response to the cue is shared by all three signals; outcome then changes DA most, and ME and NE
+in the same direction.
+
+What else could explain it: rewarded trials have more licking for longer (ME), so the NE and DA difference after the
+outcome could be partly movement-locked; the go-cue window 0–2 s contains the choice, so "go cue" and "choice" numbers
+are not independent. Supporting: the same traces split by Q_chosen third (`fig_task_traces_rpe.png`; 7 sessions out,
+697 trials before the first reward out; Rachel's PSTH plot). On the unsubtracted signal the thirds differ mostly before
+the choice: DA's pre-choice level rises with Q_chosen (by ~0.35–0.4 z from lowest to highest third), and the peaks near
+the choice follow the same order, so these traces should not be read as RPE coding without the pre-choice level (stage 2).
+
+## 3. Four kinds of movement (primary) — `fig_movement_types.png`
+
+Each response is the mean 0–1 s after movement onset minus the mean −1 to −0.2 s. Site rule; mean over mice (sites
+in `headline.csv`):
+
+| Movement kind | DA (15 mice) | NE (9) | ME (15) |
+|---|---|---|---|
+| licking after the cue, rewarded | 2.09 ± 0.07 (15/15) | 1.11 ± 0.09 (9/9) | 1.49 ± 0.08 |
+| licking after the cue, unrewarded | 0.41 ± 0.07 (14/15) | 0.77 ± 0.10 (9/9) | 0.81 ± 0.11 |
+| lick bout outside a trial | −0.02 ± 0.03 (7/15, p = 0.93) | 0.44 ± 0.05 (9/9, p = 0.004) | 0.51 ± 0.04 |
+| movement without licking | 0.09 ± 0.02 (14/15, p = 0.001) | 0.39 ± 0.09 (9/9, p = 0.004) | 0.46 ± 0.07 |
+
+Raw observation: NE rises with every kind of movement, also without a cue, a reward or a lick, by about 0.4 z for a
+movement of about 0.5 SD of ME. DA rises with licking after a cue, hardly with movement without licking (0.09 z), and
+not with a lick bout outside a trial. Before "movement without licking" NE is already above baseline (0.3 z at −2 s).
+
+Description: NE follows movement in general; DA follows task licking, and especially reward.
+
+What else could explain it: the four kinds differ in how much the mouse moves (ME row), so "NE per unit movement" is
+not compared here; movement without licking is preceded by other movement (pre-onset ME ~1.5 SD), which raises the
+−1 to −0.2 s baseline and lowers the response.
+
+ME onsets (supporting, `fig_me_onsets.png`): 3.7 ± 0.5 onsets per minute (15 mice). Around every ME onset NE peaks at
+~1.25 z and DA at ~0.4 z.
+
+## 4. ME by outcome (primary) — `fig_me_outcome.png`
+
+Responded trials without auto water, 100 Hz. ME 0.5–2 s after the choice, rewarded − unrewarded: **+1.05 ± 0.06 SD,
+15/15 mice, p = 6e-5** (54,550 rewarded and 61,535 unrewarded trials, 258 sessions). Before the choice the two traces
+are the same. Raw observation: after a reward the mouse keeps moving (licking the spout) for about 3 s.
+
+What else could explain it: the camera sees licking, so this is mostly consumption licking; it is a movement
+difference that any outcome-locked FIP difference has to be checked against.
+
+## 5. Movement before the outcome and Q_chosen (primary) — `fig_me_value.png`
+
+Per session, Pearson r of each pre-outcome measure with Q_chosen (the value of the chosen side in the fitted
+behavioural model) over responded trials; the "permuted sessions" null pairs each session's Q_chosen with other
+sessions' ME. Bottom camera, 15 mice, 251 sessions:
+
+| Measure | r | r − null | mice > 0 |
+|---|---|---|---|
+| ME −2…−1 s before the go cue | +0.12 ± 0.02 (p = 6e-5) | +0.12 | 15/15 |
+| ME −1…0 s | +0.10 ± 0.02 (p = 3e-4) | +0.10 | 14/15 |
+| ME −0.5…0 s before the first lick | −0.08 ± 0.02 (p = 0.001) | −0.07 | 1/15 |
+| log RT | −0.24 ± 0.03 (p = 6e-5) | −0.23 | 0/15 |
+
+Raw observation: when the chosen side's value is high, the mouse moves more before the cue, moves less just before it
+licks, and licks sooner.
+
+What else could explain it: value and engagement drift together within a session (both fall late in a session); the
+permuted-session null removes shared trends across sessions but not within one. Supporting: cross-validated
+prediction (`fig_me_value_cv.png`): R² is below zero for each ME window alone (−0.05 to −0.06) and about 0 for log RT;
+above the permuted-session null by +0.02 (single window) to +0.11 (ME windows + RT), 14–15/15 mice. So the link is
+consistent but small.
+
+## 6. Sensitivity: the side camera instead of the bottom camera — `fig_side_camera.png`
+
+Same analyses, side camera (14 mice, 231 sessions): ME rewarded − unrewarded +0.80 ± 0.08 (14/14, p = 1e-4); r with
+Q_chosen +0.12 (−2…−1 s), +0.08 (−1…0 s), −0.07 (before the lick), −0.24 (log RT). Every sign and every p < 0.01 agrees
+with the bottom camera. The side camera's outcome difference is about 25% smaller.
+
+## 7. Supporting: the lick-triggered clock check — `fig_clock.png`
+
+ME around each lick peaks at −0.02 s (median; bottom 258 sessions, 1,054,541 licks; side 231 sessions). No bottom
+session is off by more than 0.15 s; two side-camera sessions are (816212_2025-12-23 and 12-24, both −0.21 s;
+the 12-23 bottom camera is excluded by the video screen). So ME and licks share a clock to within a frame or two.
+
+## 8. Supporting: the first 0.5 s after the go cue (M-16) — `supp/fig_cue_zoom.png`, `fig_cue_timing.png`, `fig_cue_step_rho.png`, `fig_cue_step_groups.png`, `fig_cue_native_vs_grid.png`
+
+**Timing limits, stated once (`supp/fig_filter_timing.png`, simulated).** The photometry is sampled at 20 Hz and
+filtered at 3 Hz forwards and backwards. For a step that filter moves the 10% point 75 ms earlier; for rises and
+transients like an indicator's, 31–75 ms earlier. It moves the 50% point by −15 to +12 ms. It moves the peak of a
+transient 21–42 ms later. So: **onsets cannot be read; half-rise times hold to about 10 ms; peaks come about 30 ms
+late; and the samples are 50 ms apart.** (The go cue falls at a random phase of the 20 Hz clock: first sample after
+the cue at 12 / 25 / 38 ms, quartiles; so averages over trials resolve finer than 50 ms.)
+
+Raw observation, per trial, bottom camera at 500 Hz: ME steps up 10–40 ms after the cue on most trials (kept: ratio
+post/pre median 2.3, > 1.5 on 72%; no response: 2.0, 64%). The ME onset (median 20 ms) is found on 80% of kept trials.
+The step is smaller when the mouse was already moving (within-session Spearman of pre-cue ME with the step −0.48).
+
+- NE: responded and no-response trials share the same rise to ~0.12 s, then split (kept peak ~1.35 z at 0.35 s; no
+  response ~0.9 z at 0.17 s). Fast and slow RT give the same NE trace (half-max difference −10 ms, p = 0.06, 9 mice).
+- DA: smaller from the start without a response (1.07 vs ~1.9 z, 0–0.3 s); the same in every ME-step tercile.
+- Half-max of the mouse-mean trace (median over mice), kept: ME 16 ms, whisker pad 22 ms, NE 65 ms, DA 85 ms.
+- Trial by trial (0–0.3 s, Spearman within session, mean over 9 mice): NE vs the step +0.11 (p = 0.04), vs pre-cue ME
+  −0.12 (p = 0.04), vs post-cue ME +0.02 (p = 0.50); among trials that were still before the cue, +0.04 (p = 0.10).
+  NE's pre-cue baseline follows pre-cue ME (+0.39 kept, +0.41 no response, p = 0.004). DA vs the step +0.03 (p = 0.33).
+- NE without a visible step (ratio <= 1.1): kept 0.64 z (6,129 trials, p = 0.004), no response 0.29 z (679 trials,
+  p = 0.02), against ~1.0 z with a step.
+
+Description: the cue moves the mouse within ~15 ms and raises NE and DA; the trial-to-trial NE–step link is carried by
+movement before the cue, not by the size of the evoked movement. NE does not follow the ME onset's timing
+(half-max difference 0 ms between early- and late-onset terciles, p = 0.63).
+
+What else could explain it: a cue response and a startle response are almost the same event here, so the latency
+split has little leverage; whole-frame "no step" can hide a small movement; the NE–baseline coupling can run either way
+(arousal causing movement).
+
+## 9. Supporting: our trace code against Rachel's functions — `supp/fig_rachel_check.png`
+
+On the 3-channel asset (the one `fip_15` ran on; pair rule, 36 sessions, 3 mice), the outcome-aligned `data_z_norm`
+traces from our vectorised event-triggered response equal Rachel's
+`aind_dynamic_foraging_data_utils.alignment.event_triggered_response(..., censor=True)` on every trial and lag:
+72 session x signal, 2,549,696 values, largest difference 0.0, NaN in the same places. The by-outcome mouse traces
+from these are in the figure.
+
+## Equivalence with the old modules
+
+`docs/dane_reorg/equiv_signals_overview.py` (run from `code/dane`) runs each old computation and the new entry point
+with `LEGACY` on the same sessions and compares every numeric column of every table (rows matched on their keys; rows
+and NaN placement must match; pass at 1e-10). Result: `docs/dane_reorg/equiv_signals_overview.csv`, 100 rows
+(table x column), 99 pass.
+
+| Old code | Tables compared | Largest difference |
+|---|---|---|
+| `analysis/me_task.py` (M-1) | inventory, clock per session and its traces, go-cue and choice traces by outcome per session (685,578 and 489,978 values), outcome window (both rules), Q trial table, r and CV R² per session, numbers | 0.0 |
+| `analysis/movement_responses.py` (M-2), pair rule | numbers, session and animal values, animal traces, summary | 0.0 |
+| `analysis/movement_responses.py` (M-2), site rule | numbers, session / site / animal values, site and animal traces, summary | 0.0 |
+| `analysis/task_responses.py` (fip_15 port), table path | traces by outcome and by RPE group, trial counts per session x site x group, sessions out of the RPE groups | 0.0 |
+| `analysis/task_responses.py`, notebook path (3-channel asset) | traces by outcome; our ETR against Rachel's on every trial and lag | 0.0 |
+| `docs/dane_ports/m16_cue_startle_*.py` (M-16) | trial scalars (125,439 trials), animal traces (853,979 values), latencies, step and pre-cue rho, step groups | 2.2e-16 |
+
+Two notes:
+
+- **Not 0.0, below tolerance:** M-16 rho and step-group means differ by up to 2.2e-16 (summation order in pandas
+  group means).
+- **The one row that fails:** the old M-16 run wrote its latency table to CSV, and the peak heights there are float32
+  values printed to 7 digits (largest difference 2.1e-7, at DA, fast RT, peak 4.199806). The same numbers are equal as
+  float32, and the old `main()`'s loop run in memory on the old traces matches the new table exactly (row "latencies
+  (old main()'s loop in memory)", 0.0). Not a computational difference; tolerance left at 1e-10.
+
+The new entry point re-extracts the M-16 snippets from the assets; the old one read its cache
+(`scratch/dane/m16/cache`, 258 sessions). They agree exactly, so the cache is current.
+
+## Old default vs new default
+
+Headline numbers that change between the old defaults (`LEGACY`) and the agreed new defaults (the `headline`
+tables; full list in `docs/dane_reorg/equiv_signals_overview_defaults.csv`). The ME-only sections (M-1) and the ME task
+traces have no default change and are identical. Mean over mice (p, mice):
+
+| Number | Old default | New default | Why it changes |
+|---|---|---|---|
+| DA go cue, rewarded, 0–2 s | 1.41 (p = 1e-4, 15) | 1.26 (1e-4, 15) | display unsubtracted (old: minus `baseline_precue`) |
+| DA go cue, unrewarded, 0–2 s | 0.25 (p = 3e-4, 15) | 0.03 (0.45, 15) | same |
+| DA outcome, rewarded − unrewarded | 1.21 (15) | 1.28 (15) | same |
+| NE go cue, rewarded, 0–2 s | 0.88 (p = 0.002, 10) | 0.72 (0.004, 9) | baseline; and the site rule now counts only sessions with ME (815334 out) |
+| NE go cue, unrewarded, 0–2 s | 0.54 (10) | 0.34 (9) | same |
+| NE outcome, rewarded − unrewarded | 0.40 (10) | 0.44 (9) | same |
+| ME onsets per minute | 4.57 (p = 0.002, 10) | 3.70 (1e-4, 15) | pair rule (10 mice) -> site rule (15); 40 ms lick refractory |
+| DA, licking after the cue, rewarded | 2.01 (10) | 2.09 (15) | same |
+| DA, licking after the cue, unrewarded | 0.32 (p = 0.02, 10) | 0.41 (2e-4, 15) | same |
+| DA, movement without licking | 0.069 (p = 0.04, 10) | 0.092 (9e-4, 15) | same |
+| DA, lick bout outside a trial | −0.05 (0.28, 10) | −0.02 (0.93, 15) | same |
+| NE, movement without licking | 0.37 (p = 0.004, 10) | 0.39 (0.004, 9) | same |
+| NE, lick bout outside a trial | 0.48 (10) | 0.44 (9) | same |
+| ME, licking after the cue, unrewarded | 0.97 (10) | 0.81 (15) | same |
+
+No sign changes. One number crosses p = 0.05: DA at the go cue on unrewarded trials (0.25, p = 3e-4 -> 0.03,
+p = 0.45). That is the baseline convention: with the pre-cue level subtracted, the shared cue response shows as a
+positive mean; unsubtracted, DA's pre-cue level is below zero (about −0.15 z) and the cue peak and the later dip
+cancel over 0–2 s.
+
+## Step reports this draws on
+
+- `docs/dane_ports/m1_me_task.md` (M-1: ME by outcome, Q_chosen, clock check)
+- `docs/dane_ports/m2_movement_responses.md` (M-2: four movement kinds, ME onsets)
+- `docs/dane_ports/m7_fip15_port.md` (fip_15 port: task traces, RPE groups, the check against Rachel's functions)
+- `docs/dane_ports/m16_cue_startle_raw.md` (M-16: cue zoom, filter timing)
+- `docs/dane_consolidation.md` (stage plan, agreed defaults); `code/dane/README.md` (entry-point rules)
+
+## Choices I made
+
+- **One file for primary + sensitivity, one for supporting.** The main file is ~1,800 lines; the supporting sections
+  (~1,150) went into `signals_overview_supp.py`, as the rule allows. Alternative: one file over 2,500 lines. Matters
+  for reading only.
+- **Task traces on the site rule, not the pair rule.** The README's agreed default for one signal. Alternative: the pair
+  rule (fip_15's notebook path); the Rachel check keeps that, on the 3-channel asset.
+- **ME on the same axes in the task traces** is the 20 Hz grid ME of the same sessions (ME is a "site", one per mouse).
+  Alternative: the 100 Hz ME of section 4; same shape, finer.
+- **Summary window 0–2 s after the event, rewarded − unrewarded per mouse** for the task-trace headline. Not in the
+  old code (fip_15 used several windows on the pair trials). Alternative: 0.33–1 s (Rachel's); signs would not change,
+  sizes would.
+- **Movement kinds and ME onsets use the site rule** (agreed default) with `site_need_me=True`; ME onsets are counted
+  once per session (the ME "site"). Old default: pair rule. Changes numbers (table above), not signs.
+- **The 40 ms lick refractory** applies to every lick of the FIP sections (bouts, movement without licking). Licks of
+  the M-1 ME-only sections are not filtered (M-1 never filtered them; the clock check uses every lick). Alternative:
+  filter those too; it removes ~2% of licks and is unlikely to move the clock lag.
+- **Example session 818586_2026-01-20, 900–960 s**: a session with all three signals and good ME; only two of the
+  eight trials in the window are rewarded. Alternative: a window with more rewards.
+- **The filter-timing simulation is new code**: a step, exponential rises (tau 20, 50, 100 ms) and three transients
+  (rise/decay 30/150, 50/300, 100/500 ms) through a 2nd-order 3 Hz Butterworth, `filtfilt`, at 1 kHz. Other shapes move
+  the numbers by tens of ms (peaks 8–61 ms late over a wider rise/decay grid I tried), not the conclusion.
+- **Rachel check, traces only**, as asked; fip_15's window means, peak latencies and coupling are not ported here.
+- **medNAcc** (2 sites, 2 mice) stays in the tables and the headline (marked "medNAcc"), not in the figures or the text.
+- **Colours** are `shared/style.py`'s (DA blue, NE vermillion), the reverse of the kinematics repo's FIP notebooks
+  (DA vermillion, NE blue). I kept the shared style so every figure of this entry point agrees.
+- **Old-code points I did not change** (reported, reproduced as they were):
+  - M-2: the baseline of an instructed lick bout (−1 to −0.2 s from the bout) contains the go cue whenever the bout starts
+    0.2–1 s after it (38% of kept trials), so
+    those responses are measured against a window that already holds the start of the cue response.
+  - M-2: instructed bouts are split by `earned_reward` and auto-water trials are not excluded (an auto-water trial without an
+    earned reward counts as "unrewarded"); the S-4 `kept` flag excludes them elsewhere.
+  - fip_15 port: the per-trial peak rule uses the raw value where its text says baseline-subtracted (not used here).
+  - M-1: the two side-camera clock outliers (816212_2025-12-23 and 12-24, −0.21 s) stay in; the bottom camera of
+    12-23 is already excluded by the video screen.
+  - M-16: its numbers came from a cache; re-extracting gives identical tables, so it is current with S-4 v2.
+  - `group_traces` exists in both files (the supporting file has a by-outcome copy) because an analysis file may not
+    import another. A candidate for `shared/` if a third entry point needs it.
