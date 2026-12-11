@@ -1690,9 +1690,10 @@ def plot_pair_vs_site(T, ax=None):
             _bars(axs[i, j], x, sets, ["none", "ME change (legacy)", "ME post + pre", "ME post + pre + licks"],
                   SERIES_COLORS, "set", "covset", title=f"NE {term}, change, nuisance {nuis}")
             axs[i, j].set_xticklabels(sets, rotation=25, fontsize=5.5)
-    axs[0, 0].legend(fontsize=6, frameon=False)
+    handles, labels = axs[0, 0].get_legend_handles_labels()
     fig.suptitle("9 (sensitivity): pair set vs site rule (NE)", fontsize=8)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    fig.legend(handles, labels, loc="lower center", ncol=4, fontsize=6, frameon=False)
     return fig
 
 
@@ -1791,7 +1792,7 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Opti
 #       python -m analysis.outcome_coding --legacy M7                       # an old module's settings
 #
 #   Notebook:
-#       from analysis import outcome_coding as oc
+#       oc = importlib.import_module("analysis.outcome_coding")          # from code/dane
 #       T = oc.run(oc.Settings(), sections=["raw", "neural"])              # tables only, no files
 #       fig = oc.plot_neural(dict(T, _settings=oc.Settings()))
 #       T = oc.main(out_dir="/root/capsule/scratch/dane/reorg")            # tables + PNGs + settings.json
