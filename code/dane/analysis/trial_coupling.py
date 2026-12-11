@@ -1514,7 +1514,8 @@ def plot_precue(tables, ax=None):
         g = bv.pivot(index="subject", columns="q_bin", values=sig)
         a.errorbar(g.columns, g.mean(), g.std(ddof=1) / np.sqrt(len(g)), color=col, marker="o",
                    label=("DA" if sig == "da_pre" else "NE") + f" ({len(g)} mice)")
-    a.set(xlabel="Q_sum quintile within session", ylabel="pre-cue level (z)", title="pre-cue level by value")
+    a.set_xticks(sorted(bv["q_bin"].unique()))
+    a.set(xlabel="Q_sum quintile within session (0 = lowest)", ylabel="pre-cue level (z)", title="pre-cue level by value")
     a.legend(fontsize=8, frameon=False)
     _ax(a)
     fig.tight_layout()
@@ -1605,7 +1606,8 @@ def plot_covariates(tables, ax=None, conv="change"):
 FIGURES = {
     "raw": [("fig_raw", plot_raw)],
     "triple": [("fig_triple", plot_triple)],
-    "removal": [("fig_removal", plot_removal)],
+    "removal": [("fig_removal", plot_removal),
+                ("fig_removal_033_1", lambda t: plot_removal(t, window="rachel_0.33_1"))],
     "windows": [("fig_windows", plot_windows)],
     "sensitivity": [("fig_sensitivity", plot_sensitivity)],
     "timing": [("fig_timing", plot_timing)],

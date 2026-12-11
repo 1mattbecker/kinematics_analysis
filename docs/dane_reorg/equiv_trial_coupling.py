@@ -302,66 +302,68 @@ def new_timing_trials(settings):
 # old default vs new default
 # --------------------------------------------------------------------------------------
 def defaults_table(t_m7, t1, t2, default_from=None):
-    """Each headline number under the old default (its module's own choices) and the new default (``Settings()``),
-    primary window 0-2 s and Rachel's 0.33-1 s."""
+    """Each headline number under the old defaults (M-7 and fip_15 step 2, each with its own row rule and covariate
+    sets) and under the new default (``Settings()``: analysis set, same trials across sets) in the three
+    conventions. One row per number; columns ``<source>`` (value) and ``<source>_p`` (Wilcoxon over mice; all
+    rows have 10 mice). Shares removed have no p. Empty cell: the old module did not compute that number."""
     if default_from:
         rd = lambda n: pd.read_parquet(os.path.join(default_from, f"{n}.parquet"))  # noqa: E731
-        S, F, T3, B = rd("coupling_summary"), rd("coupling_fraction"), rd("triple_summary"), rd("precue_summary")
+        S, F, B = rd("coupling_summary"), rd("coupling_fraction"), rd("precue_summary")
     else:
-        d = new.run(new.Settings(), sections=["removal", "triple", "precue"], n_jobs=N_JOBS, verbose=False)
-        S, F, T3, B = d["coupling_summary"], d["coupling_fraction"], d["triple_summary"], d["precue_summary"]
+        d = new.run(new.Settings(), sections=["removal", "precue", "timing", "all_trials"], n_jobs=N_JOBS, verbose=False)
+        S, F, B = d["coupling_summary"], d["coupling_fraction"], d["precue_summary"]
+    S7, S2, F2 = t_m7["coupling_summary"], t2["coupling_summary"], t2["coupling_fraction"]
+    nan2 = (np.nan, np.nan)
+
+    def s_get(tab, grp, meas, split, cs, conv=None, dt=0):
+        g = tab[(tab["group"] == grp) & (tab["measure"] == meas) & (tab["split"] == split) & (tab["covset"] == cs)
+                & (tab["detrend"] == dt)]
+        if conv is not None:
+            g = g[g["conv"] == conv]
+        return (g["partial"].iloc[0], g["partial_p"].iloc[0]) if len(g) else nan2
+
+    def f_get(tab, grp, meas, split, cs, conv=None):
+        g = tab[(tab["group"] == grp) & (tab["measure"] == meas) & (tab["split"] == split) & (tab["covset"] == cs)
+                & (tab["detrend"] == 0)]
+        if conv is not None:
+            g = g[g["conv"] == conv]
+        return (g["fraction"].iloc[0], np.nan) if len(g) else nan2
+
     rows = []
 
-    def s_get(tab, grp, meas, split, cs, conv="change", dt=0, col="partial"):
-        g = tab[(tab["group"] == grp) & (tab["measure"] == meas) & (tab["split"] == split) & (tab["covset"] == cs)
-                & (tab["detrend"] == dt) & (tab["conv"] == conv)]
-        return (g[col].iloc[0], g[col.replace("partial", "partial_p").replace("raw", "raw_p")].iloc[0],
-                g["n_mice"].iloc[0]) if len(g) else (np.nan, np.nan, np.nan)
+    def add(what, m7=nan2, f15=nan2, new_fn=None):
+        r = dict(measure=what, m7=m7[0], m7_p=m7[1], fip15_step2=f15[0], fip15_step2_p=f15[1])
+        for conv in ("change", "post", "post_adj"):
+            v = new_fn(conv) if new_fn else nan2
+            r[f"new_{conv}"], r[f"new_{conv}_p"] = v
+        rows.append(r)
 
-    def f_get(tab, grp, meas, split, cs, conv="change", dt=0):
-        g = tab[(tab["group"] == grp) & (tab["measure"] == meas) & (tab["split"] == split) & (tab["covset"] == cs)
-                & (tab["detrend"] == dt) & (tab["conv"] == conv)]
-        return g["fraction"].iloc[0] if len(g) else np.nan
-
-    def add(what, old_src, old, new_src, new_):
-        rows.append(dict(measure=what, old_default=old_src, old_value=old[0], old_p=old[1], old_mice=old[2],
-                         new_default=new_src, new_value=new_[0], new_p=new_[1], new_mice=new_[2]))
-    S7, S1, S2, F2 = t_m7["coupling_summary"], t1["coupling_summary"], t2["coupling_summary"], t2["coupling_fraction"]
-    for w in ("full_0_2", "rachel_0.33_1", "early_0_0.5", "late_0.5_2"):
+    for w in ("full_0_2", "early_0_0.5", "late_0.5_2", "rachel_0.33_1"):
         m = f"size_{w}"
-        for split in ("rewarded", "unrewarded"):
-            add(f"{w}, {split}: r of the changes, no covariate", "M-7 (pair rows, all trials with RPE)",
-                s_get(S7, "coupling", m, split, "none"), "analysis set, change",
-                s_get(S, "removal", m, split, "none", "change"))
-            add(f"{w}, {split}: r of the changes, no covariate", "fip_15 step 2 (kept trials)",
-                s_get(S2, "coupling", m, split, "none"), "analysis set, post level",
-                s_get(S, "removal", m, split, "none", "post"))
-            add(f"{w}, {split}: r with movement", "fip_15 step 2: ME post level + licks",
-                s_get(S2, "coupling", m, split, "movement"), "ME post + pre-cue + licks, change",
-                s_get(S, "removal", m, split, "movement", "change"))
-            add(f"{w}, {split}: share removed by movement", "fip_15 step 2: ME post level + licks",
-                (f_get(F2, "coupling", m, split, "movement"), np.nan, np.nan), "ME 2 terms + licks, change",
-                (f_get(F, "removal", m, split, "movement", "change"), np.nan, np.nan))
-            add(f"{w}, {split}: r given movement + RPE (+ RT)", "fip_15 step 2: movement + RT + RPE",
-                s_get(S2, "coupling", m, split, "movement_rt_rpe"), "ME 2 terms + licks + RPE + drift, no RT",
-                s_get(S, "removal", m, split, "together", "change"))
-            add(f"{w}, {split}: r given RPE", "fip_15 step 2", s_get(S2, "coupling", m, split, "rpe"),
-                "analysis set, change", s_get(S, "removal", m, split, "rpe", "change"))
-            add(f"{w}, {split}: r detrended (50 trials)", "fip_15 step 2",
-                s_get(S2, "coupling", m, split, "none", dt=50), "analysis set, change",
-                s_get(S, "removal", m, split, "none", "change", 50))
-        add(f"{w}, all trials: residual r after outcome + RPE", "M-7 (rt + trial_frac not in it)",
-            s_get(S7, "coupling", m, "total", "residual"), "analysis set, change",
-            s_get(S, "all_trials", m, "total", "outcome_rpe", "change"))
-    for split in ("rewarded", "unrewarded"):
-        add(f"timing ρ (DA reward peak / dip vs NE peak), {split}", "fip_15 step 2 (kept trials)",
-            s_get(S2, "coupling", "lat_out", split, "none", "timing"), "analysis set (not recomputed by default "
-                                                                       "here; see the main run)", (np.nan,) * 3)
-    B7 = t_m7["precue_summary"].set_index("measure")
-    Bn = B.set_index("measure")
+        for sp in ("rewarded", "unrewarded"):
+            add(f"{w}, {sp}: r, no covariate", s_get(S7, "coupling", m, sp, "none"),
+                s_get(S2, "coupling", m, sp, "none"), lambda c: s_get(S, "removal", m, sp, "none", c))
+            add(f"{w}, {sp}: r given RPE", nan2, s_get(S2, "coupling", m, sp, "rpe"),
+                lambda c: s_get(S, "removal", m, sp, "rpe", c))
+            add(f"{w}, {sp}: r given movement (old: ME post level + licks; new: ME post + pre-cue + licks)",
+                nan2, s_get(S2, "coupling", m, sp, "movement"), lambda c: s_get(S, "removal", m, sp, "movement", c))
+            add(f"{w}, {sp}: share removed by movement", nan2, f_get(F2, "coupling", m, sp, "movement"),
+                lambda c: f_get(F, "removal", m, sp, "movement", c))
+            add(f"{w}, {sp}: r given all (old: movement + RT + RPE; new: movement + RPE + drift, no RT)", nan2,
+                s_get(S2, "coupling", m, sp, "movement_rt_rpe"), lambda c: s_get(S, "removal", m, sp, "together", c))
+            add(f"{w}, {sp}: r detrended (50 trials), no covariate", nan2,
+                s_get(S2, "coupling", m, sp, "none", dt=50), lambda c: s_get(S, "removal", m, sp, "none", c, 50))
+        add(f"{w}, all trials: r after outcome + RPE", s_get(S7, "coupling", m, "total", "residual"), nan2,
+            lambda c: s_get(S, "all_trials", m, "total", "outcome_rpe", c))
+    for sp in ("rewarded", "unrewarded"):
+        add(f"timing rho (DA reward peak / dip vs NE peak), {sp}, no covariate", nan2,
+            s_get(S2, "coupling", "lat_out", sp, "none"),
+            lambda c: s_get(S, "removal", "lat_out", sp, "none", "timing") if c == "change" else nan2)
+    B7, Bn = t_m7["precue_summary"].set_index("measure"), B.set_index("measure")
     for c in ("r_raw", "r_resid", "r_slow"):
-        add(f"pre-cue level r: {c}", "M-7 §5", (B7.loc[c, "mean"], B7.loc[c, "p"], B7.loc[c, "n"]),
-            "same rule (kept, poor fit out)", (Bn.loc[c, "mean"], Bn.loc[c, "p"], Bn.loc[c, "n"]))
+        add(f"pre-cue level r: {c} (new column = same rule: kept, poor fit out)",
+            (B7.loc[c, "mean"], B7.loc[c, "p"]), nan2,
+            lambda cv: (Bn.loc[c, "mean"], Bn.loc[c, "p"]) if cv == "change" else nan2)
     return pd.DataFrame(rows)
 
 
