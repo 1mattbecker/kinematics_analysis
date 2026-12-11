@@ -1,0 +1,31 @@
+what,n_rows,max_abs_diff,pass_1e10,note
+trial set t (one row per trial) vs c1 frame()'s t = lick_matched_outcome_step2.trial_set_me,111805,0.0,True,
+long frame d (site x session x trial) vs c1 frame(),329162,0.0,True,
+window_fits (LEGACY_C1) vs c1 fits_sessions.csv,75222,6.217248937900877e-15,True,
+window_fits + summary (LEGACY_C1) vs c1 slopes_summary.csv,2448,4.440892098500626e-16,True,
+identity (LEGACY_C1): max |sum of products - change| per fit,26460,6.683542608243442e-14,True,
+identity + summary vs c1 identity_summary.csv,432,3.3306690738754696e-16,True,
+"history_fits (LEGACY_C1, by outcome) vs c1 kernels_sessions.csv",24309,2.3314683517128287e-15,True,
+history_fits + summary vs c1 kernels_summary.csv,693,1.6653345369377348e-16,True,
+matching (c1 variants) vs c1 matching_sessions.csv,13329,4.440892098500626e-16,True,
+matching + summary vs c1 matching_summary.csv,108,9.71445146547012e-17,True,
+matching weights vs c1 matching_survival.csv,3,0.0,True,
+raw_tercile vs c1 raw_by_tercile.csv,234,4.440892098500626e-16,True,
+"window_fits (LEGACY_M7: change, none / ME change) vs M-7 step 2 me_fip_sessions.csv",3258,8.881784197001252e-16,True,"response = window raw - pre-cue here, the table's _bs column there"
+"window_fits (LEGACY_M7, ME as the response) vs M-7 step 2 me_own_sessions.csv",1506,4.440892098500626e-16,True,
+"history_fits (LEGACY_M8, pooled, b windows) vs M-8 k_cov.csv (none, +ME, +licks, +ME+licks)",13368,4.440892098500626e-16,True,
+"window_fits (LEGACY_M8, b windows) vs M-8 rpe.csv",16044,8.881784197001252e-16,True,
+"kernel_fits (iti_me_lick, change, LEGACY_M9) vs M-9 step3 terms_sessions.csv (cos_bottom_lick_iti; pred, resid)",4344,9.43689570931383e-15,True,258 records; rows = rpe_coding.site_trials of every record channel
+"kernel_fits (lickfree_me, change, LEGACY_M9) vs M-9 step2 terms_sessions.csv (raw_bottom; pred, resid)",4344,1.27675647831893e-14,True,258 records; rows = rpe_coding.site_trials of every record channel
+"kernel_fits (nonout_me_lick, change, LEGACY_M9) vs M-9 step2 terms_sessions.csv (cos_bottom_lick_nonout; pred, resid)",4344,7.882583474838611e-15,True,258 records; rows = rpe_coding.site_trials of every record channel
+"null_summary (fixed-kernel shifted null, default kernel) vs M-9 step3 null_fixed_summary.csv",36,1.1796119636642288e-16,True,
+"matching (M-10 step 2 variants) vs lick_matched_outcome_step2.match_on + response_terms (bs = change, raw = post; run live)",60260,0.0,True,
+matching balance (mouse means) vs lick_matched_outcome_step2.balance (run live),1080,0.0,True,
+"matching survival vs lick_matched_outcome.survival (step 2 variants, run live)",360,0.0,True,
+"matching (M-10 step 1, fine; its own trial set) vs lick_matched_outcome.match + response_terms (run live)",8860,0.0,True,
+"  (reference, old vs old) lick_matched_outcome run live vs its stored fine_sessions.csv",8825,inf,False,"a difference here is the old code's output drifting since it was stored 35 rows in one table only (old only 0, new only 35)"
+"matching (M-10 step 1, coarse; its own trial set) vs lick_matched_outcome.match + response_terms (run live)",8860,0.0,True,
+"  (reference, old vs old) lick_matched_outcome run live vs its stored coarse_sessions.csv",8860,0.7339625620544901,False,a difference here is the old code's output drifting since it was stored
+"lag_fits + summarise_lags (LEGACY_M10D, change on raw = baselined + pre) vs M-10 (d) lag_slopes.csv",6912,2.220446049250313e-16,True,741 site x session cells
+cluster_signflip vs M-10 (d) clusters.csv,198,5.684341886080802e-14,True,
+"session grid (cue- and choice-aligned, records) vs M-10 (d) grid_cache.pkl",741,0.0,True,float32 in both; same S-4 records
