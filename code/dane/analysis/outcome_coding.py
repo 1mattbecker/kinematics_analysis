@@ -67,6 +67,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from scipy import stats as sps  # noqa: E402
+from threadpoolctl import threadpool_limits  # noqa: E402
 
 from shared import config as cfg  # noqa: E402
 from shared import fip_sessions as fsn  # noqa: E402
@@ -89,7 +90,7 @@ DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
 TABLE_DIR = s4.TABLE_DIR
 OUT_DIR = "/root/capsule/scratch/dane/reorg"
-#: M-9's session records (S-4's grid; read-only cache); rebuilt under ``<out>/cache`` if absent
+#: M-9's session records (S-4's grid; read-only cache); rebuilt under ``<out>/outcome_coding/cache`` if absent
 RECORDS_CACHE = "/root/capsule/scratch/dane/m9/cache/records.pkl"
 
 REGIONS = ["PL", "latNAcc", "ME"]
@@ -210,14 +211,14 @@ LEGACY_C1 = Settings(nuisance=(("rt+trial_frac", ("rt", "trial_frac")), ("trial_
 LEGACY_M7 = Settings(windows=("full_0_2", "early_0_0.5", "late_0.5_2", "rachel_0.33_1", "rachel_0.33_1.5",
                               "data_A"),
                      nuisance=(("rt+trial_frac", ("rt", "trial_frac")),), conventions=("post", "change"),
-                     display_convention="change", me_terms="change")
+                     display_convention="change", me_terms="change", min_trials=0, min_per_outcome=0)
 #: M-8 (kernels without nuisance terms; RPE fits with rt + trial_frac; ME change covariate)
-LEGACY_M8 = dataclasses.replace(LEGACY_M7, history_nuisance=(("none", ()),))
+LEGACY_M8 = dataclasses.replace(LEGACY_M7, history_nuisance=(("none", ()),), min_trials=50, min_per_outcome=1)
 #: M-9 step 3 (RPE terms of the kernel residual; rt + trial_frac; subtracted)
 LEGACY_M9 = dataclasses.replace(LEGACY_M7, windows=("early_0_0.5", "late_0.5_2", "full_0_2", "rachel_0.33_1"))
 #: M-10 (d) (by-lag slope on the subtracted trace, trial_frac only; cue lags -1..3)
 LEGACY_M10D = Settings(cue_lags=(-1.0, 3.0), display_convention="change",
-                       nuisance=(("trial_frac", ("trial_frac",)), ("rt+trial_frac", ("rt", "trial_frac"))),
+                       nuisance=(("trial_frac", ("trial_frac",)), ("none", ()), ("rt_trial_frac", ("rt", "trial_frac"))),
                        rt_subsets=(("all", 0.0), ("rt>0.3", 0.3), ("rt>0.5", 0.5)))
 
 SECTIONS = {
@@ -424,6 +425,15 @@ def identity(d: pd.DataFrame, s: Settings, windows: Sequence[str],
     return pd.concat(out, ignore_index=True)
 
 
+def raw_tercile(d: pd.DataFrame, w: str) -> pd.DataFrame:
+    """Mouse means (session -> site -> mouse) of the pre-cue level, the window level and the
+    change per region x outcome x RPE tercile (section 1; c1 figure a)."""
+    x = d.assign(post=d[w], change=d[w] - d["pre"])
+    ses = x.groupby(["region", "subject", "site", "ses_idx", "rewarded", "rpe_bin"])[["pre", "post", "change"]].mean()
+    site = ses.groupby(level=["region", "subject", "site", "rewarded", "rpe_bin"]).mean()
+    return site.groupby(level=["region", "subject", "rewarded", "rpe_bin"]).mean().reset_index().assign(window=w)
+
+
 def lick_frame(t: pd.DataFrame) -> pd.DataFrame:
     """Licks and RT as responses: one row per trial, region ``licks``, one site per mouse."""
     L = t.copy()
@@ -452,6 +462,12 @@ def _conv(x, w, kmin):
 
 
 def _session_job(args):
+    """:func:`_session_values` with one BLAS thread per worker (``n_jobs`` workers in all)."""
+    with threadpool_limits(1):
+        return _session_values(args)
+
+
+def _session_values(args):
     """Per session: cue- and choice-aligned matrices of every needed signal (all trials), cue
     windows and the cue-response peak, and per FIP channel the kernel residual / prediction
     window values of every kernel variant, transfer offsets and the fixed-kernel null."""
@@ -535,7 +551,7 @@ def load_records(s: Settings, keep: pd.DataFrame, table: pd.DataFrame, data_dir:
         with open(s.records_cache, "rb") as fh:
             recs = pickle.load(fh)
     else:
-        cache = os.path.join(out, "cache", "records.pkl")
+        cache = os.path.join(out, NAME, "cache", "records.pkl")
         if os.path.exists(cache):
             with open(cache, "rb") as fh:
                 return pickle.load(fh)
@@ -666,22 +682,34 @@ def null_summary(null: list, d: pd.DataFrame, kf: pd.DataFrame, s: Settings) -> 
 # ======================================================================================
 # section 4c / 11: matching
 # ======================================================================================
-def match_variants(t: pd.DataFrame, s: Settings, w: str = "full_0_2") -> Dict[str, np.ndarray]:
-    """Stratum labels: the default (pre-cue ME x post-outcome ME x window licks, ``match_bins``
-    quantile bins each, within session x outcome) and the earlier variants."""
+#: licks after 2 s bins (0, 1, 2, 3-4, 5-7, 8-12, >= 13; M-10 step 2)
+AFTER2_EDGES = [1, 2, 3, 5, 8, 13]
+DEFAULT_MATCH = "ME pre + post + licks (default)"
+
+
+def match_variants(t: pd.DataFrame, s: Settings, variants: Optional[Sequence[str]] = None,
+                   w: str = "full_0_2") -> Dict[str, np.ndarray]:
+    """Stratum labels (within session x outcome): the default (pre-cue ME x post-outcome ME x
+    window licks, ``match_bins`` quantile bins each) and the earlier variants (M-10 steps 1-2, c1)."""
     q = lambda c, k: mt.quantile_bins(t, c, k).astype(np.int64)  # noqa: E731
+    lick = lambda sc: mt.lick_strata(t, sc).astype(np.int64)  # noqa: E731
+    a2 = lambda: np.digitize(t["licks_after_2s"].to_numpy(), AFTER2_EDGES)  # noqa: E731
     k = s.match_bins
-    a2 = np.digitize(t["licks_after_2s"].to_numpy(), [1, 2, 3, 5, 8, 13])
-    return {
-        "ME pre + post + licks (default)": q("me_pre", k) * 100 + q(f"me_{w}", k) * 10 + q(f"licks_{w}", k),
-        "ME post, early q5 x late q5 (M-10 step 2)": q("me_early_0_0.5", 5) * 10 + q("me_late_0.5_2", 5),
-        "ME pre-cue q5 (c1)": q("me_pre", 5),
-        "ME pre x early x late q3 (c1)": q("me_pre", 3) * 100 + q("me_early_0_0.5", 3) * 10 + q("me_late_0.5_2", 3),
-        "licks fine (M-10 step 1)": mt.lick_strata(t, "fine").astype(np.int64),
-        "licks coarse (M-10 step 1)": mt.lick_strata(t, "coarse").astype(np.int64),
-        "licks + after 2 s + ME q3 (M-10 step 2)": (mt.lick_strata(t, "coarse").astype(np.int64) * 10 + a2) * 100
+    make = {
+        DEFAULT_MATCH: lambda: q("me_pre", k) * 100 + q(f"me_{w}", k) * 10 + q(f"licks_{w}", k),
+        "ME post, early q5 x late q5 (M-10 step 2 'me'; c1)": lambda: q("me_early_0_0.5", 5) * 10
+        + q("me_late_0.5_2", 5),
+        "ME pre-cue q5 (c1)": lambda: q("me_pre", 5),
+        "ME pre x early x late q3 (c1)": lambda: q("me_pre", 3) * 100 + q("me_early_0_0.5", 3) * 10
+        + q("me_late_0.5_2", 3),
+        "licks fine (M-10 step 1; step 2 'lick')": lambda: lick("fine"),
+        "licks coarse (M-10 step 1)": lambda: lick("coarse"),
+        "licks fine + after 2 s (M-10 step 2 'lick3')": lambda: lick("fine") * 10 + a2(),
+        "licks coarse + after 2 s + ME q3 (M-10 step 2 'lick3_me')": lambda: (lick("coarse") * 10 + a2()) * 100
         + q("me_early_0_0.5", 3) * 10 + q("me_late_0.5_2", 3),
     }
+    variants = list(make) if variants is None else list(variants)
+    return {v: make[v]() for v in variants}
 
 
 BAL_MEASURES = ["me_pre", "me_preout", "me_early_0_0.5", "me_late_0.5_2", "me_full_0_2", "licks_full_0_2",
@@ -696,8 +724,8 @@ def matching(t: pd.DataFrame, d: pd.DataFrame, s: Settings, variants: Optional[S
     matched and unmatched, on the usable cells. ``response_frames``: extra long frames (e.g.
     licks) whose window columns are matched with the same weights."""
     windows = list(s.windows if windows is None else windows)
-    strata = match_variants(t, s, s.primary_window)
-    variants = list(strata) if variants is None else list(variants)
+    strata = match_variants(t, s, variants, s.primary_window)
+    variants = list(strata)
     slopes, bal, surv, wts = [], [], [], {}
     frames = dict(main=d, **(response_frames or {}))
     for v in variants:
@@ -1072,7 +1100,18 @@ def pair_vs_site(d: pd.DataFrame, t: pd.DataFrame, table: pd.DataFrame, signals:
 def _sum_change(fits, keys, ref="none"):
     """Per mouse, covariate set minus ``none``; Wilcoxon over mice."""
     mouse = trm.summarise(fits, keys, TERMS)["mouse"]
-    return trm.paired_change(mouse, keys, TERMS, by="covset", ref=ref)
+    out = trm.paired_change(mouse, keys, TERMS, by="covset", ref=ref)
+    # mice whose term rose, and the SEM of the per-mouse change
+    k = [x for x in keys if x != "covset"]
+    m = mouse.reset_index() if "subject" not in mouse else mouse
+    m = m.melt(id_vars=list(keys) + ["subject"], value_vars=TERMS, var_name="term")
+    r = m[m["covset"] == ref].drop(columns="covset").rename(columns={"value": "ref_v"})
+    x = m.merge(r, on=k + ["subject", "term"])
+    x["dv"] = x["value"] - x["ref_v"]
+    g = x.groupby(list(keys) + ["term"])["dv"].agg(
+        n_pos=lambda v: int((v > 0).sum()), sem=lambda v: v.std(ddof=1) / np.sqrt(v.notna().sum()))
+    out = out.merge(g.reset_index(), on=list(keys) + ["term"], how="left")
+    return out.assign(mean=out["change"], p=out["p_change"])
 
 
 def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str = ME_ROOT,
@@ -1081,6 +1120,8 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
     """Every section's tidy tables (no plotting). ``sections``: keys of :data:`SECTIONS` (default all)."""
     s = settings
     sections = list(SECTIONS) if sections is None else list(sections)
+    if "supporting" in sections and "with_movement" not in sections:     # its tables come with section 4
+        sections.append("with_movement")
     T = {}
     t0 = time.time()
 
@@ -1125,11 +1166,8 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
                                                    "task_term"], ["gain", "cov_slope", "product", "change"])
             say("identity")
         if "raw" in sections:
-            x = d.assign(post=d[s.primary_window], change=d[s.primary_window] - d["pre"])
-            ses = x.groupby(["region", "subject", "site", "ses_idx", "rewarded", "rpe_bin"])[["pre", "post", "change"]].mean()
-            site = ses.groupby(level=["region", "subject", "site", "rewarded", "rpe_bin"]).mean()
-            mouse = site.groupby(level=["region", "subject", "rewarded", "rpe_bin"]).mean().reset_index()
-            T["raw_tercile"] = mouse.assign(window=s.primary_window)
+            mouse = raw_tercile(d, s.primary_window)
+            T["raw_tercile"] = mouse
             hl = mouse.pivot_table(index=["region", "subject", "rewarded"], columns="rpe_bin",
                                    values=["pre", "post", "change"])
             rows = []
@@ -1181,7 +1219,7 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
             T["match_survival"] = mres["survival"]
             # the three methods on identical rows: FIP rows with kernel values in usable default cells
             dv = s.kernel_default
-            ok = mres["weights"]["ME pre + post + licks (default)"]
+            ok = mres["weights"][DEFAULT_MATCH]
             same = kx.merge(ok.loc[ok["cell_ok"], ["ses_idx", "trial", "w"]], on=["ses_idx", "trial"])
             _count(counts, "methods", "FIP rows with kernel values in usable matched cells (identical rows)", same)
             mrows = []
@@ -1767,7 +1805,7 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Opti
 #       windows     early_0_0.5 late_0.5_2 full_0_2 rachel_0.33_1 rachel_0.33_1.5 data_A (first = primary)
 #       conventions pre post change post_adj;  me_terms "two" | "change"
 #   Outputs: <out>/outcome_coding/<table>.csv, fig*.png, settings.json. Session records are read
-#   from M-9's cache (read-only) or built into <out>/cache/records.pkl. Inputs: DATA_DIR,
+#   from M-9's cache (read-only) or built into <out>/outcome_coding/cache/records.pkl. Inputs: DATA_DIR,
 #   ME_ROOT, TABLE_DIR above. Every section with 4 workers takes ~15 min.
 # --------------------------------------------------------------------------------------
 if __name__ == "__main__":
