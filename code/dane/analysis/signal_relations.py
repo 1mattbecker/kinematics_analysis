@@ -145,12 +145,18 @@ MASK_LABEL = {"all": "all time", "in": "inside lick bouts", "out": "outside lick
 DA_REGIONS = ("latNAcc", "medNAcc")
 TRACE_LABEL = {"lick": "lick rate", "wpad": "whisker pad (side)", "side": "side whole frame",
                "bottom": "bottom whole frame"}
-TRACE_COLOR = {"lick": "#009E73", "wpad": "#CC79A7", "side": "#E69F00", "bottom": "0.3"}
 SIG_COLOR = {"da": sty.region_color["latNAcc"], "ne": sty.region_color["PL"], "me": "0.3",
              "lick": "#009E73"}
-PAIR_COLOR = {"ne_da": "#CC79A7", "da_me": SIG_COLOR["da"], "ne_me": SIG_COLOR["ne"],
-              "da_lick": "#56B4E9", "ne_lick": "#E69F00", "me_lick": "0.55"}
-MASK_COLOR = {"all": "0.2", "in": "#009E73", "out": "#CC79A7"}
+#: movement traces: bottom frame = the ME colour, side frame mid grey (as stage 1's side camera), lick rate green,
+#: whisker pad pink. Each colour has one meaning across the stage 2 figures.
+TRACE_COLOR = {"lick": SIG_COLOR["lick"], "wpad": "#CC79A7", "side": "0.6", "bottom": SIG_COLOR["me"]}
+#: pairs: colours that are not a signal colour (DA blue, NE vermillion, ME dark grey, lick green) or a trace colour
+PAIR_COLOR = {"ne_da": "k", "da_me": "#999933", "ne_me": "#AA4499",
+              "da_lick": "#CCBB44", "ne_lick": "#8C510A", "me_lick": "#882255"}
+#: masks by grey level and fill: all time filled dark, inside lick bouts filled mid grey, outside open mid grey
+MASK_STYLE = {"all": dict(color="0.1"), "in": dict(color="0.55"),
+              "out": dict(facecolor="none", edgecolor="0.55", linewidths=0.8)}
+FLIP_COLOR = "k"      #: peak r of opposite sign to zero-lag r (others light grey)
 NULL_COLOR = "#9b9b9b"
 SUMMARY_MEASURES = [("r0", "p_r0"), ("r0_effect", "p_r0"), ("peak_r", "p_peak"),
                     ("peak_lag", None), ("peak_effect", "p_peak")]
@@ -795,8 +801,8 @@ def plot_example(t, ax=None):
         if name in ("ME", "lick rate"):
             y = (y - y.mean()) / y.std()
         ax.plot(g["t"], y + off, color=cols[name], lw=0.8)
-        ax.text(g["t"].iloc[0], off + 1.5, name + (" (z)" if name in ("ME", "lick rate") else " (z)"),
-                fontsize=7, color=cols[name])
+        ax.text(g["t"].iloc[0] - 1.0, off, name + " (z)", fontsize=7, color=cols[name], ha="right",
+                va="center")  # left of the traces, not on them
     ins = ex[ex["trace"] == "inside lick bout"]
     ax.fill_between(ins["t"], 0, 1, where=ins["value"] > 0, color="#009E73", alpha=0.12, lw=0,
                     transform=ax.get_xaxis_transform())
@@ -846,9 +852,10 @@ def plot_coherence(t, ax=None):
         ax.fill_between(f[sel], (m - sem)[sel], (m + sem)[sel], color=PAIR_COLOR[p], alpha=0.2, lw=0)
         nl = g[g["kind"] == "null"].sort_values("freq_hz")["value"].to_numpy()
         ax.plot(f[sel], nl[sel], color=PAIR_COLOR[p], lw=0.8, ls="--")
+    ax.plot([], [], color="0.4", lw=0.8, ls="--", label="95% shift null (same colour)")
     ax.set_xscale("log")
     ax.set(xlabel="frequency (Hz)", ylabel="coherence")
-    ax.legend(fontsize=7, frameon=False)
+    ax.legend(fontsize=7, frameon=False, title="pair (colour)", title_fontsize=7, loc="upper right")
     return ax
 
 
@@ -882,8 +889,10 @@ def plot_movement_pairs(t, ax=None):
     for j, mk in enumerate(("all", "in", "out")):
         for i, p in enumerate(pairs):
             v = a[a["pair"] == p][f"r0_{mk}"].to_numpy(float)
-            ax.scatter(i + (j - 1) * w + rng.uniform(-.05, .05, len(v)), v, s=10, color=MASK_COLOR[mk],
-                       alpha=0.8, lw=0, label=MASK_LABEL[mk] if i == 0 else None)
+            st_ = MASK_STYLE[mk]
+            ax.scatter(i + (j - 1) * w + rng.uniform(-.05, .05, len(v)), v, s=12, alpha=0.9,
+                       **({"lw": 0, **st_} if "edgecolor" not in st_ else st_),
+                       label=MASK_LABEL[mk] if i == 0 else None)
     ax.set_xticks(range(len(pairs)))
     ax.set_xticklabels([" × ".join(TRACE_LABEL[x] for x in p.split("~")) for p in pairs],
                        rotation=30, ha="right", fontsize=7)
@@ -919,8 +928,9 @@ def plot_in_out(t, ax=None):
                     alpha=0.5, lw=0.8)
         ax.scatter([i - 0.15] * len(g), g["var_share_in"], color=TRACE_COLOR[x], s=10)
         ax.scatter([i + 0.15] * len(g), g["var_share_out"], color=TRACE_COLOR[x], s=10, facecolor="none")
-    ax.axhline(a["frac_time_in"].mean(), color="#009E73", ls=":", lw=0.8)
-    ax.axhline(a["frac_time_out"].mean(), color="0.5", ls=":", lw=0.8)
+    ax.axhline(a["frac_time_in"].mean(), color="k", ls=":", lw=0.8, label="share of time inside bouts")
+    ax.axhline(a["frac_time_out"].mean(), color="0.6", ls=":", lw=0.8, label="share of time outside bouts")
+    ax.legend(fontsize=6, frameon=False, loc="lower left", bbox_to_anchor=(0.0, 1.0))  # above the panel
     ax.set_xticks(range(len(traces)))
     ax.set_xticklabels([TRACE_LABEL[x] for x in traces], rotation=20, fontsize=7)
     ax.set_ylabel("share of session variance\n(filled: inside bouts; open: outside)")
@@ -956,7 +966,7 @@ def plot_peak_vs_r0(t, ax=None, pair="ne_da"):
     _, set_, region = sets[0]
     g = r[(r["set"] == set_) & (r["region"] == region) & (r["pair"] == pair) & (r["mask"] == "all")]
     flip = np.sign(g["peak_r"]) != np.sign(g["r0"])
-    ax.scatter(g["r0"], g["peak_r"], s=8, color=np.where(flip, "#D55E00", "0.4"), lw=0)
+    ax.scatter(g["r0"], g["peak_r"], s=8, color=np.where(flip, FLIP_COLOR, "0.75"), lw=0)
     lim = np.nanmax(np.abs(g[["r0", "peak_r"]].to_numpy())) * 1.05
     ax.plot([-lim, lim], [-lim, lim], color="0.7", lw=0.6)
     ax.axhline(0, color="0.7", lw=0.6)
@@ -964,7 +974,7 @@ def plot_peak_vs_r0(t, ax=None, pair="ne_da"):
     ax.set(xlabel="zero-lag r", ylabel="peak r (±3 s)")
     unit = "sessions" if region in ("pair", "ME") else "session × site fits"
     ax.set_title(f"{PAIR_LABEL[pair]} ({region} rows): {int(flip.sum())}/{len(g)} {unit}\n"
-                 "with peak r of opposite sign to zero-lag r (red)", loc="left", fontsize=9)
+                 "with peak r of opposite sign to zero-lag r (black)", loc="left", fontsize=9)
     return ax
 
 
@@ -986,7 +996,7 @@ def plot_xcorr(t, ax=None, mask="all"):
     ax.axhline(0, color="k", lw=0.5)
     ax.set(xlabel="lag (s; + = first named signal later)", ylabel="r")
     ax.set_title(MASK_LABEL[mask], loc="left", fontsize=9)
-    ax.legend(fontsize=7, frameon=False)
+    ax.legend(fontsize=7, frameon=False, title="pair (colour)", title_fontsize=7)
     return ax
 
 
@@ -1071,10 +1081,12 @@ def main(out_dir=OUT_DIR, data_dir=DATA_DIR, me_root=ME_ROOT, settings=Settings(
             fig = fn(t)
             fig.savefig(os.path.join(d, f"{fname}.png"), dpi=150, bbox_inches="tight")
             plt.close(fig)
-    with open(os.path.join(d, "settings.json"), "w") as fh:
+    with open(os.path.join(d, "settings.json"), "w") as fh:  # identical between runs of the same settings
         json.dump(dict(settings=_jsonable(settings), sections=sections or list(SECTIONS),
-                       section_status=SECTIONS, data_dir=data_dir, me_root=me_root,
-                       run_seconds=round(time.time() - t0)), fh, indent=1)
+                       section_status=SECTIONS, data_dir=data_dir, me_root=me_root), fh, indent=1)
+    with open(os.path.join(d, "run_info.json"), "w") as fh:
+        json.dump(dict(run_seconds=round(time.time() - t0), n_jobs=n_jobs,
+                       finished=time.strftime("%Y-%m-%d %H:%M:%S")), fh, indent=1)
     if verbose:
         print(t["counts"].to_string(index=False))
         if "corr_summary" in t:
@@ -1118,7 +1130,7 @@ def main(out_dir=OUT_DIR, data_dir=DATA_DIR, me_root=ME_ROOT, settings=Settings(
 # corr_animals.csv, corr_comparisons.csv, corr_sessions.parquet, xcorr_curves.parquet,
 # coherence_curves.parquet, example_traces.csv, pair_rule.csv, effector_*.csv, movement_*.csv,
 # signal_movement.parquet, signal_movement_animals.csv, side_vs_bottom.csv, peak_vs_r0.csv;
-# correlation.png, effectors.png, sensitivity.png; settings.json. Run time about 10 min on 4
+# correlation.png, effectors.png, sensitivity.png; settings.json; run_info.json (run time). About 10 min on 4
 # processes.
 #
 # Importing this module (e.g. from a notebook) defines functions only; nothing below runs.

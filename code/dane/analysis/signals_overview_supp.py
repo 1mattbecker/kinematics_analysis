@@ -62,7 +62,7 @@ from shared.pairs import pair_filter
 from shared.selection import session_table_from_asset
 from shared.sites import select_sites_with_me
 
-__all__ = ["SuppSettings", "LEGACY", "SECTIONS", "run", "main", "plot_cue_zoom", "plot_cue_native_vs_grid",
+__all__ = ["Settings", "SuppSettings", "LEGACY", "SECTIONS", "run", "main", "plot_cue_zoom", "plot_cue_native_vs_grid",
            "plot_cue_timing", "plot_cue_step_rho", "plot_cue_step_groups", "plot_filter_timing",
            "plot_rachel_check"]
 
@@ -76,7 +76,7 @@ SECTIONS = {"cue_zoom": "supporting", "filter_timing": "supporting", "rachel_che
 
 
 @dataclass(frozen=True)
-class SuppSettings:
+class Settings:
     """Every analytic choice of the supporting sections (M-16's and fip_15's own; ``LEGACY`` is the same)."""
 
     # --- cue_zoom (M-16) ---
@@ -114,7 +114,10 @@ class SuppSettings:
         return json.dumps(dataclasses.asdict(self), indent=1)
 
 
-LEGACY = SuppSettings()
+LEGACY = Settings()
+
+#: the earlier name of ``Settings``, kept so old calls still work
+SuppSettings = Settings
 
 REGION = {"PL": "NE", "latNAcc": "DA"}
 COL = {"NE": sty.region_color["PL"], "DA": sty.region_color["latNAcc"], "ME_bottom": "#333333",
@@ -766,7 +769,7 @@ def compare_with_rachel(items, s):
 # ======================================================================================
 # run
 # ======================================================================================
-def run(settings=SuppSettings(), data_dir=DATA_DIR, me_root=ME_ROOT, table_dir=TABLE_DIR, data_dir_3ch=DATA_DIR_3CH,
+def run(settings=Settings(), data_dir=DATA_DIR, me_root=ME_ROOT, table_dir=TABLE_DIR, data_dir_3ch=DATA_DIR_3CH,
         sections=None, n_jobs=4, subjects=None, verbose=True):
     """Compute the supporting ``sections`` (default all). Returns a dict of tidy DataFrames incl. ``counts``."""
     sections = list(SECTIONS) if sections is None else list(sections)
@@ -841,7 +844,7 @@ def plot_cue_zoom(tables, ax=None, xlim=(-0.2, 0.6), signals=("ME_bottom", "ME_w
     """Cue-aligned ME (500 Hz) and FIP (native samples interpolated to 10 ms, minus -1..0 s), by trial split."""
     tr = tables["cue_traces"]
     if ax is None:
-        fig, ax = plt.subplots(len(signals), len(CUE_SPLITS), figsize=(3.4 * len(CUE_SPLITS), 2.0 * len(signals) + 0.6),
+        fig, ax = plt.subplots(len(signals), len(CUE_SPLITS), figsize=(3.4 * len(CUE_SPLITS), 2.4 * len(signals) + 0.6),
                                sharex=True, squeeze=False)
     else:
         ax = np.asarray(ax).reshape(len(signals), len(CUE_SPLITS))
@@ -859,7 +862,9 @@ def plot_cue_zoom(tables, ax=None, xlim=(-0.2, 0.6), signals=("ME_bottom", "ME_w
             if j == 0:
                 a.set_ylabel(sig.replace("_", " ") + ("\n(SD above floor)" if sig.startswith("ME") else "\n(z, minus −1..0 s)"),
                              fontsize=8)
-            a.legend(fontsize=5.5, frameon=False)
+            lo, hi = a.get_ylim()  # free band above the traces, legend in it
+            a.set_ylim(lo, hi + 0.5 * (hi - lo))
+            a.legend(fontsize=5.5, frameon=False, loc="upper center", ncol=2, columnspacing=1.0, handlelength=1.8)
             _style_ax(a)
     for a in ax[-1]:
         a.set_xlabel("s from go cue")
@@ -898,7 +903,7 @@ def plot_cue_timing(tables, ax=None):
     """Animal-mean traces scaled to their peak in 0..1 s: responded, no response, and NE/DA by ME-onset tercile."""
     tr = tables["cue_traces"]
     if ax is None:
-        fig, ax = plt.subplots(1, 3, figsize=(11, 2.9))
+        fig, ax = plt.subplots(1, 3, figsize=(11, 3.6))
     else:
         fig = np.atleast_1d(ax)[0].figure
     ax = np.atleast_1d(ax)
@@ -925,12 +930,12 @@ def plot_cue_timing(tables, ax=None):
                 ax[2].plot(x, m, color=COL[sig], ls=ls, lw=1,
                            label=f"{sig.replace('_', ' ')}, {'early' if cc == 'lat1' else 'late'} ME onset")
     ax[2].set_title("by ME-onset tercile", fontsize=9)
-    for a in ax:
+    for k, a in enumerate(ax):
         a.set_xlim(-0.2, 1)
         a.axvline(0, color="#999999", lw=0.5)
         a.axhline(0, color="#cccccc", lw=0.5)
         a.set_xlabel("s from go cue")
-        a.legend(fontsize=6, frameon=False)
+        a.legend(fontsize=6, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=2)
         _style_ax(a)
     ax[0].set_ylabel("mean / its peak in 0..1 s")
     fig.tight_layout()
@@ -1095,7 +1100,7 @@ def write_tables(tables, folder):
             t.to_csv(os.path.join(folder, f"{name}.csv"), index=False)
 
 
-def main(out_dir=OUT_DIR, settings=SuppSettings(), data_dir=DATA_DIR, me_root=ME_ROOT, table_dir=TABLE_DIR,
+def main(out_dir=OUT_DIR, settings=Settings(), data_dir=DATA_DIR, me_root=ME_ROOT, table_dir=TABLE_DIR,
          data_dir_3ch=DATA_DIR_3CH, sections=None, n_jobs=4, subjects=None, name=NAME, verbose=True):
     """Run the supporting sections and write ``<out_dir>/<name>/``: tables, PNG figures, settings.json."""
     matplotlib.use("Agg")
@@ -1146,5 +1151,5 @@ if __name__ == "__main__":
     p.add_argument("--name", default=NAME)
     p.add_argument("--n-jobs", type=int, default=4)
     a = p.parse_args()
-    main(a.out_dir, SuppSettings(), a.data_dir, a.me_root, a.table_dir, a.data_dir_3ch, a.sections, a.n_jobs,
+    main(a.out_dir, Settings(), a.data_dir, a.me_root, a.table_dir, a.data_dir_3ch, a.sections, a.n_jobs,
          a.subjects, a.name)

@@ -139,6 +139,11 @@ class Settings:
     lick_win: Tuple[float, float] = (-0.5, 1.0)   #: an ME onset "has licking" with a lick in onset + [a, b]
     pre_win: Tuple[float, float] = (-1.0, -0.2)   #: response = mean over resp_win minus mean over pre_win
     resp_win: Tuple[float, float] = (0.0, 1.0)
+    #: where the baseline (pre_win) of an instructed bout sits: "go_cue" (pre_win before the go cue of the
+    #: bout's trial; the bout's own pre_win holds the cue on ~36% of bouts) or "bout" (pre_win before the bout, old M-2)
+    instructed_baseline: str = "go_cue"
+    #: drop instructed bouts on auto-water trials (extra_reward > 0) from the instructed split (old M-2 kept them)
+    instructed_drop_auto_water: bool = True
     min_events: int = 3                  #: a session enters a movement type with this many events
     span_post_s: float = 10.0            #: events from the first go cue to this long after the last
     eta_lags: Tuple[float, float] = (-2.0, 3.0)   #: lags of the event-triggered averages, s
@@ -168,7 +173,7 @@ class Settings:
 
 #: the old modules' choices
 LEGACY = Settings(site_need_me=False, movement_selection="pairs", trace_baseline="precue",
-                  lick_refractory_s=None)
+                  lick_refractory_s=None, instructed_baseline="bout", instructed_drop_auto_water=False)
 
 # ---- labels and colours ----
 PREDICTORS = {"ME −2…−1 s": "me_early", "ME −1…0 s": "me_late", "ME −0.5…0 s lick": "me_lick",
@@ -206,13 +211,14 @@ SIG_COLOR = {"DA": sty.region_color["latNAcc"], "NE": sty.region_color["PL"], "M
 SIG_LABEL = {"DA": "DA (lateral NAc, dLight)", "NE": "NE (PL, LC-axon GCaMP)", "ME": "ME (bottom camera)",
              "DA medNAcc": "DA (medial NAc)"}
 COND_COLOR = {"rewarded": _OKABE_ITO["orange"], "unrewarded": "#9b9b9b"}
-CAM_COLOR = {"BottomCamera": _OKABE_ITO["blue"], "SideCameraRight": _OKABE_ITO["vermillion"]}
+#: cameras in greys, not the DA / NE colours: bottom = the ME colour (dark grey), side = mid grey
+CAM_COLOR = {"BottomCamera": SIG_COLOR["ME"], "SideCameraRight": "0.62"}
 CAM_LABEL = {"BottomCamera": "Bottom camera", "SideCameraRight": "Side camera"}
 TYPE_COLOR = {"instructed, rewarded": _OKABE_ITO["orange"], "instructed, unrewarded": "0.55",
               "uninstructed lick bout": _OKABE_ITO["bluish_green"], "movement, no lick": _OKABE_ITO["reddish_purple"]}
-PRED_COLOR = {**{k: _OKABE_ITO["reddish_purple"] for k in list(PREDICTORS)[:3]}, "log RT": "0.45"}
-SET_COLOR = {**{k: _OKABE_ITO["reddish_purple"] for k in list(SETS)[:4]}, "log RT": "0.45",
-             "ME windows + RT": _OKABE_ITO["vermillion"]}
+#: ME predictors in the ME colour (dark grey); RT, not a signal, in mid grey; ME + RT in between
+PRED_COLOR = {**{k: SIG_COLOR["ME"] for k in list(PREDICTORS)[:3]}, "log RT": "0.62"}
+SET_COLOR = {**{k: SIG_COLOR["ME"] for k in list(SETS)[:4]}, "log RT": "0.62", "ME windows + RT": "0.45"}
 ME_UNIT = "SD above floor"
 
 
@@ -545,11 +551,19 @@ def trace_summary(traces, settings):
 # ======================================================================================
 # section movement_types (+ me_onsets): M-2
 # ======================================================================================
-def movement_events(rec, settings):
-    """Onset times of the four movement types in one session (dict ``type -> times``)."""
+def movement_events(rec, settings, with_anchors=False):
+    """Onset times of the four movement types in one session (dict ``type -> times``).
+
+    With ``with_anchors`` also returns the baseline anchor of each event (dict ``type -> times``; the
+    baseline is ``pre_win`` around the anchor: the go cue of the bout's trial for instructed bouts when
+    ``instructed_baseline == "go_cue"``, else the event itself) and per-session counts of the instructed bouts
+    (dict: ``instructed`` before the auto-water filter, ``auto water``, ``auto water dropped``)."""
+    if settings.instructed_baseline not in ("go_cue", "bout"):
+        raise ValueError(f"instructed_baseline must be 'go_cue' or 'bout', not {settings.instructed_baseline!r}")
     tr = rec["trials"]
     cues = tr["goCue_start_time_in_session"].to_numpy()
     rewarded = (tr["earned_reward"].fillna(0).astype(bool) & (tr["animal_response"] < 2)).to_numpy()
+    auto = tr["extra_reward"].fillna(0).astype(float).to_numpy() > 0
     span = (np.nanmin(cues), np.nanmax(cues) + settings.span_post_s)
     if settings.events_in_grid:
         span = (max(span[0], rec["t0"]), min(span[1], rec["t0"] + (rec["n"] - 1) / rec["fs"]))
@@ -560,21 +574,34 @@ def movement_events(rec, settings):
                                             iti_min_post_cue_s=settings.instructed_s, iti_min_pre_next_s=0.0)
     order = np.argsort(cues)
     k = order[np.searchsorted(cues[order], instr, side="right") - 1]  # trial of each bout
+    on_auto = auto[k]
+    keep = ~on_auto if settings.instructed_drop_auto_water else np.ones(len(instr), bool)
+    rew, unrew = keep & rewarded[k], keep & ~rewarded[k]
     ev = rec["me_onsets"] if rec["me_onsets"] is not None else np.empty(0)
     ev = ev[(ev >= span[0]) & (ev < span[1])]
     ev = ev[~su.near_any(ev, rec["licks"], *settings.lick_win)]
     ev = ev[bu.label_context(ev, tr, rec["licks"]) == "quiet"]
-    return {"instructed, rewarded": instr[rewarded[k]], "instructed, unrewarded": instr[~rewarded[k]],
-            "uninstructed lick bout": uninstr, "movement, no lick": ev}
+    events = {"instructed, rewarded": instr[rew], "instructed, unrewarded": instr[unrew],
+              "uninstructed lick bout": uninstr, "movement, no lick": ev}
+    if not with_anchors:
+        return events
+    base = cues[k] if settings.instructed_baseline == "go_cue" else instr
+    anchors = {**events, "instructed, rewarded": base[rew], "instructed, unrewarded": base[unrew]}
+    info = {"instructed": len(instr), "auto water": int(on_auto.sum()),
+            "auto water dropped": int((on_auto & ~keep).sum())}
+    return events, anchors, info
 
 
 def _eta(x, rec, t, settings):
     return np.nanmean(su.peri_event_grid(x, rec["t0"], settings.fs, t, _lags(settings.eta_lags, settings.fs)), 0)
 
 
-def _response(x, rec, t, settings):
+def _response(x, rec, t, settings, anchor=None):
+    """Mean over ``resp_win`` after each event minus mean over ``pre_win`` around its anchor (default: the
+    event itself), averaged over events."""
+    anchor = t if anchor is None else anchor
     return np.nanmean(su.window_mean_grid(x, rec["t0"], settings.fs, t, *settings.resp_win)
-                      - su.window_mean_grid(x, rec["t0"], settings.fs, t, *settings.pre_win))
+                      - su.window_mean_grid(x, rec["t0"], settings.fs, anchor, *settings.pre_win))
 
 
 def add_differences(tab, signals=("da", "ne")):
@@ -591,7 +618,7 @@ def movement_pairs(recs, roles, settings):
     sigs = ("da", "ne", "me")
     on_traces = {s: [] for s in sigs}
     ty_traces = {(k, s): [] for k in TYPES for s in sigs}
-    on_rows, ty_rows = [], []
+    on_rows, ty_rows, ev_info = [], [], []
     for rec in recs:
         r_ = roles[rec["ses_idx"]]
         x_of = {"da": rec["z"][r_["da"]], "ne": rec["z"][r_["ne"]], "me": rec["me"]}
@@ -601,13 +628,15 @@ def movement_pairs(recs, roles, settings):
         on_rows.append(dict(subject=rec["subject_id"], session=rec["ses_idx"],
                             onsets_per_min=len(on) / (rec["n"] / settings.fs / 60)))
         r = dict(subject=rec["subject_id"], session=rec["ses_idx"])
-        for typ, t in movement_events(rec, settings).items():
+        events, anchors, info = movement_events(rec, settings, with_anchors=True)
+        ev_info.append(dict(subject=rec["subject_id"], session=rec["ses_idx"], **info))
+        for typ, t in events.items():
             r[f"n {typ}"] = len(t)
             if len(t) < settings.min_events:
                 continue
             for s in sigs:
                 ty_traces[(typ, s)].append((rec["subject_id"], _eta(x_of[s], rec, t, settings)))
-                r[f"{s}: {typ}"] = _response(x_of[s], rec, t, settings)
+                r[f"{s}: {typ}"] = _response(x_of[s], rec, t, settings, anchors[typ])
         ty_rows.append(r)
     onset_sess, type_sess = pd.DataFrame(on_rows), pd.DataFrame(ty_rows)
     onset_animal = st.animal_means(onset_sess, ["onsets_per_min"], by_session=False)
@@ -625,7 +654,8 @@ def movement_pairs(recs, roles, settings):
     num += [dict(section="2", **row(c, type_animal, c)) for c in type_animal if " − " in c]
     side = {rec["subject_id"]: _side(roles[rec["ses_idx"]]["da"]) for rec in recs}
     return dict(onset_sess=onset_sess, onset_traces=on_traces, onset_animal=onset_animal, type_sess=type_sess,
-                type_traces=ty_traces, type_animal=type_animal, numbers=pd.DataFrame(num), side=side)
+                type_traces=ty_traces, type_animal=type_animal, numbers=pd.DataFrame(num), side=side,
+                event_info=pd.DataFrame(ev_info))
 
 
 def _side(channel):
@@ -636,10 +666,11 @@ def _side(channel):
 def movement_sites(recs, chans, sites, settings):
     """Site rule: per session x site responses, site and animal tables, region traces, numbers (as M-2 sites)."""
     region_of = {cfg.fip_key(k): v for k, v in SITE_REGION_MAP.items()}
-    rows, traces = [], []
+    rows, traces, ev_info = [], [], []
     for rec in recs:
         has_me = rec["me_status"] == "ok"
-        ev = movement_events(rec, settings)
+        ev, anchors, info = movement_events(rec, settings, with_anchors=True)
+        ev_info.append(dict(subject=rec["subject_id"], session=rec["ses_idx"], **info))
         for ch in chans[rec["ses_idx"]]:
             if ch == ME_CHANNEL and not has_me:
                 continue
@@ -655,7 +686,7 @@ def movement_sites(recs, chans, sites, settings):
                     continue
                 r[f"n {typ}"] = len(t)
                 if len(t) >= settings.min_events:
-                    r[typ] = _response(x, rec, t, settings)
+                    r[typ] = _response(x, rec, t, settings, anchors[typ])
                     traces.append((site, typ, _eta(x, rec, t, settings)))
             rows.append(r)
     sess = pd.DataFrame(rows)
@@ -688,7 +719,8 @@ def movement_sites(recs, chans, sites, settings):
                 m, p, n = st.wilcoxon_animals(v)
                 r.update({f"mean ({unit})": m, f"p ({unit})": p, f"positive ({unit})": f"{int((v > 0).sum())}/{n}"})
             num.append(r)
-    return dict(site_sess=sess, site=site, animal=animal, traces=rtr, numbers=pd.DataFrame(num))
+    return dict(site_sess=sess, site=site, animal=animal, traces=rtr, numbers=pd.DataFrame(num),
+                event_info=pd.DataFrame(ev_info))
 
 
 def movement_tidy(res, rule):
@@ -1235,6 +1267,18 @@ def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects,
                                sites=g["site"].nunique(), mice=g["subject"].nunique(), n=len(g))
         else:
             raise ValueError(f"movement_selection must be 'pairs' or 'sites', not {rule!r}")
+        info = res["event_info"]
+        counts.add("movement_types", "instructed lick bouts (<= "
+                   f"{settings.instructed_s:g} s after a go cue)", sessions=len(info),
+                   mice=info["subject"].nunique(), n=int(info["instructed"].sum()))
+        counts.add("movement_types", "  of these on auto-water trials (extra_reward > 0)",
+                   sessions=int((info["auto water"] > 0).sum()), n=int(info["auto water"].sum()))
+        counts.add("movement_types", "  - dropped (instructed_drop_auto_water="
+                   f"{settings.instructed_drop_auto_water})", n=int(info["auto water dropped"].sum()))
+        counts.add("movement_types", "  instructed bouts kept", sessions=len(info),
+                   n=int((info["instructed"] - info["auto water dropped"]).sum()))
+        counts.add("movement_types", f"instructed baseline: pre_win {settings.pre_win[0]:g} to "
+                   f"{settings.pre_win[1]:g} s from the {'go cue' if settings.instructed_baseline == 'go_cue' else 'bout'}")
         res["lags"] = _lags(settings.eta_lags, settings.fs)
         vals, trs, nums = movement_tidy(res, rule)
         nev = vals[(vals["level"] == "session") & vals["measure"].str.startswith("n ")]
@@ -1243,7 +1287,7 @@ def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects,
             g = nev[nev["measure"] == f"n {typ}"]
             counts.add("movement_types", f"events: {typ} (sessions with >= {settings.min_events} enter)",
                        sessions=int((g["value"] >= settings.min_events).sum()), n=int(g["value"].sum()))
-        out["movement_values"] = vals.assign(rule=rule)
+        out["movement_values"] = vals.assign(rule=rule, instructed_baseline=settings.instructed_baseline)
         out["movement_traces"] = trs.assign(rule=rule)
         out["movement_numbers"] = nums.assign(rule=rule)
         if rule == "pairs":
@@ -1482,9 +1526,11 @@ def plot_task_traces(tables, ax=None, signals=("DA", "NE", "ME")):
 
 def plot_movement_types(tables, ax=None, signals=("DA", "NE", "ME"), unit="animals"):
     """Top: DA, NE and ME around the onset of four kinds of movement. Bottom: each mouse's response
-    (mean 0-1 s minus mean -1 to -0.2 s), with Wilcoxon stars against zero."""
+    (mean 0-1 s minus mean -1 to -0.2 s before the bout, or before the go cue for trial licking under the
+    default ``instructed_baseline``), with Wilcoxon stars against zero."""
     tr, vals = tables["movement_traces"], tables["movement_values"]
     rule = vals["rule"].iloc[0] if len(vals) else ""
+    cue_base = len(vals) and "instructed_baseline" in vals and vals["instructed_baseline"].iloc[0] == "go_cue"
     fig, ax = _axes(ax, 2, len(signals), (5.3 * len(signals), 8.4))
     lev = "animal" if unit == "animals" else "site"
     key = "subject" if unit == "animals" else "site"
@@ -1503,7 +1549,9 @@ def plot_movement_types(tables, ax=None, signals=("DA", "NE", "ME"), unit="anima
         w = vals[(vals["level"] == lev) & (vals["signal"] == s) & vals["measure"].isin(TYPES)] \
             .pivot_table(index=key, columns="measure", values="value").reindex(columns=TYPES)
         _strip(ax[1, j], w, TYPES, [TYPE_LABEL[t] for t in TYPES], [SIG_COLOR[s]] * 4,
-               f"response ({ME_UNIT if s == 'ME' else 'z'})", f"{s}: mean 0–1 s minus mean −1 to −0.2 s")
+               f"response ({ME_UNIT if s == 'ME' else 'z'})",
+               f"{s}: mean 0–1 s minus mean −1 to −0.2 s\nbefore the " +
+               ("bout (trial licking: before the go cue)" if cue_base else "bout"))
     fig.suptitle(f"Movement of four kinds ({'site' if rule == 'sites' else 'pair'} rule; mean ± SEM over {unit}; "
                  f"points: {unit})", x=0.01, ha="left", fontsize=10)
     fig.tight_layout()
@@ -1600,9 +1648,9 @@ def plot_me_value(tables, ax=None, camera="BottomCamera"):
 def plot_side_camera(tables, ax=None, camera="SideCameraRight"):
     """Sensitivity: the ME-by-outcome and pre-outcome-ME-vs-Q_chosen panels on the side camera."""
     if ax is None:
-        fig = plt.figure(figsize=(13.5, 8.6))
-        gs = fig.add_gridspec(2, 3, width_ratios=[1.4, 1.2, 0.55], height_ratios=[1, 1.15], hspace=0.75,
-                              wspace=0.35)
+        fig = plt.figure(figsize=(13.5, 7.6))
+        gs = fig.add_gridspec(2, 3, width_ratios=[1.4, 1.2, 0.55], height_ratios=[1, 1.15], hspace=0.45,
+                              wspace=0.35, top=0.9, bottom=0.1)
         top = [fig.add_subplot(gs[0, k]) for k in range(3)]
         bot = [fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[1, 1:])]
     else:
@@ -1649,9 +1697,11 @@ def plot_clock(tables, ax=None):
         a.set(title=f"{CAM_LABEL[cam]}: ME around licks", xlabel="time from lick (s)", ylabel=f"ME ({ME_UNIT})")
         a.legend(fontsize=7, frameon=False)
         _style_ax(a)
-    for cam in cams:
+    for cam in cams:  # bottom filled, side as an outline, so the two greys stay apart where they overlap
+        filled = cam == "BottomCamera"
         ax[-1].hist(clock.loc[clock["camera"] == cam, "peak_lag_s"], bins=np.arange(-0.3, 0.31, 0.02),
-                    color=CAM_COLOR[cam], alpha=0.6, label=CAM_LABEL[cam])
+                    color=CAM_COLOR[cam], alpha=0.55 if filled else 1.0, histtype="stepfilled" if filled else "step",
+                    lw=0 if filled else 1.8, label=CAM_LABEL[cam])
     ax[-1].set(xlabel="peak lag per session (s)", ylabel="sessions", title="Lick-triggered peak lag")
     ax[-1].legend(fontsize=7, frameon=False)
     _style_ax(ax[-1])

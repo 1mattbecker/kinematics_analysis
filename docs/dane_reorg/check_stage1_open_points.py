@@ -33,7 +33,9 @@ from shared.selection import session_table_from_asset  # noqa: E402
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/root/capsule/scratch/dane/reorg_check/open_points"
 NJOBS = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 os.makedirs(OUT, exist_ok=True)
-S = so.Settings()
+# the 2026-12-11 defaults (bout baseline, auto water kept); the script builds its own variants from these.
+# Since 2026-12-12 the entry point's defaults are its "no_auto_cue_base" variant.
+S = so.Settings(instructed_baseline="bout", instructed_drop_auto_water=False)
 
 
 def instructed_with_trials(rec):
