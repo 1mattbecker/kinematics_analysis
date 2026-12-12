@@ -8,7 +8,7 @@ Run: python docs/dane_reorg/check_s5_windows.py [folder]
 import sys
 import pandas as pd
 
-F = sys.argv[1] if len(sys.argv) > 1 else "/root/capsule/scratch/dane/reorg/trial_coupling/trial_coupling"
+F = sys.argv[1] if len(sys.argv) > 1 else "/root/capsule/scratch/dane/reorg/trial_coupling"
 pd.set_option("display.width", 250)
 pd.set_option("display.max_rows", 500)
 cs = pd.read_csv(f"{F}/coupling_summary.csv")

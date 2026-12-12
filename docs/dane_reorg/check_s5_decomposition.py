@@ -9,7 +9,7 @@ import sys
 import numpy as np
 import pandas as pd
 
-F = sys.argv[1] if len(sys.argv) > 1 else "/root/capsule/scratch/dane/reorg/trial_coupling/trial_coupling"
+F = sys.argv[1] if len(sys.argv) > 1 else "/root/capsule/scratch/dane/reorg/trial_coupling"
 a = pd.read_parquet(f"{F}/analysis_trials.parquet")
 ts = pd.read_parquet(f"{F}/triple_sessions.parquet")
 tm = pd.read_csv(f"{F}/triple_mice.csv", dtype={"subject": str})

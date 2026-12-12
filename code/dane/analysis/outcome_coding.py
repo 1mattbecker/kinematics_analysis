@@ -75,6 +75,7 @@ from shared import matching as mt  # noqa: E402
 from shared import movement_kernel as mk  # noqa: E402
 from shared import pairs as prs  # noqa: E402
 from shared import stats as st  # noqa: E402
+from shared import style as sty  # noqa: E402
 from shared import trial_model as trm  # noqa: E402
 from shared import trial_table as s4  # noqa: E402
 from shared.motion_energy import me_sessions  # noqa: E402
@@ -96,7 +97,8 @@ RECORDS_CACHE = "/root/capsule/scratch/dane/m9/cache/records.pkl"
 REGIONS = ["PL", "latNAcc", "ME"]
 FIP = ["PL", "latNAcc"]
 LABEL = {"PL": "NE (PL)", "latNAcc": "DA (latNAcc)", "ME": "ME (bottom)", "licks": "licks"}
-COLOR = {"PL": "#0072B2", "latNAcc": "#D55E00", "ME": "#444444", "licks": "#009E73"}
+#: signal colours from shared.style (DA latNAcc blue, NE PL vermillion); ME dark grey as in stages 1 and 6
+COLOR = {"PL": sty.region_color["PL"], "latNAcc": sty.region_color["latNAcc"], "ME": "#444444"}
 OUTCOME_NAME = {True: "rewarded", False: "unrewarded"}
 TERMS = ["reward", "rpe_rew", "rpe_unrew"]
 TERM_OF = {True: "rpe_rew", False: "rpe_unrew"}
@@ -168,6 +170,8 @@ class Settings:
     #: kernels
     kernel_default: str = "iti_me_lick"
     kernel_bounds: Tuple[str, ...] = ("lickfree_me", "nonout_me_lick")
+    #: circular shifts of the fixed-kernel null; the smallest two-sided p it can give is 2 / (n_shifts + 1)
+    #: (0.0198 with 100)
     n_shifts: int = 100
     #: time course
     cue_lags: Tuple[float, float] = (-2.0, 3.0)
@@ -175,6 +179,8 @@ class Settings:
     lag_min_per_outcome: int = 10
     lag_min_coverage: float = 0.10
     rt_subsets: Tuple[Tuple[str, float], ...] = (("all", 0.0), ("rt>0.3", 0.3))
+    #: apply the RT subsets to the cue-aligned curves too (M-10 (d) applied them to the choice-aligned only)
+    rt_subset_cue: bool = True
     cluster_p: float = 0.05
     n_flips: int = 5000
     seed: int = 0
@@ -219,7 +225,7 @@ LEGACY_M9 = dataclasses.replace(LEGACY_M7, windows=("early_0_0.5", "late_0.5_2",
 #: M-10 (d) (by-lag slope on the subtracted trace, trial_frac only; cue lags -1..3)
 LEGACY_M10D = Settings(cue_lags=(-1.0, 3.0), display_convention="change",
                        nuisance=(("trial_frac", ("trial_frac",)), ("none", ()), ("rt_trial_frac", ("rt", "trial_frac"))),
-                       rt_subsets=(("all", 0.0), ("rt>0.3", 0.3), ("rt>0.5", 0.5)))
+                       rt_subsets=(("all", 0.0), ("rt>0.3", 0.3), ("rt>0.5", 0.5)), rt_subset_cue=False)
 
 SECTIONS = {
     "raw": ("1", "primary"), "movement": ("2", "primary"), "neural": ("3", "primary"),
@@ -785,7 +791,7 @@ def lag_fits(cells, s: Settings, conventions=("post", "change")) -> pd.DataFrame
         rt = c["cov"]["rt"].to_numpy(float)
         for align, lags in al.items():
             for sub, thr in s.rt_subsets:
-                if align == "cue" and sub != "all":
+                if align == "cue" and sub != "all" and not s.rt_subset_cue:
                     continue
                 m = rt > thr if sub != "all" else np.ones(len(rt), bool)
                 Y = c[align][m]
@@ -879,6 +885,7 @@ def summarise_lags(lt: pd.DataFrame, s: Settings) -> Tuple[pd.DataFrame, pd.Data
 
 #: windows of the time course read on the raw level (alignment, start, end)
 TC_WINDOWS = {"pre-cue −1–0 (cue)": ("cue", -1.0, 0.0), "cue 0–0.2 (cue)": ("cue", 0.0, 0.2),
+              "cue 0–0.3 (cue)": ("cue", 0.0, 0.3),       # before the outcome on every RT > 0.3 s trial
               "pre-outcome −0.2–0 (choice)": ("choice", -0.2, 0.0), "early 0–0.5 (choice)": ("choice", 0.0, 0.5),
               "late 0.5–2 (choice)": ("choice", 0.5, 2.0)}
 
@@ -1254,22 +1261,30 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
             say("kernel, matching, methods")
 
         if "timecourse" in sections:
-            cells = list(lag_cells(d, sv["grid"], s))
+            cells = list(lag_cells(d, sv["grid"], s, cov_cols=("trial",)))
             lt = lag_fits(cells, s)
             T["lag_summary"], T["lag_clusters"], _ = summarise_lags(lt, s)
             tw = tc_window_frame(cells, s)
-            twf = trm.fit_sessions(tw, list(TC_WINDOWS), _model(s), list(nk[s.primary_nuisance]), pre="pre",
-                                   conventions=("post", "change"), min_trials=s.min_trials,
-                                   min_per_outcome=s.min_per_outcome)
-            twf2 = trm.fit_sessions(tw, list(TC_WINDOWS), _model(s), list(nk[s.nuisance[-1][0]]), pre="pre",
-                                    conventions=("post", "change"), min_trials=s.min_trials,
-                                    min_per_outcome=s.min_per_outcome)
-            twf = pd.concat([twf.assign(nuisance=s.primary_nuisance), twf2.assign(nuisance=s.nuisance[-1][0])])
-            T["tc_window_summary"], tcm = _summ(twf, ["region", "nuisance", "convention", "response"], TERMS)
+            # every RT subset; the subsets use the lag fits' row rule (>= lag_min_per_outcome trials per
+            # outcome, no minimum per cell), the full set keeps min_trials
+            twf = []
+            for sub, thr in s.rt_subsets:
+                tws = tw if sub == "all" else tw[tw["rt"] > thr]
+                if sub != "all":
+                    _count(counts, "rt subset", f"trial set, RT > {thr} s", t[t["rt"] > thr])
+                    _count(counts, "rt subset", f"  site x session x trial rows of the time course, RT > {thr} s", tws)
+                rule = (dict(min_trials=s.min_trials, min_per_outcome=s.min_per_outcome) if sub == "all" else
+                        dict(min_trials=0, min_per_outcome=s.lag_min_per_outcome))
+                for nname in dict.fromkeys([s.primary_nuisance, s.nuisance[-1][0]]):
+                    f = trm.fit_sessions(tws, list(TC_WINDOWS), _model(s), list(nk[nname]), pre="pre",
+                                         conventions=("post", "change"), **rule)
+                    twf.append(f.assign(nuisance=nname, subset=sub))
+            twf = pd.concat(twf, ignore_index=True)
+            T["tc_window_summary"], tcm = _summ(twf, ["region", "subset", "nuisance", "convention", "response"], TERMS)
             # paired: each window's raw slope minus the pre-cue window's, per mouse
             rows = []
             post = tcm[tcm["convention"] == "post"]
-            for (reg, nname), g in post.groupby(["region", "nuisance"]):
+            for (reg, sub, nname), g in post.groupby(["region", "subset", "nuisance"]):
                 wide = g.pivot_table(index="subject", columns="response", values=["rpe_rew", "rpe_unrew"])
                 for term in ("rpe_rew", "rpe_unrew"):
                     for wname in TC_WINDOWS:
@@ -1277,8 +1292,9 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
                             continue
                         dv = (wide[(term, wname)] - wide[(term, "pre-cue −1–0 (cue)")]).to_numpy(float)
                         m, p, n = st.wilcoxon_animals(dv)
-                        rows.append(dict(region=reg, nuisance=nname, term=term, contrast=f"{wname} − pre-cue",
-                                         mean=m, p=p, n_mice=n, n_pos=int((dv[np.isfinite(dv)] > 0).sum())))
+                        rows.append(dict(region=reg, subset=sub, nuisance=nname, term=term,
+                                         contrast=f"{wname} − pre-cue", mean=m, p=p, n_mice=n,
+                                         n_pos=int((dv[np.isfinite(dv)] > 0).sum())))
             T["tc_window_contrasts"] = pd.DataFrame(rows)
             say(f"time course: {len(cells)} cells")
 
@@ -1431,10 +1447,41 @@ def _stars(p):
     return "" if not np.isfinite(p) else "***" if p < .001 else "**" if p < .01 else "*" if p < .05 else ""
 
 
-SERIES_COLORS = ["#999999", "#0072B2", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#D55E00", "#000000"]
+#: one colour per covariate set, the same in every figure (figs 3, 4, 6, 8, 9, 10); none of them is a signal colour
+#: (DA blue, NE vermillion, ME dark grey) or an outcome colour (rewarded orange, unrewarded grey)
+COVSET_COLOR = {
+    "none": "#BBBBBB",
+    "licks": "#CC6677",
+    "ME post + pre": "#44AA99",
+    "ME post + pre + licks": "#117733",
+    "ME change (legacy)": "#AA4499",
+    "ME change + licks (legacy)": "#882255",
+    "ME post": "#88CCEE",
+    "ME pre-cue": "#999933",
+    "cue peak": "#DDCC77",
+    "cue peak + ME post + pre + licks": "#332288",
+}
+#: kernel residuals (browns) and matching (light / dark grey-violet), fig 4 and fig 11
+KERNEL_COLOR = {"iti_me_lick": "#8C510A", "lickfree_me": "#BF812D", "nonout_me_lick": "#DFC27D"}
+MATCH_COLOR = {"unmatched": "#DDDDDD", "matched": "#6A5D7B"}
 
 
-def _bars(ax, summ, groups, series, colors, gkey, skey, title="", ylabel="", label_pos=True, labels=None):
+def _method_color(m: str) -> str:
+    """Colour of a fig-4 method label (covariates: <set>, a kernel label, matching: ...)."""
+    if m.startswith("covariates: "):
+        return COVSET_COLOR[m[len("covariates: "):]]
+    for v, lab in KERNEL_LABEL.items():
+        if m == lab:
+            return KERNEL_COLOR[v]
+    return MATCH_COLOR["matched" if "matched slope" in m and "unmatched" not in m else "unmatched"]
+
+
+def _cov_colors(series):
+    return [COVSET_COLOR[c] for c in series]
+
+
+def _bars(ax, summ, groups, series, colors, gkey, skey, title="", ylabel="", label_pos=True, labels=None,
+          label_rot=0):
     """Grouped bars of a summary (``mean``, ``sem``, ``p``, ``n_pos``, ``n_mice``); text = stars
     (Wilcoxon over mice) and mice > 0."""
     nb = len(series)
@@ -1453,9 +1500,13 @@ def _bars(ax, summ, groups, series, colors, gkey, skey, title="", ylabel="", lab
                    error_kw=dict(lw=0.7), label=lab)
             if label_pos and np.isfinite(r["mean"]):
                 e = r["sem"] if np.isfinite(r["sem"]) else 0
-                ax.text(x, r["mean"] + (e if r["mean"] >= 0 else -e),
-                        f"{_stars(r['p'])}\n{int(r['n_pos'])}/{int(r['n_mice'])}", ha="center",
-                        va="bottom" if r["mean"] >= 0 else "top", fontsize=4.5, linespacing=0.9)
+                txt = (f"{_stars(r['p'])}\n{int(r['n_pos'])}/{int(r['n_mice'])}" if not label_rot else
+                       f"{int(r['n_pos'])}/{int(r['n_mice'])} {_stars(r['p'])}".strip())
+                ax.text(x, r["mean"] + (e if r["mean"] >= 0 else -e), txt, ha="center",
+                        va="bottom" if r["mean"] >= 0 else "top", fontsize=4.5, linespacing=0.9,
+                        rotation=label_rot)
+    if label_rot:
+        ax.margins(y=0.3)       # room for the rotated labels below the title
     ax.set_xticks(range(len(groups)))
     ax.set_xticklabels([str(g) for g in groups], fontsize=6.5)
     ax.set_title(title, fontsize=7.5)
@@ -1529,8 +1580,9 @@ def plot_neural(T, ax=None, nuisance=None, window=None):
         for k, term in enumerate(TERMS):
             x = _pick(ws, region=reg, window=window, nuisance=nuisance, term=term, covset=covs)
             x = x[~((x["convention"] == "pre") & (x["covset"] != "none"))]
-            _bars(axs[i, k], x, ["pre", "post", "change", "post_adj"], covs, SERIES_COLORS, "convention",
+            _bars(axs[i, k], x, ["pre", "post", "change", "post_adj"], covs, _cov_colors(covs), "convention",
                   "covset", title=f"{LABEL[reg]}: {term}")
+        axs[i, 0].set_ylabel("coefficient (z per unit RPE;\nreward: z)", fontsize=7)
     axs[0, 0].legend(fontsize=5.5, frameon=False, loc="best")
     fig.suptitle(f"3-4a (primary): terms by baseline convention and movement covariates, {WLABEL[window]} s, "
                  f"nuisance {nuisance}", fontsize=8)
@@ -1543,11 +1595,14 @@ def plot_methods(T, ax=None):
     ms, s = T["methods_summary"], T["_settings"]
     ms = ms[ms["nuisance"].isin([s.primary_nuisance, "(none: simple slope)"])]
     methods = list(dict.fromkeys(ms["method"]))
+    first = [f"covariates: {c}" for c in ("none", s.me_covset, s.movement_covset)]
+    methods = [m for m in first if m in methods] + [m for m in methods if m not in first]
     fig, axs = _axes(ax, 2, 4, 3.0, 2.8)
     for i, reg in enumerate(FIP):
         for k, (conv, term) in enumerate([(c, t) for c in ("post", "change") for t in ("rpe_rew", "rpe_unrew")]):
             x = _pick(ms, region=reg, convention=conv, term=term).assign(g="")
-            _bars(axs[i, k], x, [""], methods, SERIES_COLORS, "g", "method", title=f"{LABEL[reg]}: {term}, {conv}")
+            _bars(axs[i, k], x, [""], methods, [_method_color(m) for m in methods], "g", "method",
+                  title=f"{LABEL[reg]}: {term}, {conv}")
     h, lab = axs[0, 0].get_legend_handles_labels()
     fig.legend(h, lab, fontsize=6, frameon=False, loc="lower center", ncol=3)
     fig.suptitle("4 (primary): three movement controls on identical rows (full 0–2 s; nuisance "
@@ -1557,17 +1612,21 @@ def plot_methods(T, ax=None):
 
 
 def plot_timecourse(T, ax=None, convention="post", subset="all"):
-    """Section 5: within-outcome RPE slope at every lag, cue- and choice-aligned, without and with RT."""
+    """Section 5: within-outcome RPE slope at every lag, cue- and choice-aligned, without and with RT.
+    ``subset``: RT subset of both alignments (the cue-aligned curves fall back to all trials if the table
+    has no cue-aligned subset, e.g. under ``LEGACY_M10D``)."""
     lt, s = T["lag_summary"], T["_settings"]
     cols = [(al, n) for n, _ in s.nuisance for al in ("cue", "choice")]
+    cue_sub = subset if len(_pick(lt, align="cue", subset=subset)) else "all"
     fig, axs = _axes(ax, 2, len(cols), 3.0, 2.5)
     for i, out in enumerate(("rewarded", "unrewarded")):
         for j, (al, n) in enumerate(cols):
             a = axs[i, j]
-            sub = subset if al == "choice" else "all"
+            sub = subset if al == "choice" else cue_sub
             for reg in REGIONS:
                 x = _pick(lt, region=reg, align=al, nuisance=n, convention=convention, subset=sub, outcome=out)
-                a.plot(x["lag"], x["mean"], color=COLOR[reg], lw=1.2, label=LABEL[reg])
+                nm = int(x["n_mice"].max()) if len(x) else 0
+                a.plot(x["lag"], x["mean"], color=COLOR[reg], lw=1.2, label=f"{LABEL[reg]}, {nm} mice")
                 a.fill_between(x["lag"], x["mean"] - x["sem"], x["mean"] + x["sem"], color=COLOR[reg], alpha=0.2,
                                lw=0)
             a.axvline(0, color="k", lw=0.6)
@@ -1576,20 +1635,34 @@ def plot_timecourse(T, ax=None, convention="post", subset="all"):
             if i == 1:
                 a.set_xlabel("s from go cue" if al == "cue" else "s from outcome (first lick)", fontsize=7)
             if j == 0:
-                a.set_ylabel(f"RPE slope\n({CONV_LABEL[convention]})", fontsize=7)
+                a.set_ylabel(f"RPE slope at each lag\n({'raw level, not baselined' if convention == 'post' else CONV_LABEL[convention]};"
+                             "\nz or ME floor-SD per unit RPE)", fontsize=6.5)
+            if i == 0:
+                a.legend(fontsize=5, frameon=False, loc="lower left")
     for i, out in enumerate(("rewarded", "unrewarded")):
         for j, (al, n) in enumerate(cols):
             a = axs[i, j]
             lo, hi = a.get_ylim()
             for r, reg in enumerate(REGIONS):
                 x = _pick(lt, region=reg, align=al, nuisance=n, convention=convention,
-                          subset=subset if al == "choice" else "all", outcome=out)
+                          subset=subset if al == "choice" else cue_sub, outcome=out)
                 sig = x[x["p"] < 0.05]
                 a.plot(sig["lag"], np.full(len(sig), hi - (r + 0.5) * 0.04 * (hi - lo)), "|", color=COLOR[reg],
                        ms=3)
-    axs[0, 0].legend(fontsize=6, frameon=False)
-    fig.suptitle(f"5 (primary): RPE slope over time, {CONV_LABEL[convention]}, choice-aligned RT subset {subset}; "
-                 "ticks: per-lag Wilcoxon p < .05 (uncorrected); signals low-passed at 3 Hz zero-phase", fontsize=8)
+    if subset == "all":
+        what = "all trials"
+    else:
+        c = T.get("counts")
+        thr = dict(s.rt_subsets).get(subset)
+        kept = c[(c["set"] == "rt subset") & (c["step"] == f"trial set, RT > {thr} s")] if c is not None else []
+        tot = c[(c["set"] == "main") & c["step"].str.contains("= trial set")] if c is not None else []
+        what = f"RT > {thr} s trials only"
+        if len(kept) and len(tot):
+            k, n = int(kept["trials"].iloc[0]), int(tot["trials"].iloc[0])
+            what += f" ({k:,} of {n:,} trials, {100 * k / n:.0f}%)"
+        what += ", both alignments" if cue_sub == subset else ", choice-aligned only"
+    fig.suptitle(f"5 (primary): RPE slope over time, {CONV_LABEL[convention]}, {what}\nmouse mean ± SEM; "
+                 "ticks: per-lag Wilcoxon p < .05 (uncorrected); signals low-passed at 3 Hz zero-phase", fontsize=7.5)
     fig.tight_layout()
     return fig
 
@@ -1608,13 +1681,15 @@ def plot_history(T, ax=None, convention="post"):
                           convention=convention, split=split).set_index("term").reindex(lags)
                 if x["mean"].notna().any():
                     a.errorbar(np.arange(1, len(lags) + 1) + 0.08 * c, x["mean"], x["sem"],
-                               color=SERIES_COLORS[c], marker="o", ms=2.5, lw=1, label=cov)
+                               color=COVSET_COLOR[cov], marker="o", ms=2.5, lw=1, label=cov)
             x = _pick(hs, region=reg, window=s.primary_window, nuisance=hn, model="no intercept", covset="none",
                       convention=convention, split=split).set_index("term").reindex(lags)
             if x["mean"].notna().any():
                 a.plot(np.arange(1, len(lags) + 1), x["mean"], ls="--", color="k", lw=0.8, label="no intercept")
             _style(a)
             a.set_title(f"{LABEL[reg]}, {split}", fontsize=7.5)
+            if j == 0:
+                a.set_ylabel("weight of a reward n trials back\n(z; ME floor-SD; mean ± SEM, mice)", fontsize=6.5)
             if i == 2:
                 a.set_xlabel("trials back", fontsize=7)
     axs[0, 0].legend(fontsize=5.5, frameon=False)
@@ -1649,7 +1724,7 @@ def plot_licks(T, ax=None):
 def plot_e3(T, ax=None):
     """Section 8: no-response trials by held value; the late slope given the cue-response peak."""
     tr, s = T["e3_noresp_traces"], T["_settings"]
-    fig, axs = _axes(ax, 2, 3, 3.3, 2.7)
+    fig, axs = _axes(ax, 2, 3, 4.4, 2.9)
     cols = ["#BBBBBB", "#888888", "#222222"]
     for j, reg in enumerate(REGIONS):
         a = axs[0, j]
@@ -1669,8 +1744,8 @@ def plot_e3(T, ax=None):
         x = _pick(ps, region=reg, nuisance=s.primary_nuisance, term=["rpe_rew", "rpe_unrew"],
                   convention=["post", "change"])
         x = x.assign(g=x["term"].str.replace("rpe_", "") + "\n" + x["convention"])
-        _bars(axs[1, j], x, list(dict.fromkeys(x["g"])), covs, SERIES_COLORS, "g", "covset",
-              title=f"{LABEL[reg]}: late 0.5–2 s RPE slope")
+        _bars(axs[1, j], x, list(dict.fromkeys(x["g"])), covs, _cov_colors(covs), "g", "covset",
+              title=f"{LABEL[reg]}: late 0.5–2 s RPE slope", label_rot=90)
     h, lab = axs[1, 0].get_legend_handles_labels()
     fig.legend(h, lab, fontsize=6, frameon=False, loc="lower center", ncol=4)
     fig.suptitle("8 (primary, E3): value on no-response trials (top); late slope given the cue-response peak "
@@ -1687,8 +1762,8 @@ def plot_pair_vs_site(T, ax=None):
     for i, nuis in enumerate(("rt+trial_frac", s.primary_nuisance)):
         for j, term in enumerate(("rpe_unrew", "rpe_rew")):
             x = _pick(ps, window=s.primary_window, nuisance=nuis, convention="change", term=term)
-            _bars(axs[i, j], x, sets, ["none", "ME change (legacy)", "ME post + pre", "ME post + pre + licks"],
-                  SERIES_COLORS, "set", "covset", title=f"NE {term}, change, nuisance {nuis}")
+            c9 = ["none", "ME change (legacy)", "ME post + pre", "ME post + pre + licks"]
+            _bars(axs[i, j], x, sets, c9, _cov_colors(c9), "set", "covset", title=f"NE {term}, change, nuisance {nuis}")
             axs[i, j].set_xticklabels(sets, rotation=25, fontsize=5.5)
     handles, labels = axs[0, 0].get_legend_handles_labels()
     fig.suptitle("9 (sensitivity): pair set vs site rule (NE)", fontsize=8)
@@ -1705,16 +1780,19 @@ def plot_sensitivity(T, ax=None):
     for i, reg in enumerate(FIP):
         for k, term in enumerate(("rpe_rew", "rpe_unrew")):
             x = _pick(sw, region=reg, nuisance=s.primary_nuisance, convention="change", term=term)
-            _bars(axs[i, k], x, list(s.sens_windows), covs, SERIES_COLORS, "window", "covset",
+            _bars(axs[i, k], x, list(s.sens_windows), covs, _cov_colors(covs), "window", "covset",
                   title=f"{LABEL[reg]} {term}, change", label_pos=False)
             x = _pick(sd, region=reg, window=s.primary_window, nuisance=s.primary_nuisance, convention="change",
                       term=term)
-            _bars(axs[i, k + 2], x, ["bottom", "side"], ["none", "ME post + pre", "ME post + pre + licks"],
-                  SERIES_COLORS, "camera", "covset", title=f"{LABEL[reg]} {term}, change, by camera")
-    axs[0, 0].legend(fontsize=5.5, frameon=False)
+            c10 = ["none", "ME post + pre", "ME post + pre + licks"]
+            _bars(axs[i, k + 2], x, ["bottom", "side"], c10, _cov_colors(c10), "camera", "covset",
+                  title=f"{LABEL[reg]} {term}, change, by camera")
+        axs[i, 0].set_ylabel("RPE slope (z per unit RPE)", fontsize=7)
+    h, lab = axs[0, 0].get_legend_handles_labels()
+    fig.legend(h, lab, fontsize=6, frameon=False, loc="lower center", ncol=len(lab))
     fig.suptitle(f"10 (sensitivity): windows (left) and camera (right, identical rows); nuisance {s.primary_nuisance}",
                  fontsize=8)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
     return fig
 
 
@@ -1730,13 +1808,14 @@ def plot_matching(T, ax=None):
             x = _pick(ms, region=reg, convention=conv, outcome=out, window=s.primary_window,
                       term=["unmatched", "matched"])
             x = x.assign(g=x["variant"].map(short))
-            _bars(axs[i, k], x, list(short.values()), ["unmatched", "matched"], ["#BBBBBB", "#0072B2"], "g", "term",
+            _bars(axs[i, k], x, list(short.values()), ["unmatched", "matched"],
+                  [MATCH_COLOR["unmatched"], MATCH_COLOR["matched"]], "g", "term",
                   title=f"{LABEL[reg]} {out}, {conv}", label_pos=False)
     axs[0, 0].legend(fontsize=6, frameon=False)
-    fig.text(0.01, 0.01, "\n".join(f"{short[v]}: {v}" for v in variants), fontsize=5.5, va="bottom")
+    fig.text(0.01, 0.01, "\n".join(f"{short[v]}: {v}" for v in variants), fontsize=6.5, va="bottom")
     fig.suptitle("4c / 11: matching variants (full 0–2 s; within-outcome RPE slope, unweighted vs matched)",
                  fontsize=8)
-    fig.tight_layout(rect=(0, 0.14, 1, 1))
+    fig.tight_layout(rect=(0, 0.2, 1, 1))
     return fig
 
 
@@ -1806,8 +1885,12 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Opti
 #       windows     early_0_0.5 late_0.5_2 full_0_2 rachel_0.33_1 rachel_0.33_1.5 data_A (first = primary)
 #       conventions pre post change post_adj;  me_terms "two" | "change"
 #   Outputs: <out>/outcome_coding/<table>.csv, fig*.png, settings.json. Session records are read
-#   from M-9's cache (read-only) or built into <out>/outcome_coding/cache/records.pkl. Inputs: DATA_DIR,
-#   ME_ROOT, TABLE_DIR above. Every section with 4 workers takes ~15 min.
+#   from M-9's records cache RECORDS_CACHE = /root/capsule/scratch/dane/m9/cache/records.pkl
+#   (read-only; outside the repo and the output folder) or, where it is absent, built into
+#   <out>/outcome_coding/cache/records.pkl (slower; same S-4 records). Inputs: DATA_DIR, ME_ROOT,
+#   TABLE_DIR above. Every section with 4 workers takes ~11-26 min (~11 with the records cache warm).
+#   The kernel's fixed-kernel null uses n_shifts = 100 circular shifts, so its p cannot go below
+#   2 / 101 = 0.0198; raise n_shifts for smaller p.
 # --------------------------------------------------------------------------------------
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Stage 4: outcome, value and RPE coding of DA and NE with movement")

@@ -39,7 +39,8 @@ is movement: the mouse moves (camera motion energy, ME) and licks differently af
 | ME (bottom camera) | 111,805 | 251 | 15 |
 
 Site rule: a site needs ≥ 5 sessions with usable ME; 4 sites dropped (809487 PL R; 809491 latNAcc L;
-815334 PL L and R). Two medNAcc sites are in the rows but not reported. Other sets: no-response trials 8,137
+815334 PL L and R). medNAcc is not in the long frame: `signal_frame` keeps PL, latNAcc and ME only, so the
+49 sites are 10 NE + 24 DA + 15 ME (one ME site per mouse). Other sets: no-response trials 8,137
 → 7,739 with Q held (section 8); pair set 104 sessions / 10 mice / 46,398 rows (section 9); side-camera set
 185,787 rows / 218 sessions / 14 mice (section 10). Matching keeps 89,879 of 111,805 trials (80%).
 Counts per step: `counts.csv`, `selection_log.csv`.
@@ -47,8 +48,10 @@ Counts per step: `counts.csv`, `selection_log.csv`.
 ## 1. Raw: high minus low RPE tercile (`fig1_raw.png`)
 
 Before any model: per mouse, the mean response in the top minus the bottom within-outcome RPE tercile.
-- NE post-outcome: +0.19 rewarded, +0.10 unrewarded (9/9 mice both). NE pre-cue: no difference.
-- DA pre-cue: −0.27 rewarded, −0.32 unrewarded: high-RPE trials start from a lower DA level.
+- NE post-outcome: +0.19 rewarded, +0.10 unrewarded (9/9 mice both). NE pre-cue: −0.03 rewarded,
+  −0.04 unrewarded; a difference is not detected (p .25, .43; n = 9 mice).
+- DA pre-cue: −0.32 rewarded, −0.27 unrewarded (0/15 mice positive both): high-RPE trials start from a lower
+  DA level.
 - What else: RPE is correlated with Q and with trial position; terciles do not hold those fixed.
 
 ## 2. Movement depends on the task too (`fig2_movement.png`)
@@ -107,8 +110,9 @@ NE (full window, `trial_frac`; change / post):
 
 - **NE RPE | rewarded survives every method and convention** (0.18–0.26, 9/9 mice). It shares some variance
   with movement (it drops by a third) but is not explained by it.
-- **NE RPE | unrewarded depends on the convention.** With `change` it goes to zero under every method; with
-  `post` it stays (0.06–0.17, 8–9/9 mice). The part that goes is the pre-cue level: ME pre-cue and NE pre-cue
+- **NE RPE | unrewarded depends on the convention.** With `change` it falls to 0.02–0.09 and is not detected
+  under any method (n = 9 mice; a slope of that size cannot be excluded); with `post` it stays (0.06–0.17,
+  8–9/9 mice). The part that goes is the pre-cue level: ME pre-cue and NE pre-cue
   both fall with RPE, so the change slope shares that pre-cue variance.
 - **DA**: with ME + licks, change RPE | rewarded goes from 0.01 to +0.22 (12/15), unrewarded 0.30 → 0.39;
   post stays negative (−0.27, −0.11). The kernel leaves DA nearly as it was (change 0.00 / 0.25). Adding
@@ -117,10 +121,14 @@ NE (full window, `trial_frac`; change / post):
 - Kernel transfer (does the ITI kernel predict the outcome window?): NE R² 0.33, outcome offset 0.07 (n.s.);
   DA R² 0.12, offset +0.44 (15/15): DA's outcome response is not a movement response. Lick-free bound:
   NE offset −0.28, DA R² −0.24 (the kernel does not transfer). `kernel_transfer_summary.csv`.
-- Fixed-kernel null (100 circular shifts ≥ 30 s): NE slopes after the kernel are above the null for all
-  terms (7/9 mice above the 95th percentile); DA RPE | rewarded is not (p .22). `kernel_null.csv`.
+- Fixed-kernel null (100 circular shifts ≥ 30 s; the change the default kernel makes to each term):
+  for NE every term and window lies outside the null (p 0.0198, the smallest p 100 shifts can give). The RPE
+  terms are above it (7/9 mice above their own 95th percentile, full window: RPE | rewarded +0.19, RPE |
+  unrewarded +0.18). `reward` is above it in the late and full windows (7/9) and below it in the early
+  window (−0.25, 1/9 above). DA RPE | rewarded in the full window is inside the null (p .22).
+  `kernel_null.csv`.
 - Matching balances ME (ME's RPE slopes go to ~0) but not licks fully: lick slopes −1.60 → −1.02 rewarded,
-  −0.83 → −0.36 unrewarded after matching. Other matching variants (the c1 and M-10 ones) are in
+  −0.82 → −0.36 unrewarded after matching. Other matching variants (the c1 and M-10 ones) are in
   `match_summary.csv`.
 - Matching variants (`fig11_matching.png`, the c1 and M-10 ones): NE unrewarded *change* falls only when the
   variant matches on ME pre-cue (default 0.09, c1 pre-cue q5 0.04, pre × early × late 0.06); variants on
@@ -130,15 +138,76 @@ NE (full window, `trial_frac`; change / post):
 
 ## 5. Time course: does the slope start before the outcome? (`fig5_timecourse_raw.png`, `fig5b_timecourse_subtracted.png`, `fig5c_timecourse_rt03.png`)
 
-RPE slopes at each 50 ms lag from −2 to +3 s around cue and choice (post convention), and window means
-minus the pre-cue level (`tc_window_summary.csv`).
-- Pre-cue offset is flat (DA −0.55, NE −0.15, ME −0.25), then slopes change after the cue.
-- Window (−0.2–0 s before the outcome) minus pre-cue, `trial_frac`: NE +0.48 rewarded (p .004), +0.34
-  unrewarded (p .012); DA +0.41 / +0.20; ME +0.23 / +0.23. Cue 0–0.2 s: NE +0.11, DA −0.13 / −0.18.
-- With log RT in the model, NE pre-outcome stays (+0.20, +0.14; p < .04); DA's goes (+0.07, −0.01, n.s.).
-- So no signal is flat between cue and outcome. DA's pre-outcome change goes with RT (fast trials have high
-  RPE and an earlier DA rise); NE's does not. Part of the −0.2–0 s value is the 3 Hz zero-phase filter
-  spreading the outcome response backwards.
+RPE slopes at each 50 ms lag from −2 to +3 s around the go cue and the outcome (first lick), on the raw level
+(post convention, not baselined); session → site → mouse curves, per-lag Wilcoxon over mice (uncorrected) and
+a cluster sign-flip test (`lag_summary.csv`, `lag_clusters.csv`). The same model in fixed windows, and each
+window minus the pre-cue window per mouse (`tc_window_summary.csv`, `tc_window_contrasts.csv`). Nuisance
+`trial_frac` unless stated. Units: z (ME floor-SD) per unit RPE.
+
+**RT subset.** The median RT is 0.16 s, and 95,907 of 111,805 trials (86 %) have RT ≤ 0.3 s (62 % to 98 % by
+mouse). So on most trials the cue 0–0.2 s window already contains the outcome. RT > 0.3 s keeps 15,898 trials
+(14 %; 7,966 rewarded, 7,932 unrewarded), 246 of 251 sessions, 15 mice (NE 9). It is now applied to both
+alignments (`fig5c`). Its fits use the lag fits' rule (≥ 10 trials per outcome in a site × session, no
+50-trial minimum); 121 session × outcome cells have fewer than 10 trials. Site × session window fits: NE 110 →
+81, DA 380 → 235, ME 251 → 168.
+
+**(a) Before the cue** (cue-aligned, all trials, the 40 lags from −2 to −0.05 s):
+
+| | slope range | lags p < .05 | at −1 s → at −0.05 s |
+|---|---|---|---|
+| DA rewarded | −0.56 to −0.48 | 40/40 | −0.54 → −0.48 |
+| DA unrewarded | −0.58 to −0.49 | 40/40 | −0.52 → −0.49 |
+| NE rewarded | −0.16 to −0.01 | 10/40 (min p .004) | −0.13 → −0.01 |
+| NE unrewarded | −0.20 to −0.07 | 19/40 (min p .004) | −0.19 → −0.08 |
+| ME rewarded | −0.26 to −0.06 | 34/40 | −0.21 → −0.07 |
+| ME unrewarded | −0.32 to −0.17 | 40/40 | −0.29 → −0.19 |
+
+DA's pre-cue slope is a near-constant, nonzero offset. Stage 6 section 5 shows what it is: the tail of earlier
+outcomes (the held-out tail takes DA's pre-cue slope from −0.52 to −0.08). NE and ME are not flat: their
+slopes rise by 0.10 to 0.15 over the last second before the cue.
+
+**(b) Between cue and outcome: all trials → RT > 0.3 s** (window slope on the raw level; p; mice positive):
+
+| window | DA rewarded | DA unrewarded | NE rewarded | NE unrewarded | ME rewarded | ME unrewarded |
+|---|---|---|---|---|---|---|
+| pre-cue −1–0 | −0.51 → −0.36 (0/15 both) | −0.51 → −0.44 (0/15 both) | −0.08 → +0.07 (n.s.) | −0.11 → 0.00 (n.s.) | −0.12 (p .004) → +0.04 (n.s.) | −0.20 (0/15) → −0.22 (p .008) |
+| cue 0–0.3 | −0.72 (0/15) → −0.27 (p .095, 4/15) | −0.75 (0/15) → −0.38 (p .012, 2/15) | +0.03 (p .055) → −0.13 (p 1.0) | +0.00 → +0.11 (p .57) | −0.06 (p .010) → +0.00 | −0.09 (p .001) → −0.07 (p .30) |
+| pre-outcome −0.2–0 | −0.11 → −0.12 (n.s.) | −0.31 (p .004, 3/15) → −0.00 (p .095) | +0.39 (p .004, 9/9) → +0.01 (p .13, 8/9) | +0.23 (p .039, 8/9) → +0.26 (p .13, 7/9) | +0.12 (p .11) → +0.22 (p .022, 11/15) | +0.02 → +0.16 (p .89) |
+
+The checker's measure (mean of the per-lag mouse curves) agrees: cue lags 0–0.3 s DA −0.75 → −0.20 and
+−0.74 → −0.31, NE +0.04 → −0.11 and +0.01 → +0.13, ME rewarded −0.05 → +0.02; outcome lags −0.2–0 s NE
+rewarded +0.39 → +0.03, unrewarded +0.20 → +0.28, DA unrewarded −0.33 → +0.04.
+
+Window minus pre-cue, same trials (all trials → RT > 0.3 s): pre-outcome NE +0.48 (p .004) → −0.06 (p .16)
+rewarded, +0.34 (p .012) → +0.26 (p .074) unrewarded; DA +0.41 (p < .001) → +0.23 (p .095), +0.20 (p .004)
+→ +0.44 (p .76); ME +0.23 (p .003) → +0.18 (p .15), +0.23 (p .005) → +0.38 (p .030). Cue 0–0.3 s: DA −0.21
+(p .001) → +0.09 (p .56), −0.24 (p < .001) → +0.06 (p .42).
+
+With log RT as a nuisance (all trials), NE's pre-outcome contrast stays (+0.20, +0.14; p .012, .039) and DA's
+goes (+0.07, −0.01, n.s.). The RT covariate is linear in log RT; the subset is not, which is why NE's rewarded
+contrast survives the one and not the other.
+
+**Answer per signal: does the slope start before the outcome?**
+- **DA: not detected (n = 15).** Before the cue the slope is the near-constant offset from earlier outcomes.
+  On RT > 0.3 s trials DA stays at that offset between cue and outcome (cue 0–0.3 s minus pre-cue +0.09 and
+  +0.06; pre-outcome minus pre-cue +0.23 and +0.44; all n.s.). The large negative cue-window slopes on all
+  trials (−0.72, −0.75) are post-outcome on most trials. DA's pre-outcome change on all trials goes with RT.
+  Fast trials put the outcome, and the 3 Hz filter's ~150 ms backward spread of the outcome response, inside
+  the window, so "fast trials have an earlier DA rise" cannot be told apart from that spread at 20 Hz.
+- **NE: on rewarded trials, no; it is the outcome response reaching back.** The +0.39 pre-outcome slope
+  (p .004, 9/9) is +0.01 on RT > 0.3 s trials (p .13). On all trials it comes from fast trials, where the
+  −0.2–0 s window overlaps the cue response and, through the zero-phase filter, the outcome response. On
+  unrewarded trials the estimate does not shrink (+0.23 → +0.26) but is not significant on 14 % of the trials
+  (p .13, 7/9 mice): not detected, n = 9, and the data cannot decide. Before the cue NE's slope is small,
+  negative and rising (not flat).
+- **ME: partly yes.** Its pre-cue slope is negative and rises over the last second. On RT > 0.3 s trials the
+  rewarded pre-outcome slope is +0.22 (p .022, 11/15) and the unrewarded window rises above its pre-cue slope
+  (+0.38, p .030); the rewarded contrast is +0.18 (p .15). How the mouse moves before the first lick differs
+  with RPE.
+- What else: RT > 0.3 s trials are a selected 14 % (slow, possibly less engaged trials, unevenly spread over
+  mice), so their slopes need not hold on fast trials, and "not detected" with 9 or 15 mice on 14 % of the
+  trials is weak evidence; part of every −0.2–0 s value is the 3 Hz zero-phase filter spreading the outcome
+  response backwards; the per-lag p values are uncorrected.
 
 ## 6. Reward history (`fig6_history.png`)
 
@@ -146,7 +215,8 @@ Lags R1..R6 within outcome; `hist_sum` = R1..R6 (change convention).
 - NE `hist_sum`: −0.26 (none), −0.33 (+ licks), −0.05 (ME + licks, n.s.); legacy ME change + licks −0.07.
   By outcome with ME + licks: rewarded −0.12 (p .004), unrewarded −0.00.
 - DA `hist_sum`: −0.22, and −0.35 with ME + licks. ME's own history kernel: −0.24 change, −0.05 post (n.s.).
-- History and RPE slopes are anti-correlated across mice (ρ −0.73 to −0.97): they share Q.
+- History and RPE slopes are anti-correlated across mice (ρ −0.70 to −0.97 over signals, outcomes and
+  conventions; `history_vs_rpe.csv`): they share Q.
 - What else: history enters through the pre-cue level, which movement and arousal also set.
 
 ## 7. Licks (`fig7_licks.png`)
@@ -158,7 +228,8 @@ Lags R1..R6 within outcome; `hist_sum` = R1..R6 (change convention).
 ## 8. E3: cue-locked value and carry-over (`fig8_e3.png`)
 
 (i) No-response trials (7,739 with Q held; NE 3,975 rows / 9 mice, 3,696 trials; DA 11,237 rows / 15 mice;
-ME 7,598 / 15): NE cue windows show no slope against held Q_sum or Q_max (all n.s.). ME pre-cue rises with
+ME 7,598 / 15): a slope of NE cue windows against held Q_sum or Q_max is not detected (p 0.30–1.0,
+n = 9 mice). ME pre-cue rises with
 Q_max (+0.019, p .015). On responded trials NE cue windows vs Q_sum are also n.s.; DA cue early +0.92 (post).
 (ii) Is NE's rewarded slope carried over from the cue response? NE late (0.5–2 s) RPE | rewarded: 0.425
 change / 0.341 post; with the cue peak as covariate 0.415 / 0.274; with cue peak + ME + licks 0.248 / 0.242.
@@ -179,42 +250,60 @@ they disagreed on how much movement removes. Numbers are the drop in the slope w
   815334 is only in B, and its slope *rises* with ME (+0.017 → +0.225); mouse 809491's pair side is the other
   hemisphere, where the slope goes −0.303 → +0.051 with ME (its site-rule side: −0.084 → −0.089); 816214 and
   800886 differ by a few sessions.
+- What else: with 9 and 10 mice, drops of 0.07 and 0.14 are within each other's spread; the two sets differ by
+  one mouse and one hemisphere, so the disagreement can be which mice and sides are sampled, not the method.
 
 ## 10. Sensitivity (`fig10_sensitivity.png`)
 
-- Windows (Rachel 0.33–1, 0.33–1.5, data-driven A): NE RPE | rewarded 0.21–0.42 (8–9/9) under every
-  covariate set and convention; NE RPE | unrewarded post 0.07–0.15 with movement terms, change ≤ 0.07 n.s.
-  DA as in section 3: change positive for unrewarded (0.28–0.47, 15/15), post negative or n.s.
+- Windows (Rachel 0.33–1, 0.33–1.5, data-driven A; nuisance `trial_frac`; covariate sets none, ME post +
+  pre, ME post + pre + licks, ME change; conventions post, change, post_adj): NE RPE | rewarded 0.21–0.42
+  (7–9/9 mice, p ≤ .02) in every cell. NE RPE | unrewarded post 0.07–0.14 with ME post + pre (± licks); with
+  any movement term, change is −0.01 to 0.07 and not detected (p ≥ .10, n = 9). DA as in section 3: change
+  positive for unrewarded (0.28–0.47, 15/15 in every cell; 0.44–0.47 with licks), post negative or n.s.
 - Side camera instead of bottom (identical rows): same signs; NE unrewarded post with ME + licks 0.148
   (side) vs 0.114 (bottom), change n.s. on both.
 - `rt+trial_frac` vs `trial_frac`: NE unrewarded post with ME + licks 0.096 vs 0.098.
+- What else: the three windows overlap the full window and each other and use the same trials, so their
+  agreement is not independent evidence; the side camera films the same movements from another angle.
 
 ## 11. Supporting tables
 
 Per-mouse fits (`window_mouse.csv`), covariate task slopes (`covariate_change.csv`), match balance and
-survival, lag clusters (cluster sign-flip test), sites.
+survival, lag clusters (cluster sign-flip test), sites, the time-course windows on all trials and on
+RT > 0.3 s trials (`tc_window_summary.csv`, `tc_window_contrasts.csv`, column `subset`).
+What else: these tables carry the numbers of sections 1 to 10 and make no claim of their own; the per-lag
+p values in `lag_summary.csv` are uncorrected (the cluster test is the corrected one).
 
 ## Summary per signal and outcome
 
 | | holds under every baseline convention | depends on the convention |
 |---|---|---|
 | NE, rewarded | positive RPE slope, 9/9 mice, with every movement method | size (0.18–0.38) |
-| NE, unrewarded | positive without movement terms | with movement: `post` positive (9/9), `change` zero |
-| DA, rewarded | pre-cue level lower before high RPE | sign: `post` negative, `change` zero (positive with licks) |
+| NE, unrewarded | positive without movement terms | with movement: `post` positive (9/9), `change` not detected (0.02–0.09, n = 9) |
+| DA, rewarded | pre-cue level lower before high RPE | sign: `post` negative, `change` near zero (0.01, n.s., n = 15; positive with licks) |
 | DA, unrewarded | pre-cue level lower before high RPE | sign: `change` positive (15/15), `post` negative |
-| ME | pre-cue level lower before high RPE | post-outcome slope zero; `change` positive only through pre-cue |
+| ME | pre-cue level lower before high RPE | post-outcome slope not detected (n = 15); `change` positive only through pre-cue |
 
 ## Equivalence and old vs new defaults
 
-`docs/dane_reorg/equiv_outcome_coding.py` reruns the old code (c1, M-7, M-8, M-9, M-10 steps 1–2 and (d))
-and compares with the entry point under `LEGACY_*` settings; `docs/dane_reorg/equiv_outcome_coding.csv`.
-28 of 30 comparisons pass at 1e-10 (largest difference 6.7e-14, the identity check; all others ≤ 1.3e-14).
-They cover the trial set and long frame, c1 (fits, identity, history kernels, matching, raw terciles),
-M-7 and M-8 fits, M-9's three kernels and its shifted null, M-10 step 2 and step 1 matching (run live), and
-M-10 (d) lag slopes, clusters and session grid. The 2 failures are reference rows, old code against old
-code: the stored M-10 step-1 `fine_sessions.csv` / `coarse_sessions.csv` were written before the S-4 v2
-trial table (35 rows only in the live run; max 0.73), so the old code was rerun live and compared with that.
-The stored M-10 step-2 outputs are stale for the same reason. Run time of the script: 30 min (4 workers).
+`docs/dane_reorg/equiv_outcome_coding.py` compares the entry point under `LEGACY_*` settings with the old
+code; results in `docs/dane_reorg/equiv_outcome_coding.csv`. The trial set, long frame and M-10 steps 1–2
+always run the old code live. c1, M-7 step 2, M-8, M-9 and M-10 (d) are compared with stored outputs by
+default; with `--live DIR` the script reruns them first and compares with the fresh outputs. The table in the
+repo is from a `--live` run (old side: c1 74 s, M-7 124 s, M-8 161 s, M-9 1047 s, M-10 (d) 268 s; whole
+script 2756 s, 46 min, 4 workers). For M-9 the live run is step 3's `main` plus step 2's two kernels the
+comparison reads (`raw_bottom`, `cos_bottom_lick_nonout`) with no shifted null: step 2's full `main` took
+3344 s with 14 workers, mostly a refitted null that no comparison reads.
+
+28 of 28 comparisons pass at 1e-10 (largest difference 6.7e-14, the identity check; all others ≤ 1.3e-14),
+plus 2 reference rows where the stored M-10 step-1 outputs are stale. The comparisons cover the trial set
+and long frame, c1 (fits, identity, history kernels, matching, raw terciles), M-7 and M-8 fits, M-9's three
+kernels and its shifted null, M-10 step 2 and step 1 matching, and M-10 (d) lag slopes, clusters and session
+grid. The reference rows compare the old code with itself: the stored `fine_sessions.csv` /
+`coarse_sessions.csv` were written before the S-4 v2 trial table (35 rows only in the live run; max 0.73).
+The CSV notes count the rows each filter drops before a compare: M-9 drops 0 of 4344 old rows (0 sessions)
+in each of the three kernels and 0 of 36 null-summary rows; the M-10 step 2 balance drops one measure that
+exists in one table only (old 120 rows `bout_licks`, new 120 rows `licks_full_0_2`).
 
 Old default (c1/M-7: `rt+trial_frac`, change, ME change as one covariate) vs new (`trial_frac`, all
 conventions, ME post + pre); full table `docs/dane_reorg/equiv_outcome_coding_defaults.csv`:
@@ -241,4 +330,12 @@ down (0.13 → 0.01 rewarded) because DA's pre-outcome rise goes with RT (sectio
 - Matching bins: 3 per variable, cells ≥ 20 trials. Coarser bins keep more trials but balance licks less.
 - `poor_model_fit` sessions excluded (7 sessions in this set); site rule ≥ 5 sessions with usable ME.
 - Window minus pre-cue for the pre-trend check (section 5) rather than a formal pre-trend model.
-- medNAcc rows are fitted (as in M-9) but not reported.
+- RT > 0.3 s subset on both alignments (new), with the lag fits' rule (≥ 10 trials per outcome per site ×
+  session, no 50-trial minimum). With the 50-trial minimum most site × sessions would drop out. It matters for n
+  and power, not for which way the numbers move.
+- A cue 0–0.3 s window added to the time-course windows: on every RT > 0.3 s trial it ends before the outcome.
+  The 0–0.2 s window gives the same picture (DA −0.64 / −0.69 → −0.36 / −0.46).
+- Figure colours from `shared/style.py` (DA blue, NE vermillion, ME dark grey) and one fixed colour per
+  covariate set, kernel and matching series. Presentation only.
+- medNAcc is left out of the long frame (regions PL, latNAcc, ME). M-9 fitted medNAcc too; adding it
+  would add 2 sites and change nothing reported here.

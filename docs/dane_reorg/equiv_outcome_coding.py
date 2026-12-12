@@ -1,9 +1,20 @@
 """Equivalence of ``analysis.outcome_coding`` (stage 4, R-4) with the modules it replaces.
 
-Each comparison runs the old computation (or reads its stored output, where rerunning it is
-the same code path) and the new entry point's function with ``LEGACY_*`` settings on the same
-rows, and writes one row to ``docs/dane_reorg/equiv_outcome_coding.csv``: what, n rows, max abs
-difference, pass at 1e-10 (rows present in only one table fail; NaN against NaN is equal).
+Each comparison runs the new entry point's function with ``LEGACY_*`` settings on the same rows as
+the old computation and writes one row to ``docs/dane_reorg/equiv_outcome_coding.csv``: what, n
+rows, max abs difference, pass at 1e-10 (rows present in only one table fail; NaN against NaN is
+equal). The old side is either run live in this script or read from the old code's stored outputs:
+
+  live in every run   the trial set and frame (c1 ``frame()``), M-10 steps 1 and 2 (matching)
+  stored by default   c1 tables, M-7 step 2, M-8, M-9 steps 2-3, M-10 (d)
+
+``--live DIR`` reruns the old code behind the stored outputs into ``DIR`` first and compares
+against those instead: c1 (``main``), M-7 step 2 (``rpe_coding.main``), M-8
+(``reward_history_movement.main``), M-9 step 3 (``iti_kernel_step3.main``, with its fixed-kernel
+null) and step 2's two bound variants (``iti_kernel_step2.session_job``, without step 2's
+refitted null, which the comparison does not read), M-10 (d) (``rpe_slope_timecourse.main``,
+grid rebuilt). The M-10 step-1 "reference" rows compare the old code live against its own stored
+output, so they show whether stored outputs went stale.
 
 Old -> new:
   c1 (``docs/dane_ports/c1_ne_precue_check.py``)   frame / t, slopes, identity, kernels by outcome,
@@ -21,6 +32,7 @@ Then the old-default vs new-default table of the headline numbers
 Run from ``code/dane``::
 
     python ../../docs/dane_reorg/equiv_outcome_coding.py [--only frame c1 m7 m8 m9 m10 lag defaults]
+        [--live /root/capsule/scratch/dane/reorg/equiv_outcome_live]
 """
 from __future__ import annotations
 
@@ -54,6 +66,7 @@ M10_DIR = "/root/capsule/scratch/dane/m10"
 LAG_DIR = "/root/capsule/scratch/dane/m10/step2/time_resolved"
 TOL = 1e-10
 ROWS = []
+LIVE = False      # set by --live: the stored-output directories above then point at fresh reruns
 
 
 # --------------------------------------------------------------------------------------
@@ -69,6 +82,8 @@ def _diff(a, b):
 
 def record(what, n, diff, note=""):
     ok = bool(diff <= TOL)
+    if LIVE and not what.startswith("  (reference"):
+        note = (note + " [old side rerun live]").strip()
     ROWS.append(dict(what=what, n_rows=int(n), max_abs_diff=diff, pass_1e10=ok, note=note))
     print(f"{'PASS' if ok else 'FAIL'}  {what}: n={n}, max |diff|={diff:.3g} {note}", flush=True)
 
@@ -107,6 +122,83 @@ C1_MATCH = {"ME post (M-10)": "ME post, early q5 x late q5 (M-10 step 2 'me'; c1
             "ME pre-cue": "ME pre-cue q5 (c1)", "ME pre-cue + post": "ME pre x early x late q3 (c1)"}
 C1_ME = {"me_early": "me_early_0_0.5", "me_late": "me_late_0.5_2", "me_full": "me_full_0_2",
          "me_bl_preoutcome": "me_preout"}
+
+
+# --------------------------------------------------------------------------------------
+# 0. --live: rerun the old code behind the stored outputs
+# --------------------------------------------------------------------------------------
+M9_STEP2_VARIANTS = ["raw_bottom", "cos_bottom_lick_nonout"]
+
+
+def _m9_step2_terms(out_dir, n_jobs):
+    """M-9 step 2's ``terms_sessions.csv`` for the two bound variants: ``iti_kernel_step2.main`` up to
+    its session jobs (records, side set, projections, ``session_job``), without the refitted null
+    (``n_shifts`` 0), on which step 2's main spends most of its 56 min and which no comparison reads."""
+    import multiprocessing as mp
+    from analysis import iti_kernel_prediction as ik
+    from analysis import iti_kernel_step2 as k2
+    from shared.motion_energy import me_sessions
+    from shared.selection import session_table_from_asset
+    from shared.sites import select_sites_with_me
+    os.makedirs(out_dir, exist_ok=True)
+    log = []
+    _, recs, log = ik.load(ik.DATA_DIR, ik.ME_ROOT, k2.CACHE, n_jobs, log)
+    table = session_table_from_asset(ik.DATA_DIR)
+    both = set(me_sessions(ik.ME_ROOT, "BottomCamera")) & set(me_sessions(ik.ME_ROOT, k2.SIDE))
+    _, _, side_chans = select_sites_with_me(table, both, need_me=True, regions=ik.REGIONS, log=[])
+    k2.SIDE_OK = set(side_chans)
+    k2.PROJ, _, _ = k2.projections(recs, ik.DATA_DIR, log)
+    k2.RECS = recs
+    with mp.get_context("fork").Pool(n_jobs) as pool:
+        res = pool.map(k2.session_job, [(i, M9_STEP2_VARIANTS, 0) for i in range(len(recs))], chunksize=1)
+    pd.DataFrame([r for x in res for r in x["terms"]]).to_csv(f"{out_dir}/terms_sessions.csv", index=False)
+
+
+def run_old_live(live, n_jobs=4, which=("c1", "m7", "m8", "m9", "lag")):
+    """Rerun the old code into ``live`` and point the stored-output directories at it."""
+    global C1_DIR, M7_DIR, M8_DIR, M9_DIR, LAG_DIR, LIVE
+    LIVE = True
+    os.makedirs(live, exist_ok=True)
+    times = {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if "c1" in which:
+            t0 = time.time()
+            c1 = _load_c1()
+            c1.OUT = C1_DIR = os.path.join(live, "c1")
+            c1.main()
+            times["c1"] = time.time() - t0
+        if "m7" in which:
+            from analysis import rpe_coding as rc
+            t0 = time.time()
+            rc.main(oc.DATA_DIR, oc.ME_ROOT, out_dir=os.path.join(live, "m7"), fig_name="rpe_coding_step2",
+                    n_jobs=n_jobs, verbose=False)
+            M7_DIR = os.path.join(live, "m7", "rpe_coding_step2")
+            times["m7"] = time.time() - t0
+        if "m8" in which:
+            from analysis import reward_history_movement as m8
+            t0 = time.time()
+            m8.main(oc.DATA_DIR, oc.ME_ROOT, s4.TABLE_DIR, out_dir=live, n_jobs=n_jobs)
+            M8_DIR = os.path.join(live, "m8")
+            times["m8"] = time.time() - t0
+        if "m9" in which:
+            from analysis import iti_kernel_step3 as k3
+            t0 = time.time()
+            M9_DIR = os.path.join(live, "m9")
+            k3.main(out_dir=os.path.join(M9_DIR, "step3"), n_jobs=n_jobs)
+            _m9_step2_terms(os.path.join(M9_DIR, "step2"), n_jobs)
+            times["m9"] = time.time() - t0
+        if "lag" in which:
+            from analysis import rpe_slope_timecourse as rst
+            t0 = time.time()
+            LAG_DIR = os.path.join(live, "lag")
+            os.makedirs(LAG_DIR, exist_ok=True)
+            rst.main(out_dir=LAG_DIR)
+            times["lag"] = time.time() - t0
+    for k, v in times.items():
+        print(f"old code {k} rerun live: {v:.0f} s", flush=True)
+    pd.DataFrame([dict(old=k, seconds=round(v)) for k, v in times.items()]).to_csv(
+        os.path.join(live, "rerun_times.csv"), index=False)
 
 
 # --------------------------------------------------------------------------------------
@@ -377,17 +469,25 @@ def section_m9(n_jobs=4):
         old = old[(old["variant"] == name) & old["kind"].isin(["pred", "resid"])].rename(
             columns={"session": "ses_idx", "channel": "signal"})
         new = kf[kf["variant"] == v].copy()
+        n0 = len(old)
+        dropped = old[~old["ses_idx"].isin(set(new["ses_idx"]))]
         old = old[old["ses_idx"].isin(set(new["ses_idx"]))]
         compare_frames(f"kernel_fits ({v}, change, LEGACY_M9) vs M-9 {step} terms_sessions.csv ({name}; pred, resid)",
                        old, new, ["ses_idx", "signal", "window", "kind"], oc.TERMS,
-                       note=f"{len(recs)} records; rows = rpe_coding.site_trials of every record channel")
+                       note=f"{len(recs)} records; rows = rpe_coding.site_trials of every record channel; "
+                            f"old rows of sessions without a new fit dropped before the compare: "
+                            f"{len(dropped)} of {n0} ({dropped['ses_idx'].nunique()} sessions)")
     ns = oc.null_summary(sv["null"], d, kf, s)
     old = pd.read_csv(f"{M9_DIR}/step3/null_fixed_summary.csv")
     old = old[old["variant"] == "cos_bottom_lick_iti"]
+    n0 = len(ns)
+    extra_w = sorted(set(ns["window"]) - set(old["window"]))
     ns = ns[ns["window"].isin(set(old["window"]))]
     compare_frames("null_summary (fixed-kernel shifted null, default kernel) vs M-9 step3 null_fixed_summary.csv",
                    old, ns, ["region", "term", "window"],
-                   ["n_mice", "obs_change", "null_p2_5", "null_p97_5", "p_two_sided", "mice_above_null95", "n_shifts"])
+                   ["n_mice", "obs_change", "null_p2_5", "null_p97_5", "p_two_sided", "mice_above_null95", "n_shifts"],
+                   note=f"new rows of windows the old table does not have dropped before the compare: "
+                        f"{n0 - len(ns)} of {n0} ({', '.join(extra_w) or 'none'})")
 
 
 # --------------------------------------------------------------------------------------
@@ -444,10 +544,15 @@ def section_m10(inp):
     bm = pd.concat([mt.balance_summary(g.drop(columns="variant"))[0].assign(variant=v)
                     for v, g in bal.groupby("variant")], ignore_index=True)
     ob = pd.concat(bo, ignore_index=True)
+    n_ob, n_bm = len(ob), len(bm)
+    only_old = sorted(set(ob["measure"]) - set(bm["measure"]))
+    only_new = sorted(set(bm["measure"]) - set(ob["measure"]))
     ob = ob[ob["measure"].isin(set(bm["measure"]))]
     bm = bm[bm["measure"].isin(set(ob["measure"]))]
     compare_frames("matching balance (mouse means) vs lick_matched_outcome_step2.balance (run live)", ob, bm,
-                   ["variant", "rewarded", "measure", "subject"], ["before", "after"])
+                   ["variant", "rewarded", "measure", "subject"], ["before", "after"],
+                   note=f"measures in one table only dropped before the compare: old {n_ob - len(ob)} rows "
+                        f"({', '.join(only_old) or 'none'}), new {n_bm - len(bm)} rows ({', '.join(only_new) or 'none'})")
     compare_frames("matching survival vs lick_matched_outcome.survival (step 2 variants, run live)",
                    pd.concat(svo, ignore_index=True), mres["survival"],
                    ["variant", "rewarded", "subject", "rpe_bin"], ["before", "matched", "matched_cell_ok"])
@@ -549,9 +654,12 @@ def main():
     allsec = ["frame", "c1", "m7", "m8", "m9", "m10", "lag", "defaults"]
     ap.add_argument("--only", nargs="*", default=allsec)
     ap.add_argument("--n-jobs", type=int, default=4)
+    ap.add_argument("--live", default=None, help="rerun the old code behind the stored outputs into this folder")
     a = ap.parse_args()
     t_all = time.time()
     inp = None
+    if a.live:
+        run_old_live(a.live, a.n_jobs, [k for k in ("c1", "m7", "m8", "m9", "lag") if k in a.only])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         warnings.filterwarnings("ignore", message="An input array is constant")
