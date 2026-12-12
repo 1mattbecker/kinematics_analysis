@@ -286,15 +286,24 @@ p values in `lag_summary.csv` are uncorrected (the cluster test is the corrected
 
 ## Equivalence and old vs new defaults
 
-`docs/dane_reorg/equiv_outcome_coding.py` reruns the old code (c1, M-7, M-8, M-9, M-10 steps 1–2 and (d))
-and compares with the entry point under `LEGACY_*` settings; `docs/dane_reorg/equiv_outcome_coding.csv`.
-28 of 30 comparisons pass at 1e-10 (largest difference 6.7e-14, the identity check; all others ≤ 1.3e-14).
-They cover the trial set and long frame, c1 (fits, identity, history kernels, matching, raw terciles),
-M-7 and M-8 fits, M-9's three kernels and its shifted null, M-10 step 2 and step 1 matching (run live), and
-M-10 (d) lag slopes, clusters and session grid. The 2 failures are reference rows, old code against old
-code: the stored M-10 step-1 `fine_sessions.csv` / `coarse_sessions.csv` were written before the S-4 v2
-trial table (35 rows only in the live run; max 0.73), so the old code was rerun live and compared with that.
-The stored M-10 step-2 outputs are stale for the same reason. Run time of the script: 30 min (4 workers).
+`docs/dane_reorg/equiv_outcome_coding.py` compares the entry point under `LEGACY_*` settings with the old
+code; results in `docs/dane_reorg/equiv_outcome_coding.csv`. The trial set, long frame and M-10 steps 1–2
+always run the old code live. c1, M-7 step 2, M-8, M-9 and M-10 (d) are compared with stored outputs by
+default; with `--live DIR` the script reruns them first and compares with the fresh outputs. The table in the
+repo is from a `--live` run (old side: c1 74 s, M-7 124 s, M-8 161 s, M-9 1047 s, M-10 (d) 268 s; whole
+script 2756 s, 46 min, 4 workers). For M-9 the live run is step 3's `main` plus step 2's two kernels the
+comparison reads (`raw_bottom`, `cos_bottom_lick_nonout`) with no shifted null: step 2's full `main` took
+3344 s with 14 workers, mostly a refitted null that no comparison reads.
+
+28 of 28 comparisons pass at 1e-10 (largest difference 6.7e-14, the identity check; all others ≤ 1.3e-14),
+plus 2 reference rows where the stored M-10 step-1 outputs are stale. The comparisons cover the trial set
+and long frame, c1 (fits, identity, history kernels, matching, raw terciles), M-7 and M-8 fits, M-9's three
+kernels and its shifted null, M-10 step 2 and step 1 matching, and M-10 (d) lag slopes, clusters and session
+grid. The reference rows compare the old code with itself: the stored `fine_sessions.csv` /
+`coarse_sessions.csv` were written before the S-4 v2 trial table (35 rows only in the live run; max 0.73).
+The CSV notes count the rows each filter drops before a compare: M-9 drops 0 of 4344 old rows (0 sessions)
+in each of the three kernels and 0 of 36 null-summary rows; the M-10 step 2 balance drops one measure that
+exists in one table only (old 120 rows `bout_licks`, new 120 rows `licks_full_0_2`).
 
 Old default (c1/M-7: `rt+trial_frac`, change, ME change as one covariate) vs new (`trial_frac`, all
 conventions, ME post + pre); full table `docs/dane_reorg/equiv_outcome_coding_defaults.csv`:
