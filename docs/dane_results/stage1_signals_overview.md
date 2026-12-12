@@ -40,7 +40,7 @@ are Wilcoxon signed-rank over animals.
 | ME vs Q_chosen, side: the same | 225 (-6) | | 14 | 103,206 |
 | cue zoom (500 Hz ME): sessions / kept / no response / responded but not kept (dropped) | 258 | 36 | 15 | 115,123 / 8,328 / 1,988 |
 | cue zoom, NE / DA sessions | 106 / 258 | 10 / 24 | 9 / 15 | kept 47,887 / 115,123 |
-| Rachel check: 3-channel asset, pair rule | 36 | | 3 | 15,624 responded, no extra water |
+| Rachel check: 3-channel asset, pair rule | 36 | | 3 | 15,764 responded (trace-by-trace comparison); 15,624 without the 140 extra-water trials (by-outcome traces) |
 
 Full tables: `counts.csv` and `supp/counts.csv`.
 
@@ -154,7 +154,7 @@ the 12-23 bottom camera is excluded by the video screen). So ME and licks share 
 **Timing limits, stated once (`supp/fig_filter_timing.png`, simulated).** The photometry is sampled at 20 Hz and
 filtered at 3 Hz forwards and backwards. For a step that filter moves the 10% point 75 ms earlier; for rises and
 transients like an indicator's, 31–75 ms earlier. It moves the 50% point by −15 to +12 ms. It moves the peak of a
-transient 21–42 ms later. So: **onsets cannot be read; half-rise times hold to about 10 ms; peaks come about 30 ms
+transient 21–42 ms later. So: **onsets cannot be read; half-rise times hold to within 15 ms; peaks come about 30 ms
 late; and the samples are 50 ms apart.** (The go cue falls at a random phase of the 20 Hz clock: first sample after
 the cue at 12 / 25 / 38 ms, quartiles; so averages over trials resolve finer than 50 ms.)
 
@@ -163,7 +163,7 @@ post/pre median 2.3, > 1.5 on 72%; no response: 2.0, 64%). The ME onset (median 
 The step is smaller when the mouse was already moving (within-session Spearman of pre-cue ME with the step −0.48).
 
 - NE: responded and no-response trials share the same rise to ~0.12 s, then split (kept peak ~1.35 z at 0.35 s; no
-  response ~0.9 z at 0.17 s). Fast and slow RT give the same NE trace (half-max difference −10 ms, p = 0.06, 9 mice).
+  response ~0.9 z at 0.17 s in the mouse-mean trace; the median over mice of each mouse's own peak is 1.02 z). Fast and slow RT give the same NE trace (half-max difference −10 ms, p = 0.06, 9 mice).
 - DA: smaller from the start without a response (1.07 vs ~1.9 z, 0–0.3 s); the same in every ME-step tercile.
 - Half-max of the mouse-mean trace (median over mice), kept: ME 16 ms, whisker pad 22 ms, NE 65 ms, DA 85 ms.
 - Trial by trial (0–0.3 s, Spearman within session, mean over 9 mice): NE vs the step +0.11 (p = 0.04), vs pre-cue ME
@@ -172,9 +172,11 @@ The step is smaller when the mouse was already moving (within-session Spearman o
 - NE without a visible step (ratio <= 1.1): kept 0.64 z (6,129 trials, p = 0.004), no response 0.29 z (679 trials,
   p = 0.02), against ~1.0 z with a step.
 
-Description: the cue moves the mouse within ~15 ms and raises NE and DA; the trial-to-trial NE–step link is carried by
-movement before the cue, not by the size of the evoked movement. NE does not follow the ME onset's timing
-(half-max difference 0 ms between early- and late-onset terciles, p = 0.63).
+Description: the cue moves the mouse within ~15 ms and raises NE and DA; the trial-to-trial NE–step link is consistent with
+movement before the cue, not the size of the evoked movement, carrying it: the step and pre-cue ME are
+anti-correlated (rho −0.48), so the two cannot be separated cleanly, and among trials still before the cue the step
+link is +0.04 (p = 0.10, 9 mice), which is weak evidence and not absence. No difference in NE timing was detected
+between early- and late-onset terciles of ME (half-max difference 0 ms, p = 0.63, 9 mice, 50 ms samples).
 
 What else could explain it: a cue response and a startle response are almost the same event here, so the latency
 split has little leverage; whole-frame "no step" can hide a small movement; the NE–baseline coupling can run either way
@@ -185,8 +187,9 @@ split has little leverage; whole-frame "no step" can hide a small movement; the 
 On the 3-channel asset (the one `fip_15` ran on; pair rule, 36 sessions, 3 mice), the outcome-aligned `data_z_norm`
 traces from our vectorised event-triggered response equal Rachel's
 `aind_dynamic_foraging_data_utils.alignment.event_triggered_response(..., censor=True)` on every trial and lag:
-72 session x signal, 2,549,696 values, largest difference 0.0, NaN in the same places. The by-outcome mouse traces
-from these are in the figure.
+72 session x signal, 15,764 responded trials per signal (extra-water trials included), 2,549,696 values, largest
+difference 0.0, NaN in the same places. The by-outcome mouse traces
+from these are in the figure; those leave out the 140 extra-water trials (15,624 trials).
 
 ## Equivalence with the old modules
 
@@ -224,7 +227,7 @@ traces have no default change and are identical. Mean over mice (p, mice):
 
 | Number | Old default | New default | Why it changes |
 |---|---|---|---|
-| DA go cue, rewarded, 0–2 s | 1.41 (p = 1e-4, 15) | 1.26 (1e-4, 15) | display unsubtracted (old: minus `baseline_precue`) |
+| DA go cue, rewarded, 0–2 s | 1.41 (p = 6e-5, 15) | 1.26 (6e-5, 15) | display unsubtracted (old: minus `baseline_precue`) |
 | DA go cue, unrewarded, 0–2 s | 0.25 (p = 3e-4, 15) | 0.03 (0.45, 15) | same |
 | DA outcome, rewarded − unrewarded | 1.21 (15) | 1.28 (15) | same |
 | NE go cue, rewarded, 0–2 s | 0.88 (p = 0.002, 10) | 0.72 (0.004, 9) | baseline; and the site rule now counts only sessions with ME (815334 out) |
@@ -282,8 +285,12 @@ cancel over 0–2 s.
   - M-2: the baseline of an instructed lick bout (−1 to −0.2 s from the bout) contains the go cue whenever the bout starts
     0.2–1 s after it (38% of kept trials), so
     those responses are measured against a window that already holds the start of the cue response.
-  - M-2: instructed bouts are split by `earned_reward` and auto-water trials are not excluded (an auto-water trial without an
-    earned reward counts as "unrewarded"); the S-4 `kept` flag excludes them elsewhere.
+  - M-2: instructed bouts are split by `earned_reward` and auto-water trials are not excluded: 1,077 of 122,650
+    instructed bouts (0.9%) are on auto-water trials, 601 counted "rewarded" (`earned_reward` true) and 476 "unrewarded";
+    the S-4 `kept` flag excludes them elsewhere. Sized by the independent check (`docs/dane_reorg/check_stage1.md` §7):
+    removing them moves the instructed means by at most 0.04 z, and taking the baseline before the go cue raises them
+    by 0.05–0.07 z (DA 2.09 → 2.16 rewarded, 0.41 → 0.46 unrewarded; NE 1.11 → 1.18, 0.77 → 0.84); no sign, p or
+    mouse count changes.
   - fip_15 port: the per-trial peak rule uses the raw value where its text says baseline-subtracted (not used here).
   - M-1: the two side-camera clock outliers (816212_2025-12-23 and 12-24, −0.21 s) stay in; the bottom camera of
     12-23 is already excluded by the video screen.
