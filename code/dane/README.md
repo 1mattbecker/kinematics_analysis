@@ -67,10 +67,14 @@ Agreed with Matt 2026-12-10. Science and stage order: `docs/dane_consolidation.m
 | ME as a trial covariate | two terms: post-outcome level and pre-cue level | — | window minus pre-cue as one term (legacy) |
 | Display for Q, RPE, history | slope over time on the unsubtracted signal, before the cue through the outcome | — | — |
 | ME trace | bottom camera, whole frame, floor ÷ SD | — | side camera, one check per stage |
-| Licks | lick rate (continuous); lick count in the window (trial); 40 ms refractory | — | bout length |
+| Licks | lick rate (continuous); lick count in the window (trial); 40 ms refractory (stage 2 does not apply it; stated there) | — | bout length |
+| ME onsets | upward crossing of z 2.5 on the z-scored 100 Hz bottom-camera ME, ≥ 30 ms above, at most one per 0.5 s (`ME_ONSET_KW`, `shared/motion_energy.py`) | — | — |
 | Expectation | RPE from the behaviour model, within outcome | — | lagged rewards |
 | Selection | site rule for one signal; pair rule for coupling; methods compared on identical rows | — | — |
 | Aggregation | session → site → mouse; Wilcoxon over mice; mice positive reported | — | hierarchical bootstrap |
+
+Colours come from `shared/style.py`: DA blue, NE vermillion, ME dark grey. This is the reverse of the kinematics repo's
+FIP notebooks (DA vermillion, NE blue).
 
 ### Equivalence and retirement
 

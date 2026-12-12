@@ -39,6 +39,28 @@ mice. Means ± SEM are over mice; p from a Wilcoxon test over mice (with 9–10 
 Sections are marked **primary** (the question), **sensitivity** (does a choice change the answer) or **supporting**
 (nulls and the details behind a primary number).
 
+Two periods are used in sections 5 and 8. The **task period** runs from the go cue to the outcome + 3 s; the
+**outcome period** from the outcome to + 2 s. They are not the response windows of stages 4 and 5 (0–2 s after the
+choice and its parts). **ME onsets** follow stage 1's rule (z > 2.5 on the z-scored 100 Hz ME, ≥ 30 ms above,
+0.5 s refractory).
+
+## Answer in brief
+
+1. **NE is mostly movement.** Cross-validated R²: ME alone 0.40; ME added last 0.24; task events or licks added
+   last < 0.01 each (9/9 mice, 111 fits) (section 2).
+2. **DA is mostly task.** Events alone 0.40; events added last 0.11, licks 0.044, ME 0.015 (15/15 mice, 392 fits)
+   (section 2).
+3. **The DA–NE covariance (0.207, 106 sessions, 10 mice) cannot be assigned to task or to movement**: whichever
+   enters first takes almost all of it (task events 0.185, ME 0.183; in-sample). After the task model the residual r
+   is 0.008 (not detected, n = 10); over 2–10 min the task residuals are anti-correlated (−0.085, 9/10 mice
+   negative) (sections 3 and 4).
+4. **A movement kernel learned between trials predicts NE in the task period with no offset** (+0.04 to +0.08,
+   n.s.); **DA sits 0.3–0.5 z above that prediction in every mouse** (15/15), with every fit set. How well the kernel
+   predicts (transfer R²) depends on the fit set (section 5).
+
+What else could explain it: a common driver of the signals and of movement (arousal) looks the same as movement;
+a fibre motion artefact that follows body movement would too (no isosbestic channel here).
+
 ## Inputs and n at every filter
 
 Data: `DANE_bilateral` (fiber photometry) and `fip_motion_energy_aligned` (ME). Trial table version 2.
@@ -72,7 +94,7 @@ Data: `DANE_bilateral` (fiber photometry) and `fip_motion_energy_aligned` (ME). 
 (251 sessions); see "Choices I made". The fit-set comparison (section 5) fits the default and the lead-limited variant
 on each of 4 fit sets: 557 fits each, no fit lost.
 
-**ME onsets (section 8):** 72,379 onsets; 25,046 in the between-trial span, of which 9,737 without a lick or go cue
+**ME onsets (section 8; rule above):** 72,379 onsets; 25,046 in the between-trial span, of which 9,737 without a lick or go cue
 within −1 to +2 s; 43,848 in the task period, of which 4,005 without a lick within −1 to +2 s.
 
 medNAcc (2 mice) is in every table but not discussed. No session was lost after selection.
@@ -80,8 +102,10 @@ medNAcc (2 mice) is in every table but not discussed. No session was lost after 
 **Missing samples.** The 258 sessions hold 22,712,175 samples at 20 Hz (315 h). In the old code (M-3, M-6, M-9) and
 here:
 
-- an **empty ME bin** inside the recording takes the session's mean ME on the `floor_sd` scale. There are 2,990 such
-  bins (0.013 % of samples), all in one session (`818580_2025-11-17`); 3,070 samples have a lag that touches one;
+- an **empty ME bin** on the photometry grid takes the session's mean ME on the `floor_sd` scale. There are 2,990
+  such bins (0.013 % of samples), all at the start of one session (`818580_2025-11-17`, whose ME trace starts
+  149.5 s after the photometry grid); no session has an empty bin between its first and last ME sample. 3,070
+  samples have a lag that touches one. Stage 2 crops these bins instead (its section "Inputs");
 - the **lag edges**: the first 4 s and last 1 s of each session have lags that fall off the grid. Those lag columns are
   set to 0 (= the ME floor, not the mean), and the samples are still fitted and scored. That is 100 samples per
   session, 25,800 in all (0.11 %);
@@ -91,6 +115,8 @@ So missing data cannot move any number here by more than a fraction of a percent
 `missing_samples.csv`.
 
 ## 1. Raw: one session, three blocks (primary)
+
+![example](figures/stage3/example.png)
 
 `example.png`: 30 s of `818586_2026-01-29`, PL (NE). Top: ME. Middle: NE (black) and the full model's prediction
 (orange). Bottom: the prediction split into its three blocks.
@@ -105,6 +131,8 @@ So missing data cannot move any number here by more than a fraction of a percent
 not a typical one in every respect.
 
 ## 2. Variance by block (primary)
+
+![variance](figures/stage3/variance.png)
 
 `variance.png`; `variance_summary.csv`. Cross-validated R², mean ± SEM over mice:
 
@@ -135,6 +163,8 @@ movement it misses but which goes with the task would be credited to the events.
 (light or tissue movement that tracks body movement) would also be credited to ME, for NE (0.40) and DA (0.14)
 alike. These tables have no isosbestic or control channel, so this cannot be tested here.
 
+![kernels](figures/stage3/kernels.png)
+
 **Kernels** (`kernels.png`, mouse means of the full model): NE rises right after the go cue (peak 0.42 z at 0.15 s) and after
 the rewarded outcome (0.37 z at 0.5 s); its ME kernel peaks at +0.1 s and is near 0 before the movement; its lick kernel is
 negative from 0 to +1.5 s. DA has large go-cue (2.1 z at 0.2 s) and rewarded-outcome (1.6 z at 0.4 s) responses, a dip
@@ -145,8 +175,11 @@ The negative NE lick kernel may correct the ME kernel's gain during licking rath
 
 ## 3. DA–NE covariance: task and movement in both orders (primary)
 
+![covariance](figures/stage3/covariance.png)
+
 `covariance.png`; `covariance_summary.csv`. 106 sessions, 10 mice. DA and NE are z-scored, so their covariance over
-the session is their zero-lag r (0.207 ± 0.034, 10/10). The covariance of the two predicted traces ("fitted
+the session is their zero-lag r (0.207 ± 0.034, 10/10). This is the value on the 106 pair sessions with usable ME;
+stage 2 gives 0.209 on all 127 pair sessions. The covariance of the two predicted traces ("fitted
 covariance") is what a block can account for. The covariance terms here, the residual r and the band r of
 section 4 come from **in-sample** fits (one fit to the whole session); only the R² of section 2 is
 cross-validated. With about 500 columns for about 90,000 samples per session the overfit is small, and the
@@ -172,11 +205,17 @@ ME +0.003 (6/10, p 0.63).
   licks and ME are in. Either way, task plus movement together share 0.186 (90 %) of the covariance, leaving 0.022.
 - ME's share is real: ME first is 0.183 against 0.0003 for shifted ME (10/10, every one of the 106 sessions beyond
   all 10 shifts).
+- Where ME's share sits: stage 2 (section 3) finds DA unrelated to NE and to ME outside lick bouts (r 0.03 each).
+  So the covariance ME shares with DA and NE comes from time inside lick bouts, where task events, licks and
+  movement all coincide.
 
 *Else:* "shares variance with" is all a regression can show. A common driver of both signals that also drives
 movement (arousal, a motor command) would look the same as movement causing both.
 
 ## 4. Residual r and its timescales (primary)
+
+![residual r](figures/stage3/residual_r.png)
+![timescales](figures/stage3/timescales.png)
 
 `residual_r.png`, `timescales.png`; `covariance_summary.csv`, `bands.csv`, `xcorr.csv`.
 
@@ -192,7 +231,7 @@ DA–NE r after removing each model's prediction from both signals (10 mice; in-
 | task + ME | **0.042 ± 0.014** | 9/10 | 0.004 |
 
 - **Removing the task alone leaves a DA–NE correlation indistinguishable from zero** (0.008 ± 0.022, 6/10,
-  p 0.92; a null at 10 mice). Removing ME alone leaves 0.039.
+  p 0.92: not detected, n = 10; a small correlation cannot be excluded). Removing ME alone leaves 0.039.
 - **Removing ME as well raises the residual r** to 0.042 (Δr +0.035 ± 0.011, 9/10, p 0.010). The rise splits into
   a covariance part (the numerator: ME's predicted parts covary negatively once the task is in, §3) and a part from
   the smaller residual SDs (the denominator). In the mouse means these are 0.025 and 0.010 (72 % and 28 % of the
@@ -212,8 +251,17 @@ By timescale (band-pass, r against 200 shifts of NE, mean over 10 mice):
 
 - Raw DA and NE go together at every timescale from 0.5 s to 2 min, not over minutes.
 - After the task model, the slow (2–10 min) residuals are **anti-correlated** in 9/10 mice (−0.085): over minutes,
-  when NE drifts up DA drifts down. This is a negative result for a shared slow state, kept.
+  when NE drifts up DA drifts down. So no shared slow state is seen; the slow residuals move in opposite directions.
 - After task + ME, a small positive residual coupling appears at 0.5–30 s (0.03–0.07).
+
+**Why stage 5 finds r ≈ 0.1 beyond task and movement.** The two numbers measure different things. The residual r
+here is the zero-lag correlation of the continuous 20 Hz samples after the model is removed, over the whole session.
+Most of those samples lie outside outcome windows, so it is dominated by moment-to-moment variance between trials,
+and it has a negative slow part. Stage 5 correlates one number per trial, the response size in a window after the
+choice, across trials within one outcome. The task model here gives every outcome of a kind the same kernel, so
+trial-to-trial differences in response size stay in the residual, but they are a small share of its variance. A
+residual r of about 0 over the session and r ≈ 0.1 between response sizes are therefore compatible (stage 5,
+"Which coupling this stage is about").
 
 Cross-correlation of the residuals (+ lag = NE later): the task residuals peak at −0.65 s on the mean curve (value
 0.025; per-mouse peaks from −0.65 to +0.2 s, 8/10 negative), so what is left after the task has NE slightly before DA.
@@ -226,6 +274,10 @@ tracks body movement would load on ME in both fibres at once and add to the raw 
 remove an artefact, not shared movement. Without an isosbestic channel these tables cannot tell the two apart.
 
 ## 5. Between-trial movement kernel: can movement learned outside the task predict the task period? (primary)
+
+![between-trial kernel](figures/stage3/between_trial_kernel.png)
+![kernel R2](figures/stage3/kernel_r2.png)
+![kernel fit sets](figures/stage3/kernel_fit_sets.png)
 
 `between_trial_kernel.png`, `kernel_r2.png`, `kernel_fit_sets.png`; `kernel_summary.csv`, `kernel_shapes.csv`,
 `kernel_fit_sets.csv`, `sensitivity.csv`.
@@ -281,7 +333,7 @@ The two checks (mouse means; `kernel_fit_sets.csv`):
 
 The check cannot separate two readings of the fall:
 1. **Leakage of trial-adjacent movement.** In the default set the first seconds after the outcome + 3 s still carry
-   the tail of the outcome response and the movement that followed the outcome (licks, face movement). A kernel fit
+   the late part of the outcome response and the movement that followed the outcome (licks, face movement). A kernel fit
    there can learn "signal follows outcome-period movement" and then transfer partly because it learned part of
    the outcome response.
 2. **The clean set holds different time.** It is far from trials and has a third of the data. Its ME is barely
@@ -360,14 +412,17 @@ NE's lead-weight is near zero in every set.
   (a) a slow state (arousal, engagement, expectation of the cue) that raises DA and the chance of licking together;
   (b) lick-bout autocorrelation: a lick at t + 1 s in a bout is predicted by licks at t, and DA responds to those,
   so a lead weight can stand for the response to the previous licks (the 0.1 s smoothing of the rate does not
-  remove this); (c) motor preparation; (d) anticipation of reward from the spout. These tables cannot tell them
-  apart.
+  remove this); (c) motor preparation; (d) anticipation of reward from the spout; (e) recency of reward: DA stays
+  high for seconds after a reward (stage 6's outcome tail), and licks between trials often come in that time, while
+  DA is still high from the last reward (stage 6, section 7: licks as events halve DA's 5–10 s reward kernel). These tables cannot tell them apart.
 
 *Else:* the DA lick kernel also has a second rise at +2.5 to +3.3 s (0.002 z per lick/s, default and clean set, NE
 none; from the check's `check_s3_edge_bump.py`). It is not the 3 s gap of the default fit set either; it may be the
 slow end of the lick-bout response.
 
 ## 7. Other sensitivity checks
+
+![sensitivity](figures/stage3/sensitivity.png)
 
 `sensitivity.png`; `sensitivity.csv`.
 
@@ -390,7 +445,9 @@ slow end of the lick-bout response.
 
 ## 8. Supporting findings
 
-`supporting.png`, `iti_onsets.png`, `effectors.png`.
+![supporting](figures/stage3/supporting.png)
+![ITI onsets](figures/stage3/iti_onsets.png)
+![effectors](figures/stage3/effectors.png)
 
 **ME against shifted ME** (10 circular shifts ≥ 60 s): ME added last is 0.241 (NE) and 0.0145 (DA) against a null of
 −0.0015 and −0.0010; above null in 9/9 and 15/15 mice.

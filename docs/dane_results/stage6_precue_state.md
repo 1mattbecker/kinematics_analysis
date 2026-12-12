@@ -16,6 +16,25 @@ DA, NE and movement level in the last second before the cue is set by what happe
 what clock (seconds or trials)? And: stage 4 found that the pre-cue level depends on the current trial's
 expected value (a negative pre-cue RPE slope). Is that the outcome history in seconds?
 
+## Answer in brief
+
+1. **DA's pre-cue level carries the tail of earlier rewards, in seconds.** A reward adds +0.43 z at 5 s, decaying
+   with τ ≈ 6.6 s plus a slower part (+0.04 at 36 s); consecutive rewards add up (held-out R² 0.16; 15 mice, 296
+   sessions). NE has no reliable tail (held-out R² 0.010, 10 mice); ME has a short one (+0.27 at 5 s, τ ≈ 4.0 s)
+   (sections 2 and 3).
+2. **Stage 4's negative pre-cue RPE slope is mostly this tail.** The held-out tail takes DA's unrewarded slope from
+   −0.52 to −0.08 (3/15 mice positive) and ME's from −0.21 to −0.04 (110,461 trials, 251 sessions). The test
+   separates recency of reward in seconds from trial-indexed history, not reward history from value: the tail and
+   RPE overlap (R² 0.48 for DA) (section 5).
+3. **Subtracting the pre-cue level adds a positive RPE slope.** About a quarter of DA's unrewarded change slope
+   (+0.28) comes from the baseline (+0.20 with the tails removed); DA's post level minus its tail has a positive
+   slope (+0.17, 13/15) where the raw post level has a negative one (−0.25) (section 5).
+4. **DA's pre-cue level predicts the next RT** (r −0.126, 0/15 mice positive); the tail alone takes it to −0.042
+   (2/15 positive), and tail + response size + reward two back to −0.008 (n.s.) (section 4).
+
+What else could explain it: a slow drift in DA that follows reward rate over minutes acts like the tail's slow part;
+part of the tail is DA after licking bouts that follow rewards (licks as events halve the 5–10 s reward kernel).
+
 **Terms.**
 - *Pre-cue level*: mean z over −1–0 s before the go cue (DA = latNAcc dLight, NE = PL LC-axon Ca, both
   z-scored per session; ME = bottom-camera motion energy on the `floor_sd` scale).
@@ -24,9 +43,14 @@ expected value (a negative pre-cue RPE slope). Is that the outcome history in se
   300 s back) of a kernel of the time since each one, + a trend, within site × session. Kernels are free
   (tent basis, knots 5–300 s) or exponential. Fitted on 4/5 of the sessions, predicted on the held-out fifth
   (5-fold by session). The *held-out tail* of a trial is that prediction.
-- *Mice*: per-mouse values (session → site → mouse); tests are Wilcoxon over mice; "15/15" = mice positive.
+- *Mice*: per-mouse values (session → site → mouse); tests are Wilcoxon over mice; "15/15" = mice positive,
+  everywhere in this document (so a negative effect in every mouse reads "0/15").
+- *Licks*: the S-4 trial table's licks (version 2: 40 ms refractory filter, each trial's choice lick kept), for
+  licks as events and for licks between trials. *ME onsets* (section 7, fip_19) follow stage 1's rule (z > 2.5 on
+  the z-scored 100 Hz ME, ≥ 30 ms above, 0.5 s refractory).
 - **Filter limits.** The signals are low-passed at 3 Hz with a zero-phase filter, so a value just before the
-  cue carries ~150 ms of what follows it. The go cue comes ≥ 4.5–5 s after the previous outcome, so **no
+  cue carries part of what follows it: a brief event reaches 10 % of its peak about 140 ms early (stage 1
+  section 8). The go cue comes ≥ 4.5–5 s after the previous outcome, so **no
   kernel is estimated before a 4.5–5 s lag**: the first knot is 5 s, and nothing here says what happens in the
   first seconds after an outcome.
 
@@ -36,7 +60,7 @@ expected value (a negative pre-cue RPE slope). Is that the outcome history in se
 |---|---|---|---|
 | Sessions in DANE_bilateral | 143,839 trials | 296 | 15 |
 | with usable bottom-camera ME | | 258 | 15 |
-| sites (mouse × channel) with ≥ 5 sessions: 38 of 40 (809487 PL R, 809491 latNAcc L dropped) | | 296 | 15 |
+| sites (mouse × channel) with ≥ 5 sessions, usable ME not required: 38 of 40 (809487 PL R, 809491 latNAcc L dropped) | | 296 | 15 |
 | fip_19 inclusion: responded | 134,512 | 296 | 15 |
 | outcome usable; previous outcome usable | 133,351; 132,257 | 296 | 15 |
 | engaged; RT ≥ 30 ms (= included trials) | 132,139; 131,561 | 296 | 15 |
@@ -48,6 +72,14 @@ expected value (a negative pre-cue RPE slope). Is that the outcome history in se
 | Section 5: stage 4's trial set | 111,805 trials, 329,162 site-trial rows | 251 | 15 |
 | with a held-out tail, lags R1–R6 and elapsed time (comparisons) | 110,461 trials, 325,208 rows | 251 | 15 |
 | DA / NE / ME rows there | 165,767 / 48,980 / 110,461 | 251 / 105 / 251 | 15 / 9 / 15 |
+
+**Site rule differs from stages 1 to 4.** Sections 1–4 keep M-12's site rule: a site needs ≥ 5 sessions, but
+the sessions need not have usable ME. That gives 38 sites, NE 12 sites, 132 sessions and 10 mice (815334 PL L and R,
+6 sessions each, stay). Stages 1 to 4 count only sessions with usable ME: 36 sites, NE 10 sites, 106 sessions, 9 mice.
+Section 5 uses stage 4's trial set, so there NE is 105 sessions and 9 mice.
+
+The last-outcome tail rows are counted before binning; `fig1_raw.png` counts only trials 5–60 s after the outcome in
+mouse × bin cells of ≥ 20 trials (DA 192,534, NE 60,776, ME 110,254), so its titles are 38 to 122 lower.
 
 The 10 `poor_model_fit` sessions are kept in sections 1–4 (no model latent) and dropped in section 5 (stage
 4's rule; 7 of them are in its set). medNAcc (2 mice) is fitted and tabled but not shown. Every count:
@@ -107,8 +139,8 @@ The impulse model with free kernels.
 - **Kick scaling.** The reward kick scales with that trial's DA outcome response (baseline-subtracted
   0.33–1 s): fixed kernel + weighted kernel gains +0.026 held-out R² (14/15, p 0.0009); the same weights
   shuffled lose −0.004 (0/15).
-- **Tail parts (RT).** Fast (≤ 10 s) and slow (> 10 s) reward tails each predict log RT (both negative,
-  15/15 and 13/15) and add to each other (+0.022 and +0.032).
+- **Tail parts (RT).** Fast (≤ 10 s) and slow (> 10 s) reward tails each predict log RT (both negative;
+  0/15 and 2/15 mice positive) and add to each other (+0.022 and +0.032).
 - What else: response size and tail size could share a slow session factor; the shuffle keeps the factor
   across trials, so it does not explain the gain.
 
@@ -116,17 +148,17 @@ The impulse model with free kernels.
 
 ![RT](figures/stage6/fig4_rt.png)
 
-- DA pre-cue level × next log RT (detrended per session): r −0.126 (15/15 mice negative). The fitted tail
-  itself: −0.223 (15/15). Removing covariates step by step:
+- DA pre-cue level × next log RT (detrended per session, on the last-outcome tail rows): r −0.126 (0/15 mice
+  positive). The fitted tail itself: −0.223 (0/15). Removing covariates step by step:
 
-  | removed from the pre-cue level | r with log RT | mice negative | p |
+  | removed from the pre-cue level | r with log RT | mice positive | p |
   |---|---|---|---|
-  | nothing | −0.126 | 15/15 | 0.0001 |
-  | the exponential tail | −0.042 | 13/15 | 0.0006 |
-  | tail + response size | −0.027 | 12/15 | 0.02 |
-  | tail + response size + reward 2 trials back | −0.008 | 9/15 | 0.42 |
+  | nothing | −0.126 | 0/15 | 0.0001 |
+  | the exponential tail | −0.042 | 2/15 | 0.0006 |
+  | tail + response size | −0.027 | 3/15 | 0.02 |
+  | tail + response size + reward 2 trials back | −0.008 | 6/15 | 0.42 |
 
-  So the tail alone takes two thirds of the DA–RT relation, and a third is left (−0.042, still in 13/15 mice).
+  So the tail alone takes two thirds of the DA–RT relation, and a third is left (−0.042, negative in 13 of 15 mice).
   The rest goes only with two more covariates, one of which (the 2-back reward) is itself reward history.
   The −0.008 at 15 mice is not shown to be zero. The relation is mostly, not wholly, the tail's.
 - NE: r +0.002 (n.s.); ME: +0.03 (n.s.), +0.09 after removing ME's tail.
@@ -163,7 +195,8 @@ Rewarded trials agree (DA −0.523 → −0.097). The identity (change = Σ cova
 holds per fit to 1e-12: for DA the tail accounts for +0.44 of the 0.52.
 
 (c) **Tail removed from both levels** (pre − held-out tail at the cue; post − held-out tail at the window
-centre):
+centre). On the 110,461 trials with every covariate, like (b), not on all of stage 4's 111,805; that is why `pre`,
+`post` and `change` here differ from stage 4's section 3 by up to 0.033 (DA post −0.245 here, −0.212 there):
 
 | unrewarded RPE slope | pre | pre − tail | post (0–2 s) | post − tail | change | change − tails |
 |---|---|---|---|---|---|---|
@@ -175,7 +208,7 @@ centre):
 It does not separate reward history from value: the tail is built from reward times and Q from rewards, so a
 signal that tracks recent rewards is "explained" by the tail whether or not it codes value.
 - **DA: mostly, as recency of reward in seconds.** The held-out outcome tail takes the pre-cue RPE slope from
-  −0.52 to −0.08 (85 %; 12/15 mice still negative, p 0.001). The tail removed from the level (gain fixed at 1)
+  −0.52 to −0.08 (85 %; 3/15 mice positive, p 0.001). The tail removed from the level (gain fixed at 1)
   leaves −0.03 (unrewarded, n.s.) and −0.05 (rewarded, 2/15, p 0.003). The 85 % is the tail's gain times its
   collinearity with RPE, and that collinearity is high for DA too: on unrewarded trials, within site ×
   session, the held-out tail alone explains R² 0.48 of RPE for DA (0.27 for ME, 0.15 for NE; mouse means,
@@ -240,10 +273,12 @@ question is value coding after the outcome.
 ## 7. Supporting (tables in `precue_state/`, `precue_state/supp/`)
 
 Everything else from M-12, with its finding:
-- **fip_19 (supp).** Pre-cue DA × log RT r −0.127 (15/15 mice, 261/454 sessions coupled), unchanged without
-  ME onsets before the cue; NE +0.003 (n.s.). Reward history (τ 6 trials) → pre-cue DA a = +0.22, pre → RT b
+- **fip_19 (supp).** Pre-cue DA × log RT r −0.127 (0/15 mice positive, 261/454 sessions coupled), unchanged without
+  ME onsets before the cue; NE +0.003 (n.s.). This is fip_19's measure (rank correlation against a shift null) on
+  every included trial; section 4's −0.126 is on the last-outcome tail rows (previous trial responded), so the two
+  differ in the third decimal. Reward history (τ 6 trials) → pre-cue DA a = +0.22, pre → RT b
   = −0.06, indirect = 8 % of the total. Pre-cue ME and log time since the outcome as covariates leave DA's r
-  at −0.11 to −0.13 (15/15).
+  at −0.11 to −0.13 (0/15 positive).
 - **Elapsed time.** For the DA level, the impulse model beats elapsed-time terms by +0.084 R² (15/15) and
   elapsed time adds nothing to it after the previous outcome (−0.0005, 5/15) but +0.012 after the last lick.
   For log RT, elapsed time and the impulse model tie (+0.005, 6/15).
@@ -335,6 +370,10 @@ New in the default (no old value): ME as a signal in the impulse, streak and tai
 - **Event rule** for unresponded rewarded trials: reward time (m12_impulse's), not the go cue (the leftovers
   cache's); 86 trials; changes headlines by ≤ 1.2e-4.
 - **poor_model_fit**: kept in sections 1–4 (no model latents), dropped in section 5 (stage 4's rule).
+- **Sections 1–4 keep M-12's site rule**: ≥ 5 sessions per site without the usable-ME requirement of stages 1 to 4
+  (38 sites, NE 12 sites, 132 sessions, 10 mice, against 36, 10, 106 and 9). Alternative: stages 1 to 4's rule; it
+  would drop mouse 815334's two PL sites from the NE results and the equivalence with M-12 would no longer hold.
+  Likely small for NE, which has no reliable tail.
 - **Sections 1–4 keep M-12's trial inclusion** (fip_19's rule: responded, usable outcomes, engaged, RT ≥ 30
   ms, ≥ 50 trials per session × site), not stage 4's set. Alternative: one set throughout; the sections
   replicate M-12 exactly this way.

@@ -20,8 +20,29 @@ is movement: the mouse moves (camera motion energy, ME) and licks differently af
 - *Movement covariates*: ME post-outcome and pre-cue (two terms, new default); the legacy single term is the
   ME change; "+ licks" adds the lick counts.
 - *Signals are low-passed at 3 Hz with a zero-phase filter* (the S-4 table). Zero-phase filtering spreads a
-  response about 150 ms backwards in time, so values just before the outcome or cue carry some of what
-  happens after it (relevant to section 5).
+  response backwards in time: a brief event reaches 10 % of its peak about 140 ms early (stage 1 section 8), so
+  values just before the outcome or cue carry some of what happens after it (relevant to section 5).
+- *Licks*: lick counts come from the S-4 trial table (version 2: 40 ms refractory filter, each trial's choice lick
+  kept); the movement kernel's lick rate uses the same filter.
+
+## Answer in brief
+
+1. **NE scales with RPE on rewarded trials, beyond movement.** Without movement terms the slope is 0.291 (`post`) and
+   0.375 (`change`), 9/9 mice; with every movement method (covariates, between-trial kernel, matching) it stays at
+   0.18–0.26, 9/9 (9 mice, 105 sessions, 47,233 trials) (sections 3 and 4).
+2. **NE on unrewarded trials depends on the convention.** With movement terms `post` stays positive (0.06–0.17,
+   8–9/9 mice) and `change` is not detected (0.02–0.09, n = 9): the part that goes is the pre-cue level (section 4).
+3. **DA's sign depends on the convention.** Its pre-cue level falls with RPE (−0.51, 0/15 mice positive); its post
+   level falls less (unrewarded −0.21, 1/15), so `change` is positive (+0.30, 15/15). With stage 6's outcome tail
+   removed from the post level, the unrewarded slope is positive (+0.17, 13/15). DA's outcome response is not a
+   movement response: the between-trial kernel under-predicts it by +0.44 z (15/15) (sections 3 and 4).
+4. **The slope does not start before the outcome** for DA (not detected on RT > 0.3 s trials, n = 15) or for NE on
+   rewarded trials (+0.39 on all trials, +0.01 on RT > 0.3 s). ME's partly does. ME's post-outcome slope is not
+   detected (n = 15); with the tail removed it is +0.16 (stage 6) (sections 2 and 5).
+
+Trial set: 111,805 trials, 251 sessions, 15 mice. What else could explain it: ME is one number for the face and
+body, so tongue and whisker movement can remain in every "beyond movement" result; RT > 0.3 s trials are a selected
+14 %.
 
 ## Data and n at every filter
 
@@ -47,6 +68,8 @@ Counts per step: `counts.csv`, `selection_log.csv`.
 
 ## 1. Raw: high minus low RPE tercile (`fig1_raw.png`)
 
+![raw](figures/stage4/fig1_raw.png)
+
 Before any model: per mouse, the mean response in the top minus the bottom within-outcome RPE tercile.
 - NE post-outcome: +0.19 rewarded, +0.10 unrewarded (9/9 mice both). NE pre-cue: −0.03 rewarded,
   −0.04 unrewarded; a difference is not detected (p .25, .43; n = 9 mice).
@@ -56,13 +79,19 @@ Before any model: per mouse, the mean response in the top minus the bottom withi
 
 ## 2. Movement depends on the task too (`fig2_movement.png`)
 
+![movement](figures/stage4/fig2_movement.png)
+
 - ME post-outcome has no RPE slope (+0.03 rewarded, +0.02 unrewarded, n.s.); ME pre-cue does (−0.12, −0.20;
-  2/15 and 0/15 mice positive). So the ME *change* slope (+0.15, +0.22) comes from the pre-cue level.
+  2/15 and 0/15 mice positive). So the ME *change* slope (+0.15, +0.22) comes from the pre-cue level. With the
+  held-out outcome tail removed from both levels (stage 6, section 5(c)), ME's post slope is +0.16 unrewarded
+  (13/15) and +0.19 rewarded (13/15): the raw post level hides an RPE slope under the tail of earlier rewards.
 - Licks 0–2 s fall with RPE: −1.57 rewarded (0/15 mice positive), −0.79 unrewarded (1/15).
 - log RT rises with RPE: +0.12 rewarded, +0.08 unrewarded.
 - What else: ME pre-cue and RPE both follow recent reward rate (engagement), not one the other.
 
 ## 3. Neural RPE slopes without movement terms (`fig3_neural.png`)
+
+![neural](figures/stage4/fig3_neural.png)
 
 Full window, nuisance `trial_frac`:
 
@@ -79,11 +108,19 @@ Full window, nuisance `trial_frac`:
   The pre-cue slope is negative but not significant, so `change` is larger than `post`.
 - **DA depends on the convention.** DA's pre-cue level falls with RPE (−0.51, 15/15 mice negative). The
   post-outcome level also falls with RPE, less, so `change` is positive for unrewarded trials (+0.30, 15/15)
-  and zero for rewarded; `post` is negative for both. "DA codes RPE positively" is only true of the change
-  from pre-cue, i.e. of a pre-cue level that sits lower before high-RPE outcomes.
+  and zero for rewarded; `post` is negative for both. On these raw levels, "DA codes RPE positively" is only
+  true of the change from pre-cue, i.e. of a pre-cue level that sits lower before high-RPE outcomes.
+- **Stage 6 explains the negative `post` slope.** DA's post-outcome level carries the tail of earlier rewards,
+  which is larger when Q is high and RPE low. Once the held-out tail is removed (stage 6, section 5(c)), the
+  within-outcome RPE slope of the post level is positive on unrewarded trials (+0.172, 13/15, p 0.001) and the
+  change slope is +0.201 (13/15). On rewarded trials post − tail is −0.14 (5/15, p 0.30): not detected, n = 15.
+  Stage 6 fits on its 110,461 covariate rows, so its values differ from this table by up to 0.033.
 - What else: high RPE follows low Q; lower pre-cue DA on low-Q trials could be a value or arousal state.
 
 ## 4. With movement: covariates, kernel and matching on identical rows (`fig4_methods.png`, `fig11_matching.png`)
+
+![methods](figures/stage4/fig4_methods.png)
+![matching](figures/stage4/fig11_matching.png)
 
 Three ways to remove movement, all on the same rows:
 - **(a) Covariates** in the trial model. The change in a task coefficient when covariates are added equals
@@ -120,7 +157,10 @@ NE (full window, `trial_frac`; change / post):
   confounding).
 - Kernel transfer (does the ITI kernel predict the outcome window?): NE R² 0.33, outcome offset 0.07 (n.s.);
   DA R² 0.12, offset +0.44 (15/15): DA's outcome response is not a movement response. Lick-free bound:
-  NE offset −0.28, DA R² −0.24 (the kernel does not transfer). `kernel_transfer_summary.csv`.
+  NE offset −0.28, DA R² −0.24 (the kernel does not transfer). `kernel_transfer_summary.csv`. These are the
+  default fit set's values. Stage 3 (sections 5 and 6) shows that the transfer R² depends on the fit set (DA
+  0.12 → 0.01 with a fit set whose inputs never reach a trial) and that DA's transfer rests on lead weights; the
+  offsets hold in every fit set (DA +0.44 to +0.52, 15/15).
 - Fixed-kernel null (100 circular shifts ≥ 30 s; the change the default kernel makes to each term):
   for NE every term and window lies outside the null (p 0.0198, the smallest p 100 shifts can give). The RPE
   terms are above it (7/9 mice above their own 95th percentile, full window: RPE | rewarded +0.19, RPE |
@@ -137,6 +177,10 @@ NE (full window, `trial_frac`; change / post):
 - What else: ME is one number for the whole face/body; movements it misses (e.g. tongue, whisking) remain.
 
 ## 5. Time course: does the slope start before the outcome? (`fig5_timecourse_raw.png`, `fig5b_timecourse_subtracted.png`, `fig5c_timecourse_rt03.png`)
+
+![time course](figures/stage4/fig5_timecourse_raw.png)
+![time course, subtracted](figures/stage4/fig5b_timecourse_subtracted.png)
+![time course, RT > 0.3 s](figures/stage4/fig5c_timecourse_rt03.png)
 
 RPE slopes at each 50 ms lag from −2 to +3 s around the go cue and the outcome (first lick), on the raw level
 (post convention, not baselined); session → site → mouse curves, per-lag Wilcoxon over mice (uncorrected) and
@@ -192,8 +236,8 @@ contrast survives the one and not the other.
   On RT > 0.3 s trials DA stays at that offset between cue and outcome (cue 0–0.3 s minus pre-cue +0.09 and
   +0.06; pre-outcome minus pre-cue +0.23 and +0.44; all n.s.). The large negative cue-window slopes on all
   trials (−0.72, −0.75) are post-outcome on most trials. DA's pre-outcome change on all trials goes with RT.
-  Fast trials put the outcome, and the 3 Hz filter's ~150 ms backward spread of the outcome response, inside
-  the window, so "fast trials have an earlier DA rise" cannot be told apart from that spread at 20 Hz.
+  Fast trials put the outcome, and the 3 Hz filter's backward spread of the outcome response (a brief event
+  reaches 10 % of its peak about 140 ms early, stage 1 section 8), inside the window, so "fast trials have an earlier DA rise" cannot be told apart from that spread at 20 Hz.
 - **NE: on rewarded trials, no; it is the outcome response reaching back.** The +0.39 pre-outcome slope
   (p .004, 9/9) is +0.01 on RT > 0.3 s trials (p .13). On all trials it comes from fast trials, where the
   −0.2–0 s window overlaps the cue response and, through the zero-phase filter, the outcome response. On
@@ -211,6 +255,8 @@ contrast survives the one and not the other.
 
 ## 6. Reward history (`fig6_history.png`)
 
+![history](figures/stage4/fig6_history.png)
+
 Lags R1..R6 within outcome; `hist_sum` = R1..R6 (change convention).
 - NE `hist_sum`: −0.26 (none), −0.33 (+ licks), −0.05 (ME + licks, n.s.); legacy ME change + licks −0.07.
   By outcome with ME + licks: rewarded −0.12 (p .004), unrewarded −0.00.
@@ -221,11 +267,15 @@ Lags R1..R6 within outcome; `hist_sum` = R1..R6 (change convention).
 
 ## 7. Licks (`fig7_licks.png`)
 
+![licks](figures/stage4/fig7_licks.png)
+
 - Spearman ρ of licks 0–2 s with RPE: −0.11 rewarded, −0.18 unrewarded (1/15 mice positive each).
 - Adding licks raises the slopes: NE unrewarded change 0.217 → 0.271; DA rewarded change 0.01 → 0.22.
 - What else: lick count after reward also tracks reward volume and consumption time.
 
 ## 8. E3: cue-locked value and carry-over (`fig8_e3.png`)
+
+![E3](figures/stage4/fig8_e3.png)
 
 (i) No-response trials (7,739 with Q held; NE 3,975 rows / 9 mice, 3,696 trials; DA 11,237 rows / 15 mice;
 ME 7,598 / 15): a slope of NE cue windows against held Q_sum or Q_max is not detected (p 0.30–1.0,
@@ -237,6 +287,8 @@ Matched on cue-peak quintile: change 0.434 → 0.448, post 0.356 → 0.315 (the 
 0.13). It is not carried over. What else: the cue peak is one number; a slower cue component could remain.
 
 ## 9. Pair set vs site rule (`fig9_pair_vs_site.png`)
+
+![pair vs site](figures/stage4/fig9_pair_vs_site.png)
 
 M-8 reported NE RPE | unrewarded on the pair set (B, DA–NE pair sessions) and c1 on the site rule (A), and
 they disagreed on how much movement removes. Numbers are the drop in the slope when movement is added
@@ -254,6 +306,8 @@ they disagreed on how much movement removes. Numbers are the drop in the slope w
   one mouse and one hemisphere, so the disagreement can be which mice and sides are sampled, not the method.
 
 ## 10. Sensitivity (`fig10_sensitivity.png`)
+
+![sensitivity](figures/stage4/fig10_sensitivity.png)
 
 - Windows (Rachel 0.33–1, 0.33–1.5, data-driven A; nuisance `trial_frac`; covariate sets none, ME post +
   pre, ME post + pre + licks, ME change; conventions post, change, post_adj): NE RPE | rewarded 0.21–0.42
@@ -350,6 +404,8 @@ while Q drifts (section 7 of `docs/dane_consolidation.md`). The default score is
 which M-11 already reported. Both scores are in every table (`score_type`); `supp_decoding_pooled_r2.png` shows
 the pooled R².
 
+![pooled R2](figures/stage4/supp_decoding_pooled_r2.png)
+
 Note the gap between the two views: ME's post-outcome level has no detectable within-session ρ with RPE
 (|ρ| ≤ 0.07), yet ME alone decodes RPE within an outcome at r ≈ 0.13. The decoder uses early and late
 windows together and scores within 90-trial blocks, so it can pick up a combination of the two windows and
@@ -372,7 +428,9 @@ new 57 s. Old vs new default headline numbers: `docs/dane_reorg/equiv_outcome_co
 | NE, unrewarded | positive without movement terms | with movement: `post` positive (9/9), `change` not detected (0.02–0.09, n = 9) |
 | DA, rewarded | pre-cue level lower before high RPE | sign: `post` negative, `change` near zero (0.01, n.s., n = 15; positive with licks) |
 | DA, unrewarded | pre-cue level lower before high RPE | sign: `change` positive (15/15), `post` negative |
+| DA, unrewarded, post − tail (stage 6) | positive (+0.172, 13/15): the negative `post` slope is the tail of earlier rewards | rewarded: post − tail −0.14, not detected (n = 15) |
 | ME | pre-cue level lower before high RPE | post-outcome slope not detected (n = 15); `change` positive only through pre-cue |
+| ME, post − tail (stage 6) | positive (+0.158 unrewarded, +0.192 rewarded; 13/15 each) | stage 4's raw post slope: not detected (n = 15) |
 
 ## Equivalence and old vs new defaults
 
@@ -428,8 +486,9 @@ down (0.13 → 0.01 rewarded) because DA's pre-outcome rise goes with RT (sectio
   and power, not for which way the numbers move.
 - A cue 0–0.3 s window added to the time-course windows: on every RT > 0.3 s trial it ends before the outcome.
   The 0–0.2 s window gives the same picture (DA −0.64 / −0.69 → −0.36 / −0.46).
-- Figure colours from `shared/style.py` (DA blue, NE vermillion, ME dark grey) and one fixed colour per
-  covariate set, kernel and matching series. Presentation only.
+- Figure colours: the time-course and supporting figures use `shared/style.py` (DA blue, NE vermillion, ME dark
+  grey). The other figures name the signal in each panel title and colour by covariate set, kernel or matching
+  series (one fixed colour each), so DA and NE are not told apart by colour there. Presentation only.
 - medNAcc is left out of the long frame (regions PL, latNAcc, ME). M-9 fitted medNAcc too; adding it
   would add 2 sites and change nothing reported here.
 - Decoding (supporting section): stage 4's pair set and its trial rules instead of M-11's selection. Here they
