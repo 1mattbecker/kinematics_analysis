@@ -116,7 +116,7 @@ Cross-validated R², mean over mice:
    through it, value and RPE within an outcome (stage 4); subtracting it changes RPE slopes (stage 4), decoding
    (stage 4 supporting) and coupling (stage 5). Neither the raw level nor the subtracted one isolates the response:
    the raw level still holds the tail (DA's post slope is negative), the subtraction adds the pre-cue relation.
-   Removing a held-out tail is the cleanest of the three and gives DA a positive within-outcome RPE slope. Report
+   Removing a held-out tail is the cleanest of the three and gives DA a positive RPE slope on unrewarded trials (not detected on rewarded). Report
    pre / post / change together.
 3. **DA and NE share little beyond task and movement.** The session correlation is found in lick bouts (stage 2),
    is shared with task and movement alike (stage 3), and trial by trial it is r ≈ 0.1 once both are accounted for
