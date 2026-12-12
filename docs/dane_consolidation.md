@@ -49,6 +49,10 @@ Terms used throughout:
    task- and movement-locked, and task and movement cannot be separated as its source. Trial by trial, within an
    outcome, response sizes still co-vary (r 0.11–0.17) and about three quarters of that is not accounted for by
    anything we measured. Timing coupling is weak and near the limit of what the filtered signal can show.
+   *Update 2026-12-12 (stage 5, `docs/dane_results/stage5_trial_coupling.md`):* given task and movement the
+   within-outcome r is 0.07–0.11 in five of six windows (0–2 s: 0.095 rewarded, 0.079 unrewarded; 10 mice).
+   Movement shares 0–30 % at 0.33–1 s, depending on convention and outcome, and none at 0–2 s; RT, RPE and trial
+   position share none. Without covariates the 0–2 s change r (0.09) is about two thirds pre-cue-related.
 8. **Several open to-dos should be dropped or reframed** (section 7): one proposed analysis is fixed by algebra
    and cannot inform, the timing-detection work runs into the 3 Hz filter, and the decoding score problem is a
    property of the cross-validation, not a finding.
@@ -85,7 +89,7 @@ a named choice; **C** = open or contradictory.
 | After task and ME a small positive residual remains (0.04, 9/10 mice), and a negative slow component (2–10 min). | M-6 | B |
 | The coupling does not depend on hemisphere: DA from the opposite NAc couples as much (0.216 vs 0.200, 5 mice). | M-17 | B (5 mice) |
 | Most large DA transients have an NE partner; most large NE transients have no DA partner (59% solo), and those are commonest in quiet periods. | M-5 | B (threshold- and noise-dependent) |
-| Within an outcome, DA and NE response sizes co-vary trial by trial (r 0.17 rewarded, 0.11 unrewarded). Movement removes 20–27%; RT, RPE and slow drift remove almost nothing. | M-7, `fip_15` | A |
+| Within an outcome, DA and NE response sizes co-vary trial by trial (r 0.17 rewarded, 0.11 unrewarded). Movement removes 20–27%; RT, RPE and slow drift remove almost nothing. *Update 2026-12-12 (stage 5):* those are 0.33–1 s change values. Given task and movement r is 0.07–0.11 in five of six windows; movement shares 0–30 % at 0.33–1 s and none at 0–2 s. | M-7, `fip_15` | A |
 | Response timing co-varies weakly on rewarded trials only (ρ 0.09), not explained by movement. | `fip_15` step 2 | C |
 | Lags between signals (NE about 0.1 s after DA and after ME) are within what indicator kinetics and the zero-phase 3 Hz filter produce. No statement about precedence is supported. | M-4, M-5, M-16 | A (as a limitation) |
 
@@ -155,7 +159,7 @@ same restriction on the covariate: equal and opposite weights on post-outcome an
 
   | Case | Handling |
   |---|---|
-  | Describing event-locked responses | subtract a short local baseline, clear of the ~0.3 s the zero-phase filter smears backwards |
+  | Describing event-locked responses | subtract a short local baseline, clear of the ~140 ms the zero-phase filter spreads a brief event backwards to 10 % of its peak (stage 1 section 8; corrected 2026-12-12 from "~0.3 s") |
   | Continuous regression (M-3, M-6, M-9 kernels) | no subtraction; drift handled in the model |
   | Outcome (rewarded or not) | conventions mostly agree; report subtracted, note raw |
   | Q_chosen, RPE within outcome, reward history | report pre-cue level, post-outcome level and change; claim an outcome response only if the effect arises after the outcome |
@@ -187,8 +191,9 @@ supporting material.
 - **Merges:** M-1 (ME by outcome), M-2, the trace panels of the `fip_15` port, M-16's cue-aligned zoom.
 - **Link to co-authors:** Rachel's PSTH module (A-1) owns DA and NE by outcome and RPE bin. Ours adds the ME row
   on the same axes and the movement-aligned view. The `fip_15` port's RPE-group traces duplicate A-1 and can go.
-- **Stated here once:** the 3 Hz zero-phase filter (onsets cannot be read; half-rise times within about 10 ms;
-  peaks about 30 ms late), and the 20 Hz sampling.
+- **Stated here once:** the 3 Hz zero-phase filter (onsets cannot be read; half-rise times within about 15 ms;
+  peaks about 30 ms late; a brief event reaches 10 % of its peak about 140 ms early), and the 20 Hz sampling.
+  *Update 2026-12-12:* numbers from stage 1 section 8 and `docs/dane_reorg/filter_spread.py` (was "about 10 ms").
 
 ### Stage 2. How do the three signals relate, and through which movement?
 
@@ -246,6 +251,11 @@ supporting material.
 - **Shows:** r 0.11–0.17, about three quarters unexplained. These numbers are for the 0.33–1 s window, where the
   coupling is largest (residual r 0.14 against 0.09 for 0–2 s). The window for this stage has to be chosen and
   named before more work, since it changes the size of the headline.
+  *Update 2026-12-12 (stage 5 result):* the primary window is 0–2 s. Given task and movement (ME as two terms,
+  licks, RPE, trial position) the within-outcome r is 0.095 rewarded and 0.079 unrewarded (10 mice), and 0.07–0.11 in
+  five of six windows. Movement shares 30 % (CI 7–48 %) at 0.33–1 s on rewarded trials under the change convention,
+  less with CIs including 0 in the other cells there, and none at 0–2 s. The 0.33–1 s raw coupling holds under every
+  baseline convention; the 0–2 s raw change r is about two thirds pre-cue-related.
 - **Merges:** M-7 §3–5 and both `fip_15` coupling steps. These are one analysis done twice with different
   windows and covariates.
 - **Relegate:** timing coupling to one supporting panel with its limits stated. Pre-cue level coupling (trial r
@@ -255,6 +265,11 @@ supporting material.
 
 - M-12: pre-cue DA is the sum of decaying outcome tails (τ ≈ 6.6 s plus a ~20 s part), which reproduces the
   value curve over reward streaks and carries pre-cue DA's whole relation to RT. NE has no tail.
+  *Update 2026-12-12 (stage 6, `docs/dane_results/stage6_precue_state.md`):* one exponential gives τ ≈ 6.6 s; two
+  give 6.0 s and a slow τ that is poorly bounded (median 94 s, IQR 20–128 s), so "a ~20 s part" was the low end of
+  that range. The tail takes two thirds of pre-cue DA's relation to RT, not all of it: r −0.126 falls to −0.042
+  with the tail removed (still negative in 13/15 mice), and to −0.008 (n.s.) only with response size and the reward
+  two trials back added. The held-out tail also takes stage 4's pre-cue RPE slope from −0.52 to −0.08.
 - **Why it stays in view:** it is the mechanism behind the baseline problem in stage 4. A pre-cue level that sums
   past rewards, subtracted from a response, produces negative weights on past rewards by construction.
 - **Where it belongs in the paper** is a question for the group: it speaks to Rachel and Kenta's value analysis
@@ -270,7 +285,7 @@ marks an alternative worth keeping because it can change a conclusion. Nothing h
 | Choice | Proposed default | Kept as sensitivity | Historical, to remove | Differs from co-authors? |
 |---|---|---|---|---|
 | Signal | our z-scored dF/F | — | — | They use `data_z`. Same within 0.02 on M-8's cells, but 5 channels of `data_z` are mis-scaled (note to Rachel pending). |
-| Pre-cue level of the response | **to decide with the group.** Report three conventions for the headline terms: subtracted, entered as a covariate, raw. | all three | the −0.2–0 s pre-outcome baseline | **Yes, and it matters.** Rachel's functions, as we reproduced them, subtract; Stefano (per Matt) uses a regressor. DA's RPE terms flip sign raw vs subtracted. No convention is neutral: subtraction over-corrects if the pre-cue level decays before the window (DA's tail, τ ≈ 6.6 s), and a noisy covariate under-corrects. |
+| Pre-cue level of the response | **to decide with the group.** Report three conventions for the headline terms: subtracted, entered as a covariate, raw. | all three | the −0.2–0 s pre-outcome baseline | **Yes, and it matters.** Rachel's functions, as we reproduced them, subtract; Stefano (per Matt) uses a regressor. DA's RPE terms flip sign raw vs subtracted. No convention is neutral: subtraction over-corrects if the pre-cue level decays before the window (DA's tail, τ ≈ 6.6 s plus a slow, poorly bounded part; update 2026-12-12, stage 6), and a noisy covariate under-corrects. |
 | Intercept in the history regression | with intercept | without, to reproduce Rachel's code | — | **Yes.** No intercept flips NE's history weights positive. |
 | Outcome window | full 0–2 s as the one primary window, plus the by-lag curve | early 0–0.5 and late 0.5–2 s (effects differ: DA's unrewarded slope is absent early; NE's early window is movement) | 0.33–1.5 s; the data-driven window (method A) and its held-out control (S-4b): they track the fixed windows and add nothing the by-lag curve does not show | Bayer–Glimcher fits use 0–2 s; Rachel's slides 0.3–1.5 s. Keep 0.33–1 s only where a figure of hers is reproduced. |
 | ME trace | bottom camera whole frame, floor ÷ SD | side camera as one check per stage | whisker pad and side reruns in every module | — |
