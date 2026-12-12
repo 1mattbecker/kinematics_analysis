@@ -3019,6 +3019,22 @@ def _regions(T, key, col="region"):
     return [r for r in PLOT_REGIONS if r in have]
 
 
+def _n(df, reg=None, subj="subject") -> int:
+    """Mice in ``df`` (rows of region ``reg`` when given)."""
+    if df is None or not len(df):
+        return 0
+    g = df if reg is None else df[df["region"] == reg]
+    return int(g[subj].nunique())
+
+
+def _s5_rows(T, reg) -> str:
+    """", {n:,} trials" of section 5's comparison rows of region ``reg`` (``s5_ok``), when the rows are in ``T``."""
+    r = T.get("s5_rows")
+    if r is None or "s5_ok" not in r:
+        return ""
+    return f", {int((r['s5_ok'].astype(bool) & (r['region'] == reg)).sum()):,} rows"
+
+
 def _logx(a, ticks=(5, 7, 10, 15, 20, 30, 50)):
     a.set_xscale("log")
     a.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
@@ -3038,7 +3054,9 @@ def plot_raw(T, ax=None):
             a.errorbar(mid, x["mean"], x["sem"], color=c, marker="o", capsize=3, lw=2, label=lab)
         _logx(a)
         a.axhline(0, color="k", lw=0.5)
-        a.set(xlabel="time since the previous outcome (s)", title=LABEL[reg])
+        x = raw[raw.region == reg]
+        a.set(xlabel="time since the previous outcome (s)",
+              title=f"{LABEL[reg]}\n{int(x['mice'].max())} mice, {int(x['trials'].sum()):,} trials")
     axs[0].set_ylabel("pre-cue level (z, −1–0 s)")
     axs[0].legend(frameon=False)
     fig.suptitle("Pre-cue level by the previous outcome and the time since it (mean ± SEM over mice)", y=1.02)
@@ -3060,7 +3078,8 @@ def plot_streaks(T, ax=None):
         x = m.groupby("k")["mean"].agg(["mean", "sem"])
         a.errorbar(x.index, x["mean"], x["sem"], color=COLOR[reg], marker="o", capsize=3, lw=2)
         a.axvline(0, color="k", lw=0.5)
-        a.set(xlabel="streak before the trial\n(− no reward, + reward)", title=LABEL[reg])
+        a.set(xlabel="streak before the trial\n(− no reward, + reward)",
+              title=f"{LABEL[reg]}\n{m['subject'].nunique()} mice, {int(m['size'].sum()):,} trials")
     axs[0].set_ylabel("pre-cue level (z)")
     fig.suptitle("Pre-cue level by consecutive outcomes (grey: mice; colour: mean ± SEM)", y=1.02)
     fig.tight_layout()
@@ -3082,8 +3101,9 @@ def plot_kernels(T, ax=None):
         _logx(a, (5, 10, 20, 50, 100, 300))
         t = tau[tau.region == reg]["kernel_R_exp1_tau"].median() if tau is not None else np.nan
         # a time constant only where the reward kernel has a tail (NE has none: its fitted tau is noise)
+        nm = f"{_n(K, reg)} mice"
         a.set(xlabel="time from the outcome (s)",
-              title=LABEL[reg] if reg == "PL" else f"{LABEL[reg]}  (reward τ ≈ {t:.1f} s)")
+              title=f"{LABEL[reg]}, {nm}" if reg == "PL" else f"{LABEL[reg]}, {nm}\n(reward τ ≈ {t:.1f} s)")
     axs[0].set_ylabel("contribution to the pre-cue level (z)")
     axs[0].legend(frameon=False)
     fig.suptitle("Each outcome leaves a decaying tail in the pre-cue level (mean ± SEM over mice); nothing is "
@@ -3106,7 +3126,9 @@ def plot_streak_prediction(T, ax=None):
                        capsize=2, lw=2, label=lab)
         a.axvline(0, color="k", lw=0.5)
         a.set_xticks(range(-6, 7, 2))
-        a.set(xlabel="streak before the trial (− no reward, + reward)", title=LABEL[reg])
+        ob = S[(S.region == reg) & (S.series == "obs")]
+        a.set(xlabel="streak before the trial (− no reward, + reward)",
+              title=f"{LABEL[reg]}\n{ob['subject'].nunique()} mice, {int(ob['size'].sum()):,} trials")
     axs[0].set_ylabel("pre-cue level within site-session (z)")
     axs[0].legend(frameon=False)
     fig.suptitle("The summed tails, fitted on other sessions, reproduce the streak curve", y=1.02)
@@ -3127,14 +3149,17 @@ def plot_rt(T, ax=None):
         axs[0].hlines(v.mean(), i - .25, i + .25, color="k", lw=2)
     axs[0].axhline(0, color="k", lw=0.5)
     axs[0].set_xticks(range(len(order)), labs)
-    axs[0].set(ylabel="detrended r with log RT (mouse)", title="DA (latNAcc): RT relation is the tail's")
+    axs[0].set_ylabel("detrended r with log RT (mouse)")
+    axs[0].set_title(f"DA (latNAcc), {rt['subject'].nunique()} mice: the tail alone takes two thirds of r;\n"
+                     "tail + response + 2-back take the rest", fontsize=9)
     w = T["tvq_fits_per_mouse"].pivot(index="subject", columns="model", values="cv_r2")
     ms = ["tail", "pre", "Q_sum", "Q_chosen", "tail + Q_sum"]
     for _, r in w[ms].iterrows():
         axs[1].plot(range(len(ms)), r.to_numpy(), color="0.85", lw=0.8)
     axs[1].plot(range(len(ms)), w[ms].mean().to_numpy(), color=COLOR["latNAcc"], marker="o", lw=2)
     axs[1].set_xticks(range(len(ms)), ["tail", "pre-cue\nDA", "Q_sum", "Q_chosen", "tail +\nQ_sum"])
-    axs[1].set(ylabel="held-out R² of log RT", title="RT: the tail and Q carry similar information")
+    axs[1].set_ylabel("held-out R² of log RT")
+    axs[1].set_title(f"log RT, {len(w)} mice: the tail and Q overlap;\neach adds to the other", fontsize=9)
     fig.tight_layout()
     return fig
 
@@ -3159,7 +3184,7 @@ def plot_carryover(T, ax=None, nuisance="trial_frac", term="rpe_unrew"):
         _bar_mice(a, M[M.region == reg], groups, term, COLOR[reg])
         a.axhline(0, color="k", lw=0.5)
         a.set_xticks(range(len(groups)), ["none", "tail", "lags +\nelapsed", "tail + lags\n+ elapsed"])
-        a.set(title=LABEL[reg])
+        a.set(title=f"{LABEL[reg]}\n{_n(M, reg)} mice{_s5_rows(T, reg)}")
     axs[0].set_ylabel(f"pre-cue slope on RPE, {'unrewarded' if term == 'rpe_unrew' else 'rewarded'} trials")
     fig.suptitle("Stage 4's pre-cue RPE slope with outcome history as covariates (mean ± SEM, mice)", y=1.02)
     fig.tight_layout()
@@ -3177,7 +3202,7 @@ def plot_tail_removed(T, ax=None, nuisance="trial_frac", term="rpe_unrew"):
         _bar_mice(a, M[M.region == reg], groups, term, COLOR[reg])
         a.axhline(0, color="k", lw=0.5)
         a.set_xticks(range(len(groups)), ["pre", "pre\n− tail", "post", "post\n− tail", "change", "change\n− tails"])
-        a.set(title=LABEL[reg])
+        a.set(title=f"{LABEL[reg]}\n{_n(M, reg)} mice{_s5_rows(T, reg)}")
     axs[0].set_ylabel(f"slope on RPE, {'unrewarded' if term == 'rpe_unrew' else 'rewarded'} trials")
     fig.suptitle("Removing the held-out tail from the pre-cue and post-outcome levels", y=1.02)
     fig.tight_layout()
@@ -3196,7 +3221,8 @@ def plot_history(T, ax=None, region="latNAcc"):
         g = M[M.response == resp][lags]
         a.errorbar(range(1, 7), g.mean(), g.std(ddof=1) / np.sqrt(len(g)), color=c, marker="o", capsize=3, lw=2, label=lab)
     a.axhline(0, color="k", lw=0.5)
-    a.set(xlabel="trials back", ylabel="weight of a past reward (z)", title=f"{LABEL[region]}: reward-history weights")
+    a.set(xlabel="trials back", ylabel="weight of a past reward (z)",
+          title=f"{LABEL[region]}: reward-history weights, {M['subject'].nunique()} mice{_s5_rows(T, region)}")
     a.legend(frameon=False)
     fig.tight_layout()
     return fig
@@ -3212,7 +3238,8 @@ def plot_sensitivity(T, ax=None, nuisance="trial_frac", term="rpe_unrew"):
     _bar_mice(axs[0], M, groups, term, COLOR["latNAcc"])
     axs[0].axhline(0, color="k", lw=0.5)
     axs[0].set_xticks(range(len(groups)), ["none"] + [f"exp\nτ {g.split()[2]} s" for g in exp] + ["fitted\ntail"])
-    axs[0].set(ylabel="pre-cue RPE slope, unrewarded", title="DA: one exponential tail per outcome type")
+    axs[0].set(ylabel="pre-cue RPE slope, unrewarded",
+               title=f"DA: one exponential tail per outcome type, {M['subject'].nunique()} mice")
     if "sens_prewin_cv" in T:
         cv = pd.concat([T["impulse_cv_summary"].assign(window="-1..0 s"), T["sens_prewin_cv"]])
         cv = cv[cv.model == "fir"]
@@ -3221,7 +3248,7 @@ def plot_sensitivity(T, ax=None, nuisance="trial_frac", term="rpe_unrew"):
         for i, reg in enumerate([r for r in PLOT_REGIONS if r in set(cv.region)]):
             x = cv[cv.region == reg]
             axs[1].plot([w.replace("..", "–") for w in x.window], x.cv_r2_median, marker="o", lw=2, color=COLOR[reg],
-                        label=LABEL[reg])
+                        label=f"{LABEL[reg]}, {int(x['mice'].max())} mice")
         axs[1].set(xlabel="pre-cue window", ylabel="held-out R² (median, mice)", title="impulse model by window")
         axs[1].legend(frameon=False)
     fig.tight_layout()
@@ -3276,7 +3303,7 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Opti
 #
 #   CLI (from code/dane):
 #       python -m analysis.precue_state                                    # every section, defaults
-#       python -m analysis.precue_state --out /root/capsule/scratch/dane/reorg --n-jobs 4
+#       python -m analysis.precue_state --out-dir /root/capsule/scratch/dane/reorg --n-jobs 4  (--out: alias)
 #       python -m analysis.precue_state --sections raw tail                # a subset
 #       python -m analysis.precue_state --legacy M12                       # the old settings
 #       python -m analysis.precue_state_supp                               # the fip_19 port etc., after this
@@ -3297,9 +3324,9 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Opti
 # --------------------------------------------------------------------------------------
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Stage 6: what sets the pre-cue level of DA, NE and movement")
-    ap.add_argument("--out", default=OUT_DIR)
+    ap.add_argument("--out-dir", "--out", dest="out_dir", default=OUT_DIR)   # --out kept as an alias
     ap.add_argument("--sections", nargs="*", default=None, choices=list(SECTIONS))
     ap.add_argument("--legacy", default=None, choices=["M12", "LEFTOVERS"])
     ap.add_argument("--n-jobs", type=int, default=4)
     a = ap.parse_args()
-    main(a.out, globals()[f"LEGACY_{a.legacy}"] if a.legacy else Settings(), a.sections, min(a.n_jobs, 4))
+    main(a.out_dir, globals()[f"LEGACY_{a.legacy}"] if a.legacy else Settings(), a.sections, min(a.n_jobs, 4))

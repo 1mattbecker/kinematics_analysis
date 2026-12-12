@@ -39,6 +39,7 @@ import time
 import warnings
 
 import matplotlib
+import matplotlib.axes
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -461,8 +462,26 @@ def numbers_table(res):
 
 
 # --------------------------------------------------------------------------------------
-# plots (each takes an ax)
+# plots: ``plot_*(tables, ax=None, ...)`` (the entry-point contract; ``tables`` = :func:`run`'s dict).
+# Each returns its figure. The old order ``plot_*(ax, res, ...)`` still works (the arguments are swapped).
 # --------------------------------------------------------------------------------------
+def _setup(tables, ax, size=(4.5, 3.4)):
+    """``(tables, ax, fig)``; swaps the old ``(ax, res)`` order; a new figure when ``ax`` is None."""
+    if isinstance(tables, matplotlib.axes.Axes):
+        tables, ax = ax, tables
+    if ax is None:
+        fig, ax = plt.subplots(figsize=size)
+    else:
+        fig = ax.figure
+    return tables, ax, fig
+
+
+def _n_lab(df, mice_col="subject"):
+    """"{trials:,} trials, {sessions} sessions, {mice} mice" of a trial table."""
+    return (f"{len(df):,} trials, {df['session'].nunique()} sessions, "
+            f"{df[mice_col].nunique()} mice")
+
+
 def _style_ax(ax):
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -473,43 +492,53 @@ def _region_label(region):
     return {"latNAcc": "DA latNAcc", "medNAcc": "DA medNAcc", "PL": "NE PL"}[region]
 
 
-def plot_rt_hist(ax, res):
+def plot_rt_hist(tables, ax=None):
     """§3: first-lick RT on included trials."""
+    res, ax, fig = _setup(tables, ax)
     inc = res["trials"][res["trials"]["include"]]
     bins = np.linspace(0, 1.0, 51)
     ax.hist(inc["rt"], bins, color="0.4")
     ax.axvline(inc["rt"].median(), color="k", ls="--", lw=1)
-    ax.set(xlabel="first-lick RT (s)", ylabel="trials", title="lick RT")
+    ax.set(xlabel="first-lick RT (s)", ylabel="trials")
+    ax.set_title(f"lick RT\n{_n_lab(inc)}", fontsize=8)
     _style_ax(ax)
+    return fig
 
 
-def plot_me_latency_hist(ax, res):
+def plot_me_latency_hist(tables, ax=None):
     """§3: first ME onset after the go cue (ME sessions)."""
+    res, ax, fig = _setup(tables, ax)
     inc = res["trials"][res["trials"]["include"] & res["trials"]["has_me"]]
     ax.hist(inc["me_lat"].dropna(), np.linspace(0, 1.0, 51), color="0.25")
-    ax.set(xlabel="first ME onset after the go cue (s)", title="ME-onset latency")
+    ax.set(xlabel="first ME onset after the go cue (s)")
+    ax.set_title(f"ME-onset latency\n{_n_lab(inc[inc['me_lat'].notna()])}", fontsize=8)
     _style_ax(ax)
+    return fig
 
 
-def plot_rt_me_latency(ax, res):
+def plot_rt_me_latency(tables, ax=None):
     """§3: per animal, Spearman r of log RT and log ME latency against median RT - ME latency."""
+    res, ax, fig = _setup(tables, ax)
     r = res["readiness_animals"]
     ax.scatter(r["lead"], r["r"], color="0.25")
     ax.set(xlabel="median lick RT − ME latency (s)", ylabel="Spearman r, log RT × log ME latency",
-           title="per animal")
+           title=f"per animal ({len(r)} mice)")
     _style_ax(ax)
+    return fig
 
 
-def plot_precue_vs_rt(ax, res, label=SET_ALL, seed=0):
+def plot_precue_vs_rt(tables, ax=None, label=SET_ALL, seed=0):
     """§4: animal-mean detrended r of the pre-cue level with each readiness measure."""
+    res, ax, fig = _setup(tables, ax, (5.5, 4.2))
     rng = np.random.default_rng(seed)
     pre_rt = res["pre_rt"]
     regions = [r for r in REGIONS if r in set(pre_rt["region"])]
-    k, ticks = 0, []
+    k, ticks, n_by = 0, [], {}
     for region in regions:
         for y in READY:
             g = pre_rt[(pre_rt["set"] == label) & (pre_rt["region"] == region) & (pre_rt["y"] == y)]
             animal = _animal_means(g, [], ["r"])["r"] if len(g) else pd.Series(dtype=float)
+            n_by[region] = max(n_by.get(region, 0), len(animal))
             ax.scatter(k + rng.uniform(-0.12, 0.12, len(animal)), animal, color=REGION_COLOR[region],
                        s=18, zorder=3)
             if len(animal):
@@ -521,24 +550,30 @@ def plot_precue_vs_rt(ax, res, label=SET_ALL, seed=0):
             k += 1
     ax.axhline(0, color=NULL_COLOR, lw=0.8)
     ax.set_xticks(range(k), ticks, fontsize=7, rotation=35, ha="right")
-    ax.set_title(label, pad=16)
+    ax.set_title(label + "\n" + ", ".join(f"{_region_label(r)} {n} mice" for r, n in n_by.items()),
+                 pad=16, fontsize=9)
     ax.set_ylabel("detrended Spearman r (animal mean)")
     _style_ax(ax)
+    return fig
 
 
-def plot_tau(ax, res):
+def plot_tau(tables, ax=None):
     """§5: R² of log RT on reward history against τ, per animal and mean."""
+    res, ax, fig = _setup(tables, ax)
     curves = res["tau_profile"].pivot(index="subject", columns="tau", values="r2")
     for _, c in curves.iterrows():
         ax.plot(np.log2(c.index.to_numpy(float)), c.values, color="0.6", lw=0.8)
     ax.plot(np.log2(curves.columns.to_numpy(float)), curves.mean(), color="k", lw=2)
     ax.set_xticks(np.log2(TAUS[::2]), [f"{t:g}" for t in TAUS[::2]])
-    ax.set(xlabel="τ (trials)", ylabel="R², log RT", title=f"reward history and RT (τ = {res['TAU']:g})")
+    ax.set(xlabel="τ (trials)", ylabel="R², log RT",
+           title=f"reward history and RT (τ = {res['TAU']:g}), {len(curves)} mice")
     _style_ax(ax)
+    return fig
 
 
-def plot_mediation(ax, res, reward="reward_history", animal=None, title=None):
+def plot_mediation(tables, ax=None, reward="reward_history", animal=None, title=None):
     """§5: animal-mean mediation paths per region (bars) with animals (points)."""
+    res, ax, fig = _setup(tables, ax)
     animal = res["mediation_animals"] if animal is None else animal
     a = animal.xs(reward, level="reward")
     regions = [r for r in REGIONS if r in set(a.index.get_level_values("region"))]
@@ -548,7 +583,7 @@ def plot_mediation(ax, res, reward="reward_history", animal=None, title=None):
         for j, col in enumerate(("total", "a", "b", "indirect")):
             x = j + (i - (len(regions) - 1) / 2) * w
             ax.bar(x, g[col].mean(), w, color=REGION_COLOR[region], alpha=0.6,
-                   label=_region_label(region) if j == 0 else None)
+                   label=f"{_region_label(region)} ({len(g)} mice)" if j == 0 else None)
             ax.scatter(np.full(len(g), x), g[col], color=REGION_COLOR[region], s=8, zorder=3)
     ax.axhline(0, color=NULL_COLOR, lw=0.8)
     ax.set_xticks(range(4), ["reward → RT", "reward → pre (a)", "pre → RT | reward (b)", "a·b"],
@@ -557,11 +592,13 @@ def plot_mediation(ax, res, reward="reward_history", animal=None, title=None):
            title=title or f"mediation, {reward.replace('_', ' ')}")
     ax.legend(frameon=False, fontsize=7)
     _style_ax(ax)
+    return fig
 
 
-def plot_cue_traces(ax, res, region):
+def plot_cue_traces(tables, ax=None, region="latNAcc"):
     """§6: z - pre-cue level around the go cue on trials with RT 0.3–0.45 s and 0.45–1 s
     (animal mean ± SEM)."""
+    res, ax, fig = _setup(tables, ax)
     tr = res["cue_traces"]
     base = matplotlib.colors.to_rgb(REGION_COLOR[region])
     for (lo, hi), shade in zip(RT_BINS, (0.75, 0.35)):
@@ -575,14 +612,17 @@ def plot_cue_traces(ax, res, region):
         ax.fill_between(TRACE_LAGS, m - s, m + s, color=col, alpha=0.25, lw=0)
     ax.axvspan(*CUE_WIN, color="0.9", zorder=0)
     ax.axvline(0, color="k", lw=0.8)
-    ax.set(xlabel="time from go cue (s)", ylabel="z − pre-cue level", title=_region_label(region))
+    n_mice = tr.loc[tr["region"] == region, "subject"].nunique()
+    ax.set(xlabel="time from go cue (s)", ylabel="z − pre-cue level", title=f"{_region_label(region)}, {n_mice} mice")
     ax.legend(frameon=False, fontsize=7)
     _style_ax(ax)
+    return fig
 
 
-def plot_controls(ax, res, subset="sessions with ME", seed=0):
+def plot_controls(tables, ax=None, subset="sessions with ME", seed=0):
     """Step 2: animal-mean detrended r of pre-cue level × log RT with each covariate set
     partialled out (same trials within the subset), per region."""
+    res, ax, fig = _setup(tables, ax)
     rng = np.random.default_rng(seed)
     cc = res["control_coupling"]
     cc = cc[cc["subset"] == subset]
@@ -595,7 +635,7 @@ def plot_controls(ax, res, subset="sessions with ME", seed=0):
             animal = _animal_means(g, [], ["r"])["r"]
             x = j + (i - (len(regions) - 1) / 2) * w
             ax.scatter(x + rng.uniform(-0.05, 0.05, len(animal)), animal, color=REGION_COLOR[region],
-                       s=12, zorder=3, label=_region_label(region) if j == 0 else None)
+                       s=12, zorder=3, label=f"{_region_label(region)} ({len(animal)} mice)" if j == 0 else None)
             ax.hlines(animal.mean(), x - w / 2.5, x + w / 2.5, color="k", lw=1.5)
     ax.axhline(0, color=NULL_COLOR, lw=0.8)
     names = {"none": "none", "me_pre": "pre-cue ME", "log_since_outcome": "time since\noutcome",
@@ -604,30 +644,31 @@ def plot_controls(ax, res, subset="sessions with ME", seed=0):
     ax.set(ylabel="detrended r, pre × log RT (animal mean)", title=f"covariates partialled out ({subset})")
     ax.legend(frameon=False, fontsize=7)
     _style_ax(ax)
+    return fig
 
 
 def fig_readiness(res):
     fig, axes = plt.subplots(1, 3, figsize=(11, 3.2))
-    plot_rt_hist(axes[0], res)
-    plot_me_latency_hist(axes[1], res)
-    plot_rt_me_latency(axes[2], res)
+    plot_rt_hist(res, axes[0])
+    plot_me_latency_hist(res, axes[1])
+    plot_rt_me_latency(res, axes[2])
     fig.tight_layout()
     return fig
 
 
 def fig_precue_vs_rt(res):
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
-    plot_precue_vs_rt(axes[0], res, SET_ALL)
-    plot_precue_vs_rt(axes[1], res, SET_NO_ME)
+    plot_precue_vs_rt(res, axes[0], SET_ALL)
+    plot_precue_vs_rt(res, axes[1], SET_NO_ME)
     fig.tight_layout()
     return fig
 
 
 def fig_reward_mediation(res):
     fig, axes = plt.subplots(1, 3, figsize=(14, 3.4))
-    plot_tau(axes[0], res)
-    plot_mediation(axes[1], res, "reward_history", title=f"mediation, reward history τ = {res['TAU']:g}")
-    plot_mediation(axes[2], res, "prev_rewarded", title="mediation, previous trial rewarded")
+    plot_tau(res, axes[0])
+    plot_mediation(res, axes[1], "reward_history", title=f"mediation, reward history τ = {res['TAU']:g}")
+    plot_mediation(res, axes[2], "prev_rewarded", title="mediation, previous trial rewarded")
     fig.tight_layout()
     return fig
 
@@ -637,14 +678,14 @@ def fig_cue_response(res):
     fig, axes = plt.subplots(1, len(regions), figsize=(4.5 * len(regions), 3.2), sharey=True,
                              squeeze=False)
     for ax, region in zip(axes[0], regions):
-        plot_cue_traces(ax, res, region)
+        plot_cue_traces(res, ax, region)
     fig.tight_layout()
     return fig
 
 
 def fig_controls(res):
     fig, axes = plt.subplots(1, 3, figsize=(15, 3.6))
-    plot_controls(axes[0], res, "sessions with ME")
+    plot_controls(res, axes[0], "sessions with ME")
     cm = res["control_mediation"]
     cm = cm[(cm["subset"] == "sessions with ME")]
     for ax, cs, title in ((axes[1], "none", "mediation (reward history), ME sessions, no covariate"),
@@ -652,7 +693,7 @@ def fig_controls(res):
                            "… with pre-cue ME + time since outcome")):
         g = cm[cm["covariates"] == cs]
         animal = _animal_means(g, ["reward"], ["total", "a", "b", "direct", "indirect"])
-        plot_mediation(ax, res, "reward_history", animal=animal, title=title)
+        plot_mediation(res, ax, "reward_history", animal=animal, title=title)
     fig.tight_layout()
     return fig
 
@@ -785,7 +826,7 @@ def main(out_dir: str = OUT_DIR, seed: int = SEED, verbose: bool = True) -> dict
 
 # --------------------------------------------------------------------------------------
 # Usage (from code/dane, after ``python -m analysis.precue_state``):
-#       python -m analysis.precue_state_supp [--out /root/capsule/scratch/dane/reorg]
+#       python -m analysis.precue_state_supp [--out-dir /root/capsule/scratch/dane/reorg]  (--out: alias)
 #   Notebook:
 #       sp = importlib.import_module("analysis.precue_state_supp")
 #       res = sp.run(pd.read_parquet(".../trials.parquet"), pd.read_parquet(".../site_trials.parquet"),
@@ -794,6 +835,6 @@ def main(out_dir: str = OUT_DIR, seed: int = SEED, verbose: bool = True) -> dict
 # --------------------------------------------------------------------------------------
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Stage 6 supporting: pre-cue level, readiness and reward history")
-    ap.add_argument("--out", default=OUT_DIR)
+    ap.add_argument("--out-dir", "--out", dest="out_dir", default=OUT_DIR)   # --out kept as an alias
     a = ap.parse_args()
-    main(a.out)
+    main(a.out_dir)
