@@ -14,7 +14,8 @@ comparing within outcome removes the shared reward response. Three other meaning
 results: **response timing** (do the peaks move together?), **pre-cue level** (slow co-drift before the cue), and
 **tuning** (do sessions with a stronger DA RPE response also have a stronger NE one?). Continuous correlation and
 coherence over the whole session belong to **stage 2**; the split of that continuous covariance into task and
-movement parts, and the residual continuous correlation, belong to **stage 3**. Transients are a separate stage.
+movement parts, and the residual continuous correlation, belong to **stage 3**. Transients are a supporting section
+of stage 2 (section 6 there) and are not repeated here.
 
 ## Answer in brief
 
@@ -42,6 +43,14 @@ movement parts, and the residual continuous correlation, belong to **stage 3**. 
    Sessions with a larger DA coefficient do not have a larger NE coefficient, except weakly for RPE on rewarded
    trials.
 
+**Why stage 3 finds r 0.008 after the task model.** Stage 3's residual r (0.008, not detected, 10 mice) is the
+zero-lag correlation of the continuous 20 Hz samples after a task model, over the whole session. Most of those
+samples lie between trials, so it is dominated by moment-to-moment variance there, and it has a negative slow part
+(−0.085 over 2–10 min). This stage correlates one number per trial, the response size after the choice, across
+trials within an outcome. Stage 3's model gives every outcome of a kind the same response, so the trial-to-trial
+size differences measured here are a small part of its residual variance. The two numbers measure different
+things and do not contradict each other (stage 3, section 4).
+
 What r ≈ 0.1 could be instead of a DA–NE link: a movement these covariates measure poorly (tongue and jaw are not
 in the set); a shared measurement term (both fibres in one head, one patch cord; the isosbestic channel was not
 examined); a task variable the model RPE does not capture.
@@ -50,16 +59,20 @@ examined); a task variable the model RPE does not capture.
 
 - **DA**: dopamine release in lateral nucleus accumbens (dLight). **NE**: LC axon activity in prelimbic cortex
   (axonal GCaMP). Both 20 Hz, z-scored per session, low-pass filtered at 3 Hz (forwards and backwards) before we see
-  them. **ME**: bottom-camera motion energy, in SDs above the session floor.
+  them. **ME**: bottom-camera motion energy, in SDs above the session floor (the 1st percentile; stage 1).
+  **Licks**: lick counts from the S-4 trial table (version 2: 40 ms refractory filter, each trial's choice lick
+  kept).
 - **Window**: the time after the choice lick over which a response is averaged. Primary 0–2 s, split into 0–0.5 s
   and 0.5–2 s. Sensitivity: 0.33–1 s and 0.33–1.5 s (Rachel's windows) and `data_A` (chosen per region from the
   data, stage 4's trial table).
-- **Pre-cue level**: mean in the window before the go cue (the S-4 table's `baseline_precue`).
+- **Pre-cue level**: mean over −1 to 0 s before the go cue (the S-4 table's `baseline_precue`), as in stages 4
+  and 6.
 - **Conventions** for "response size":
   - *change* = window mean − pre-cue level (the old M-7 and fip_15 measure);
   - *post* = window mean, no baseline;
   - *post_adj* = window mean with the signal's **own** pre-cue level partialled out (regressed out of DA and of NE
-    separately).
+    separately). Stage 4's `post_adj` has the same idea but another estimator: there the pre-cue level is a
+    covariate in the RPE model; here it is regressed out of each signal before the correlation.
 - **Coupling r**: within one session and one outcome, the Pearson r of DA and NE response sizes across trials
   (partial r when covariates are given; Spearman for timing). Sessions with fewer than 11 + k trials (k = largest
   covariate count in the group) give no r. Summary: session → mouse mean → Wilcoxon signed-rank over the 10 mice.
@@ -89,6 +102,9 @@ examined); a task variable the model RPE does not capture.
 | timing, rewarded: kept / DA reward peak valid / NE peak valid / both | 127 | 10 | 27,438 / 20,880 / 23,177 / 17,932 |
 | timing, unrewarded: kept / DA dip valid / NE peak valid / both | 127 | 10 | 29,735 / 11,917 / 22,422 / 9,258 |
 | timing coupling in the analysis set, rewarded / unrewarded (dip vs NE) | 103 / 95 | 10 | 14,907 / 7,336 |
+
+Stage 4's decoding section reaches the same 46,398 trials with the ME filter applied before the trial filters
+(127 → 106 → 104 sessions); here the trial filters come first (127 → 123 → 104), so the middle rows differ.
 
 Every size measure gives an r in all 104 sessions (median 224 rewarded, 244 unrewarded trials per session).
 Full tables: `counts.csv` in the output folder.
@@ -151,9 +167,10 @@ than co-variation of the post-outcome levels; at 0.33–1 s the post × post ter
 (unrewarded), and post_adj equals or exceeds the change r, so the coupling is in the responses themselves.
 
 *Alternative:* the negative cross terms may come from value: high value raises DA's pre-cue level (section 6) and
-lowers the outcome response (RPE), so the cross terms could be a task effect, not a DA–NE link; the RPE covariate
-(section 3) removes little of the change r, which argues against that only partly, because RPE is the model's
-estimate, not the true value.
+lowers the outcome response (RPE), so the cross terms could be a task effect, not a DA–NE link. Stage 6 (section 5)
+shows that DA's pre-cue dependence on value is mostly the tail of recent rewards in seconds; its test cannot separate
+that recency from value. The RPE covariate (section 3) removes little of the change r, which argues against a task
+effect only partly, because RPE is the model's estimate, not the true value.
 
 ## 3. What removes it (primary) — `fig_removal.png`, `fig_removal_033_1.png`
 
@@ -263,7 +280,9 @@ depend on which camera, not that either camera measures all relevant movement.
 ![timing](figures/stage5/fig_timing.png)
 
 Peak times from the choice lick (medians: DA reward peak 0.40 s, NE peak 0.45 s rewarded, 0.30 s unrewarded; DA dip
-0.75 s). Within outcome, Spearman ρ of DA and NE peak times:
+0.75 s). After a reward NE peaks later than DA; at the go cue NE reaches half its peak before DA (65 vs 85 ms,
+stage 1 section 8), and around large transients NE comes after DA (stage 2 section 6). Different events give
+different orders, and none of them is a statement about which signal leads. Within outcome, Spearman ρ of DA and NE peak times:
 
 | Measure | No covariate | ME + licks | RT | RPE | all, no RT | all + RT |
 |---|---|---|---|---|---|---|
@@ -273,7 +292,8 @@ Peak times from the choice lick (medians: DA reward peak 0.40 s, NE peak 0.45 s 
 
 On rewarded trials, when the DA peak is late the NE peak tends to be late too, and this survives every covariate
 set (p .002 throughout). No timing coupling was detected on unrewarded trials (10 mice cannot exclude a weak one). **Limits of the measure:** both signals are low-pass filtered
-at 3 Hz and sampled at 20 Hz, so peak times are quantized to 50 ms and a sharp event is smeared over ~150 ms; a timing
+at 3 Hz and sampled at 20 Hz, so peak times are quantized to 50 ms and a brief event reaches 10 % of its peak about
+140 ms early (stage 1 section 8); a timing
 correlation of two smoothed signals can arise from correlated response *shapes* or *sizes*, not only from correlated
 onset times. Measured from the go cue, both peaks move about one-for-one with RT (slope 1.16 DA, 1.28 NE), which is
 why times are taken from the choice lick.
@@ -294,7 +314,9 @@ coupling seen through the filter (consolidation doc: "may be a by-product of siz
 | NE pre-cue level vs Q_sum | 0.042 | .037 | 7 |
 
 Pre-cue levels do not co-vary trial by trial; they co-drift slowly (20-trial means). DA's pre-cue level rises with
-value; NE's barely.
+value; NE's barely. Stage 6 (section 5) shows that most of DA's pre-cue dependence on value is the tail of recent
+rewards in seconds (it takes the pre-cue RPE slope from −0.52 to −0.08); its test does not separate reward
+recency from value.
 
 *Alternative:* the slow co-drift may be shared photobleaching or motion artefact rather than shared state; the
 isosbestic channel was not examined here.
