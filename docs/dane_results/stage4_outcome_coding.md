@@ -274,6 +274,91 @@ RT > 0.3 s trials (`tc_window_summary.csv`, `tc_window_contrasts.csv`, column `s
 What else: these tables carry the numbers of sections 1 to 10 and make no claim of their own; the per-lag
 p values in `lag_summary.csv` are uncorrected (the cluster test is the corrected one).
 
+## Supporting: RPE decoding (M-11)
+
+Entry point `code/dane/analysis/outcome_coding_supp.py` (figure script `code/dane/fig/fig_outcome_coding_supp.py`;
+outputs in `scratch/dane/reorg/outcome_coding/supp/`, 195 s with 4 workers). It replaces
+`analysis/rpe_decoding.py` (M-11, `docs/dane_ports/m11_rpe_decoding_raw.md`). The question: does ME carry
+RPE information within an outcome that DA and NE together do not?
+
+**Trials.** Stage 4's pair set (section 9): pair rule (same-side latNAcc DA + PL NE, one side per mouse,
+≥ 3 pair sessions), usable bottom-camera ME, then stage 4's trial-set rules. n at every step (`counts.csv`):
+
+| Step | Sessions | Mice | Trials |
+|---|---|---|---|
+| session table | 296 | 15 | |
+| pair rule | 127 | 10 | 62,907 |
+| usable bottom-camera ME (all 106 also in the site rule with ME) | 106 | 10 | 52,468 |
+| kept trials (responded, no auto water, not after it) | 106 | 10 | 47,569 |
+| `poor_model_fit` out (815334_2025-10-31, 818586_2026-01-05) | 104 | 10 | 46,581 |
+| RPE and lick measures; RPE not flat; cells ≥ 20 (no loss) | 104 | 10 | 46,581 |
+| DA, NE, ME pre-cue level and windows present; rt, window licks = **trial set** | **104** | **10** | **46,398** (22,342 rewarded) |
+| of which with side camera and whisker pad | 75 | 9 | 34,316 |
+
+These are exactly M-11's trials: the stage 4 rules M-11 did not have remove nothing here. Per mouse 2 to 20
+sessions, 807 to 7,845 trials. No session falls under the decoding minimums (30 trials per subset, 10 per class).
+
+**Raw first** (`supp_raw_binned.png`, `supp_raw_rpe_distributions.png`; within-session Spearman ρ with RPE,
+mouse mean, mice > 0 of 10, Wilcoxon). Within an outcome RPE is −Q_chosen.
+- ME post-outcome level: no relation (early +0.04 rewarded, −0.07 unrewarded; late +0.07, −0.02; all p ≥ .06).
+- ME pre-cue level: falls with RPE (−0.14, 1/10 positive; −0.19, 0/10; p ≤ .004), as in section 2.
+- So ME's change (window minus pre-cue) rises with RPE (M-11: late rewarded +0.12, 8/10, p .027) mostly
+  through the pre-cue level.
+- NE post level rises with RPE (late rewarded +0.17, 9/10, p .004). DA post level falls (early −0.14 and −0.23).
+
+![raw](figures/stage4/supp_raw_binned.png)
+
+**Decoders** (per session; 5 contiguous blocks of trials as folds; ridge for RPE, logistic for outcome;
+early 0–0.5 s and late 0.5–2 s as features). Score: within-block r, the mean over the five test blocks of
+Pearson r (AUC − 0.5 for outcome). Session → mouse mean, Wilcoxon over 10 mice. Post-outcome level
+(the default; `supp_decoding.png`):
+
+| set | RPE rewarded | RPE unrewarded | RPE all trials | outcome |
+|---|---|---|---|---|
+| ME | 0.131 | 0.130 | 0.600 | 0.396 |
+| DA | 0.183 | 0.211 | 0.615 | 0.453 |
+| NE | 0.172 | 0.037 (7/10) | 0.415 | 0.256 |
+| DA+NE | 0.249 | 0.206 | 0.643 | 0.457 |
+| DA+NE+ME | 0.277 | 0.256 | 0.690 | 0.463 |
+
+All 10/10 mice > 0 unless noted.
+
+**ME beyond DA and NE** (full model minus DA+NE; `supp_unique.png`; mean, mice > 0, p):
+
+| features | RPE rewarded | RPE unrewarded | RPE all trials | outcome |
+|---|---|---|---|---|
+| change (M-11) | **+0.047 (10/10, .002)** | +0.024 (7/10, .049) | +0.043 (10/10, .002) | +0.017 (10/10, .002) |
+| post (default) | +0.029 (7/10, .19) | +0.050 (7/10, .027) | +0.046 (10/10, .002) | +0.007 (9/10, .004) |
+| post + pre-cue level | +0.040 (8/10, .084) | +0.041 (9/10, .006) | +0.040 (10/10, .002) | +0.006 (9/10, .020) |
+| pre-cue level only | +0.029 (6/10, .43) | +0.012 (4/10, 1.0) | +0.012 (5/10, .56) | +0.005 (6/10, .11) |
+
+- M-11's number is reproduced (+0.047, 10/10) with its features, the window minus the pre-cue level.
+- On the post-outcome level, ME adds to DA + NE on unrewarded trials (+0.050) and on all trials together
+  (+0.046, 10/10). On rewarded trials the gain is not detected (+0.029, 7/10, p .19, n = 10).
+- So "ME carries within-outcome RPE information beyond DA and NE" holds on unrewarded trials under every
+  convention with the window. On rewarded trials it holds only when the pre-cue level is subtracted.
+- The pre-cue level alone gives no ME gain, but it does change the rewarded result when subtracted. ME pre-cue
+  falls with RPE, so subtracting it adds that relation to each window value.
+- Side camera and whisker pad (75 sessions, 9 mice; `supp_me_traces.png`): ME alone gives the same within-outcome
+  scores as the bottom camera on the same sessions (rewarded 0.138, 0.143 vs 0.150; unrewarded 0.149, 0.126 vs
+  0.146). The bottom camera is best for RPE on all trials (0.574 vs 0.495, 0.498) and outcome (0.382 vs 0.334,
+  0.344).
+
+**Score.** The pooled out-of-fold R² (M-11's first score) is ≤ 0 within an outcome under every convention
+(full model, post: −0.018 rewarded, −0.024 unrewarded). Its test block's mean is not the training blocks' mean
+while Q drifts (section 7 of `docs/dane_consolidation.md`). The default score is therefore the within-block r,
+which M-11 already reported. Both scores are in every table (`score_type`); `supp_decoding_pooled_r2.png` shows
+the pooled R².
+
+What else: within a block of about 90 trials, RPE (−Q_chosen) and ME still drift together slowly (engagement,
+satiety), so part of the within-block r can be slow co-drift and not trial-by-trial coding. ME's outcome
+information may be mostly licking and drinking, which ME films but the decoders do not separate.
+
+Equivalence (`docs/dane_reorg/equiv_outcome_coding_supp.py`, old module run live, `LEGACY` on the same S-4 table):
+15 of 15 tables pass at 1e-10 (counts, analysed rows, bins, ρ, ρ summary, session scores, mouse means,
+summaries and tests for both scores, the secondary ME scores and summaries); every difference is 0. Old 181 s,
+new 57 s. Old vs new default headline numbers: `docs/dane_reorg/equiv_outcome_coding_supp_defaults.csv`.
+
 ## Summary per signal and outcome
 
 | | holds under every baseline convention | depends on the convention |
@@ -303,7 +388,10 @@ grid. The reference rows compare the old code with itself: the stored `fine_sess
 `coarse_sessions.csv` were written before the S-4 v2 trial table (35 rows only in the live run; max 0.73).
 The CSV notes count the rows each filter drops before a compare: M-9 drops 0 of 4344 old rows (0 sessions)
 in each of the three kernels and 0 of 36 null-summary rows; the M-10 step 2 balance drops one measure that
-exists in one table only (old 120 rows `bout_licks`, new 120 rows `licks_full_0_2`).
+exists in one table only (old 120 rows `bout_licks`, new 120 rows `licks_full_0_2`). This is not a rename: the
+two are different lick counts (equal on 89,008 of 111,805 trials, r 0.91), and their mouse-mean balance differs
+by up to 0.31 SD; old and new code give identical balance on each measure (difference 0;
+`docs/dane_reorg/check_s4_balance_bout_licks.py`).
 
 Old default (c1/M-7: `rt+trial_frac`, change, ME change as one covariate) vs new (`trial_frac`, all
 conventions, ME post + pre); full table `docs/dane_reorg/equiv_outcome_coding_defaults.csv`:
@@ -339,3 +427,15 @@ down (0.13 → 0.01 rewarded) because DA's pre-outcome rise goes with RT (sectio
   covariate set, kernel and matching series. Presentation only.
 - medNAcc is left out of the long frame (regions PL, latNAcc, ME). M-9 fitted medNAcc too; adding it
   would add 2 sites and change nothing reported here.
+- Decoding (supporting section): stage 4's pair set and its trial rules instead of M-11's selection. Here they
+  give the same 46,398 trials, so it does not matter.
+- Decoding features: the post-outcome level by default (stage 4's display convention), with the change (M-11),
+  the pre-cue level alone and post + pre-cue level beside it. The alternative is M-11's change alone. It matters:
+  ME's rewarded-trial gain over DA + NE is +0.047 (10/10) with change and +0.029 (7/10, n.s.) on the post level.
+- Decoding score: the within-block r as the headline, the pooled R² kept in every table. The alternative is a
+  new score (per-block R², a block-permutation null); not done, since section 7 of the consolidation document
+  judges the within-block r adequate for a supporting panel. A drift null could lower every within-outcome score.
+- Decoders unchanged from M-11: ridge α = 1 and logistic C = 1 on features z-scored on the training blocks,
+  5 contiguous blocks, ≥ 30 trials per subset and ≥ 10 per class, early and late windows as features. Unlikely
+  to matter for the order of the sets.
+- Decoding contrasts are not corrected for the number of targets and conventions (4 × 4 per signal).
