@@ -125,10 +125,15 @@ GROUPS = [("da", True), ("da", False), ("ne", True), ("ne", False)]
 GROUP_LABEL = {("da", True): "DA with NE", ("da", False): "DA solo",
                ("ne", True): "NE with DA", ("ne", False): "NE solo"}
 SIG_COLOR = {"da": sty.region_color["latNAcc"], "ne": sty.region_color["PL"], "me": "0.25"}
-CONTEXT_COLOR = {"rewarded": "#D55E00", "unrewarded": "0.45", "cue, no response": "#009E73",
-                 "licking": "#E69F00", "quiet": "0.2"}
+#: contexts: rewarded orange and unrewarded grey (the outcome colours), licking green (the lick colour); none
+#: is a signal colour
+CONTEXT_COLOR = {"rewarded": "#E69F00", "unrewarded": "0.55", "cue, no response": "#AA4499",
+                 "licking": "#009E73", "quiet": "0.2"}
 NULL_COLOR = "#9b9b9b"
-TRACE_COLOR = {"lick": "#009E73", "wpad": "#CC79A7", "side": "#E69F00", "bottom": "0.3"}
+TRACE_COLOR = {"lick": "#009E73", "wpad": "#CC79A7", "side": "0.6", "bottom": "0.3"}
+#: go-cue check masks: greys and line style, not the DA / NE colours
+CUE_MASK_STYLE = {"out": dict(color="0.6", ls="-", lw=2.4), "out_nocue": dict(color="k", ls="-", lw=1.2),
+                  "nocue": dict(color="k", ls="--", lw=1.2)}
 
 
 def _count(log, section, step, sessions, units, mice):
@@ -991,7 +996,7 @@ def plot_me_traces(t, ax=None, sig="ne"):
         ax.plot(x, m, color=SIG_COLOR[sig], ls=ls, label=GROUP_LABEL[(sig, partner)])
         ax.fill_between(x, m - sem, m + sem, color=SIG_COLOR[sig], alpha=0.15, lw=0)
     ax.axvline(0, color="k", lw=0.5)
-    ax.set(xlabel=f"time from large {sig.upper()} peak (s)", ylabel="ME (SD above p1)")
+    ax.set(xlabel=f"time from large {sig.upper()} peak (s)", ylabel="ME (SD above session floor)")
     ax.set_title(f"ME around large {sig.upper()} transients", loc="left", fontsize=9)
     ax.legend(fontsize=7)
     return ax
@@ -1010,7 +1015,6 @@ def plot_gocue_xcorr(t, ax=None, region="latNAcc", trace="bottom", legend=False)
     """Masked cross-correlation outside lick bouts, with and without the cue periods."""
     ax = _ax(ax)
     c = t["cue_curves"]
-    col = {"out": "0.5", "out_nocue": "#D55E00", "nocue": "#0072B2"}
     lab = {"out": "outside lick bouts", "out_nocue": "outside bouts and cue periods",
            "nocue": "outside cue periods"}
     n = 0
@@ -1018,8 +1022,10 @@ def plot_gocue_xcorr(t, ax=None, region="latNAcc", trace="bottom", legend=False)
         g = c[(c["region"] == region) & (c["trace"] == trace) & (c["mask"] == mk)]
         if g.empty:
             continue
-        ax.plot(g["lag_s"], g["mean"], color=col[mk], label=lab[mk])
-        ax.fill_between(g["lag_s"], g["mean"] - g["sem"], g["mean"] + g["sem"], color=col[mk], alpha=0.2, lw=0)
+        sty_ = CUE_MASK_STYLE[mk]
+        ax.plot(g["lag_s"], g["mean"], color=sty_["color"], ls=sty_["ls"], lw=sty_["lw"], label=lab[mk])
+        ax.fill_between(g["lag_s"], g["mean"] - g["sem"], g["mean"] + g["sem"], color=sty_["color"], alpha=0.15,
+                        lw=0)
         n = int(g["n_mice"].iloc[0])
     ax.axhline(0, color="k", lw=0.5)
     ax.axvline(0, color="k", lw=0.5)
@@ -1107,12 +1113,15 @@ def main(out_dir=OUT_DIR, data_dir=DATA_DIR, me_root=ME_ROOT, settings=Settings(
             fig = fn(t)
             fig.savefig(os.path.join(d, f"{fname}.png"), dpi=150, bbox_inches="tight")
             plt.close(fig)
-    with open(os.path.join(d, "settings.json"), "w") as fh:
+    with open(os.path.join(d, "settings.json"), "w") as fh:  # identical between runs of the same settings
         json.dump(dict(settings={k: (list(v) if isinstance(v, tuple) else v)
                                  for k, v in dataclasses.asdict(settings).items()},
                        sections=sections or list(SECTIONS), section_status=SECTIONS,
-                       data_dir=data_dir, me_root=me_root, run_seconds=round(time.time() - t0)),
+                       data_dir=data_dir, me_root=me_root),
                   fh, indent=1, default=str)
+    with open(os.path.join(d, "run_info.json"), "w") as fh:
+        json.dump(dict(run_seconds=round(time.time() - t0), n_jobs=n_jobs,
+                       finished=time.strftime("%Y-%m-%d %H:%M:%S")), fh, indent=1)
     if verbose:
         print(t["counts"].to_string(index=False))
         print(f"wrote {d} in {time.time() - t0:.0f} s")
@@ -1148,7 +1157,7 @@ def main(out_dir=OUT_DIR, data_dir=DATA_DIR, me_root=ME_ROOT, settings=Settings(
 # ``<out_dir>/<name>/`` (default /root/capsule/scratch/dane/reorg/signal_relations/supp/):
 # opp_*.csv, tr_*.csv (+ tr_large_transients.parquet, tr_peak_traces.parquet), cue_*.csv
 # (+ cue_session_site.parquet), counts.csv; supp_opposite_hemisphere.png, supp_transients.png,
-# supp_gocue_check.png; settings.json.
+# supp_gocue_check.png; settings.json; run_info.json (run time).
 #
 # Importing this module defines functions only; nothing below runs.
 # --------------------------------------------------------------------------------------
