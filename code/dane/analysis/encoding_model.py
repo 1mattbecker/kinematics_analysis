@@ -31,7 +31,10 @@ Sections (``SECTIONS``; status in brackets)
                                :mod:`shared.movement_kernel`): ME + lick-rate kernels on raised cosines,
                                fit on the ITI span with its licks; held-out R² between trials, transfer R²
                                to the task period and to the outcome period; lick-free and non-outcome fits
-                               as bounds.
+                               as bounds. ``Settings.kernel_fit_set`` picks the between-trial fit set
+                               (:data:`KERNEL_FIT_SETS`); the default and lead-limited variants are also fit
+                               on every set of ``kernel_fit_set_checks`` ("clean": no lag of any target
+                               reaches a trial), table ``kernel_fit_sets``, figure ``kernel_fit_sets.png``.
 ``sensitivity``  [sensitivity] one table: task model (events; + licks; + RPE), ME lag span (-1...+2 s),
                                kernel leads limited to the filter's reach (0.15 s) against 1 s, side camera.
 ``supporting``   [supporting]  shifted-ME nulls (R² and covariance), M-3's RPE unique variance against
@@ -106,7 +109,7 @@ from shared.sites import select_sites_with_me
 __all__ = ["Settings", "LEGACY", "LEGACY_M3", "LEGACY_M6", "LEGACY_M9", "LEGACY_M14", "SECTIONS",
            "run", "main", "plot_example", "plot_variance", "plot_kernels", "plot_covariance",
            "plot_residual_r", "plot_timescales", "plot_between_trial_kernel", "plot_kernel_r2",
-           "plot_sensitivity", "plot_supporting", "plot_iti", "plot_effectors"]
+           "plot_sensitivity", "plot_supporting", "plot_iti", "plot_effectors", "plot_kernel_fit_sets"]
 
 NAME = "encoding_model"
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
@@ -148,6 +151,20 @@ OLD_KERNEL_NAME = {"me_lick_iti": "cos_bottom_lick_iti", "me_iti": "cos_bottom_i
                    "side_me_lick_iti": "cos_side_lick_iti", "side_me_lickfree": "cos_side",
                    "wpad_me_lickfree": "cos_whiskerpad"}
 SIDE_SOURCES = {"side", "wpad"}
+
+#: between-trial fit sets: name -> (s after the outcome, s before the next go cue, share of 60-s chunks kept).
+#: "default" is M-9's [outcome + 3 s, next cue - 0.5 s). Its first 3.35 s and last 0.86 s are targets whose
+#: lag window (-1.35 ... +3.35 s) reads ME and licks from the task period (go cue -> outcome + 3 s). "clean"
+#: moves both ends by the cosine span (3.0 + 3.35 -> 6.4 s; 1.35 -> 1.4 s), so no lag of any target reaches a
+#: trial. "gap_4.5" is in between; "less_data" keeps the default's samples in a random 35 % of 60-s chunks
+#: (about the clean set's amount), to tell the loss of data from the loss of trial-adjacent samples.
+KERNEL_FIT_SETS = {
+    "default": (3.0, 0.5, 1.0),
+    "gap_4.5": (4.5, 0.5, 1.0),
+    "less_data": (3.0, 0.5, 0.35),
+    "clean": (6.4, 1.4, 1.0),
+}
+LESS_DATA_CHUNK_S = 60.0
 
 
 # --------------------------------------------------------------------------------------
@@ -194,6 +211,14 @@ class Settings:
     kernel_sessions: str = "all"              #: "all", or "with_rpe" (M-9 steps 2-3 fit only those)
     lead_basis_centres: Tuple[float, float] = (0.2, 3.0)  #: lead-limited cosines: support -0.15...+3.35 s
     lead_basis_n: int = 9
+    kernel_fit_set: str = "default"           #: between-trial fit set of every ITI variant (KERNEL_FIT_SETS)
+    #: fit sets compared in the fit-set table (the variants below on each), and the variants run on each
+    kernel_fit_set_checks: Tuple[str, ...] = ("default", "gap_4.5", "less_data", "clean")
+    kernel_fit_set_variants: Tuple[str, ...] = ("me_lick_iti", "me_lick_iti_lead")
+    #: lag range (s) whose mean kernel weight is reported as the "lead weight" of each fit set
+    lead_weight_lags_s: Tuple[float, float] = (-1.0, -0.5)
+    #: ME onsets in the task period with no lick in ONSET_CLEAR_S (the like-for-like of the ITI onsets)
+    onset_task_lickfree: bool = True
     # --- effectors (M-14 section 3) ---
     eff_lick_sigma_s: float = 0.1             #: Gaussian smoothing of the lick rate, s
     eff_lick_refractory_s: Optional[float] = 0.040
@@ -209,14 +234,16 @@ class Settings:
 
 
 #: M-3 ``task_regression``: in-sample R², all licks, its one generator over the sessions
-LEGACY_M3 = Settings(lick_refractory_s=None, r2="in", draws="m3")
+#: (the old modules had no fit-set comparison and no lick-free task onsets: ``_OLD`` switches both off)
+_OLD = dict(kernel_fit_set_checks=(), onset_task_lickfree=False)
+LEGACY_M3 = Settings(lick_refractory_s=None, r2="in", draws="m3", **_OLD)
 #: M-6 ``residual_coupling``: ME lags -1...+2 s, all licks, DA + NE grid, its draw order, raw and task bands
 LEGACY_M6 = Settings(lick_refractory_s=None, me_lags_s=(-1.0, 2.0), pair_grid="pair", draws="m6",
-                     r2="in", band_fits=("raw", "E+L"))
+                     r2="in", band_fits=("raw", "E+L"), **_OLD)
 #: M-9: non-outcome lick kernel without the choice-lick rule, steps 2-3 summaries on sessions with RPE
-LEGACY_M9 = Settings(kernel_nonout_keep_choice=False, kernel_sessions="with_rpe")
+LEGACY_M9 = Settings(kernel_nonout_keep_choice=False, kernel_sessions="with_rpe", **_OLD)
 #: M-14 section 3: no refractory filter on the lick rate
-LEGACY_M14 = Settings(eff_lick_refractory_s=None)
+LEGACY_M14 = Settings(eff_lick_refractory_s=None, **_OLD)
 LEGACY = {"M-3": LEGACY_M3, "M-6": LEGACY_M6, "M-9": LEGACY_M9, "M-14": LEGACY_M14}
 
 # ---- labels and colours ----
@@ -899,9 +926,35 @@ def kernel_fits(rec, chans, traces, form, basis, masks, fit_set, fl) -> Tuple[li
     return rows, kern
 
 
-def onset_groups(rec, fl, masks):
+def fit_set_masks(rec: dict, span, base: Dict[str, np.ndarray], name: str, settings: Settings
+                  ) -> Dict[str, np.ndarray]:
+    """``base`` (masks of :func:`shared.movement_kernel.session_masks` with the default gaps) with the
+    between-trial fit sets ``iti_span`` and ``iti`` (lick-free) replaced by fit set ``name`` of
+    :data:`KERNEL_FIT_SETS`. The task, outcome, non-outcome and valid masks stay the default's, so every
+    fit set is scored on the same samples. ``"default"`` returns ``base`` itself."""
+    after, before, keep = KERNEL_FIT_SETS[name]
+    if (after, before, keep) == (mk.ITI_AFTER_S, mk.ITI_BEFORE_CUE_S, 1.0):
+        return base
+    _, alt = mk.session_masks(rec, span=span, iti_after_s=after, iti_before_cue_s=before)
+    masks = dict(base)
+    masks["iti_span"], masks["iti"] = alt["iti_span"], alt["iti"]
+    if keep < 1.0:   # a random share of 60-s chunks (same draw for every channel and variant of a session)
+        chunk = int(round(LESS_DATA_CHUNK_S * rec["fs"]))
+        rg = _rng(settings, rec["ses_idx"], 100)
+        on = np.repeat(rg.random(rec["n"] // chunk + 1) < keep, chunk)[:rec["n"]]
+        masks["iti_span"], masks["iti"] = masks["iti_span"] & on, masks["iti"] & on
+    return masks
+
+
+def _lead_weight(lags, w, rng_s) -> float:
+    sel = (np.asarray(lags) >= rng_s[0] - 1e-9) & (np.asarray(lags) <= rng_s[1] + 1e-9)
+    return float(np.mean(np.asarray(w)[sel])) if sel.any() else np.nan
+
+
+def onset_groups(rec, fl, masks, task_lickfree: bool = False):
     """ME onsets in the ITI (no lick, no go cue within ``ONSET_CLEAR_S``) and in the task period
-    (M-9 step 1, section 1)."""
+    (M-9 step 1, section 1); with ``task_lickfree`` also the task-period onsets with no lick within
+    ``ONSET_CLEAR_S`` (``"task, lick-free"``: lick-free like the ITI group; the go cue may be near)."""
     on = np.asarray(rec["me_onsets"] if rec["me_onsets"] is not None else [], float)
     idx = np.round((on - rec["t0"]) * rec["fs"]).astype(int)
     ok = (idx >= 0) & (idx < rec["n"])
@@ -913,7 +966,10 @@ def onset_groups(rec, fl, masks):
         ev = np.sort(ev[np.isfinite(ev)])
         return np.searchsorted(ev, on + b) == np.searchsorted(ev, on + a)
 
-    return {"ITI": on[masks["iti_span"][idx] & clear(licks) & clear(cues)], "task": on[masks["task"][idx]]}, len(on)
+    out = {"ITI": on[masks["iti_span"][idx] & clear(licks) & clear(cues)], "task": on[masks["task"][idx]]}
+    if task_lickfree:
+        out["task, lick-free"] = on[masks["task"][idx] & clear(licks)]
+    return out, len(on)
 
 
 def iti_licks(rec, fl, masks) -> dict:
@@ -950,12 +1006,38 @@ def kernel_job(i: int) -> dict:
     rows, kerns, traces_out = [], [], []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        masks_by = {}
+        base_by, masks_by = {}, {}
         for bname in ("raw", "cos", "lead"):
             form, span, basis = kernel_basis(bname, settings)
-            fl, masks_by[bname] = mk.session_masks(rec, span=span)
+            fl, base_by[bname] = mk.session_masks(rec, span=span)
+            masks_by[bname] = fit_set_masks(rec, span, base_by[bname], settings.kernel_fit_set, settings)
         licks = {kc: mk.lick_rate(rec, keep_choice=kc)[0] for kc in (True, False)}
         rpe = has_rpe(rec)
+        # the fit-set comparison: the same variants fit on each fit set, scored on the same samples
+        fs_rows = []
+        if not (settings.kernel_sessions == "with_rpe" and not rpe):
+            for fs_name in settings.kernel_fit_set_checks:
+                for v in settings.kernel_fit_set_variants:
+                    source, form, fit_set, with_lick, bname = KERNEL_VARIANTS[v]
+                    if source in SIDE_SOURCES:
+                        continue
+                    form, span, basis = kernel_basis(bname, settings)
+                    m = fit_set_masks(rec, span, base_by[bname], fs_name, settings)
+                    tr = [rec["me"], licks[True]] if with_lick else [rec["me"]]
+                    r, k = kernel_fits(rec, chans, tr, form, basis, m, fit_set, fl)
+                    fset, task = m[fit_set], m["task"] & m["valid"]
+                    desc = dict(me_mean_fit=float(np.nanmean(rec["me"][fset])),
+                                me_p95_fit=float(np.nanpercentile(rec["me"][fset], 95)),
+                                lick_bins_fit=float(np.mean(licks[True][fset] > 0)),
+                                me_mean_task=float(np.nanmean(rec["me"][task])),
+                                me_p95_task=float(np.nanpercentile(rec["me"][task], 95)),
+                                lick_bins_task=float(np.mean(licks[True][task] > 0)))
+                    for x, kk in zip(r, k):
+                        lw = settings.lead_weight_lags_s
+                        fs_rows.append(dict(fit_set=fs_name, variant=v, **x, **desc,
+                                            lick_lead_weight=(_lead_weight(kk["lag"], kk["lick"], lw)
+                                                              if kk["lick"] is not None else np.nan),
+                                            me_lead_weight=_lead_weight(kk["lag"], kk["me"], lw)))
         for v in settings.kernel_variants:
             source, form, fit_set, with_lick, bname = KERNEL_VARIANTS[v]
             if source in SIDE_SOURCES and ses not in _G["side_chans"]:
@@ -974,7 +1056,7 @@ def kernel_job(i: int) -> dict:
             kerns += [dict(variant=v, **x) for x in k]
         # M-9 step 1 section 1: ITI and task-period ME onsets (raw-lag masks)
         fl, m_raw = mk.session_masks(rec, span=mk.ME_LAGS_S)
-        groups, n_on = onset_groups(rec, fl, m_raw)
+        groups, n_on = onset_groups(rec, fl, m_raw, settings.onset_task_lickfree)
         for g, on in groups.items():
             if len(on):
                 for name, x in [("ME", rec["me"])] + [(c, rec["z"][c]) for c in chans]:
@@ -988,6 +1070,8 @@ def kernel_job(i: int) -> dict:
                       iti_span_s=m_raw["iti_span"].sum() / rec["fs"], iti_s=m_raw["iti"].sum() / rec["fs"],
                       task_s=m_raw["task"].sum() / rec["fs"], n_onsets=n_on,
                       n_onsets_iti=len(groups["ITI"]), n_onsets_task=len(groups["task"]),
+                      **({"n_onsets_task_lickfree": len(groups["task, lick-free"])}
+                         if "task, lick-free" in groups else {}),
                       n_onsets_in_iti_any=int(m_raw["iti_span"][on_idx].sum()) if rec["me_onsets"] is not None else 0)
         licks_row = iti_licks(rec, *mk.session_masks(rec, span=mk.COS_SPAN))
         # samples the continuous model fits that hold no measured ME
@@ -1003,7 +1087,8 @@ def kernel_job(i: int) -> dict:
         fill = dict(subject=rec["subject"], session=ses, n_samples=n, me_empty_bins=int(empty.sum()),
                     samples_with_empty_lag=int(lag_empty.sum()), edge_zero_padded=int(edge.sum()),
                     signal_nan=int(sum((~np.isfinite(rec["z"][c])).sum() for c in chans)))
-    return dict(rows=rows, kernels=kerns, traces=traces_out, counts=counts, licks=licks_row, fill=fill)
+    return dict(rows=rows, kernels=kerns, traces=traces_out, counts=counts, licks=licks_row, fill=fill,
+                fit_sets=fs_rows)
 
 
 # --------------------------------------------------------------------------------------
@@ -1246,6 +1331,10 @@ def covariance_tables(out: List[dict], settings: Settings) -> dict:
 
 KERNEL_FCOLS = ["r2_fit_in", "r2_fit_cv", "r2_iti_in", "r2_transfer", "r2_transfer_shape", "offset_outcome",
                 "r2_outcome_cv", "r2_task", "r2_task_shape", "offset_task", "fit_s"]
+#: measures of the fit-set comparison (session -> site -> mouse)
+FITSET_COLS = ["fit_min", "r2_fit_cv", "r2_transfer", "r2_task", "offset_outcome", "offset_task",
+               "lick_lead_weight", "me_lead_weight", "me_mean_fit", "me_p95_fit", "lick_bins_fit",
+               "me_mean_task", "me_p95_task", "lick_bins_task"]
 SIDE_SET_VARIANTS = ["me_lick_iti", "side_me_lick_iti", "me_lickfree", "side_me_lickfree", "wpad_me_lickfree"]
 
 
@@ -1288,10 +1377,19 @@ def kernel_tables_m9(out: List[dict], side_chans: dict) -> dict:
     lmouse["frac_iti_licks_of_session"] = lmouse["licks_iti"] / lmouse["licks_session"]
     lmouse["frac_span_excluded"] = lmouse["excluded_min"] / lmouse["iti_span_min"]
     fill = pd.DataFrame([o["fill"] for o in out])
-    return dict(kernel_fits=fits_all, kernel_summary=summ, kernel_shapes=pd.concat(shapes, ignore_index=True),
-                kernels_between_trial_sessions=kern,
-                kernel_onset_traces=traces, kernel_iti_counts=counts, iti_licks_sessions=licks,
-                iti_licks_mice=lmouse.reset_index(), missing_samples=fill, _kernel_mouse=mouse)
+    res = dict(kernel_fits=fits_all, kernel_summary=summ, kernel_shapes=pd.concat(shapes, ignore_index=True),
+               kernels_between_trial_sessions=kern,
+               kernel_onset_traces=traces, kernel_iti_counts=counts, iti_licks_sessions=licks,
+               iti_licks_mice=lmouse.reset_index(), missing_samples=fill, _kernel_mouse=mouse)
+    fs_rows = [r for o in out for r in o.get("fit_sets", [])]
+    if fs_rows:
+        fsd = pd.DataFrame(fs_rows)
+        fsd["fit_min"] = fsd["fit_s"] / 60.0
+        _, fmouse = site_mouse(fsd, FITSET_COLS, ("fit_set", "variant", "region"))
+        res.update(kernel_fit_sets_sessions=fsd,
+                   kernel_fit_sets=summarise(fmouse, FITSET_COLS, ("fit_set", "variant", "region")),
+                   _fitset_mouse=fmouse)
+    return res
 
 
 def _paired_row(setting, region, measure, mouse, col_def, col_alt, label_def, label_alt):
@@ -1301,11 +1399,12 @@ def _paired_row(setting, region, measure, mouse, col_def, col_alt, label_def, la
     diff = (a - d)[ok]
     m, p, n = st.wilcoxon_animals(diff)
     return dict(setting=setting, region=region, measure=measure, default=label_def, alternative=label_alt,
-                default_mean=d[ok].mean(), alternative_mean=a[ok].mean(), difference=m, p=p, n_mice=n,
+                default_mean=d[ok].mean(), alternative_mean=a[ok].mean(), difference=m,
+                difference_sem=diff.std(ddof=1) / np.sqrt(n) if n > 1 else np.nan, p=p, n_mice=n,
                 mice_alt_higher=f"{int((diff > 0).sum())}/{n}")
 
 
-def sensitivity_table(var_mouse, kern_mouse, cov_mice, settings: Settings) -> pd.DataFrame:
+def sensitivity_table(var_mouse, kern_mouse, cov_mice, settings: Settings, fitset_mouse=None) -> pd.DataFrame:
     """One row per (choice, signal, measure): the default against the alternative, over mice."""
     how = settings.r2
     rows = []
@@ -1347,6 +1446,30 @@ def sensitivity_table(var_mouse, kern_mouse, cov_mice, settings: Settings) -> pd
                         continue
                     df = pd.DataFrame({"d": a, "a": b})
                     rows.append(_paired_row(setting, region, col, df, "d", "a", ld, la))
+    if fitset_mouse is not None:
+        fm = fitset_mouse
+        sets = fm.index.get_level_values("fit_set").unique()
+        ref = settings.kernel_fit_set
+        lim = f"leads <= {settings.lead_limit_s:g} s"
+        for region in REGIONS:
+            for col in ("r2_fit_cv", "r2_transfer", "r2_task", "offset_outcome", "offset_task"):
+                for alt in [x for x in sets if x != ref]:
+                    try:
+                        a = fm.xs((ref, "me_lick_iti", region), level=("fit_set", "variant", "region"))[col]
+                        b = fm.xs((alt, "me_lick_iti", region), level=("fit_set", "variant", "region"))[col]
+                    except KeyError:
+                        continue
+                    rows.append(_paired_row("kernel fit set (between trials)", region, col,
+                                            pd.DataFrame({"d": a, "a": b}), "d", "a", ref, alt))
+                # the lead check on every fit set other than the run's own (that one is above)
+                for fs_name in [x for x in sets if x != ref]:
+                    try:
+                        a = fm.xs((fs_name, "me_lick_iti", region), level=("fit_set", "variant", "region"))[col]
+                        b = fm.xs((fs_name, "me_lick_iti_lead", region), level=("fit_set", "variant", "region"))[col]
+                    except KeyError:
+                        continue
+                    rows.append(_paired_row(f"kernel leads (between trials, {fs_name} fit set)", region, col,
+                                            pd.DataFrame({"d": a, "a": b}), "d", "a", "leads <= 1.36 s", lim))
     if cov_mice is not None:
         cm = cov_mice.set_index("subject")
         rows.append(_paired_row("kernel leads", "DA–NE", "cov shared with ME, ME first", cm, "ME first", "ME' first",
@@ -1527,9 +1650,16 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
         out = _pool(kernel_job, len(site_recs), n_jobs)
         k = kernel_tables_m9(out, sel["side_chans"])
         res.update(k)
+        _log_row(log, f"kernel: fit set of the ITI variants = {settings.kernel_fit_set} "
+                      f"{KERNEL_FIT_SETS[settings.kernel_fit_set]}")
         for v, g in res["kernel_fits"].groupby("variant", sort=False):
             _log_row(log, f"kernel {v}: site x session fits", sessions=g["session"].nunique(),
                      mice=g["subject"].nunique(), sites=g["site"].nunique(), rows=len(g))
+        if "kernel_fit_sets_sessions" in res:
+            for (fs_name, v), g in res["kernel_fit_sets_sessions"].groupby(["fit_set", "variant"], sort=False):
+                _log_row(log, f"kernel fit set {fs_name} {KERNEL_FIT_SETS[fs_name]}, {v}: site x session fits",
+                         sessions=g["session"].nunique(), mice=g["subject"].nunique(), sites=g["site"].nunique(),
+                         rows=len(g))
         if verbose:
             print(f"  kernel: {len(site_recs)} sessions in {time.time() - t:.0f} s", flush=True)
     if "effectors" in secs:
@@ -1556,7 +1686,7 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
             print(f"  effectors: {len(erecs)} sessions in {time.time() - t:.0f} s", flush=True)
     if "sensitivity" in secs:
         res["sensitivity"] = sensitivity_table(res.get("_variance_mouse"), res.get("_kernel_mouse"),
-                                               res.get("covariance_mice"), settings)
+                                               res.get("covariance_mice"), settings, res.get("_fitset_mouse"))
     _log_row(log, f"run time {time.time() - t_start:.0f} s")
     res["counts"] = pd.DataFrame(log)
     return res
@@ -1756,7 +1886,8 @@ def plot_between_trial_kernel(tables, ax=None, variants=("me_lick_iti", "me_lick
                 if g.empty:
                     continue
                 vlab = {"me_lick_iti": "leads to 1.36 s", "me_lick_iti_lead": "leads <= 0.15 s"}.get(v, v)
-                _mean_sem(a, *_pivot(g), REGION_COLOR[region], f"{SIG_LABEL[region]}, {vlab}", ls)
+                _mean_sem(a, *_pivot(g), REGION_COLOR[region],
+                          f"{SIG_LABEL[region]}, {vlab} ({g['subject'].nunique()} mice)", ls)
         a.axhline(0, color=NEUTRAL, lw=0.6, ls=":")
         a.axvline(0, color=NEUTRAL, lw=0.6, ls=":")
         a.set_xlabel("lag (s; + = signal after movement)")
@@ -1768,31 +1899,81 @@ def plot_between_trial_kernel(tables, ax=None, variants=("me_lick_iti", "me_lick
     return fig
 
 
+#: R² period markers of the kernel figures: greys and shapes, so they do not reuse the DA / NE colours
+PERIOD_STYLE = (("r2_fit_cv", "between trials, held out", "0.1", "o"),
+                ("r2_task", "task period (go cue to outcome + 3 s)", "0.45", "s"),
+                ("r2_transfer", "outcome period (0 to 2 s)", "0.7", "^"))
+
+
 def plot_kernel_r2(tables, ax=None, variants=("me_lick_iti", "me_iti", "me_lickfree", "me_lick_nonout",
                                                "me_lick_iti_lead")):
     """Between-trial kernel: held-out R² between trials, R² on the task period and on the outcome period."""
     m = tables["_kernel_mouse"]
     fig, axs = _axes(ax, 2, (5.2, 3.8))
     for a, region in zip(axs, ("PL", "latNAcc")):
-        for k, (col, lab, c) in enumerate((("r2_fit_cv", "between trials, held out", "0.3"),
-                                           ("r2_task", "task period", BLOCK_COLOR["E"]),
-                                           ("r2_transfer", "outcome period", "#E69F00"))):
+        n_mice = 0
+        for k, (col, lab, c, mk_) in enumerate(PERIOD_STYLE):
             for i, v in enumerate(variants):
                 try:
                     vals = m.xs(v, level="variant").xs(region, level="region")[col].to_numpy(float)
                 except KeyError:
                     continue
+                n_mice = max(n_mice, int(np.isfinite(vals).sum()))
                 x = i + (k - 1) * 0.25
-                a.scatter(np.full(len(vals), x), vals, s=8, color=c, alpha=0.5, lw=0)
-                a.errorbar(x, np.nanmean(vals), np.nanstd(vals, ddof=1) / np.sqrt(len(vals)), fmt="o", color=c,
+                a.scatter(np.full(len(vals), x), vals, s=8, color=c, alpha=0.5, lw=0, marker=mk_)
+                a.errorbar(x, np.nanmean(vals), np.nanstd(vals, ddof=1) / np.sqrt(len(vals)), fmt=mk_, color=c,
                            ms=4, label=lab if i == 0 else None)
         a.set_xticks(range(len(variants)))
         a.set_xticklabels(variants, rotation=30, ha="right", fontsize=8)
         a.axhline(0, color=NEUTRAL, lw=0.6, ls=":")
-        a.set_ylabel("R²")
-        a.set_title(SIG_LABEL[region], fontsize=10)
+        a.set_ylabel("R² (mean ± SEM over mice)")
+        a.set_title(f"{SIG_LABEL[region]}, {n_mice} mice", fontsize=10)
         _style(a)
     axs[0].legend(frameon=False, fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def plot_kernel_fit_sets(tables, ax=None, variant="me_lick_iti"):
+    """Between-trial kernel fit on each fit set (default, 4.5 s gap, less data, clean): held-out, task and
+    outcome R², offsets, and the lick kernel's mean weight at lags -1.0 to -0.5 s. Mouse means ± SEM."""
+    fm = tables["_fitset_mouse"]
+    sets = [x for x in KERNEL_FIT_SETS if x in fm.index.get_level_values("fit_set")]
+    lab = {"default": "default\n3.0 / 0.5 s", "gap_4.5": "gap\n4.5 / 0.5 s", "less_data": "default,\n35 % chunks",
+           "clean": "clean\n6.4 / 1.4 s"}
+    if ax is None:
+        fig, axs = plt.subplots(2, 3, figsize=(12.5, 6.6), squeeze=False)
+    else:
+        axs = np.asarray(ax).reshape(2, 3)
+        fig = axs[0, 0].figure
+    for row, region in zip(axs, ("PL", "latNAcc")):
+        try:
+            g = fm.xs((variant, region), level=("variant", "region"))
+        except KeyError:
+            continue
+        n = g.groupby(level="fit_set").size().max()
+        panels = ((row[0], PERIOD_STYLE, "R² (mean ± SEM over mice)"),
+                  (row[1], (("offset_task", "task period", "0.45", "s"),
+                            ("offset_outcome", "outcome period", "0.7", "^")), "observed − predicted (z)"),
+                  (row[2], (("lick_lead_weight", "lick kernel, lags −1.0 to −0.5 s", "0.3", "D"),),
+                   "mean weight (z per lick/s)"))
+        for a, cols, ylab in panels:
+            for k, (col, clab, c, mk_) in enumerate(cols):
+                for i, fs_name in enumerate(sets):
+                    vals = g.xs(fs_name, level="fit_set")[col].to_numpy(float)
+                    x = i + (k - (len(cols) - 1) / 2) * 0.22
+                    a.scatter(np.full(len(vals), x), vals, s=8, color=c, alpha=0.5, lw=0, marker=mk_)
+                    a.errorbar(x, np.nanmean(vals), np.nanstd(vals, ddof=1) / np.sqrt(np.isfinite(vals).sum()),
+                               fmt=mk_, color=c, ms=4, label=clab if i == 0 else None)
+            a.set_xticks(range(len(sets)))
+            a.set_xticklabels([lab.get(x, x) for x in sets], fontsize=7)
+            a.axhline(0, color=NEUTRAL, lw=0.6, ls=":")
+            a.set_ylabel(ylab, fontsize=8)
+            a.set_title(f"{SIG_LABEL[region]}, {n} mice", fontsize=9)
+            _style(a)
+            if region == "PL":
+                a.legend(frameon=False, fontsize=6)
+    fig.suptitle(f"Between-trial kernel ({variant}) by fit set (s after outcome / s before next cue)", fontsize=10)
     fig.tight_layout()
     return fig
 
@@ -1801,16 +1982,22 @@ def plot_sensitivity(tables, ax=None):
     """Each choice against the default: difference over mice (alternative − default), mean ± SEM."""
     s = tables["sensitivity"]
     s = s[s["region"] != "medNAcc"].reset_index(drop=True)   # 2 mice: in the table, not drawn
-    fig, axs = _axes(ax, 1, (7.5, 0.28 * len(s) + 1.2))
+    fig, axs = _axes(ax, 1, (8.5, 0.28 * len(s) + 1.2))
     a = axs[0]
     y = np.arange(len(s))[::-1]
     col = [REGION_COLOR.get(r, "0.3") for r in s["region"]]
-    a.scatter(s["difference"], y, color=col, s=18, zorder=3)
+    sem = s["difference_sem"] if "difference_sem" in s else np.zeros(len(s))
+    for yy, d, e, c in zip(y, s["difference"], sem, col):
+        a.errorbar(d, yy, xerr=e, fmt="o", color=c, ms=3.5, elinewidth=0.8, capsize=1.5, zorder=3)
     a.axvline(0, color=NEUTRAL, lw=0.6, ls=":")
     a.set_yticks(y)
     a.set_yticklabels([f"{r.setting}: {r.region}, {r.measure} ({r.alternative} − {r.default})"
-                       for r in s.itertuples()], fontsize=7)
-    a.set_xlabel("difference, mean over mice")
+                       for r in s.itertuples()], fontsize=6)
+    # mice higher with the alternative (of n) and p at the right edge of each row
+    for yy, r in zip(y, s.itertuples()):
+        a.annotate(f"{r.mice_alt_higher} mice, p {r.p:.2g}", (1.01, yy), xycoords=("axes fraction", "data"),
+                   fontsize=5.5, va="center", color="0.3")
+    a.set_xlabel("difference (alternative − default), mean ± SEM over mice")
     _style(a)
     fig.tight_layout()
     return fig
@@ -1853,14 +2040,16 @@ def plot_iti(tables, ax=None):
     tr = tables["kernel_onset_traces"]
     fig, axs = _axes(ax, 3, (3.6, 3.2))
     for a, ch in zip(axs, ("ME", "PL", "latNAcc")):
-        for grp, ls in (("ITI", "-"), ("task", "--")):
+        for grp, ls in (("ITI", "-"), ("task", "--"), ("task, lick-free", ":")):
             g = tr[(tr["group"] == grp) & ((tr["channel"] == "ME") if ch == "ME"
                                           else tr["channel"].map(lambda c: None if c == "ME" else cfg.region_of(c)) == ch)]
             if g.empty:
                 continue
             _, arr = st.group_means(list(g["trace"]), list(g["subject"]))
+            n_on = int(g.drop_duplicates("session")["n"].sum())
+            glab = "ITI (lick-free)" if grp == "ITI" else grp
             _mean_sem(a, ONSET_LAGS, arr, EVENT_COLOR["ME"] if ch == "ME" else REGION_COLOR[ch],
-                      f"{grp} onsets", ls)
+                      f"{glab}: {n_on} onsets, {g['subject'].nunique()} mice", ls)
         a.axvline(0, color=NEUTRAL, lw=0.6, ls=":")
         a.set_xlabel("time from ME onset (s)")
         a.set_ylabel("ME (SD above floor)" if ch == "ME" else "signal (z)")
@@ -1893,6 +2082,7 @@ FIGURES = {
     "kernels": ("variance", plot_kernels), "covariance": ("covariance", plot_covariance),
     "residual_r": ("covariance", plot_residual_r), "timescales": ("covariance", plot_timescales),
     "between_trial_kernel": ("kernel", plot_between_trial_kernel), "kernel_r2": ("kernel", plot_kernel_r2),
+    "kernel_fit_sets": ("kernel", plot_kernel_fit_sets),
     "sensitivity": ("sensitivity", plot_sensitivity), "supporting": ("supporting", plot_supporting),
     "iti_onsets": ("supporting", plot_iti), "effectors": ("effectors", plot_effectors),
 }
@@ -1931,7 +2121,7 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str 
             v.to_parquet(os.path.join(out, f"{k}.parquet"))
         else:
             v.to_csv(os.path.join(out, f"{k}.csv"), index=isinstance(v.index, pd.MultiIndex))
-    for k in ("_variance_mouse", "_kernel_mouse"):
+    for k in ("_variance_mouse", "_kernel_mouse", "_fitset_mouse"):
         if k in res:
             res[k].to_csv(os.path.join(out, f"{k[1:]}.csv"))
     if figures:
@@ -1967,6 +2157,7 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str 
 #                sensitivity and supporting need the site, pair and kernel fits, so they run those too
 #   --legacy     M-3, M-6, M-9 or M-14 (the old module's choices; default: the agreed defaults)
 #   --n-jobs     worker processes (<= 4 on the shared machine), --sessions ses_idx values to restrict to
+#   --kernel-fit-set  default, clean, gap_4.5 or less_data: the between-trial fit set (KERNEL_FIT_SETS)
 #   --data-dir / --me-root / --out-dir as the constants above; --name the output folder name
 # Output: <out-dir>/<name>/ (default /root/capsule/scratch/dane/reorg/encoding_model/): one CSV (or parquet
 # for tables with array columns) per table of run(), counts.csv, the PNGs of FIGURES, settings.json,
@@ -1981,6 +2172,9 @@ if __name__ == "__main__":
     p.add_argument("--n-jobs", type=int, default=4)
     p.add_argument("--sessions", nargs="*", default=None)
     p.add_argument("--name", default=NAME)
+    p.add_argument("--kernel-fit-set", default=None, choices=list(KERNEL_FIT_SETS))
     a = p.parse_args()
-    main(a.out_dir, LEGACY[a.legacy] if a.legacy else Settings(), a.data_dir, a.me_root, TABLE_DIR, a.sections,
-         a.n_jobs, a.sessions, a.name)
+    st_ = LEGACY[a.legacy] if a.legacy else Settings()
+    if a.kernel_fit_set:
+        st_ = dataclasses.replace(st_, kernel_fit_set=a.kernel_fit_set)
+    main(a.out_dir, st_, a.data_dir, a.me_root, TABLE_DIR, a.sections, a.n_jobs, a.sessions, a.name)
