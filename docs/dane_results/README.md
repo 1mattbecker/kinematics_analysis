@@ -66,8 +66,8 @@ Cross-validated R², mean over mice:
 |---|---|---|
 | NE, rewarded | positive RPE slope, 9/9 mice, with every movement method (0.18–0.26) | size |
 | NE, unrewarded | positive without movement terms | with movement: `post` positive (9/9), `change` not detected (n = 9) |
-| DA, rewarded and unrewarded | pre-cue level lower before high RPE (−0.51, 0/15 positive) | sign of the slope: `change` positive, `post` negative |
-| ME | pre-cue level lower before high RPE | post-outcome slope not detected (n = 15) |
+| DA, rewarded and unrewarded | pre-cue level lower before high RPE (−0.51, 0/15 positive) | sign of the slope: `change` positive, `post` negative; `post` minus the reward tail (stage 6) positive (+0.17 unrewarded, 13/15) |
+| ME | pre-cue level lower before high RPE | post-outcome slope not detected (n = 15); minus the tail +0.16 (stage 6) |
 
 - **The slope does not start before the outcome** for DA (not detected on RT > 0.3 s trials, n = 15) or for NE on
   rewarded trials (+0.39 on all trials falls to +0.01: the outcome response reaching back through fast trials
@@ -86,6 +86,9 @@ Cross-validated R², mean over mice:
   convention; at 0–2 s the change r (0.09) is about two thirds pre-cue-related and the post r is not significant.
 - Movement shares 0–30 % at 0.33–1 s depending on convention and outcome, none at 0–2 s; RT, RPE and trial
   position share none.
+- This is not the same measure as stage 3's residual r (0.008): stage 3 correlates the 20 Hz samples moment by
+  moment after the task model; stage 5 correlates the size of each trial's response across trials within an
+  outcome. A small shared trial-to-trial gain can be invisible in sample-level variance.
 - Caveats: movement measured poorly (tongue, jaw) could still hide a cause; shared measurement noise (one head,
   one patch cord) was not examined.
 
@@ -98,6 +101,9 @@ Cross-validated R², mean over mice:
   reward history from value (the tail and RPE overlap, R² 0.48 for DA).
 - Consequence for baseline subtraction: subtracting the pre-cue level adds a positive RPE slope and negative weights
   on past rewards to any response; about a quarter of DA's unrewarded change slope (+0.28) comes from the baseline.
+- **With the tail removed from the post-outcome level, DA's within-outcome RPE slope is positive** (+0.17
+  unrewarded, 13/15), where the raw post-outcome slope was negative (−0.25): the negative `post` slope in stage 4
+  is the tail of earlier rewards.
 - DA's pre-cue level predicts the next RT (r −0.13, 15/15); the tail alone takes it to −0.04, and tail + response
   size + reward two back to −0.01.
 
@@ -106,15 +112,18 @@ Cross-validated R², mean over mice:
 1. **NE follows movement; DA follows licking and reward.** Stages 1, 2 and 3 show it in the traces, the
    correlations and the variance split; stage 4's kernel offset shows DA's outcome response is not a movement
    response.
-2. **The pre-cue level is not a neutral baseline.** It carries reward history (stage 6) and, through it, value
-   and RPE within an outcome (stage 4); subtracting it changes RPE slopes (stage 4), decoding (stage 4 supporting)
-   and coupling (stage 5). Report pre / post / change together.
+2. **The pre-cue level is not a neutral baseline.** It carries the tail of earlier rewards in seconds (stage 6) and,
+   through it, value and RPE within an outcome (stage 4); subtracting it changes RPE slopes (stage 4), decoding
+   (stage 4 supporting) and coupling (stage 5). Neither the raw level nor the subtracted one isolates the response:
+   the raw level still holds the tail (DA's post slope is negative), the subtraction adds the pre-cue relation.
+   Removing a held-out tail is the cleanest of the three and gives DA a positive within-outcome RPE slope. Report
+   pre / post / change together.
 3. **DA and NE share little beyond task and movement.** The session correlation is found in lick bouts (stage 2),
    is shared with task and movement alike (stage 3), and trial by trial it is r ≈ 0.1 once both are accounted for
    (stage 5).
 
 **Limits for every stage.** 9 to 10 mice for NE, so "not detected" is not "absent"; the 3 Hz zero-phase filter
-spreads responses about 150 ms backwards; no isosbestic or motion-artefact channel was analysed; ME is one number
+lets a brief event reach 10 % of its peak about 140 ms early (a step's 10 % point 75 ms); no isosbestic or motion-artefact channel was analysed; ME is one number
 for the whole face and body.
 
 Independent checks of every stage: `docs/dane_reorg/check_stage*.md`. Equivalence with the old modules:
