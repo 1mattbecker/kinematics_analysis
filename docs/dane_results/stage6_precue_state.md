@@ -6,7 +6,10 @@ replaces M-12: the old module (now `precue_state_m12.py`) and the scripts `docs/
 `m12l2_*.py`. Tables, PNGs and `settings.json` go to `scratch/dane/reorg/precue_state/` (supp:
 `.../precue_state/supp/`); the PNGs named below are copied to `docs/dane_results/figures/stage6/`.
 Run time from an empty output folder, 4 worker processes: `python -m analysis.precue_state` 760 s, then the supp
-`main` 61 s (an earlier run with the CPUs shared with two other jobs took 1,384 s).
+`main` 61 s (an earlier run with the CPUs shared with two other jobs took 1,384 s). Fix round 2026-12-12
+(branch `remote/dane-c-fix-36`, after the check `docs/dane_reorg/check_stage6.md`): rerun 730 s + 59 s; all
+135 tables equal the check's rerun (largest difference 0); only the figures changed (n in every panel, `fig4_rt.png`
+titles), and the text below.
 
 **The question.** Before the go cue the mouse waits about 5–40 s after the previous outcome. How much of the
 DA, NE and movement level in the last second before the cue is set by what happened on earlier trials, and on
@@ -71,11 +74,11 @@ The impulse model with free kernels.
   mice, IQR 5.4–9.2), plus a slower part that is still +0.04 at 36 s; two exponentials give 6.0 s and a long
   τ (median 94 s, IQR 20–128 s, poorly bounded). No reward and no response add < 0.1. Held-out R² 0.16
   (median over mice).
-- NE: **no tail** (kernels within ±0.05 after 7 s; held-out R² 0.010; the fitted τ, 9.3 s, is noise). This
-  negative result is kept.
+- NE: **no reliable tail** (kernels within ±0.05 after 7 s; held-out R² 0.010; the fitted τ, 9.3 s, is
+  noise). This is a null at 10 mice with noisy per-mouse kernels, not shown absence. It is kept.
 - ME: a reward adds +0.27 at 5 s, τ ≈ 4.0 s; held-out R² 0.058.
 - Consecutive outcomes (`fig1b_streaks.png`): DA climbs with each extra reward up to 5 in a row; NE and ME
-  step once (after a reward vs not) and stay flat.
+  step once (after a reward vs not) and then change little.
 - What else: a reward also changes licking and movement after it; section 7 (licks and ME as events) asks
   whether the DA tail is movement. Adding licks halves the 5–10 s reward kernel (0.29 → 0.12), adding ME
   does not (0.26).
@@ -86,10 +89,21 @@ The impulse model with free kernels.
 
 - **Streaks are summed tails.** The held-out summed tails reproduce the DA streak curve (observed on
   predicted: slope 1.01, r 0.99, median over mice); the last outcome alone does not (slope 1.31, flat beyond
-  ±1). NE and ME: the last outcome is enough.
-- **Seconds, not trials.** DA pre-cue level: held-out R² 0.183 with an exponential in seconds vs 0.140 in
-  trials (+0.043, 15/15 mice); free kernels: +0.052 (15/15); trials add nothing to seconds (−0.001, 9/15).
-  For log RT the two clocks tie (+0.005, 10/15, p 0.12).
+  ±1). For ME the last outcome alone does about as well as the summed tails (slope 1.11, r 0.90 against 1.00,
+  0.93). For NE both fit poorly (last outcome alone: slope 0.93, r 0.54; summed tails: 1.07, 0.74), so this
+  test does not say whether the last outcome is enough for NE.
+- **Seconds carry most of it; trials add a little to the exponential.** DA pre-cue level: held-out R² 0.183
+  with one exponential in seconds vs 0.140 with one in trials (+0.043, 15/15 mice; the two models have the same
+  number of parameters). With free kernels: +0.052 (15/15; 48 seconds parameters against 39 for trials, held
+  out). The two comparisons of both clocks together differ:
+  - free kernels: trials add nothing to the seconds model (−0.0006, 9/15, p 0.93);
+  - exponentials: trials add +0.014 to the seconds model (15/15, p 0.0001), while seconds add +0.057 to the
+    trials model (15/15).
+  For log RT the two clocks tie (+0.005 to +0.006, 10/15, p 0.08 to 0.12).
+- What else for the +0.014: one exponential in seconds cannot follow the slow part of the tail (the second
+  τ of about 94 s, section 2); a kernel over the last few trials can take some of it up. The free kernel in
+  seconds has that slow part and leaves nothing for trials. So the extra trial term may be a shape error of the
+  single exponential, not a second clock. The data do not separate the two.
 - **Kick scaling.** The reward kick scales with that trial's DA outcome response (baseline-subtracted
   0.33–1 s): fixed kernel + weighted kernel gains +0.026 held-out R² (14/15, p 0.0009); the same weights
   shuffled lose −0.004 (0/15).
@@ -102,9 +116,19 @@ The impulse model with free kernels.
 
 ![RT](figures/stage6/fig4_rt.png)
 
-- DA pre-cue level × next log RT (detrended per session): r −0.126 (15/15 mice negative). Minus the
-  exponential tail: −0.042 (13/15); minus tail + response size + 2-back: −0.008 (9/15, p 0.42). The fitted
-  tail itself: −0.223 (15/15). The DA–RT relation is the tail's.
+- DA pre-cue level × next log RT (detrended per session): r −0.126 (15/15 mice negative). The fitted tail
+  itself: −0.223 (15/15). Removing covariates step by step:
+
+  | removed from the pre-cue level | r with log RT | mice negative | p |
+  |---|---|---|---|
+  | nothing | −0.126 | 15/15 | 0.0001 |
+  | the exponential tail | −0.042 | 13/15 | 0.0006 |
+  | tail + response size | −0.027 | 12/15 | 0.02 |
+  | tail + response size + reward 2 trials back | −0.008 | 9/15 | 0.42 |
+
+  So the tail alone takes two thirds of the DA–RT relation, and a third is left (−0.042, still in 13/15 mice).
+  The rest goes only with two more covariates, one of which (the 2-back reward) is itself reward history.
+  The −0.008 at 15 mice is not shown to be zero. The relation is mostly, not wholly, the tail's.
 - NE: r +0.002 (n.s.); ME: +0.03 (n.s.), +0.09 after removing ME's tail.
 - Tail vs Q (log RT, held out): tail 0.062, Q_chosen 0.076, Q_sum 0.055, the pre-cue DA level 0.014. The tail
   adds to Q_sum (+0.015, 15/15) and Q_chosen adds to the tail (+0.023, 15/15): overlapping, not identical.
@@ -123,8 +147,9 @@ every covariate (−1.2 %): DA −0.520, NE −0.110, ME −0.205.
 
 (a) **Raw.** Q_chosen terciles within the previous outcome: DA high − low Q = +0.23 after a reward, +0.14
 after no reward (15/15 both). The held-out tail differs by as much (+0.13, +0.16), and the pre-cue level
-minus the tail differs by +0.10 after a reward (13/15) and −0.02 after no reward (n.s.). NE and ME: no tercile
-difference within the previous outcome.
+minus the tail differs by +0.10 after a reward (13/15) and −0.02 after no reward (n.s.). NE: no tercile
+difference within the previous outcome. ME: none after a reward (−0.014, 7/15, p 0.56) or no response, but
++0.043 after no reward (10/15, p 0.048), at the 0.05 edge; with the tail removed it is +0.005 (p 0.72).
 
 (b) **Pre-cue RPE slope with covariates (unrewarded trials, `trial_frac`).**
 
@@ -146,22 +171,31 @@ centre):
 | NE | −0.110 | −0.011 | +0.094 | +0.165 | +0.204 | +0.177 |
 | ME | −0.205 | −0.000 | +0.004 | +0.158 | +0.209 | +0.158 |
 
-**Answer per signal.**
-- **DA: yes, mostly.** The held-out outcome tail in seconds takes the pre-cue RPE slope from −0.52 to −0.08
-  (85 %); the tail removed from the level leaves −0.03 (unrewarded, n.s.) and −0.05 (rewarded, 2/15, p 0.003).
-  Lags in trials plus elapsed time do less (−0.22). A small Q dependence after a reward remains (raw +0.10).
-- **NE: there is little to explain.** The pre-cue slope is weak (−0.11, p 0.10) and NE has no tail; the tail
-  covariate moves it to −0.05 (n.s.). Lags plus elapsed time make it *more* negative (−0.22, 0/9).
+**Answer per signal.** What the test separates: recency of reward in seconds from trial-indexed history.
+It does not separate reward history from value: the tail is built from reward times and Q from rewards, so a
+signal that tracks recent rewards is "explained" by the tail whether or not it codes value.
+- **DA: mostly, as recency of reward in seconds.** The held-out outcome tail takes the pre-cue RPE slope from
+  −0.52 to −0.08 (85 %; 12/15 mice still negative, p 0.001). The tail removed from the level (gain fixed at 1)
+  leaves −0.03 (unrewarded, n.s.) and −0.05 (rewarded, 2/15, p 0.003). The 85 % is the tail's gain times its
+  collinearity with RPE, and that collinearity is high for DA too: on unrewarded trials, within site ×
+  session, the held-out tail alone explains R² 0.48 of RPE for DA (0.27 for ME, 0.15 for NE; mouse means,
+  `docs/dane_reorg/check_s6_stats.py`). The tail is less collinear with RPE than lags + elapsed time
+  (R² 0.76 to 0.81), not uncollinear. Lags in trials plus elapsed time do less (−0.22). A small Q dependence
+  after a reward remains (raw +0.10).
+- **NE: there is little to explain.** The pre-cue slope is weak (−0.11, p 0.10) and NE has no reliable tail;
+  the tail covariate moves it to −0.05 (2/9, p 0.055). Lags plus elapsed time make it *more* negative (−0.22,
+  0/9).
 - **Why the lags are a weaker control than the tail, for every signal.** On unrewarded trials RPE = −Q_chosen, and
   Q_chosen is close to a weighted sum of the lags R1–R6, so lags and RPE are strongly collinear for DA, NE and ME
   alike. With collinear covariates the RPE slope can move either way (DA towards zero, NE away from it) without
   saying anything about carry-over. The held-out tail is fitted on other sessions and on time since each outcome,
-  so it is less collinear with RPE within a session; it is the primary covariate for all three signals, and the
-  lags column is shown for comparison only.
-- **ME: yes.** −0.205 → −0.037 with the tail, 0.000 with the tail removed from the level.
-- What else: the tail is fitted on reward times, and Q is built from rewards; any signal that tracks recent
-  rewards would be "explained" by the tail. The test separates seconds from trials (section 3), not reward
-  history from value.
+  so it is less collinear with RPE within a session (R² 0.48 for DA against 0.76 for the lags; see above); it
+  is the primary covariate for all three signals, and the lags column is shown for comparison only.
+- **ME: yes, as recency of reward.** −0.205 → −0.037 with the tail (p 0.048), 0.000 with the tail removed from
+  the level.
+- What else: the held-out fit protects against fitting the session's own RPE dependence, not against
+  collinearity. Sessions of one mouse share the animal and nearby days, so "held out by session" is not held
+  out by day.
 
 ## What this means for value and RPE analyses that subtract a pre-cue baseline
 
@@ -170,14 +204,16 @@ and RPE low. Subtracting it therefore **adds** a positive RPE slope and **negati
 to any response, by construction:
 - DA unrewarded RPE slope: post −0.245 → change +0.275. Removing the tails first gives +0.201: about a quarter
   of the change slope came from the baseline. NE and ME change slopes (+0.20, +0.21) are mostly
-  post-outcome (post − tail +0.17, +0.16), but ME's post slope without tail removal is 0.00: its change slope
-  is all baseline.
+  post-outcome once the tails are removed (post − tail +0.17, +0.16). Without tail removal ME's post slope is
+  0.00, so on the raw levels ME's change slope (+0.21) comes from the pre-cue baseline (−0.205); after tail
+  removal it is +0.16, carried by the post level.
 - Reward-history weights (`fig5c_history.png`): the DA pre-cue level weighs past rewards +0.23, +0.11, +0.07
   (trials 1–3 back, 15/15); the change (post − pre) weighs them −0.045, −0.055, −0.041. Those negative weights
   are the baseline's, mirrored. With the tails removed, lag 1 goes to +0.006 (n.s.) but lags 2–6 stay negative
   (−0.044, −0.037, …, 1/15 positive): the held-out tail at the window centre does not remove everything.
 - NE: the change weighs past rewards −0.10, −0.06, −0.04 (R1–R3) and stays so with the tails removed (−0.08,
-  −0.06, −0.04): NE's history weights are post-outcome, not baseline (NE pre-cue weights are n.s.).
+  −0.06, −0.04): NE's history weights are post-outcome, not baseline. NE's pre-cue weights are n.s. at
+  lags 1 to 5; lag 6 is +0.031 (9/9, p 0.004), small and alone.
 
 ![tail removed](figures/stage6/fig5b_tail_removed.png)
 ![history](figures/stage6/fig5c_history.png)
@@ -197,6 +233,9 @@ question is value coding after the outcome.
 - **Pre-cue window.** −0.5–0, −1–0, −2–0 s: DA held-out R² 0.13, 0.16, 0.24; reward τ 6.5, 6.6, 7.2 s. NE
   stays ≤ 0.025 in every window.
 - **RT in the nuisance** (`rt+trial_frac`): section 5 changes by < 0.02 (DA tail covariate −0.078 vs −0.079).
+- What else: the τ dependence means "the tail explains the Q dependence" is a statement about a tail with a
+  slow part. A slow drift in DA that follows reward rate over minutes would act like that slow part without
+  being a response to single outcomes.
 
 ## 7. Supporting (tables in `precue_state/`, `precue_state/supp/`)
 
@@ -230,7 +269,13 @@ script before writing (new rounded the same). `reward_history` is no longer a co
 
 Two old rules are kept as settings: `event_rule` (an unresponded but rewarded trial — 86 of 143,839, all with
 a reward time — is an event at its reward time in m12_impulse, at its go cue in the leftovers cache) and
-`me_float32` (the leftovers cache stored ME as float32). `LEGACY_M12` = reward time, float64;
+`me_float32` (the leftovers cache stored ME as float32).
+
+Fix round (2026-12-12): the check found that the committed 104/104 was made minutes before the last commit of
+`precue_state.py`. The new side was rerun with the final code (`--only new compare defaults`, 766 s; the old side's
+live outputs of 2026-12-11 reused): 104 of 104 pass, largest difference 1.1e-16. The regenerated
+`equiv_precue_state.csv` and `equiv_precue_state_defaults.csv` are byte-identical to the committed ones, so git shows
+no change in them. `LEGACY_M12` = reward time, float64;
 `LEGACY_LEFTOVERS` = go cue, float32.
 
 ## Old defaults vs new defaults
@@ -276,7 +321,8 @@ New in the default (no old value): ME as a signal in the impulse, streak and tai
   same mouse (5 folds by session). Alternative: a tail fitted within session; it would also absorb the RPE
   dependence it is meant to test. Matters: yes, a within-session fit would overstate the answer.
 - **Tail at the response window** = the impulse prediction at the window centre (outcome + 1 s for 0–2 s),
-  using only outcomes before the current go cue. Alternative: integrate over the window. Small.
+  using only outcomes before the current go cue − 1 s (the start of the pre-cue window; the `events` rule),
+  so the current trial's outcome never enters its own tail. Alternative: integrate over the window. Small.
 - **"Lags + elapsed"** = R1–R6 plus log seconds since the last response and since the last reward. Collinear with
   RPE for every signal (Q is close to a weighted sum of the lags), so it is shown for comparison, not read as a
   control, for DA, NE and ME alike.
@@ -293,8 +339,15 @@ New in the default (no old value): ME as a signal in the impulse, streak and tai
   ms, ≥ 50 trials per session × site), not stage 4's set. Alternative: one set throughout; the sections
   replicate M-12 exactly this way.
 - **File split**: the fip_19 sections live in `precue_state_supp.py` (reads the main tables). The main file is
-  3,305 lines, above the ~2,500 guide: the remaining supporting analyses (response by previous outcome,
-  licks and ME as events, elapsed time) need the impulse engine and records, and the supp file may not import
-  the main one.
+  about 3,330 lines, above the ~2,500 guide. The check proposed moving the impulse engine to
+  `shared/impulse_tail.py` and the supporting sections (kick scaling, tail parts, licks and ME as events,
+  elapsed time, response by previous outcome) to a second supp file. That keeps "supp may not import main",
+  but it is not mechanical: those sections run inside the main `run()` on its in-memory records and fold
+  kernels, so a second supp file would need its own record loading and run path, and the equivalence script
+  (which runs them through `run(LEGACY_*)`) would need a new route. Not done in this round; the engine move
+  alone would leave the file near 2,900 lines.
+- **Figures**: each panel names its n (mice; trials, or section 5's comparison rows, where they apply).
+  `fig4_rt.png`'s titles say what the table says (the tail alone takes two thirds of r).
+- **CLI**: `--out-dir` as in the other entry points; `--out` is kept as an alias.
 - **One BLAS thread per worker process** (environment variables set at import if not already set), so 4
   workers use 4 cores. Results do not depend on it.

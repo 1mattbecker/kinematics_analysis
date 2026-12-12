@@ -1,10 +1,11 @@
 # Stage 3. How much of each signal, and of the DA–NE covariance, is task and how much is movement?
 
 _2026-12-12. Entry point `code/dane/analysis/encoding_model.py` (figure script `code/dane/fig/fig_encoding_model.py`),
-run once with its default settings from an empty output folder (`python -m analysis.encoding_model --n-jobs 4`,
-1,296 s wall time, 1,285 s inside the run, 4 workers). Tables and figures: `/root/capsule/scratch/dane/reorg/encoding_model/`. Figures copied to
+run with its default settings (`python -m analysis.encoding_model --n-jobs 4`; fix round 2026-12-12: 1,701 s wall
+time, 1,684 s inside the run, 4 workers, read records from the cache, CPUs shared with other jobs). Tables and figures: `/root/capsule/scratch/dane/reorg/encoding_model/`. Figures copied to
 `docs/dane_results/figures/stage3/`. Equivalence with the old modules: `docs/dane_reorg/equiv_encoding_model.py`,
-`equiv_encoding_model.csv`, `encoding_model_old_vs_new.csv`. Branch `remote/dane-c-encoding-model`._
+`equiv_encoding_model.csv`, `encoding_model_old_vs_new.csv`. Branch `remote/dane-c-encoding-model`; fix round on `remote/dane-c-fix-36`
+(after the check `docs/dane_reorg/check_stage3.md`)._
 
 The module replaces four old modules: M-3 `task_regression` (variance by block), M-6 `residual_coupling` (DA–NE
 covariance and residual r), M-9 `iti_kernel_prediction` steps 1–3 (a movement kernel learned between trials) and
@@ -68,7 +69,11 @@ Data: `DANE_bilateral` (fiber photometry) and `fip_motion_energy_aligned` (ME). 
 (PL 7 mice, latNAcc 13 mice).
 
 **Between-trial kernel:** the same 557 site × session fits (258 sessions). The old M-9 fit only the 543 with RPE values
-(251 sessions); see "Choices I made".
+(251 sessions); see "Choices I made". The fit-set comparison (section 5) fits the default and the lead-limited variant
+on each of 4 fit sets: 557 fits each, no fit lost.
+
+**ME onsets (section 8):** 72,379 onsets; 25,046 in the between-trial span, of which 9,737 without a lick or go cue
+within −1 to +2 s; 43,848 in the task period, of which 4,005 without a lick within −1 to +2 s.
 
 medNAcc (2 mice) is in every table but not discussed. No session was lost after selection.
 
@@ -126,10 +131,12 @@ Every row is positive in every mouse (9/9, 15/15; p 0.004 and 0.0001).
 
 *Else:* a block's unique share depends on what else is in the model. If the task were coded more completely (e.g.
 reward size, trial history), some of NE's "ME" share could move to the task. ME is a coarse measure of movement: a
-movement it misses but which goes with the task would be credited to the events.
+movement it misses but which goes with the task would be credited to the events. A motion artefact of the fibre
+(light or tissue movement that tracks body movement) would also be credited to ME, for NE (0.40) and DA (0.14)
+alike. These tables have no isosbestic or control channel, so this cannot be tested here.
 
-**Kernels** (`kernels.png`, mouse means of the full model): NE rises within 0.1 s of the go cue (0.42 z) and of the
-rewarded outcome (0.37 z at 0.5 s); its ME kernel peaks at +0.1 s and is near 0 before the movement; its lick kernel is
+**Kernels** (`kernels.png`, mouse means of the full model): NE rises right after the go cue (peak 0.42 z at 0.15 s) and after
+the rewarded outcome (0.37 z at 0.5 s); its ME kernel peaks at +0.1 s and is near 0 before the movement; its lick kernel is
 negative from 0 to +1.5 s. DA has large go-cue (2.1 z at 0.2 s) and rewarded-outcome (1.6 z at 0.4 s) responses, a dip
 after unrewarded outcomes, a lick kernel that rises before the lick (+0.3 z at 0 s) and an ME kernel near zero.
 
@@ -140,7 +147,11 @@ The negative NE lick kernel may correct the ME kernel's gain during licking rath
 
 `covariance.png`; `covariance_summary.csv`. 106 sessions, 10 mice. DA and NE are z-scored, so their covariance over
 the session is their zero-lag r (0.207 ± 0.034, 10/10). The covariance of the two predicted traces ("fitted
-covariance") is what a block can account for. Adding blocks one at a time, in two orders:
+covariance") is what a block can account for. The covariance terms here, the residual r and the band r of
+section 4 come from **in-sample** fits (one fit to the whole session); only the R² of section 2 is
+cross-validated. With about 500 columns for about 90,000 samples per session the overfit is small, and the
+shifted-ME null (0.0003) bounds it for ME; there is no such null for the task block. Adding blocks one at a time,
+in two orders:
 
 | step | task first (E → L → M) | | movement first (M → L → E) | |
 |---|---|---|---|---|
@@ -156,7 +167,8 @@ ME +0.003 (6/10, p 0.63).
 - **The order is the result.** Task events alone share 0.185 of the 0.207 covariance; ME alone shares 0.183. Most of
   the DA–NE covariance is shared with both, because the task events and the movement happen at the same time. The data
   cannot say which of the two "explains" it. What they can say is that whichever comes first takes almost all of it.
-- **What each adds last is small.** ME adds nothing positive once the task is in (−0.016); events add +0.016 once
+- **What each adds last is small.** ME added once the task is in is slightly negative (−0.016, 1/10 mice, p
+  0.049, at the 0.05 edge); events add +0.016 once
   licks and ME are in. Either way, task plus movement together share 0.186 (90 %) of the covariance, leaving 0.022.
 - ME's share is real: ME first is 0.183 against 0.0003 for shifted ME (10/10, every one of the 106 sessions beyond
   all 10 shifts).
@@ -168,7 +180,7 @@ movement (arousal, a motor command) would look the same as movement causing both
 
 `residual_r.png`, `timescales.png`; `covariance_summary.csv`, `bands.csv`, `xcorr.csv`.
 
-DA–NE r after removing each model's prediction from both signals (10 mice):
+DA–NE r after removing each model's prediction from both signals (10 mice; in-sample fits, see section 3):
 
 | removed | r (mean ± SEM) | mice > 0 | p |
 |---|---|---|---|
@@ -179,10 +191,14 @@ DA–NE r after removing each model's prediction from both signals (10 mice):
 | licks + ME | 0.067 ± 0.013 | 10/10 | 0.002 |
 | task + ME | **0.042 ± 0.014** | 9/10 | 0.004 |
 
-- **Removing the task alone leaves no DA–NE correlation** (0.008). Removing ME alone leaves 0.039.
-- **Removing ME as well raises the residual r** to 0.042 (Δr +0.035 ± 0.011, 9/10, p 0.010). Of that rise, 0.025
-  (72 %) comes from the covariance (the numerator: ME's predicted parts covary negatively once the task is in, §3),
-  and 0.010 (28 %) from the smaller residual SDs (the denominator). `supporting.png`, right.
+- **Removing the task alone leaves a DA–NE correlation indistinguishable from zero** (0.008 ± 0.022, 6/10,
+  p 0.92; a null at 10 mice). Removing ME alone leaves 0.039.
+- **Removing ME as well raises the residual r** to 0.042 (Δr +0.035 ± 0.011, 9/10, p 0.010). The rise splits into
+  a covariance part (the numerator: ME's predicted parts covary negatively once the task is in, §3) and a part from
+  the smaller residual SDs (the denominator). In the mouse means these are 0.025 and 0.010 (72 % and 28 % of the
+  mean change), but the split varies a lot by mouse: the numerator's share runs from 41 % to 221 % (median 93 %;
+  one mouse has both parts negative). So "mostly the numerator" holds for the typical mouse; the 72 % is pulled
+  down by four mice with small numerators. `supporting.png`, right.
 
 By timescale (band-pass, r against 200 shifts of NE, mean over 10 mice):
 
@@ -191,7 +207,7 @@ By timescale (band-pass, r against 200 shifts of NE, mean over 10 mice):
 | 2–10 min | 0.069 (5/10, p 0.43) | **−0.085 (1/10, p 0.010)** | −0.090 (1/10, p 0.010) |
 | 30 s–2 min | 0.263 (9/10) | −0.033 (3/10, p 0.19) | −0.014 (3/10, p 0.49) |
 | 8–30 s | 0.280 (10/10) | 0.022 (6/10, p 0.70) | 0.059 (8/10, p 0.037) |
-| 2–8 s | 0.279 (9/10) | 0.025 (7/10, p 0.32) | 0.068 (9/10, p 0.006) |
+| 2–8 s | 0.278 (9/10) | 0.025 (7/10, p 0.32) | 0.068 (9/10, p 0.006) |
 | 0.5–2 s | 0.126 (10/10) | −0.011 (2/10, p 0.19) | 0.033 (8/10, p 0.020) |
 
 - Raw DA and NE go together at every timescale from 0.5 s to 2 min, not over minutes.
@@ -205,87 +221,151 @@ After task + ME the peak is near 0 (+0.05 s, 0.043). Raw traces peak at +0.1 s (
 
 *Else:* the slow anti-correlation could be opposite drifts (photobleaching, engagement over the session) rather than
 coupling; it is 2–3 cycles per session in the 2–10 min band. The small positive coupling after task + ME could come
-from an imperfect ME model (a nonlinear movement response left in both residuals).
+from an imperfect ME model (a nonlinear movement response left in both residuals). A fibre motion artefact that
+tracks body movement would load on ME in both fibres at once and add to the raw DA–NE r; removing ME would then
+remove an artefact, not shared movement. Without an isosbestic channel these tables cannot tell the two apart.
 
 ## 5. Between-trial movement kernel: can movement learned outside the task predict the task period? (primary)
 
-`between_trial_kernel.png`, `kernel_r2.png`; `kernel_summary.csv`, `kernel_shapes.csv`.
+`between_trial_kernel.png`, `kernel_r2.png`, `kernel_fit_sets.png`; `kernel_summary.csv`, `kernel_shapes.csv`,
+`kernel_fit_sets.csv`, `sensitivity.csv`.
 
 The continuous model fits movement and task together, so the split between them is set by the model. A stricter test:
-learn the movement → signal kernel **only between trials** (outcome + 3 s → next go cue − 0.5 s, licks kept;
-42.9 min per session, median), with ME and lick rate as regressors (12 raised cosines each, lags −1.36 to +3.35 s),
-then predict the signal in the **task period** (go cue → outcome + 3 s) and the **outcome period** (outcome → + 2 s).
-"Offset" = observed − predicted mean in the period (z). Default variant `me_lick_iti`; 557 site × session fits.
+learn the movement → signal kernel **between trials only**, with ME and lick rate as regressors (12 raised cosines
+each, lags −1.35 to +3.35 s), then predict the signal in the **task period** (go cue → outcome + 3 s) and the
+**outcome period** (outcome → + 2 s). "Offset" = observed − predicted mean in the period (z). Variant `me_lick_iti`;
+557 site × session fits (258 sessions; NE 9 mice, DA 15 mice).
 
-| | NE (PL, 9 mice) | DA (latNAcc, 15 mice) |
+**Two fit sets.** The default fit set (M-9's) is outcome + 3 s → next go cue − 0.5 s, licks kept (about 43 min per
+session: mouse means 42.3 NE, 43.7 DA). Its *targets* are never in a trial, but the kernel reads ME and licks from
+t − 3.35 s to t + 1.35 s. So for targets in the first 3.35 s of the fit set the inputs lie in the outcome period, and
+for the last 0.85 s they lie in the next go-cue period. The **clean** fit set (`Settings(kernel_fit_set="clean")`)
+starts 6.4 s after the outcome and ends 1.4 s before the next go cue, so no lag of any target reaches a trial
+(13.6 / 15.5 min per session). Two checks sit between them: a 4.5 s gap after the outcome (`gap_4.5`, 30 / 32 min),
+and the default's samples in a random 35 % of 60 s chunks (`less_data`, 15.4 / 15.6 min, about the clean set's
+amount). Every fit set is scored on the same task and outcome samples.
+
+| between-trial kernel (`me_lick_iti`), mouse mean ± SEM (median) | NE default | NE clean | DA default | DA clean |
+|---|---|---|---|---|
+| held-out R² between trials | 0.342 ± 0.034 (0.35) | 0.312 ± 0.031 (0.29) | 0.109 ± 0.010 (0.11) | 0.053 ± 0.022 (0.05) |
+| **R² in the task period** | **0.384 ± 0.040** (0.39), 9/9 | 0.192 ± 0.103 (0.32), 7/9, p 0.16 | **0.127 ± 0.025** (0.12), 13/15 | 0.018 ± 0.036 (0.06), 11/15, p 0.25 |
+| R² in the outcome period | 0.325 ± 0.041 (0.36), 9/9 | 0.078 ± 0.156 (0.28), 6/9, p 0.25 | 0.116 ± 0.029 (0.12), 11/15 | 0.010 ± 0.042 (0.08), 10/15, p 0.39 |
+| **offset in the task period** | +0.04 (5/9, p 0.50) | +0.05 (6/9, p 0.16) | **+0.32** (15/15) | **+0.39** (15/15) |
+| **offset in the outcome period** | +0.07 (6/9, p 0.25) | +0.08 (6/9, p 0.16) | **+0.44** (15/15) | **+0.52** (15/15) |
+| reference: a kernel fit on the outcome period itself | 0.416 | | 0.536 | |
+
+The two checks (mouse means; `kernel_fit_sets.csv`):
+
+| outcome / task R² | NE | DA |
 |---|---|---|
-| held-out R² between trials | 0.342 ± 0.034 | 0.109 ± 0.010 |
-| **R² in the task period** | **0.384 ± 0.040** (9/9) | **0.127 ± 0.025** (13/15) |
-| offset in the task period | +0.04 (5/9, p 0.50) | **+0.32** (15/15) |
-| R² in the outcome period | 0.325 ± 0.041 (9/9) | 0.116 ± 0.029 (11/15, p 0.003) |
-| offset in the outcome period | +0.07 (6/9, p 0.25) | **+0.44** (15/15) |
-| reference: a kernel fit on the outcome period itself | 0.416 | 0.536 |
+| default | 0.325 / 0.384 | 0.116 / 0.127 |
+| gap 4.5 s | 0.275 / 0.346 | 0.060 / 0.070 |
+| less data (35 % of chunks) | 0.294 / 0.362 | 0.069 / 0.084 |
+| clean | 0.078 / 0.192 | 0.010 / 0.018 |
 
-- **NE in the task period is what movement predicts.** A kernel that never saw a trial predicts NE in the task
-  period as well as between trials (0.38 vs 0.34), with no offset. In the outcome period it reaches 78 % of a kernel
-  fit there.
-- **DA is not.** The between-trial kernel predicts some of DA's shape in the task period (0.13) but DA is 0.32 z above
-  the prediction in the task period and 0.44 z in the outcome period, in every mouse.
+- **What holds in both fit sets.** DA is 0.3 to 0.5 z above the movement prediction in the task and outcome periods
+  in every mouse (15/15 in each fit set and each check; clean +0.39 and +0.52). NE's offset stays near zero (+0.04
+  to +0.08, never significant). Movement learned between trials predicts NE's level in the task; it under-predicts
+  DA's.
+- **What depends on the fit set: the transfer R², DA's most of all.** With the clean set the mean transfer R² falls
+  from 0.33 / 0.38 to 0.08 / 0.19 (NE, outcome / task) and from 0.12 / 0.13 to 0.01 / 0.02 (DA). The means hide two
+  different patterns:
+  - In the median mouse the fall is modest (NE outcome 0.36 → 0.28, DA 0.12 → 0.08). In 6 of 9 NE mice the clean
+    transfer R² is within 0.08 of the default. The mean falls because the clean kernel fails badly in a few mice
+    (one NE mouse −1.05; three NE mice and five DA mice below zero).
+  - Less data alone costs NE 0.03 (outcome) and DA 0.05: for DA, about half of the mean fall and nearly all of the
+    median fall (DA clean median 0.076, less data 0.080). For NE, the data amount explains little of the mean fall.
+- So the old wording "a kernel that never saw a trial predicts NE in the task period as well as between trials" is
+  true of the default's targets, not its inputs. With inputs also kept out of trials, NE's transfer holds in most mice
+  and fails in a few; DA's transfer is near zero on average and small in the median mouse.
 
-Bounds (`kernel_r2.png`): fitting ME alone on lick-free between-trial samples (the old step 1–2 choice, `me_lickfree`)
-gives NE outcome R² 0.208 and offset −0.28 (it over-predicts NE), DA −0.24 and +0.64. Fitting on every sample except
-the outcome period (`me_lick_nonout`, which sees the cue → choice licks) gives NE 0.356, offset 0.00; DA 0.276, +0.29.
+The check cannot separate two readings of the fall:
+1. **Leakage of trial-adjacent movement.** In the default set the first seconds after the outcome + 3 s still carry
+   the tail of the outcome response and the movement that followed the outcome (licks, face movement). A kernel fit
+   there can learn "signal follows outcome-period movement" and then transfer partly because it learned part of
+   the outcome response.
+2. **The clean set holds different time.** It is far from trials and has a third of the data. Its ME is barely
+   smaller than the default's (mean 0.70 vs 0.74 SD above the floor for NE sites, 95th percentile 2.43 vs 2.52; the
+   task period: 1.48 and 3.08), and its lick bins are as rare (1.1 % vs 1.3 %). So it is not mainly the movement
+   range. But the relation between movement and signal right after a trial may be the one that also holds in the
+   trial (same arousal, same engagement), and a kernel learned far from trials may simply describe another state.
 
-*Else:* the between-trial period differs from the task period in more than task (licks there are rarer, 1.7 % of
-bins; movements are smaller). A kernel that is right between trials can be wrong for the large movements of a trial.
-DA's offset could be a nonlinear movement response that a linear kernel learned on small movements cannot extrapolate.
+Bounds (`kernel_r2.png`, default fit set): fitting ME alone on lick-free between-trial samples (the old step 1–2
+choice, `me_lickfree`) gives NE outcome R² 0.208 and offset −0.28 (it over-predicts NE), DA −0.24 and +0.64. Fitting
+on every sample except the outcome period (`me_lick_nonout`, which sees the cue → choice licks) gives NE 0.356,
+offset 0.00; DA 0.276, +0.29.
+
+*Else:* the between-trial period differs from the task period in more than task (licks there are rarer, 1.3 to 1.6 %
+of fit-set bins against 10 % in the task period; movements are smaller, mean ME 0.7 to 0.8 against 1.5). A kernel
+that is right between trials can be wrong for the large movements of a trial. DA's offset could be a nonlinear
+movement response that a linear kernel learned on small movements cannot extrapolate.
 
 ## 6. Do long kernel leads absorb anticipatory signal? (sensitivity; answers the open question)
 
-The default kernels allow the signal to change before the movement: up to 1 s (continuous model) or 1.36 s (the
+The default kernels allow the signal to change before the movement: up to 1 s (continuous model) or 1.35 s (the
 between-trial cosine basis). With long leads, a kernel can pick up a signal that rises *in anticipation of* a
 movement or an outcome and credit it to movement. The test: limit leads to 0.15 s (continuous: drop lags before
 −0.15 s from the L and M blocks; between trials: a cosine basis starting at −0.15 s, `me_lick_iti_lead`) and compare.
-`sensitivity.png`, `between_trial_kernel.png` (dashed lines); `sensitivity.csv`.
+`sensitivity.png`, `between_trial_kernel.png` (dashed lines), `kernel_fit_sets.png` (right); `sensitivity.csv`.
 
-| measure | default (long leads) | leads ≤ 0.15 s | difference | mice lower with short leads |
+| measure | default (long leads) | leads ≤ 0.15 s | difference | mice higher with short leads |
 |---|---|---|---|---|
-| NE, ME added last (continuous) | 0.2407 | 0.2414 | +0.0007 (p 0.43) | 4/9 |
-| NE, licks + ME added last | 0.2666 | 0.2660 | −0.0006 (p 0.03) | 7/9 |
-| DA, ME added last | 0.0145 | 0.0139 | −0.0007 (p 0.30) | 8/15 |
-| **DA, licks + ME added last** | 0.0691 | 0.0603 | **−0.0089 (p 0.0001)** | 15/15 |
-| DA–NE covariance shared with ME, ME first | 0.1829 | 0.1821 | −0.0008 (p 0.49) | 6/10 |
-| DA–NE covariance, ME after task | −0.0161 | −0.0176 | −0.0015 (p 0.04) | 8/10 |
-| share of the ME prediction from lags before −0.15 s | NE 1.3 %, DA 21 % | | | |
-| NE between trials: held-out R² | 0.342 | 0.332 | −0.010 (p 0.004) | 9/9 |
-| NE between trials: outcome R² | 0.325 | 0.322 | −0.003 (p 0.13) | 8/9 |
-| NE between trials: task R² | 0.384 | 0.372 | −0.012 (p 0.13) | 8/9 |
-| **DA between trials: held-out R²** | 0.109 | 0.082 | **−0.027 (p 0.0001)** | 15/15 |
-| **DA between trials: outcome R²** | 0.116 | **−0.087** | **−0.203 (p 0.0001)** | 15/15 |
-| **DA between trials: task R²** | 0.127 | **−0.063** | **−0.190 (p 0.0001)** | 15/15 |
-| DA between trials: outcome offset | +0.44 | +0.55 | | |
+| NE, ME added last (continuous) | 0.2407 | 0.2414 | +0.0007 (p 0.43) | 5/9 |
+| NE, licks + ME added last | 0.2666 | 0.2660 | −0.0006 (p 0.03) | 2/9 |
+| DA, ME added last | 0.0145 | 0.0139 | −0.0007 (p 0.30) | 7/15 |
+| **DA, licks + ME added last** | 0.0691 | 0.0603 | **−0.0089 (p 0.0001)** | 0/15 |
+| DA–NE covariance shared with ME, ME first | 0.1829 | 0.1821 | −0.0008 (p 0.49) | 4/10 |
+| DA–NE covariance, ME after task | −0.0161 | −0.0176 | −0.0015 (p 0.04) | 2/10 |
+| variance of the long-lead part over that of the lick + ME part | NE 1.3 %, DA 21 % | | | |
+| NE between trials: held-out R² | 0.342 | 0.332 | −0.010 (p 0.004) | 0/9 |
+| NE between trials: outcome R² | 0.325 | 0.322 | −0.003 (p 0.13) | 1/9 |
+| NE between trials: task R² | 0.384 | 0.372 | −0.012 (p 0.13) | 1/9 |
+| **DA between trials: held-out R²** | 0.109 | 0.082 | **−0.027 (p 0.0001)** | 0/15 |
+| **DA between trials: outcome R²** | 0.116 | **−0.087** | **−0.203 (p 0.0001)** | 0/15 |
+| **DA between trials: task R²** | 0.127 | **−0.063** | **−0.190 (p 0.0001)** | 0/15 |
+| DA between trials: outcome offset | +0.44 | +0.55 | +0.11 | 15/15 |
+
+The "variance" row is the variance of the fitted part from lick and ME lags before −0.15 s divided by the variance
+of the whole lick + ME fitted part (full model). It is a variance ratio, not a share: the two parts covary, so the
+ratios of the parts do not add to 1.
+
+**Does the lead result hold in the clean fit set?** Yes, for DA (`sensitivity.csv`, rows "clean fit set"):
+
+| DA between trials, clean fit set | long leads | leads ≤ 0.15 s | difference |
+|---|---|---|---|
+| outcome R² | 0.010 | −0.194 | −0.204 (0/15, p 0.0001) |
+| task R² | 0.018 | −0.167 | −0.185 (1/15, p 0.0001) |
+| outcome offset | +0.52 | +0.64 | +0.12 (15/15) |
+| mean lick-kernel weight at lags −1.0 to −0.5 s (z per lick/s) | 0.0028 (14/15 > 0) | | default fit set: 0.0026 (15/15) |
+
+The DA lick kernel's lead (−1.0 to −0.5 s) is the same in every fit set (0.0025 to 0.0028), so the fit set's edges
+do not make it. For NE the clean set reverses the small default difference: short leads transfer better (outcome
+0.198 vs 0.078, 7/9, p 0.03), because the long-lead clean kernel fails in a few mice (medians 0.28 and 0.28).
+NE's lead-weight is near zero in every set.
 
 **Answer.**
 
-- **NE: no.** Its kernels have almost no weight before the movement (1.3 % of the ME prediction comes from lags
-  before −0.15 s), and every NE number moves by ≤ 0.012.
+- **NE: no.** Its kernels have almost no weight before the movement (the long-lead part's variance is 1.3 % of the
+  lick + ME part's), and every NE number of the default fit set moves by ≤ 0.012.
 - **Continuous model: barely.** With the task events in the model, long ME leads add nothing for either signal and do
-  not change the covariance split. Long *lick* leads add 0.009 to DA's R² (15/15): DA rises before licks even after
-  the go cue and outcome kernels are fitted.
-- **DA between trials: yes, and it matters a lot.** About a fifth of the DA movement prediction comes from leads.
-  The default lick-rate kernel rises from −1.3 s and reaches 0.006 z per lick/s at −0.3 s; with short leads it
-  starts at −0.15 s. Without the leads the between-trial kernel predicts nothing in the task or outcome period
-  (R² −0.06 and −0.09, from +0.13 and +0.12), and the outcome offset grows to +0.55 z. So the DA result of §5 (some
-  shape predicted, positive transfer) rests on DA that rises up to 1.3 s **before** spontaneous licks between trials.
-  That lead signal, applied to the task, predicts the DA rise before the consummatory licks, i.e. part of the
-  go-cue and reward response.
-- The leads also help DA *between trials* (held-out 0.109 vs 0.082), so they are not fitting noise: DA really rises
-  before spontaneous licks. Whether that is a motor-preparation signal or anticipation of reward from the spout cannot
-  be told apart here.
+  not change the covariance split. Long *lick* leads add 0.009 to DA's R² (15/15).
+- **DA between trials: yes, in both fit sets.** In the default set the long-lead part's variance is a fifth (21 %) of
+  the lick + ME part's. The lick-rate kernel rises from about −1.3 s and reaches 0.006 z per lick/s at −0.3 s; with
+  short leads it starts at −0.15 s. Without the leads the between-trial kernel predicts nothing in the task or outcome
+  period (R² −0.06 and −0.09 in the default set, −0.17 and −0.19 in the clean set), and the outcome offset grows by
+  0.11 to 0.12 z. Whatever DA transfer there is rests on the lead weights. The leads also help DA *between trials*
+  (held-out 0.109 vs 0.082), so they are not fitting noise.
+- **The lead is a regression result, not a timing.** It says that DA is higher in the second before licks than a
+  kernel with leads ≤ 0.15 s can explain. It does not say that DA rises first. At least four readings fit:
+  (a) a slow state (arousal, engagement, expectation of the cue) that raises DA and the chance of licking together;
+  (b) lick-bout autocorrelation: a lick at t + 1 s in a bout is predicted by licks at t, and DA responds to those,
+  so a lead weight can stand for the response to the previous licks (the 0.1 s smoothing of the rate does not
+  remove this); (c) motor preparation; (d) anticipation of reward from the spout. These tables cannot tell them
+  apart.
 
-*Else:* the lead weights might reflect licks that are clustered (a lick 1 s before another lick), so that a "lead"
-partly stands for the previous lick's response. The lick-rate trace is smoothed (σ 0.1 s), which spreads each lick by
-~0.2 s but not by 1 s.
+*Else:* the DA lick kernel also has a second rise at +2.5 to +3.3 s (0.002 z per lick/s, default and clean set, NE
+none; from the check's `check_s3_edge_bump.py`). It is not the 3 s gap of the default fit set either; it may be the
+slow end of the lick-bout response.
 
 ## 7. Other sensitivity checks
 
@@ -330,10 +410,21 @@ across trials:
 *Else:* a continuous-time R² is dominated by the large event responses and movement; trial-wise RPE coding is better
 measured on trial responses (stages 4 and 5).
 
-**ME onsets in and out of the task** (`iti_onsets.png`): 72,379 ME onsets, 9,737 between trials and 43,848 in the
-task period. NE rises 1.2 z around both kinds, with the same shape. DA rises 0.8 z around task onsets and barely
-moves around between-trial onsets (changes ≤ 0.25 z: a dip at +0.3 s, then a slow rise). So the same movement goes with NE everywhere but with DA only
-in the task.
+**ME onsets in and out of the task** (`iti_onsets.png`): 72,379 ME onsets in the 258 sessions. 25,046 lie in the
+between-trial span; the 9,737 used here are those with **no lick and no go cue within −1 to +2 s**, so they are
+lick-free by construction. 43,848 lie in the task period, and most of those are followed by licks. To compare like
+with like, the task-period onsets with no lick within −1 to +2 s are a third group: 4,005 onsets (245 sessions, 15
+mice; the go cue may be near).
+- NE rises about 1.2 z around all three groups, with the same shape.
+- DA rises 0.8 z around task onsets (peak at 0 s), barely moves around between-trial onsets (≤ 0.25 z: a dip at
+  +0.3 s, then a slow rise) and also barely moves around lick-free task onsets (no rise at the onset; a slow rise
+  of about 0.3 z over the next second, from a level that is still falling after earlier licks).
+- So lick-free movement goes with little DA both in and out of the task. The DA rise around task onsets goes with
+  the licks that follow them, as the variance section and the effectors (licking carries DA's movement prediction)
+  say. It is not a task-versus-ITI difference.
+
+*Else:* the lick-free task onsets are a selected minority (9 % of task onsets), mostly late after the outcome when
+licking has stopped; they need not stand for task movement in general.
 
 **Licking between trials** (`iti_licks_mice.csv`): 224,173 licks (22 % of all) fall between trials; 19.9 per minute,
 in short bouts; only 1.7 % of 50 ms bins hold a lick. Per mouse 5–46 licks per minute (6–48 % of its licks).
@@ -359,7 +450,7 @@ construction; the whisker pad is a small ROI with more noise.
 
 ## Equivalence with the old code
 
-`docs/dane_reorg/equiv_encoding_model.csv` (83 comparisons, 83 pass at 1e-10; largest difference 6.9e-12). With the old modules' choices (`LEGACY_M3`, `LEGACY_M6`,
+`docs/dane_reorg/equiv_encoding_model.csv` (92 comparisons, 92 pass at 1e-10; largest difference 6.9e-12). With the old modules' choices (`LEGACY_M3`, `LEGACY_M6`,
 `LEGACY_M9`, `LEGACY_M14`) the new module reproduces every old number to ≤ 7e-12:
 
 - **Part A, against the stored outputs** of `/root/capsule/scratch/dane/{task_regression, residual_coupling, m9, m14}/`
@@ -374,6 +465,14 @@ construction; the whisker pad is a small ROI with more noise.
   compares only the old rows.
 
 Nothing is above 1e-10.
+
+Fix round (2026-12-12): the new fit-set comparison and the lick-free task onsets are switched off in every `LEGACY_*`
+setting, so the old paths are unchanged. Rerun after the code change: part A for M-9 (the kernel code that changed,
+whole asset against the stored outputs), parts B, B9 and B14 (old code live on 4 sessions) and part C. All pass; 9
+M-9 step-3 "run now" rows that the committed csv lacked are now in it (92 rows in all; the csv's duplicated rows from
+running B9 and B14 twice were dropped, their values identical). Parts A for M-3, M-6 and M-14 were not rerun: their
+code paths did not change, and the default run's variance, covariance and effector tables equal the check's rerun
+to 0.
 
 ## Old default vs new default (headline numbers)
 
@@ -417,23 +516,48 @@ extra regressors); the refractory lick rule raises DA's unique lick share slight
 
 ## Choices I made
 
-- **Cross-validated R² as the default** (5 contiguous blocks; SST around the training mean). Alternative: in-sample
-  (old M-3, M-6). It lowers every R² by 0.01–0.03 and the RPE gains by about 40 %; no conclusion changes. Both are in the
-  tables.
+- **Cross-validated R² as the default** (5 contiguous blocks). In the continuous model the SST is taken around
+  the training mean of each fold; in the between-trial kernel (`shared/movement_kernel.cv_r2`) it is taken around
+  the mean of the pooled held-out samples. Alternative: in-sample (old M-3, M-6). It lowers every R² by 0.01–0.03
+  and the RPE gains by about 40 %; no conclusion changes. Both are in the tables.
+- **Covariance terms, residual r and band r are in-sample** (one fit to the whole session), as in M-6; only the
+  R² are cross-validated. Alternative: residuals from held-out folds. With about 500 columns for 90,000 samples
+  the overfit is small, and the shifted-ME null bounds it for ME, but no null bounds it for the task block.
+  Likely small; not tested.
 - **One design for variance and covariance** (lags −1…+4 s for E, L and M; ridge 1e-3; session grid). M-6 used ME lags
   −1…+2 s and the pair grid. The −1…+2 s span is kept as a sensitivity row (changes ≤ 0.001).
 - **Lick rule**: 40 ms refractory, each trial's choice lick always kept (trial table v2), for the L block, the kernel
   and the effectors. Old M-3/M-6/M-14 used all lickometer events. Small effect (DA unique lick 0.164 → 0.169).
+- **Between-trial fit set: the default stays M-9's** (outcome + 3 s → next go cue − 0.5 s); the clean set
+  (outcome + 6.4 s → next go cue − 1.4 s) is reported beside it in every section 5 and 6 row, with a 4.5 s gap and a
+  less-data control (`Settings.kernel_fit_set`, `kernel_fit_set_checks`). Why not switch: the clean set is not
+  clearly the better design. It removes the trial-adjacent inputs, but it also removes the time whose state is
+  nearest the task, has a third of the data, and its fall in transfer R² comes from a few mice (median NE 0.36 →
+  0.28, DA 0.12 → 0.08); for DA about half of the mean fall is data amount. The findings that hold in both (DA
+  offset 15/15, NE offset ≈ 0, DA lick lead weight) are the ones the text leans on; the transfer R² is reported as
+  fit-set dependent. Alternative: the clean set as default; it would lower the transfer R² (above) and change no
+  offset. No LEGACY setting changes (the old modules had no fit-set comparison; `LEGACY_*` switch it off).
+- **Less-data control**: the default's samples in a random 35 % of 60 s chunks, one draw per session
+  (`default_rng([seed, crc32(session), 100])`). A different draw from the check's (NE 0.294 vs 0.282, DA 0.069 vs
+  0.060, outcome R²). Small.
+- **Lick-free task onsets** (section 8): task-period onsets with no lick in −1 to +2 s; the go cue is allowed near
+  (the task period starts at it). Alternative: also no go cue; it would leave fewer onsets, mostly after the outcome.
 - **Between-trial kernel on all 557 fits** (258 sessions). M-9 steps 2–3 fit only the 543 with RPE values, because its
   RPE part needed them; the kernel does not. Old and new numbers differ by ≤ 0.003.
 - **Covariance orders**: three blocks in both orders (E → L → M and M → L → E) plus M-6's two-block orders. Alternative:
   a symmetric (Shapley) split. I kept the orders because the order dependence is the finding.
 - **Lead limit 0.15 s** for the lead check (the "about 0.15 s" of the question; it keeps the fast rise of NE and DA
   that starts just before ME onset). I did not scan other limits; 0 s or 0.3 s could move the DA between-trial numbers.
+  The lead weight is summarised as the mean lick-kernel weight at lags −1.0 to −0.5 s (the check's range).
 - **Random draws per session** (`default_rng([seed, crc32(session), stream])`), so a session's nulls do not depend on
   which other sessions run. The old modules drew from one generator in a fixed order; `LEGACY_*` reproduces those.
   Null values change by draws only (≤ 1e-3).
 - **Missing ME bins** filled with the session mean, **lag edges** zero-padded and kept (as the old code). 0.12 % of
   samples; dropping them instead would not change any number visibly.
 - **medNAcc** in the tables, not discussed (2 mice).
-- **Figures**: DA blue, NE vermillion (`shared/style.py`), ME dark grey; task events blue, licks green.
+- **Figures**: DA blue, NE vermillion (`shared/style.py`), ME dark grey; task events light blue, licks green. In
+  `kernel_r2.png` and `kernel_fit_sets.png` the periods are greys with marker shapes (held out between trials:
+  black circle; task period: grey square; outcome period: light grey triangle), so no period colour reuses DA blue
+  or NE vermillion. `sensitivity.png` draws mean ± SEM over mice of each difference, with mice higher and p at
+  the right of each row.
+- **CLI**: `--kernel-fit-set` picks the between-trial fit set (`default`, `gap_4.5`, `less_data`, `clean`).
