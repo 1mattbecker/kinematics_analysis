@@ -18,20 +18,26 @@ movement parts, and the residual continuous correlation, belong to **stage 3**. 
 
 ## Answer in brief
 
-1. **Given task and movement, DA and NE response sizes co-vary weakly, r ≈ 0.1, in every window.** With movement
-   (ME, two terms, and licks), RPE and trial position partialled out, the within-outcome r is 0.07–0.11 in five of
-   six windows (0–2 s: 0.095 rewarded, p .002; 0.079 unrewarded, p .014; 10 mice). This is the statement that does
-   not depend on window or on how the baseline is handled (sections 3 and 4).
+1. **Given task and movement, DA and NE response sizes co-vary weakly, r ≈ 0.1, in five of six windows.**
+   With movement (ME, two terms, and licks), RPE and trial position partialled out, the within-outcome r is
+   0.07–0.11 in every window except `data_A` rewarded (0.046) (0–2 s: 0.095 rewarded, p .002; 0.079 unrewarded,
+   p .014; 10 mice). Under the three baseline conventions it is 0.08–0.13 at 0–2 s and 0.10–0.14 at 0.33–1 s
+   (p ≤ .014): the size moves by up to a third with the convention, the conclusion does not (sections 3 and 4).
+   "Given" is not "after removing a confound": with post levels the covariates *raise* the 0–2 s r (0.037 →
+   0.122), a suppression.
 2. **Without covariates the number depends on the window and the baseline convention.** At 0.33–1 s it is
    0.13–0.17 rewarded and 0.10–0.13 unrewarded under every convention, in 8 to 10 of 10 mice. At 0–2 s the change r
    is 0.093 / 0.096, about two thirds of which involves the pre-cue levels, and the r of post-outcome levels is
    0.04 / 0.06, not significant (section 2). So the 0–2 s raw coupling is weak and convention-dependent; the
    0.33–1 s coupling is not.
-3. **Movement shares about a third of the rewarded coupling at 0.33–1 s (CI 7–48 %) and none at 0–2 s.** RT, RPE
+3. **Movement shares 0 to 30 % of the coupling at 0.33–1 s, depending on convention and outcome, and none at
+   0–2 s.** The 30 % (CI 7–48 %) is one cell (change convention, rewarded); in the other five cells at 0.33–1 s
+   (post, post_adj; unrewarded) the interval includes 0. RT, RPE
    and trial position share none. ME on its own appears to remove most of it only because ME stands in for licking
    (section 3).
 4. Supporting (section 6): on rewarded trials the DA and NE peak times co-vary (ρ 0.09, 10 of 10 mice, with every
-   covariate set), which may be the size coupling seen through the 3 Hz filter; nothing on unrewarded trials.
+   covariate set), which may be the size coupling seen through the 3 Hz filter; no timing coupling detected on unrewarded trials
+   (ρ −0.03, p .63, 10 mice).
    Pre-cue levels do not co-vary trial by trial (r 0.04, n.s.) and co-drift over 20-trial means (r 0.12).
    Sessions with a larger DA coefficient do not have a larger NE coefficient, except weakly for RPE on rewarded
    trials.
@@ -61,7 +67,7 @@ examined); a task variable the model RPE does not capture.
   ME = ME window level and ME pre-cue level (two terms); licks = lick count in the window; ME + licks ("movement");
   RT = response time; RPE = model RPE of the trial; position = trial position in the session (slow drift);
   all = movement + RPE + position, without RT; all + RT.
-- **Share removed** = 1 − mean partial r / mean raw r over mice, 95 % bootstrap over mice (2000 draws). "Removed"
+- **Share removed** = 1 − mean partial r / mean raw r over mice, 95 % bootstrap over the 10 mouse means (2000 draws; not hierarchical: sessions are not resampled within mice). "Removed"
   means "shares variance with": a covariate that removes coupling may be a cause, a consequence or a correlate.
 
 ## n at every filter
@@ -96,7 +102,7 @@ in the distribution of r over sessions. Per-session r, 0–2 s (104 sessions):
 
 | Convention | Rewarded: median r, share > 0 | Unrewarded: median r, share > 0 |
 |---|---|---|
-| change | 0.096, 68 % | 0.093, 64 % |
+| change | 0.096, 68 % | 0.093, 63 % |
 | post | −0.009, 49 % | 0.035, 58 % |
 | post_adj | 0.063, 60 % | 0.081, 64 % |
 | pre-cue level | 0.006, 52 % | −0.006, 48 % |
@@ -183,9 +189,11 @@ Change convention, 0.33–1 s:
 
 **Result.** No set removes the coupling. In the primary window, movement, RT, RPE and position together share
 almost none of its variance (rewarded −3 %, unrewarded 17 %, both CIs spanning 0); the partial r stays 0.095 and
-0.079, now significant over mice in both outcomes (p .002, .014) because the covariates remove noise. At 0.33–1 s,
-movement shares about a third of the rewarded coupling (30 %, CI 7–48 %) and the rest (r 0.114–0.119) remains in
-10 of 10 mice. RT, RPE and position share none of it in either window.
+0.079, now significant over mice in both outcomes (p .002, .014). The partial r rises when movement is partialled
+out (0.093 → 0.106 with ME + licks, rewarded); that fits covariates removing noise and also fits suppression
+(movement relates to DA and NE with opposite signs, section 6e); these tables do not separate the two. At 0.33–1 s,
+movement shares 30 % of the rewarded coupling under the change convention (CI 7–48 %), and 0–25 % with CIs
+including 0 under post and post_adj and on unrewarded trials; the rest (r 0.114–0.119) remains in 10 of 10 mice. RT, RPE and position share none of it in either window.
 
 **ME alone vs ME + licks (a suppression effect).** ME alone removes 81 % of the rewarded coupling at 0–2 s, but
 adding licks brings it back (−14 %). Section 6 shows why: DA shares variance mostly with licks (median within-session
@@ -213,7 +221,7 @@ Mouse-mean r, no covariate → given all (no RT), change convention:
 | 0–0.5 s | 0.114 → 0.091 | 0.078 → 0.098 |
 | 0.5–2 s | 0.097 → 0.091 | 0.108 → 0.070 |
 | 0.33–1 s | 0.170 → 0.114 | 0.119 → 0.105 |
-| 0.33–1.5 s | 0.133 → 0.100 | 0.110 → 0.083 |
+| 0.33–1.5 s | 0.132 → 0.100 | 0.110 → 0.083 |
 | data_A | 0.099 → 0.046 | 0.114 → 0.069 |
 
 **How the headline depends on the window.** The coupling given task and movement is 0.07–0.11 in every window
@@ -264,7 +272,7 @@ Peak times from the choice lick (medians: DA reward peak 0.40 s, NE peak 0.45 s 
 | unrewarded: DA dip onset vs NE peak (104, 16,094) | 0.002 (.56) | −0.014 | 0.008 | 0.004 | −0.012 | −0.009 |
 
 On rewarded trials, when the DA peak is late the NE peak tends to be late too, and this survives every covariate
-set (p .002 throughout). Nothing on unrewarded trials. **Limits of the measure:** both signals are low-pass filtered
+set (p .002 throughout). No timing coupling was detected on unrewarded trials (10 mice cannot exclude a weak one). **Limits of the measure:** both signals are low-pass filtered
 at 3 Hz and sampled at 20 Hz, so peak times are quantized to 50 ms and a sharp event is smeared over ~150 ms; a timing
 correlation of two smoothed signals can arise from correlated response *shapes* or *sizes*, not only from correlated
 onset times. Measured from the go cue, both peaks move about one-for-one with RT (slope 1.16 DA, 1.28 NE), which is
@@ -299,7 +307,7 @@ Trial level: the outcome + RPE fits of DA and NE are correlated across trials (m
 0–0.5 s), i.e. both respond to outcome in the same direction. Session level (104 sessions, centred within mouse): the
 size of a session's DA coefficient does not predict its NE coefficient for reward (ρ 0.01) or for RPE on unrewarded
 trials (−0.04); for RPE on rewarded trials weakly (0.19, p .057 at 0–2 s; 0.29, p .003 at 0.33–1 s). Animal level
-(10 mice): nothing (all |ρ| ≤ 0.44, p ≥ 0.2).
+(10 mice): no relation detected (all |ρ| ≤ 0.44, p ≥ 0.2; 10 mice cannot exclude ρ ≈ 0.4).
 
 *Alternative:* session coefficients are estimated with error in both signals, which biases session-level ρ toward 0.
 
