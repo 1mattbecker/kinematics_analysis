@@ -278,3 +278,15 @@ need ≥ 5 ME sessions). Nulls (p, chance levels) move slightly with the generat
   masks) and `shared/movement_traces.py` (camera usability, loading, effector selection). Stage 3 needs the lick rate,
   bout masks and effector loading too. Old modules keep their own copies.
 - **Figures** recomputed once per entry point; example session `800886_2025-09-03` (M-4's).
+- **Colours (2026-12-12 fix round).** Signals keep `shared/style.py`'s colours: DA blue, NE vermillion, ME (bottom
+  frame) dark grey, lick rate green. Pairs no longer borrow a signal colour: DA–NE black, DA–ME olive, NE–ME purple,
+  DA–lick rate yellow, NE–lick rate brown, ME–lick rate wine; the legends of the coherence and cross-correlation panels
+  name them. Movement traces: whisker pad pink, side whole frame mid grey, bottom whole frame dark grey. Masks in
+  `effectors.png`: all time dark filled, inside bouts grey filled, outside bouts grey open. Go-cue check: outside
+  bouts thick grey, outside bouts and cue periods black, outside cue periods black dashed. Sign flips in
+  `sensitivity.png` are black (other units light grey). Transient contexts: rewarded orange, unrewarded grey. No
+  number changes.
+- **Run time** goes to `run_info.json`, not `settings.json`, so `settings.json` is the same between runs.
+  Rerun with defaults on 2026-12-12: all 21 main and 32 supporting tables equal the 2026-12-11 run, and no default
+  changed, so `equiv_signal_relations_defaults.csv` gains no rows and the equivalence was not rerun (only plotting
+  and `main` changed).
