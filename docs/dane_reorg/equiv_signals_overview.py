@@ -6,7 +6,8 @@ Each old computation and the new entry point with ``LEGACY`` run on the same ses
 of every table is compared (max |old - new| over rows matched on their key columns; rows and NaN placement
 must match). Pass: <= 1e-10. Writes ``equiv_signals_overview.csv`` next to this file, then the old-default
 vs new-default headline table (``equiv_signals_overview_defaults.csv``); ``--default-from`` reads the default
-run's ``headline.parquet`` from that folder instead of recomputing it.
+run's ``headline.parquet`` from that folder instead of recomputing it; ``--previous-default-from`` appends the rows
+that changed since an earlier default run (column ``comparison``).
 
 Old -> new:
   analysis/me_task.py (M-1)                -> signals_overview: clock, me_outcome, me_value, me_value_cv, side_camera
@@ -291,7 +292,7 @@ def check_m16(new_supp, T_new, TR_new):
 
 
 # ======================================================================================
-def headline_defaults(legacy_headline, default_from):
+def headline_defaults(legacy_headline, default_from, previous_from=None):
     if default_from:
         new = pd.read_parquet(os.path.join(default_from, "headline.parquet"))
     else:
@@ -299,12 +300,24 @@ def headline_defaults(legacy_headline, default_from):
     k = ["section", "measure", "signal"]
     m = legacy_headline.merge(new, on=k, how="outer", suffixes=(" (old default)", " (new default)"))
     cols = k + [f"{c} ({w} default)" for c in ("mean", "p", "n") for w in ("old", "new")]
-    return m[[c for c in cols if c in m]]
+    out = m[[c for c in cols if c in m]].assign(comparison="LEGACY vs default")
+    if previous_from:
+        # rows that the 2026-12-12 defaults (instructed baseline before the go cue, auto-water bouts out) change:
+        # the previous default run (2026-12-11) as "old", the current default as "new"
+        prev = pd.read_parquet(os.path.join(previous_from, "headline.parquet"))
+        d = prev.merge(new, on=k, how="outer", suffixes=(" (old default)", " (new default)"))
+        a, b = d["mean (old default)"].astype(float), d["mean (new default)"].astype(float)
+        changed = ~(np.isclose(a, b, rtol=0, atol=1e-12) | (a.isna() & b.isna()))
+        d = d[changed][[c for c in cols if c in d]].assign(comparison="default 2026-12-11 vs default 2026-12-12")
+        out = pd.concat([out, d], ignore_index=True)
+    return out
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--default-from")
+    ap.add_argument("--previous-default-from", help="a folder with an earlier default run's headline.parquet; "
+                    "rows that changed since are appended (comparison column)")
     args = ap.parse_args()
     os.makedirs(SCRATCH, exist_ok=True)
     t_all = time.time()
@@ -330,6 +343,6 @@ if __name__ == "__main__":
     with pd.option_context("display.width", 200, "display.max_colwidth", 90):
         print(s.to_string())
         print(out[~out["passed"]].to_string())
-    d = headline_defaults(new["headline"], args.default_from)
+    d = headline_defaults(new["headline"], args.default_from, args.previous_default_from)
     d.to_csv(os.path.join(HERE, "equiv_signals_overview_defaults.csv"), index=False)
     print(f"total {time.time() - t_all:.0f} s")

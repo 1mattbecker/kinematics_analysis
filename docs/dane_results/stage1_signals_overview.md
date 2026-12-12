@@ -1,6 +1,6 @@
 # Stage 1: what DA, NE and movement look like
 
-_2026-12-10. Entry point `code/dane/analysis/signals_overview.py` (primary and sensitivity sections) and
+_2026-12-10; defaults for instructed lick bouts changed 2026-12-12 (section 3). Entry point `code/dane/analysis/signals_overview.py` (primary and sensitivity sections) and
 `analysis/signals_overview_supp.py` (supporting sections); figure script `code/dane/fig/fig_signals_overview.py`.
 Outputs in `/root/capsule/scratch/dane/reorg/signals_overview/` (supporting: `supp/`); figures also in
 `docs/dane_results/figures/stage1/`._
@@ -33,7 +33,8 @@ are Wilcoxon signed-rank over animals.
 | kept trials in the site-rule sessions | 258 | | 15 | 115,123 |
 | licks removed by the 40 ms refractory filter (site-rule sessions) | 258 | | | 18,309 |
 | RPE groups: sessions with flat RPE or `poor_model_fit` dropped; trials before the first reward dropped | -7 | | | -3,017; -697 |
-| movement kinds, events (sessions with >= 3 events enter): instructed rewarded / instructed unrewarded / uninstructed bout / movement without licking | 258 / 258 / 258 / 251 | | | 56,480 / 66,170 / 112,943 / 18,417 |
+| instructed lick bouts (start <= 2 s after a go cue) / on auto-water trials (dropped) / kept | 258 / 223 / 258 | | 15 | 122,650 / -1,077 / 121,573 |
+| movement kinds, events (sessions with >= 3 events enter): instructed rewarded / instructed unrewarded / uninstructed bout / movement without licking | 258 / 258 / 258 / 251 | | | 55,879 / 65,694 / 112,943 / 18,417 |
 | ME-only sections: ME table / with trial tables / bottom usable / side usable | 300 / 294 / 258 / 231 | | 15 / 15 / 15 / 14 | |
 | ME by outcome, bottom: trials -> responded -> - auto water -> rewarded / unrewarded | 258 | | 15 | 125,439 -> 117,111 -> -1,026 -> 54,550 / 61,535 |
 | ME vs Q_chosen, bottom: sessions with >= 100 complete responded trials | 251 (-7) | | 15 | 113,994 |
@@ -83,13 +84,15 @@ the choice follow the same order, so these traces should not be read as RPE codi
 
 ## 3. Four kinds of movement (primary) — `fig_movement_types.png`
 
-Each response is the mean 0–1 s after movement onset minus the mean −1 to −0.2 s. Site rule; mean over mice (sites
-in `headline.csv`):
+Each response is the mean 0–1 s after movement onset minus a baseline mean over −1 to −0.2 s. For licking after the
+cue (instructed bouts) the baseline is −1 to −0.2 s before that trial's go cue; for the other two kinds it is before the
+movement. Instructed bouts on auto-water trials (`extra_reward > 0`) are left out: 1,077 of 122,650 bouts, 601 of them on
+trials with `earned_reward` true. Site rule; mean over mice (sites in `headline.csv`):
 
 | Movement kind | DA (15 mice) | NE (9) | ME (15) |
 |---|---|---|---|
-| licking after the cue, rewarded | 2.09 ± 0.07 (15/15) | 1.11 ± 0.09 (9/9) | 1.49 ± 0.08 |
-| licking after the cue, unrewarded | 0.41 ± 0.07 (14/15) | 0.77 ± 0.10 (9/9) | 0.81 ± 0.11 |
+| licking after the cue, rewarded | 2.12 ± 0.06 (15/15) | 1.17 ± 0.10 (9/9) | 1.56 ± 0.08 |
+| licking after the cue, unrewarded | 0.44 ± 0.06 (14/15) | 0.84 ± 0.11 (9/9) | 0.87 ± 0.13 |
 | lick bout outside a trial | −0.02 ± 0.03 (7/15, p = 0.93) | 0.44 ± 0.05 (9/9, p = 0.004) | 0.51 ± 0.04 |
 | movement without licking | 0.09 ± 0.02 (14/15, p = 0.001) | 0.39 ± 0.09 (9/9, p = 0.004) | 0.46 ± 0.07 |
 
@@ -101,7 +104,38 @@ Description: NE follows movement in general; DA follows task licking, and especi
 
 What else could explain it: the four kinds differ in how much the mouse moves (ME row), so "NE per unit movement" is
 not compared here; movement without licking is preceded by other movement (pre-onset ME ~1.5 SD), which raises the
-−1 to −0.2 s baseline and lowers the response.
+−1 to −0.2 s baseline and lowers the response. The baseline before the go cue still holds pre-cue drift (arousal before
+the cue), so it is an approximation too.
+
+**Instructed bouts, old vs new default (2026-12-12).** Before this date the instructed bouts were baselined −1 to
+−0.2 s before the bout and auto-water bouts were kept. That baseline holds the go cue whenever the bout starts 0.2–1 s
+after it (44,344 of 122,650 bouts, 36%; 37.8% of kept trials), so it already contained the start of the cue response.
+`LEGACY` keeps the old choices (`instructed_baseline="bout"`, `instructed_drop_auto_water=False`). Mean ± SEM over
+mice (mice positive, Wilcoxon p):
+
+| Response | Old default (bout baseline, auto water kept) | New default (go-cue baseline, auto water out) | Change |
+|---|---|---|---|
+| DA, rewarded | 2.09 ± 0.07 (15/15, p = 6e-5) | 2.12 ± 0.06 (15/15, p = 6e-5) | +0.02 |
+| DA, unrewarded | 0.41 ± 0.07 (14/15, p = 2e-4) | 0.44 ± 0.06 (14/15, p = 2e-4) | +0.03 |
+| NE, rewarded | 1.11 ± 0.09 (9/9, p = 0.004) | 1.17 ± 0.10 (9/9, p = 0.004) | +0.06 |
+| NE, unrewarded | 0.77 ± 0.10 (9/9, p = 0.004) | 0.84 ± 0.11 (9/9, p = 0.004) | +0.07 |
+| ME, rewarded | 1.49 ± 0.08 (15/15, p = 6e-5) | 1.56 ± 0.08 (15/15, p = 6e-5) | +0.07 |
+| ME, unrewarded | 0.81 ± 0.11 (15/15, p = 6e-5) | 0.87 ± 0.13 (15/15, p = 6e-5) | +0.06 |
+| DA, rewarded − unrewarded | 1.68 ± 0.05 (15/15, p = 6e-5) | 1.68 ± 0.05 (15/15, p = 6e-5) | −0.00 |
+| NE, rewarded − unrewarded | 0.34 ± 0.04 (9/9, p = 0.004) | 0.33 ± 0.04 (9/9, p = 0.004) | −0.01 |
+| ME, rewarded − unrewarded | 0.69 ± 0.06 (15/15, p = 6e-5) | 0.69 ± 0.06 (15/15, p = 6e-5) | +0.00 |
+| DA, uninstructed − instructed unrewarded | −0.44 (0/15, p = 6e-5) | −0.46 (0/15, p = 6e-5) | −0.03 |
+| NE, uninstructed − instructed unrewarded | −0.33 (2/9, p = 0.02) | −0.40 (2/9, p = 0.02) | −0.07 |
+| ME, uninstructed − instructed unrewarded | −0.30 (6/15, p = 0.03) | −0.36 (5/15, p = 0.02) | −0.06 |
+
+Events: instructed rewarded 56,480 → 55,879, unrewarded 66,170 → 65,694 (258 sessions each). The go-cue baseline
+raises each instructed response by 0.06–0.07; dropping auto-water bouts lowers DA by up to 0.04 (the independent
+check, `docs/dane_reorg/check_stage1.md` §7, sized both). No sign changes and no p crosses 0.05. One mouse count
+changes: ME, uninstructed − instructed unrewarded, 6/15 → 5/15 positive. The outcome
+contrast is unchanged because both outcomes move by the same amount. The other two kinds do not change.
+
+What else could explain the change: the two edits act on different bouts (36% hold the cue in the old baseline; 0.9%
+are auto water), so the net change mixes a baseline shift with a small change in which bouts count.
 
 ME onsets (supporting, `fig_me_onsets.png`): 3.7 ± 0.5 onsets per minute (15 mice). Around every ME onset NE peaks at
 ~1.25 z and DA at ~0.4 z.
@@ -196,7 +230,8 @@ from these are in the figure; those leave out the 140 extra-water trials (15,624
 `docs/dane_reorg/equiv_signals_overview.py` (run from `code/dane`) runs each old computation and the new entry point
 with `LEGACY` on the same sessions and compares every numeric column of every table (rows matched on their keys; rows
 and NaN placement must match; pass at 1e-10). Result: `docs/dane_reorg/equiv_signals_overview.csv`, 100 rows
-(table x column), 99 pass.
+(table x column), 99 pass. Rerun 2026-12-12 after the instructed-bout change, with the `LEGACY` runs recomputed: same
+100 rows, same 99 pass, CSV byte-identical.
 
 | Old code | Tables compared | Largest difference |
 |---|---|---|
@@ -222,7 +257,8 @@ The new entry point re-extracts the M-16 snippets from the assets; the old one r
 ## Old default vs new default
 
 Headline numbers that change between the old defaults (`LEGACY`) and the agreed new defaults (the `headline`
-tables; full list in `docs/dane_reorg/equiv_signals_overview_defaults.csv`). The ME-only sections (M-1) and the ME task
+tables; full list in `docs/dane_reorg/equiv_signals_overview_defaults.csv`, rows with `comparison` = "LEGACY vs
+default"; its 24 rows with "default 2026-12-11 vs default 2026-12-12" are the instructed-bout rows of section 3). The ME-only sections (M-1) and the ME task
 traces have no default change and are identical. Mean over mice (p, mice):
 
 | Number | Old default | New default | Why it changes |
@@ -234,13 +270,13 @@ traces have no default change and are identical. Mean over mice (p, mice):
 | NE go cue, unrewarded, 0–2 s | 0.54 (10) | 0.34 (9) | same |
 | NE outcome, rewarded − unrewarded | 0.40 (10) | 0.44 (9) | same |
 | ME onsets per minute | 4.57 (p = 0.002, 10) | 3.70 (1e-4, 15) | pair rule (10 mice) -> site rule (15); 40 ms lick refractory |
-| DA, licking after the cue, rewarded | 2.01 (10) | 2.09 (15) | same |
-| DA, licking after the cue, unrewarded | 0.32 (p = 0.02, 10) | 0.41 (2e-4, 15) | same |
+| DA, licking after the cue, rewarded | 2.01 (10) | 2.12 (15) | same; and since 2026-12-12 the go-cue baseline and auto water out (section 3) |
+| DA, licking after the cue, unrewarded | 0.32 (p = 0.02, 10) | 0.44 (2e-4, 15) | same |
 | DA, movement without licking | 0.069 (p = 0.04, 10) | 0.092 (9e-4, 15) | same |
 | DA, lick bout outside a trial | −0.05 (0.28, 10) | −0.02 (0.93, 15) | same |
 | NE, movement without licking | 0.37 (p = 0.004, 10) | 0.39 (0.004, 9) | same |
 | NE, lick bout outside a trial | 0.48 (10) | 0.44 (9) | same |
-| ME, licking after the cue, unrewarded | 0.97 (10) | 0.81 (15) | same |
+| ME, licking after the cue, unrewarded | 0.97 (10) | 0.87 (15) | same |
 
 No sign changes. One number crosses p = 0.05: DA at the go cue on unrewarded trials (0.25, p = 3e-4 -> 0.03,
 p = 0.45). That is the baseline convention: with the pre-cue level subtracted, the shared cue response shows as a
@@ -281,16 +317,22 @@ cancel over 0–2 s.
 - **medNAcc** (2 sites, 2 mice) stays in the tables and the headline (marked "medNAcc"), not in the figures or the text.
 - **Colours** are `shared/style.py`'s (DA blue, NE vermillion), the reverse of the kinematics repo's FIP notebooks
   (DA vermillion, NE blue). I kept the shared style so every figure of this entry point agrees.
+- **Two M-2 points fixed on 2026-12-12, legacy kept** (section 3, old vs new table):
+  - The baseline of an instructed lick bout was −1 to −0.2 s from the bout, which holds the go cue when the bout starts
+    0.2–1 s after it (36% of bouts, 37.8% of kept trials). New default `instructed_baseline="go_cue"`: −1 to −0.2 s
+    before that trial's go cue. Alternative: a baseline before the bout that stops before the cue (variable length).
+    Matters little: +0.06 to +0.07 on each instructed response, the outcome contrast unchanged.
+  - Auto-water bouts (`extra_reward > 0`; 1,077 of 122,650; 601 counted rewarded, 476 unrewarded) were in the split.
+    New default `instructed_drop_auto_water=True`. Only the auto-water trial itself is dropped, not the trial after
+    it (the S-4 `kept` flag drops both). Alternative: use `kept`; that removes about 1,000 more bouts and is unlikely to
+    move a mean by more than a few hundredths.
+  - `LEGACY` sets `instructed_baseline="bout"` and `instructed_drop_auto_water=False`, so the equivalence still runs
+    the old choices.
+- **Figure colours (2026-12-12):** ME is dark grey everywhere (`SIG_COLOR["ME"]`; `shared/style.py` has no ME
+  colour), the two cameras are dark grey (bottom) and mid grey (side, drawn as an outline in the clock histogram), and
+  log RT is mid grey. Legends in the cue figures sit above or below the traces.
+- **The supporting file's settings class is `Settings`** like the main file's; `SuppSettings` stays as an alias.
 - **Old-code points I did not change** (reported, reproduced as they were):
-  - M-2: the baseline of an instructed lick bout (−1 to −0.2 s from the bout) contains the go cue whenever the bout starts
-    0.2–1 s after it (38% of kept trials), so
-    those responses are measured against a window that already holds the start of the cue response.
-  - M-2: instructed bouts are split by `earned_reward` and auto-water trials are not excluded: 1,077 of 122,650
-    instructed bouts (0.9%) are on auto-water trials, 601 counted "rewarded" (`earned_reward` true) and 476 "unrewarded";
-    the S-4 `kept` flag excludes them elsewhere. Sized by the independent check (`docs/dane_reorg/check_stage1.md` §7):
-    removing them moves the instructed means by at most 0.04 z, and taking the baseline before the go cue raises them
-    by 0.05–0.07 z (DA 2.09 → 2.16 rewarded, 0.41 → 0.46 unrewarded; NE 1.11 → 1.18, 0.77 → 0.84); no sign, p or
-    mouse count changes.
   - fip_15 port: the per-trial peak rule uses the raw value where its text says baseline-subtracted (not used here).
   - M-1: the two side-camera clock outliers (816212_2025-12-23 and 12-24, −0.21 s) stay in; the bottom camera of
     12-23 is already excluded by the video screen.
