@@ -234,6 +234,10 @@ supporting material.
   ME, post-outcome ME, licks). Lick-only matching repeats M-7 step 3 and can go.
 - **M-11 decoding** is supporting. Its one result not available elsewhere: ME carries within-outcome RPE
   information beyond DA and NE together (+0.047, 10/10 mice).
+  *Update 2026-12-12 (port into `outcome_coding_supp.py`):* that +0.047 uses change features (window minus
+  pre-cue). On the post-outcome level the rewarded gain is +0.029 (7/10, p .19, not detected); unrewarded +0.050
+  (7/10, p .027) and all trials +0.046 (10/10). The rewarded result came mostly through ME's subtracted pre-cue
+  level, which falls with RPE, as E1 found for ME's slope.
 
 ### Stage 5. Do DA and NE co-vary beyond what task and movement predict?
 

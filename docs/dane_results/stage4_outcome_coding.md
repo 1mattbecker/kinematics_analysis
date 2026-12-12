@@ -350,6 +350,11 @@ while Q drifts (section 7 of `docs/dane_consolidation.md`). The default score is
 which M-11 already reported. Both scores are in every table (`score_type`); `supp_decoding_pooled_r2.png` shows
 the pooled R².
 
+Note the gap between the two views: ME's post-outcome level has no detectable within-session ρ with RPE
+(|ρ| ≤ 0.07), yet ME alone decodes RPE within an outcome at r ≈ 0.13. The decoder uses early and late
+windows together and scores within 90-trial blocks, so it can pick up a combination of the two windows and
+slow structure inside a block that a single-window ρ over the session does not show.
+
 What else: within a block of about 90 trials, RPE (−Q_chosen) and ME still drift together slowly (engagement,
 satiety), so part of the within-block r can be slow co-drift and not trial-by-trial coding. ME's outcome
 information may be mostly licking and drinking, which ME films but the decoders do not separate.
