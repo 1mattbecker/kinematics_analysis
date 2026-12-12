@@ -847,18 +847,27 @@ def _strip(ax, df, cols, labels, colors, ylabel, title=None, zero=True, connect=
         ax.set_title(title, loc="left", pad=14, fontsize=9)
 
 
+#: mouse colours of the opposite-hemisphere figure: none is DA blue, NE vermillion or rewarded orange
+MOUSE_HUES = ["#009E73", "#CC79A7", "#000000", "#8C564B", "#999933", "#7F7F7F"]
+
+
+def _mouse_colors(subjects):
+    """``{subject: colour}`` from :data:`MOUSE_HUES`, in sorted subject order (same in every panel)."""
+    return {m: MOUSE_HUES[k % len(MOUSE_HUES)] for k, m in enumerate(sorted(subjects))}
+
+
 def plot_same_vs_opposite(t, ax=None, measure="DA×NE zero-lag r"):
     """Per mouse (thick) and session (thin): a measure with same-side vs opposite-side DA."""
     ax = _ax(ax)
     label, a, b = next(c for c in COMPARE if c[0] == measure)
     pa = t["opp_per_animal"].set_index("subject")
     ps = t["opp_per_session"]
-    hues = ["#E69F00", "#56B4E9", "#009E73", "#0072B2", "#D55E00", "#CC79A7"]
-    for k, m in enumerate(pa.index):
+    hue = _mouse_colors(ps["subject"].unique())
+    for m in pa.index:
         g = ps[ps["subject"] == m][[a, b]].dropna()
-        ax.plot(np.c_[np.zeros(len(g)), np.ones(len(g))].T, g.to_numpy().T, color=hues[k % 6], lw=0.4, alpha=0.35)
+        ax.plot(np.c_[np.zeros(len(g)), np.ones(len(g))].T, g.to_numpy().T, color=hue[m], lw=0.4, alpha=0.35)
         if np.isfinite(pa.loc[m, [a, b]].to_numpy(float)).all():
-            ax.plot([0, 1], pa.loc[m, [a, b]], "-o", color=hues[k % 6], lw=1.8, ms=5, label=f"{m} ({len(g)})")
+            ax.plot([0, 1], pa.loc[m, [a, b]], "-o", color=hue[m], lw=1.8, ms=5, label=f"{m} ({len(g)})")
     ax.set_xticks([0, 1], ["same", "opposite"])
     ax.set_xlim(-0.35, 1.35)
     ax.set_title(label, fontsize=9, loc="left")
@@ -871,9 +880,11 @@ def plot_da_lr(t, ax=None):
     ax = _ax(ax)
     ps = t["opp_per_session"]
     mice = sorted(ps["subject"].unique())
+    hue = _mouse_colors(mice)
     for k, m in enumerate(mice):
         v = ps.loc[ps["subject"] == m, "r0|daR_daL"].dropna()
-        ax.scatter(np.full(len(v), k) + (np.random.default_rng(k).random(len(v)) - .5) * .3, v, s=10, alpha=.6)
+        ax.scatter(np.full(len(v), k) + (np.random.default_rng(k).random(len(v)) - .5) * .3, v, s=10, alpha=.6,
+                   color=hue[m])
         ax.plot([k - .3, k + .3], [v.mean()] * 2, color="k", lw=2)
     ax.set_xticks(range(len(mice)), mice, rotation=40, fontsize=7)
     ax.set_title("DA_R × DA_L zero-lag r", fontsize=9, loc="left")
