@@ -14,9 +14,30 @@ Three continuous signals are recorded together at 20 Hz in head-fixed mice doing
 - **movement**: motion energy (ME) of the face and body from the bottom camera, plus lick rate from the
   lickometer (licks per second, smoothed with a 0.1 s Gaussian).
 
+**Licks here are every lickometer event.** Unlike stages 1 and 3 to 6, this stage does not apply the 40 ms
+refractory filter: `lick_rate` and `bout_masks` (`shared/coupling.py`, called from `analysis/signal_relations.py`
+and `shared/movement_traces.py`) read the raw events. In the 258 sessions the filter removes 18,309 of 1,054,541
+licks (1.7 %; S-4 trial table, `licks.csv`), so lick rate differs by about 2 % and the bout masks by at most 40 ms
+at a bout's edge. Not rerun with the filter; reported as a difference between stages.
+
 The question: when one signal goes up, do the others go up at the same moment, and which movement carries this?
 "Inside lick bouts" means while the mouse is licking (licks less than 0.7 s apart, ± 25 ms). "Outside lick bouts"
 means more than 0.5 s from any lick. The 0.5 s guard around bouts belongs to neither.
+
+## Answer in brief
+
+1. **NE goes with ME, DA goes with licking.** Zero-lag r over the session: NE–ME 0.53 (9/9 mice, 111 fits), DA–lick
+   rate 0.50 (15/15, 392 fits), DA–ME 0.30 (15/15), DA–NE 0.21 (10/10, 127 sessions). NE–ME exceeds NE–lick rate by
+   0.21 (9/9); DA–lick rate exceeds DA–ME by 0.21 (15/15) (section 2).
+2. **Outside lick bouts DA is not correlated with NE (0.03, 7/10, p 0.28) or with ME (0.03, 12/15, p 0.11)**, while
+   NE–ME stays at 0.46 (9/9). The DA–NE correlation is found in the 13 % of time the mouse licks (section 3).
+3. **One ME trace is enough.** Outside licking the bottom, side and whisker-pad traces correlate at 0.93–0.95, and NE
+   follows each about equally (0.49–0.52; effector set, 220 sessions, 13 mice) (section 4).
+4. Supporting (section 6): no same-hemisphere advantage for DA–NE was detected (5 mice); most large DA transients have
+   an NE partner (solo 0.15, chance 0.29), most NE transients do not (solo 0.59, chance 0.70; 127 sessions, 10 mice).
+
+What else could explain it: DA varies less outside bouts, which would lower r even with the same coupling; inside
+bouts DA and NE could both respond to reward rather than to each other.
 
 The main number is the **zero-lag correlation r** between two traces over the session. Each session's r is compared
 with 200 circular shifts of one trace (at least 60 s apart) as a null. Sessions are averaged into sites, sites into
@@ -60,10 +81,17 @@ usable, then the site rule on those sessions.
 | fits: latNAcc 21 sites (340 session × site fits, 13 mice); medNAcc 2 (53, 2); PL 8 (77, 7) | 220 | 13 |
 
 medNAcc (2 mice) is in the tables but not discussed. Time per session (medians): 12.9% inside bouts, 68.1% outside,
-about 19% in the guard. About 4000 licks and 870 bouts per session. No session was lost after selection (no empty ME
-bins inside the recording; the ME trace is cropped to its finite span).
+about 19% in the guard. About 4000 licks and 870 bouts per session. No session was lost after selection.
+
+**Empty ME bins.** No session has an empty ME bin between its first and last ME sample. In one session
+(`818580_2025-11-17`) the ME trace starts 149.5 s after the photometry grid, so its first 2,990 bins at 20 Hz have no
+ME. This stage crops each session to the span where ME is finite, so that session's signal × movement fits use
+87,051 of 90,041 samples (`effector_sessions.csv`). Stage 3 keeps those bins and gives them the session's mean ME
+(its "Missing samples").
 
 ## 1. Raw: one session
+
+![correlation](figures/stage2/correlation.png)
 
 `correlation.png`, top: 90 s of `800886_2025-09-03`. DA and lick rate rise together at every lick bout (green). ME
 has many more peaks than lick rate, outside bouts as well. NE follows ME peaks, inside and outside bouts.
@@ -109,6 +137,8 @@ All p ≤ 0.004 (Wilcoxon over mice; with 9–10 mice the smallest possible p is
   found only in the 13% of time the mouse licks.
 - **NE–ME survives outside licking almost intact** (0.53 → 0.46). Inside bouts it is lower (0.29), and NE barely
   follows lick rate there (0.08).
+- Stage 3 finds that ME, entered first, shares 0.183 of the 0.207 DA–NE covariance (section 3 there). Since DA is not
+  correlated with ME or NE outside bouts here, that ME share must come from time inside lick bouts.
 - *Else:* outside bouts each signal varies less and the time covers the inter-trial interval. A smaller variance of
   DA there would lower r even with the same coupling. Inside bouts DA and NE could both respond to reward rather
   than to each other. The 95/127 sessions "above null" for DA–NE outside bouts are two-sided: sessions with small
@@ -116,7 +146,7 @@ All p ≤ 0.004 (Wilcoxon over mice; with 9–10 mice the smallest possible p is
 
 ## 4. Which movement: lick rate, whisker pad, side or bottom whole frame (effector set)
 
-`effectors.png`.
+![effectors](figures/stage2/effectors.png)
 
 **The camera traces are one signal outside licking.** Mouse means over 13 mice:
 
@@ -154,7 +184,7 @@ Lick rate puts 78% of its variance in bouts (13% of the time). The ME traces put
 
 ## 5. Sensitivity
 
-`sensitivity.png`.
+![sensitivity](figures/stage2/sensitivity.png)
 
 - **Side camera instead of bottom** (effector set). NE: 0.52 vs 0.51 all time; 0.45 vs 0.45 outside bouts. Every
   mouse is within 0.05. DA: 0.26 vs 0.30 all time (side lower in 12/13 mice); 0.02 vs 0.03 outside bouts. Inside
@@ -171,7 +201,9 @@ Lick rate puts 78% of its variance in bouts (13% of the time). The ME traces put
 
 ## 6. Supporting findings
 
-`supp_opposite_hemisphere.png`, `supp_transients.png`, `supp_gocue_check.png`.
+![opposite hemisphere](figures/stage2/supp_opposite_hemisphere.png)
+![transients](figures/stage2/supp_transients.png)
+![go-cue check](figures/stage2/supp_gocue_check.png)
 
 - **Opposite hemisphere (M-17).** 50 sessions, 5 mice with lateral-NAc DA on both sides and PL NE. DA from the NAc on
   the NE fiber's side vs the other side:
@@ -189,7 +221,9 @@ Lick rate puts 78% of its variance in bouts (13% of the time). The ME traces put
   - chance-corrected coupling: DA → NE 0.46, NE → DA 0.16 (10/10 mice);
   - NE comes after DA by 0.09 s on average (centre of the excess, 10/10 mice, SEM 0.01 s). This is under two 50 ms
     samples, both signals are filtered at 3 Hz, and the two indicators have different kinetics, so it is not a
-    neural delay.
+    neural delay. At the go cue the order is the other way: NE reaches half its peak 20 ms before DA (stage 1,
+    section 8). Different events give different orders, and the filter limits (stage 1, section 8) make neither
+    a statement about which signal leads.
 
   ME is higher around shared than solo transients (DA −0.32, NE −0.37 SD solo minus shared, 0/10 mice the other way;
   106 sessions with ME). So most DA transients have an NE partner, many NE transients do not, and shared transients
@@ -264,8 +298,12 @@ need ≥ 5 ME sessions). Nulls (p, chance levels) move slightly with the generat
 - **Two rules side by side.** DA–NE uses the pair rule (same-side DA and NE in one session). Signal × movement uses
   the site rule, as the README's defaults ask. Alternative: everything on the pair rule (old M-4). This changes the DA
   mice (10 → 15) and NE mice (10 → 9) but no headline by more than 0.01.
-- **ME gaps cropped**, not filled with the session mean (M-14's way, not M-4's). It matters little here (no internal
-  gaps in the effector set); filling would add flat stretches that lower r slightly.
+- **ME gaps cropped**, not filled with the session mean (M-14's way, not M-4's). It matters little here: no session
+  has an internal gap, and cropping removes only the first 149.5 s of `818580_2025-11-17` (no ME there). Filling would
+  add a flat stretch that lowers r slightly in that session.
+- **Licks unfiltered** (every lickometer event; no 40 ms refractory). Stages 1 and 3 to 6 filter them. Alternative:
+  filter here too; it removes 1.7 % of licks, mostly double detections of one lick, and is unlikely to move any r by
+  more than a few thousandths.
 - **Coherence for all time only.** Welch segments are 51 s and bouts last seconds, so there is no inside/outside
   coherence. Alternative: short segments (≤ 2.5 s) in the masks, which lose the < 0.4 Hz range where most coherence is.
 - **Lick rate outside bouts is not reported**: it is 0 there by construction.
@@ -285,7 +323,9 @@ need ≥ 5 ME sessions). Nulls (p, chance levels) move slightly with the generat
   `effectors.png`: all time dark filled, inside bouts grey filled, outside bouts grey open. Go-cue check: outside
   bouts thick grey, outside bouts and cue periods black, outside cue periods black dashed. Sign flips in
   `sensitivity.png` are black (other units light grey). Transient contexts: rewarded orange, unrewarded grey. No
-  number changes.
+  number changes. Final round (2026-12-12): the five mice of `supp_opposite_hemisphere.png` are green, pink, black,
+  brown and olive (`MOUSE_HUES` in `signal_relations_supp.py`), no longer blue and vermillion; the figure was redrawn
+  from the stored tables (`opp_per_animal.csv`, `opp_per_session.csv`), with no rerun.
 - **Run time** goes to `run_info.json`, not `settings.json`, so `settings.json` is the same between runs.
   Rerun with defaults on 2026-12-12: all 21 main and 32 supporting tables equal the 2026-12-11 run, and no default
   changed, so `equiv_signal_relations_defaults.csv` gains no rows and the equivalence was not rerun (only plotting
