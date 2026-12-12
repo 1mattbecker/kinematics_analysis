@@ -450,7 +450,7 @@ construction; the whisker pad is a small ROI with more noise.
 
 ## Equivalence with the old code
 
-`docs/dane_reorg/equiv_encoding_model.csv` (83 comparisons, 83 pass at 1e-10; largest difference 6.9e-12). With the old modules' choices (`LEGACY_M3`, `LEGACY_M6`,
+`docs/dane_reorg/equiv_encoding_model.csv` (92 comparisons, 92 pass at 1e-10; largest difference 6.9e-12). With the old modules' choices (`LEGACY_M3`, `LEGACY_M6`,
 `LEGACY_M9`, `LEGACY_M14`) the new module reproduces every old number to ≤ 7e-12:
 
 - **Part A, against the stored outputs** of `/root/capsule/scratch/dane/{task_regression, residual_coupling, m9, m14}/`
@@ -465,6 +465,14 @@ construction; the whisker pad is a small ROI with more noise.
   compares only the old rows.
 
 Nothing is above 1e-10.
+
+Fix round (2026-12-12): the new fit-set comparison and the lick-free task onsets are switched off in every `LEGACY_*`
+setting, so the old paths are unchanged. Rerun after the code change: part A for M-9 (the kernel code that changed,
+whole asset against the stored outputs), parts B, B9 and B14 (old code live on 4 sessions) and part C. All pass; 9
+M-9 step-3 "run now" rows that the committed csv lacked are now in it (92 rows in all; the csv's duplicated rows from
+running B9 and B14 twice were dropped, their values identical). Parts A for M-3, M-6 and M-14 were not rerun: their
+code paths did not change, and the default run's variance, covariance and effector tables equal the check's rerun
+to 0.
 
 ## Old default vs new default (headline numbers)
 
