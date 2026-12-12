@@ -1,4 +1,121 @@
-# Results by stage
+# DA, NE and movement: results by stage
 
-One document per stage of `docs/dane_consolidation.md`, written from raw observation to model. Each lists the
-step reports in `docs/dane_ports/` it draws on.
+_2026-12-12. One document per stage of `docs/dane_consolidation.md`, each written from raw observation to model,
+with n at every filter, an alternative explanation for each result, equivalence with the old code and "Choices I
+made". This page gives each stage's question and answer in a few lines; the numbers are from the documents._
+
+**Data.** Head-fixed mice in a two-spout foraging task (go cue, choice lick, water or not). DANE_bilateral: 296
+sessions, 15 mice. **DA**: dopamine release in lateral nucleus accumbens (dLight; 15 mice). **NE**: LC axon calcium in
+prelimbic cortex (axonal GCaMP; 9 to 10 mice). **ME**: motion energy of the face and body, bottom camera (15 mice).
+Photometry is 20 Hz, z-scored per session and low-pass filtered at 3 Hz forwards and backwards; ME is in SDs above the
+session floor. Tests are Wilcoxon over mice (session → site → mouse).
+
+**Conventions that matter for every result.** A response after the outcome can be read as the window value
+(`post`), the window minus the level before the go cue (`change`), or the window with the pre-cue level as a covariate
+(`post_adj`); the pre-cue level itself is `pre`. They agree only when the predictor is unrelated to the pre-cue level,
+and value, RPE within an outcome and reward history are related to it. So most results below are given as the triple
+pre / post / change, and a result is called robust only if it holds under all three.
+
+| Stage | Question | Document |
+|---|---|---|
+| 1 | What do DA, NE and movement look like? | [stage1_signals_overview.md](stage1_signals_overview.md) |
+| 2 | How do they relate over the session, and through which movement? | [stage2_signal_relations.md](stage2_signal_relations.md) |
+| 3 | How much of each signal, and of their covariance, is task and how much movement? | [stage3_encoding_model.md](stage3_encoding_model.md) |
+| 4 | Do DA and NE code RPE within an outcome, beyond movement? | [stage4_outcome_coding.md](stage4_outcome_coding.md) |
+| 5 | Do DA and NE co-vary trial by trial beyond task and movement? | [stage5_trial_coupling.md](stage5_trial_coupling.md) |
+| 6 | What sets the level of DA, NE and movement before the go cue? | [stage6_precue_state.md](stage6_precue_state.md) |
+
+## 1. What the signals look like
+
+- All three rise at the go cue, the same on rewarded and unrewarded trials up to the choice; after the choice
+  they split (rewarded − unrewarded, 0–2 s after the choice: DA 1.28 z, 15/15 mice; NE 0.44, 9/9; ME 0.93, 15/15).
+- **NE rises with every kind of movement**, also without a cue, reward or lick (about 0.4 z for movement without
+  licking, 9/9). **DA rises with licking after a cue and with reward**, hardly with movement without licking
+  (0.09 z) and not with lick bouts outside a trial (−0.02, n.s.).
+- Timing limits, stated once: onsets cannot be read through the 3 Hz filter; half-rise times hold to within
+  15 ms; peaks come about 30 ms late; samples are 50 ms apart.
+- Caveat: rewarded trials have more and longer licking, so part of the outcome difference is movement-locked
+  (stages 3 and 4 take this apart).
+
+## 2. How they relate over the session
+
+- Zero-lag r over the whole session: DA–NE 0.21 (10/10), NE–ME 0.53 (9/9), DA–ME 0.30, DA–lick rate 0.50.
+  **NE goes with ME, DA goes with licking.**
+- **Outside lick bouts DA is not correlated with NE (0.03, n.s.) or ME (0.03, n.s.)**; NE–ME stays (0.46, 9/9).
+  The DA–NE correlation is found only in the 13 % of time the mouse licks.
+- Caveat: DA varies less outside bouts, which would lower r even with the same coupling; inside bouts both could
+  respond to reward rather than to each other.
+
+## 3. Task versus movement in the continuous signals
+
+Cross-validated R², mean over mice:
+- **NE is mostly movement**: ME alone 0.40; ME added last 0.24; task events or licks added last < 0.01.
+- **DA is mostly task**: events alone 0.40; events added last 0.11, licks 0.04, ME 0.015.
+- **The DA–NE covariance (0.21) cannot be assigned to task or to movement**: whichever enters first takes almost
+  all of it (task 0.185, ME 0.183; in-sample). After the task model the residual r is 0.008; over 2–10 min the
+  residuals are anti-correlated (−0.085, 9/10).
+- A movement model learned between trials predicts NE in the task period with no offset; **DA sits 0.3–0.5 z above
+  that prediction in every mouse**, with every fit set. How well it predicts (transfer R²) depends on whether
+  the fit uses time next to the trials.
+- Caveats: a common driver of both signals and movement (arousal) looks the same as movement; a fibre motion
+  artefact would too (no isosbestic channel here).
+
+## 4. RPE coding within an outcome
+
+| | holds under every convention | depends on the convention |
+|---|---|---|
+| NE, rewarded | positive RPE slope, 9/9 mice, with every movement method (0.18–0.26) | size |
+| NE, unrewarded | positive without movement terms | with movement: `post` positive (9/9), `change` not detected (n = 9) |
+| DA, rewarded and unrewarded | pre-cue level lower before high RPE (−0.51, 0/15 positive) | sign of the slope: `change` positive, `post` negative |
+| ME | pre-cue level lower before high RPE | post-outcome slope not detected (n = 15) |
+
+- **The slope does not start before the outcome** for DA (not detected on RT > 0.3 s trials, n = 15) or for NE on
+  rewarded trials (+0.39 on all trials falls to +0.01: the outcome response reaching back through fast trials
+  and the filter). ME's partly does.
+- Removing movement: covariates (ME post-outcome and pre-cue level, licks), a between-trial kernel and matching
+  agree for NE rewarded. DA's outcome response is not predicted by movement (offset +0.44, 15/15).
+- Supporting (RPE decoding): ME adds RPE information beyond DA and NE on unrewarded trials (+0.050) and on all
+  trials (+0.046, 10/10); on rewarded trials only when its pre-cue level is subtracted.
+- Caveats: ME misses tongue and whisker movement; RT > 0.3 s trials are a selected 14 %.
+
+## 5. Trial-by-trial DA–NE coupling
+
+- **Given task and movement, DA and NE response sizes co-vary weakly, r ≈ 0.1, in five of six windows**
+  (0–2 s: 0.095 rewarded, 0.079 unrewarded; 10 mice; 104 sessions, 46,398 trials).
+- Without covariates the size depends on window and convention: at 0.33–1 s it is 0.10–0.17 under every
+  convention; at 0–2 s the change r (0.09) is about two thirds pre-cue-related and the post r is not significant.
+- Movement shares 0–30 % at 0.33–1 s depending on convention and outcome, none at 0–2 s; RT, RPE and trial
+  position share none.
+- Caveats: movement measured poorly (tongue, jaw) could still hide a cause; shared measurement noise (one head,
+  one patch cord) was not examined.
+
+## 6. The pre-cue state (M-12)
+
+- **DA's pre-cue level carries the tail of earlier rewards in seconds**: a reward adds +0.43 z at 5 s, decaying with
+  τ ≈ 6.6 s plus a slower part; consecutive rewards add up. NE has no tail; ME a short one (τ ≈ 4 s).
+- **Stage 4's negative pre-cue RPE slope is mostly this tail**: a held-out tail takes DA's slope from −0.52 to
+  −0.08 and ME's from −0.21 to −0.04. It separates recency of reward in seconds from trial-indexed history, not
+  reward history from value (the tail and RPE overlap, R² 0.48 for DA).
+- Consequence for baseline subtraction: subtracting the pre-cue level adds a positive RPE slope and negative weights
+  on past rewards to any response; about a quarter of DA's unrewarded change slope (+0.28) comes from the baseline.
+- DA's pre-cue level predicts the next RT (r −0.13, 15/15); the tail alone takes it to −0.04, and tail + response
+  size + reward two back to −0.01.
+
+## Across stages
+
+1. **NE follows movement; DA follows licking and reward.** Stages 1, 2 and 3 show it in the traces, the
+   correlations and the variance split; stage 4's kernel offset shows DA's outcome response is not a movement
+   response.
+2. **The pre-cue level is not a neutral baseline.** It carries reward history (stage 6) and, through it, value
+   and RPE within an outcome (stage 4); subtracting it changes RPE slopes (stage 4), decoding (stage 4 supporting)
+   and coupling (stage 5). Report pre / post / change together.
+3. **DA and NE share little beyond task and movement.** The session correlation is found in lick bouts (stage 2),
+   is shared with task and movement alike (stage 3), and trial by trial it is r ≈ 0.1 once both are accounted for
+   (stage 5).
+
+**Limits for every stage.** 9 to 10 mice for NE, so "not detected" is not "absent"; the 3 Hz zero-phase filter
+spreads responses about 150 ms backwards; no isosbestic or motion-artefact channel was analysed; ME is one number
+for the whole face and body.
+
+Independent checks of every stage: `docs/dane_reorg/check_stage*.md`. Equivalence with the old modules:
+`docs/dane_reorg/equiv_*.csv`.
