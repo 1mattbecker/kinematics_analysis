@@ -1,7 +1,7 @@
 # Stage 5: do DA and NE co-vary trial by trial, beyond what task and movement predict?
 
 _2026-12-11. Entry point `code/dane/analysis/trial_coupling.py`; figure script `code/dane/fig/fig_trial_coupling.py`.
-Outputs in `/root/capsule/scratch/dane/reorg/trial_coupling/trial_coupling/`; figures also in
+Outputs in `/root/capsule/scratch/dane/reorg/trial_coupling/`; figures also in
 `docs/dane_results/figures/stage5/`. Equivalence script `docs/dane_reorg/equiv_trial_coupling.py`._
 
 ## Which coupling this stage is about

@@ -1254,9 +1254,11 @@ def plot_raw(tables, ax=None, conv="change"):
             a.scatter(np.full(len(v), j) + (k - 0.5) * 0.3, v, s=8, color=OUT_COLOR[out], alpha=0.7, lw=0,
                       label=out if j == 0 else None)
     a.axhline(0, color="0.6", lw=0.8)
+    n_ses = c.groupby("subject")["session"].nunique() if "session" in c else c.groupby("subject").size()
     a.set_xticks(range(len(mice)))
-    a.set_xticklabels(mice, rotation=90, fontsize=6)
-    a.set(ylabel="per-session r (within outcome)", title=f"every session, {CONV_LABEL[conv]}")
+    a.set_xticklabels([f"{m} (n={int(n_ses.get(m, 0))})" for m in mice], rotation=90, fontsize=6)
+    a.set(ylabel="per-session r (within outcome)",
+          title=f"every session, {CONV_LABEL[conv]}\n(n = sessions per mouse)")
     a.legend(fontsize=7, frameon=False)
     _ax(a)
     for b in axes[len(mice) + 1:]:
@@ -1286,7 +1288,10 @@ def plot_triple(tables, ax=None, window=None):
     a.axhline(0, color="0.6", lw=0.8)
     a.set_xticks([j * 2.5 + 0.5 for j in range(len(cols))])
     a.set_xticklabels([c[1] for c in cols], fontsize=8)
-    a.set(ylabel="DA–NE r within outcome (mouse mean)", title=f"the triple, {WINDOW_LABEL.get(window, window)}")
+    n_m = A.loc[A["window"] == window, "subject"].nunique()
+    a.set(ylabel="DA–NE r within outcome (mouse mean)",
+          title=f"the triple, {WINDOW_LABEL.get(window, window)}\n"
+                f"dots: mice; black: mean ± SEM over mice (n = {n_m})")
     a.legend(fontsize=8, frameon=False)
     _ax(a)
     a = axes[1]
@@ -1303,10 +1308,27 @@ def plot_triple(tables, ax=None, window=None):
     a.set_xticks([j * 2.5 + 0.5 for j in range(len(terms))])
     a.set_xticklabels([t[1] for t in terms], fontsize=8)
     a.set(ylabel="contribution to r(change)", title="r(change) split exactly into four covariance terms\n"
-                                                    "(each / sd ΔDA · sd ΔNE; signed as it enters)")
+                                                    "(each / sd ΔDA · sd ΔNE; signed as it enters); "
+                                                    f"bars: mean ± SEM over mice (n = {n_m})")
     _ax(a)
     fig.tight_layout()
     return fig
+
+
+#: y range of the share-removed panels; intervals beyond it are clipped and marked with an arrow
+FRACTION_YLIM = (-0.8, 1.3)
+
+
+def _clipped_errorbar(a, x, y, lo, hi, ylim, color, label=None):
+    """Point with a [lo, hi] interval, clipped to ``ylim``; a clipped end gets an arrow marker."""
+    x, y, lo, hi = (np.asarray(v, float) for v in (x, y, lo, hi))
+    yc = np.clip(y, *ylim)
+    loc, hic = np.clip(lo, *ylim), np.clip(hi, *ylim)
+    a.errorbar(x, yc, [yc - loc, hic - yc], fmt="o", color=color, ms=4, lw=1, label=label)
+    for cond, yv, mk in ((lo < ylim[0], ylim[0], "v"), (hi > ylim[1], ylim[1], "^"),
+                         (y < ylim[0], ylim[0], "v"), (y > ylim[1], ylim[1], "^")):
+        if cond.any():
+            a.plot(x[cond], np.full(cond.sum(), yv), mk, color=color, ms=5, clip_on=False)
 
 
 def _frac_rows(F, group, window, conv, sets, detrend=0):
@@ -1348,13 +1370,14 @@ def plot_removal(tables, ax=None, window=None, convs=("change", "post", "post_ad
             f = _frac_rows(F, "removal", window, conv, sets).set_index("covset")
             f = f[f["split"] == out].reindex(sets)
             x = np.arange(len(sets)) + (k - 0.5) * 0.3
-            a.errorbar(x, f["fraction"], [f["fraction"] - f["ci_lo"], f["ci_hi"] - f["fraction"]], fmt="o",
-                       color=OUT_COLOR[out], ms=4, lw=1, label=out)
+            _clipped_errorbar(a, x, f["fraction"], f["ci_lo"], f["ci_hi"], FRACTION_YLIM, OUT_COLOR[out], label=out)
         a.axhline(0, color="0.6", lw=0.8)
         a.axhline(1, color="0.8", lw=0.8, ls="--")
         a.set_xticks(range(len(sets)))
         a.set_xticklabels([SET_LABEL[s] for s in sets], rotation=35, ha="right", fontsize=8)
-        a.set(ylabel="share removed (95% bootstrap over mice)", ylim=(-0.8, 1.3))
+        a.set(ylabel="share removed (95% bootstrap over mice)", ylim=FRACTION_YLIM,
+              title="arrows: interval clipped at the axis (see coupling_fraction.csv)")
+        a.title.set_fontsize(8)
         _ax(a)
     fig.tight_layout()
     return fig
@@ -1415,13 +1438,13 @@ def plot_sensitivity(tables, ax=None, window=None, conv="change"):
             if not len(f):
                 continue
             r = f.iloc[0]
-            a.errorbar(j + (k - 0.5) * 0.3, r["fraction"], [[r["fraction"] - r["ci_lo"]], [r["ci_hi"] - r["fraction"]]],
-                       fmt="o", color=OUT_COLOR[out], ms=4, lw=1, label=out if j == 0 else None)
+            _clipped_errorbar(a, [j + (k - 0.5) * 0.3], [r["fraction"]], [r["ci_lo"]], [r["ci_hi"]], FRACTION_YLIM,
+                              OUT_COLOR[out], label=out if j == 0 else None)
     a.axhline(0, color="0.6", lw=0.8)
     a.set_xticks(range(len(SENS)))
     a.set_xticklabels([s[3] for s in SENS], rotation=30, ha="right", fontsize=8)
-    a.set(ylabel="share removed", title=f"sensitivity, {CONV_LABEL[conv]}, {WINDOW_LABEL.get(window, window)}",
-          ylim=(-0.8, 1.3))
+    a.set(ylabel="share removed", title=f"sensitivity, {CONV_LABEL[conv]}, {WINDOW_LABEL.get(window, window)} "
+                                         "(arrows: interval clipped at the axis)", ylim=FRACTION_YLIM)
     a.legend(fontsize=8, frameon=False)
     _ax(a)
     a = axes[1]
@@ -1456,10 +1479,11 @@ def plot_timing(tables, ax=None):
             a.plot(mu.index, mu, color=OUT_COLOR[out], label=f"{out} ({len(g)} mice)")
             a.fill_between(mu.index, mu - se, mu + se, color=OUT_COLOR[out], alpha=0.25, lw=0)
         if sig == "da":
-            a.axvspan(0.2, 1.0, ymax=0.08, color=OUT_COLOR["rewarded"], alpha=0.5, label="reward-peak window")
-            a.axvspan(0.2, 1.2, ymin=0.92, color="0.4", alpha=0.4, label="dip window")
+            # each window box next to the feature it bounds: the reward peak at the top, the dip at the bottom
+            a.axvspan(0.2, 1.0, ymin=0.92, color=OUT_COLOR["rewarded"], alpha=0.5, label="reward-peak window")
+            a.axvspan(0.2, 1.2, ymax=0.08, color="0.4", alpha=0.4, label="dip window")
         else:
-            a.axvspan(0.0, 1.5, ymax=0.08, color="0.4", alpha=0.4, label="NE peak window")
+            a.axvspan(0.0, 1.5, ymin=0.92, color="0.4", alpha=0.4, label="NE peak window")
         a.axvline(0, color="k", lw=0.6)
         a.set(xlabel="time from choice lick (s)", ylabel="z (dF/F, 3 Hz low-pass)",
               title=f"{'DA' if sig == 'da' else 'NE'} around the choice lick")
@@ -1640,7 +1664,8 @@ def main(out_dir=OUT_DIR, settings=Settings(), data_dir=DATA_DIR, me_root=ME_ROO
     Returns the tables."""
     matplotlib.use("Agg")
     t0 = time.time()
-    folder = os.path.join(out_dir, name)
+    # <out_dir>/<name>/ once, as the other entry points; an out_dir that already is that folder is not nested again
+    folder = out_dir if os.path.basename(os.path.normpath(out_dir)) == name else os.path.join(out_dir, name)
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "settings.json"), "w") as fh:
         fh.write(settings.to_json())
