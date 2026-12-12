@@ -483,8 +483,8 @@ def part_c(default_dir):
         r = nc.loc[meas]
         return (r["mean"], r["p"], r["mice_positive"])
 
-    for o_m, n_m in (("DA–NE r, raw", "r_res[raw]"), ("DA–NE r, − ME", "r_res[M]"), ("DA–NE r, − task", "r_res[E+L]"),
-                     ("DA–NE r, − task − ME", "r_res[E+L+M]")):
+    for o_m, n_m in (("DA–NE r, raw", "r_res[raw]"), ("DA–NE r, minus_me", "r_res[M]"), ("DA–NE r, minus_task", "r_res[E+L]"),
+                     ("DA–NE r, minus_task_me", "r_res[E+L+M]")):
         add("M-6", f"{o_m} (new: {n_m})", "DA–NE", old_row(oa, o_m), new_row(n_m))
     for o_m, n_m in (("C: task first, cov_fit[task]", "task first"), ("C: ME after task, Δcov_fit", "ME after task"),
                      ("D: ME first, cov_fit[me]", "ME first"), ("D: task after ME, Δcov_fit", "task after ME"),

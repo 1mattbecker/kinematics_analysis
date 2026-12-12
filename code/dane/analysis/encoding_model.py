@@ -106,8 +106,7 @@ from shared.sites import select_sites_with_me
 __all__ = ["Settings", "LEGACY", "LEGACY_M3", "LEGACY_M6", "LEGACY_M9", "LEGACY_M14", "SECTIONS",
            "run", "main", "plot_example", "plot_variance", "plot_kernels", "plot_covariance",
            "plot_residual_r", "plot_timescales", "plot_between_trial_kernel", "plot_kernel_r2",
-           "plot_sensitivity", "plot_lead", "plot_nulls", "plot_rpe_unique", "plot_dr_split",
-           "plot_iti", "plot_effectors"]
+           "plot_sensitivity", "plot_supporting", "plot_iti", "plot_effectors"]
 
 NAME = "encoding_model"
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
@@ -1622,11 +1621,11 @@ def plot_example(tables, ax=None):
     ax[1].plot(t, ex["signal"], color="k", lw=0.9, label="signal")
     ax[1].plot(t, ex["fit"], color="#D55E00", lw=1.0, label="fit: events + licks + ME")
     ax[1].set_ylabel(f"{SIG_LABEL.get(cfg.region_of(ex.attrs['channel']), '')} (z)")
-    ax[1].legend(frameon=False, fontsize=8, loc="upper right")
+    ax[1].legend(frameon=False, fontsize=8, loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2)
     for col, blk in (("task_events", "E"), ("licks", "L"), ("me_part", "M")):
         ax[2].plot(t, ex[col], color=BLOCK_COLOR[blk], lw=1.0, label=f"{BLOCK_LABEL[blk]} part")
     ax[2].set_ylabel("fitted part (z)")
-    ax[2].legend(frameon=False, fontsize=8, loc="upper right", ncol=3)
+    ax[2].legend(frameon=False, fontsize=8, loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3)
     ev = ex.attrs["events"]
     for a in ax:
         for _, e in ev[ev["event"] != "lick"].iterrows():
@@ -1728,11 +1727,12 @@ def plot_timescales(tables, ax=None):
     b = tables["bands"]
     fig, axs = _axes(ax, 1, (5.6, 3.6))
     a = axs[0]
-    cols = {"raw": "0.3", "E+L": BLOCK_COLOR["E"], "E+L+M": BLOCK_COLOR["M"]}
+    cols = {"raw": "k", "E+L": BLOCK_COLOR["E"], "E+L+M": BLOCK_COLOR["M"]}
+    styles = {"raw": "o-", "E+L": "o-", "E+L+M": "s--"}
     labs = {"raw": "raw", "E+L": "task residual", "E+L+M": "task + ME residual"}
     for k, (name, g) in enumerate(b.groupby("trace", sort=False)):
         x = np.arange(len(g)) + (k - 1) * 0.15
-        a.plot(x, g["r"], "o-", color=cols.get(name, "k"), label=labs.get(name, name), ms=4)
+        a.plot(x, g["r"], styles.get(name, "o-"), color=cols.get(name, "k"), label=labs.get(name, name), ms=4)
         a.vlines(x, g["null_2_5"], g["null_97_5"], color=cols.get(name, "k"), alpha=0.35, lw=4)
     a.set_xticks(range(len(BAND_NAMES)))
     a.set_xticklabels(BAND_NAMES, rotation=30, ha="right")
@@ -1755,7 +1755,8 @@ def plot_between_trial_kernel(tables, ax=None, variants=("me_lick_iti", "me_lick
                 g = s[(s["variant"] == v) & (s["region"] == region) & (s["trace"] == part)]
                 if g.empty:
                     continue
-                _mean_sem(a, *_pivot(g), REGION_COLOR[region], f"{SIG_LABEL[region]}, {v}", ls)
+                vlab = {"me_lick_iti": "leads to 1.36 s", "me_lick_iti_lead": "leads <= 0.15 s"}.get(v, v)
+                _mean_sem(a, *_pivot(g), REGION_COLOR[region], f"{SIG_LABEL[region]}, {vlab}", ls)
         a.axhline(0, color=NEUTRAL, lw=0.6, ls=":")
         a.axvline(0, color=NEUTRAL, lw=0.6, ls=":")
         a.set_xlabel("lag (s; + = signal after movement)")
@@ -1799,6 +1800,7 @@ def plot_kernel_r2(tables, ax=None, variants=("me_lick_iti", "me_iti", "me_lickf
 def plot_sensitivity(tables, ax=None):
     """Each choice against the default: difference over mice (alternative − default), mean ± SEM."""
     s = tables["sensitivity"]
+    s = s[s["region"] != "medNAcc"].reset_index(drop=True)   # 2 mice: in the table, not drawn
     fig, axs = _axes(ax, 1, (7.5, 0.28 * len(s) + 1.2))
     a = axs[0]
     y = np.arange(len(s))[::-1]
@@ -1861,6 +1863,7 @@ def plot_iti(tables, ax=None):
                       f"{grp} onsets", ls)
         a.axvline(0, color=NEUTRAL, lw=0.6, ls=":")
         a.set_xlabel("time from ME onset (s)")
+        a.set_ylabel("ME (SD above floor)" if ch == "ME" else "signal (z)")
         a.set_title("ME" if ch == "ME" else SIG_LABEL[ch], fontsize=10)
         _style(a)
     axs[0].legend(frameon=False, fontsize=7)
@@ -1876,7 +1879,8 @@ def plot_effectors(tables, ax=None):
     colors = {"lick": EVENT_COLOR["lick"], "wpad": "#CC79A7", "side": "#E69F00", "bottom": "0.3"}
     for a, region in zip(axs, ("PL", "latNAcc")):
         x = mouse.xs(region, level="region")
-        g = {f"unique {t}": x[f"unique_{t}"] for t in EFF_TRACES}
+        names = {"lick": "lick rate", "wpad": "whisker pad", "side": "side frame", "bottom": "bottom frame"}
+        g = {f"unique: {names.get(t, t)}": x[f"unique_{t}"] for t in EFF_TRACES}
         g["all (R²)"] = x["R2_all"]
         _strip(a, g, [colors[t] for t in EFF_TRACES] + ["0.5"], "cross-validated R²")
         a.set_title(f"{SIG_LABEL[region]}, {len(x)} mice", fontsize=10)
@@ -1954,7 +1958,7 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str 
 #   python -m analysis.encoding_model --legacy M-3 --name encoding_model_legacy_m3
 #   python -m analysis.encoding_model --sessions 800886_2025-08-18 --name test
 # Notebook:
-#   from analysis import encoding_model as em
+#   (code/dane on sys.path; the module analysis/encoding_model.py imported as em)
 #   res = em.run(em.Settings(), sections=["variance"])        # tables only, nothing written
 #   fig = em.plot_variance(res)
 #   res = em.main("/root/capsule/scratch/dane/reorg", em.LEGACY_M6, sections=["covariance"])
