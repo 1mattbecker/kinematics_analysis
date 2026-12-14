@@ -33,7 +33,7 @@ from shared import trial_table as s4  # noqa: E402
 
 SCRATCH = os.environ.get("DANE_SCRATCH", "/root/capsule/scratch/dane")   # stored tables; set DANE_SCRATCH to a local copy
 OUT = os.path.join(SCRATCH, "rpe_rachel")
-EDGES = np.r_[np.arange(-1, 0.99, 1 / 3), 1.001]          # Rachel's bins (right-closed)
+EDGES = np.r_[np.arange(-1, 0.99, 1 / 3), 1.001]          # Rachel's bin edges (for drawing; groups: rpe_group)
 LABELS = ["-1 to -0.67", "-0.67 to -0.33", "-0.33 to 0", "0 to 0.33", "0.33 to 0.67", "0.67 to 1"]
 #: unrewarded bins dark -> light grey as RPE rises to 0; rewarded light -> dark gold as RPE rises
 COLORS = ["#2b2b2b", "#6e6e6e", "#b0b0b0", "#ecd28f", "#c9962b", "#7a5400"]
@@ -43,11 +43,25 @@ FS_LAGS = np.round(np.arange(-1.0, 4.0 + 1e-9, 0.05), 3)
 MIN_TRIALS = 5
 
 
+def rpe_group(rpe, rewarded) -> np.ndarray:
+    """Six RPE groups, sorted by outcome first: 0-2 unrewarded, 3-5 rewarded, thirds of RPE within the outcome.
+
+    Unrewarded trials have RPE = -Q_chosen in [-1, 0] and rewarded trials RPE = 1 - Q_chosen in [0, 1]. Cutting
+    on RPE alone put unrewarded trials with Q_chosen = 0 (RPE exactly 0) into the lowest rewarded group, because
+    the computed edge at 0 is -2e-16. Thirds are right-closed with the lowest value included.
+    """
+    rpe, rewarded = np.asarray(rpe, float), np.asarray(rewarded, bool)
+    third = np.array([0.0, 1 / 3, 2 / 3, 1.0])
+    un = pd.cut(rpe, third - 1.0, right=True, labels=False, include_lowest=True)
+    rw = pd.cut(rpe, third, right=True, labels=False, include_lowest=True)
+    return np.where(rewarded, rw + 3, un)
+
+
 def traces(n_jobs: int = 4) -> pd.DataFrame:
     s = oc.Settings()
     inp = oc.load_inputs(s, oc.DATA_DIR, oc.ME_ROOT, oc.TABLE_DIR)
     d = inp["d"].copy()
-    d["bin"] = pd.cut(d["RPE_earned"], EDGES, right=True, labels=False)
+    d["bin"] = rpe_group(d["RPE_earned"], d["rewarded"])
     recs = {r["ses_idx"]: r for r in oc.load_records(s, inp["keep"], inp["table"], oc.DATA_DIR, oc.ME_ROOT,
                                                        oc.OUT_DIR, n_jobs)}
     pre_lags = np.round(np.arange(-1.0, -1e-9, 0.05), 3)

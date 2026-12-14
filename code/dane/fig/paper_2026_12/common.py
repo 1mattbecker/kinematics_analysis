@@ -34,7 +34,7 @@ RECS = os.path.join(SCRATCH, "m9/cache/records.pkl")
 S6 = os.path.join(SCRATCH, "reorg/precue_state")
 OUT_ROOT = os.path.join(SCRATCH, "paper_panels")
 SIGNAL_NAME = {"latNAcc": "DA", "PL": "NE", "medNAcc": "DA medNAcc", "ME": "ME"}
-#: Rachel's bins (``rpe_rachel_psth.EDGES``; right-closed); 0-2 unrewarded, 3-5 rewarded
+#: Rachel's bin edges; trials are grouped by outcome first (``rpe_rachel_psth.rpe_group``): 0-2 unrewarded, 3-5 rewarded
 EDGES = np.r_[np.arange(-1, 0.99, 1 / 3), 1.001]
 BIN_LABELS = ["-1 to -0.67", "-0.67 to -0.33", "-0.33 to 0", "0 to 0.33", "0.33 to 0.67", "0.67 to 1"]
 MIN_TRIALS = 5
@@ -90,7 +90,8 @@ def rachel_rows(region=None):
     if region is not None:
         d = d[d["region"].isin([region] if isinstance(region, str) else region)]
     counts = [_count("stage 4 trial set (outcome_coding.load_inputs), these regions", d)]
-    d["bin"] = pd.cut(d["RPE_earned"], EDGES, right=True, labels=False)
+    from fig.wip_2026_12_14 import rpe_rachel_psth as rr
+    d["bin"] = rr.rpe_group(d["RPE_earned"], d["rewarded"])
     d = d.dropna(subset=["bin", "choice_time", "go_cue"]).copy()
     d["bin"] = d["bin"].astype(int)
     counts.append(_count("with an RPE bin, choice and go-cue time", d))
