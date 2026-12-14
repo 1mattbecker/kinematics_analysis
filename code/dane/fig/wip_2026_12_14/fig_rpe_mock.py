@@ -23,9 +23,10 @@ from fig.wip_2026_12_14 import rpe_rachel_psth as rr
 from shared import stats as st
 
 plt = dk.plt
-IN = "/root/capsule/scratch/dane/rpe_rachel"
-S6 = "/root/capsule/scratch/dane/reorg/precue_state"
-OUT = "/root/capsule/scratch/dane/rpe_mock"
+SCRATCH = os.environ.get("DANE_SCRATCH", "/root/capsule/scratch/dane")   # stored tables; set DANE_SCRATCH to a local copy
+IN = os.path.join(SCRATCH, "rpe_rachel")
+S6 = os.path.join(SCRATCH, "reorg/precue_state")
+OUT = os.path.join(SCRATCH, "rpe_mock")
 COL = {"latNAcc": dk.DA, "PL": dk.NE, "ME": dk.ME}
 NAME = {"latNAcc": "DA", "PL": "NE", "ME": "ME"}
 

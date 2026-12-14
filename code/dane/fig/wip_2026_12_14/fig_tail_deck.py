@@ -29,9 +29,10 @@ from fig import fig_deck_2026_12 as dk
 from shared import stats as st
 
 plt = dk.plt
-S6 = "/root/capsule/scratch/dane/reorg/precue_state"
-RECS = "/root/capsule/scratch/dane/m9/cache/records.pkl"
-OUT = "/root/capsule/scratch/dane/tail_deck"
+SCRATCH = os.environ.get("DANE_SCRATCH", "/root/capsule/scratch/dane")   # stored tables; set DANE_SCRATCH to a local copy
+S6 = os.path.join(SCRATCH, "reorg/precue_state")
+RECS = os.path.join(SCRATCH, "m9/cache/records.pkl")
+OUT = os.path.join(SCRATCH, "tail_deck")
 REG = ("latNAcc", "PL", "ME")
 COL = {"latNAcc": dk.DA, "PL": dk.NE, "ME": dk.ME}
 NAME = {"latNAcc": "DA", "PL": "NE", "ME": "ME"}

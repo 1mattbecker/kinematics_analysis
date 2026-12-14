@@ -31,7 +31,8 @@ from analysis import outcome_coding as oc  # noqa: E402
 from shared import stats as st  # noqa: E402
 from shared import trial_table as s4  # noqa: E402
 
-OUT = "/root/capsule/scratch/dane/rpe_rachel"
+SCRATCH = os.environ.get("DANE_SCRATCH", "/root/capsule/scratch/dane")   # stored tables; set DANE_SCRATCH to a local copy
+OUT = os.path.join(SCRATCH, "rpe_rachel")
 EDGES = np.r_[np.arange(-1, 0.99, 1 / 3), 1.001]          # Rachel's bins (right-closed)
 LABELS = ["-1 to -0.67", "-0.67 to -0.33", "-0.33 to 0", "0 to 0.33", "0.33 to 0.67", "0.67 to 1"]
 #: unrewarded bins dark -> light grey as RPE rises to 0; rewarded light -> dark gold as RPE rises

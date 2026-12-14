@@ -25,7 +25,8 @@ from shared import movement_kernel as mk  # noqa: E402
 from shared import stats as st  # noqa: E402
 from shared import trial_table as s4  # noqa: E402
 
-OUT = "/root/capsule/scratch/dane/rpe_psth"
+SCRATCH = os.environ.get("DANE_SCRATCH", "/root/capsule/scratch/dane")   # stored tables; set DANE_SCRATCH to a local copy
+OUT = os.path.join(SCRATCH, "rpe_psth")
 REG_NAME = {"latNAcc": "DA", "PL": "NE", "ME": "ME"}
 REG_COLOR = {"latNAcc": "#1f4e9c", "PL": "#d95f02", "ME": "#404040"}
 #: thirds, low -> high RPE: light -> dark of the outcome's hue

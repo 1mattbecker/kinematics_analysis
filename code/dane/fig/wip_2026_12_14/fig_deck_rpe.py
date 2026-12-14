@@ -23,9 +23,10 @@ from fig import fig_deck_2026_12 as dk  # house style (rcParams, finish, MIN_PT)
 from shared import stats as st
 
 plt = dk.plt
-TRACES = "/root/capsule/scratch/dane/rpe_psth/rpe_psth_traces.csv"
-OC = "/root/capsule/scratch/dane/reorg/outcome_coding"
-OUT = "/root/capsule/scratch/dane/rpe_section"
+SCRATCH = os.environ.get("DANE_SCRATCH", "/root/capsule/scratch/dane")   # stored tables; set DANE_SCRATCH to a local copy
+TRACES = os.path.join(SCRATCH, "rpe_psth/rpe_psth_traces.csv")
+OC = os.path.join(SCRATCH, "reorg/outcome_coding")
+OUT = os.path.join(SCRATCH, "rpe_section")
 
 SIG = {"latNAcc": "DA", "PL": "NE", "ME": "ME"}
 SIG_COLOR = {"latNAcc": "#1f4e9c", "PL": "#d95f02", "ME": "#404040"}

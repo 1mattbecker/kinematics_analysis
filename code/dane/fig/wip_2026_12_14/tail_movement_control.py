@@ -16,8 +16,9 @@ import numpy as np
 import pandas as pd
 from scipy.stats import wilcoxon
 
-S6 = "/root/capsule/scratch/dane/reorg/precue_state"
-OUT = "/root/capsule/scratch/dane/tail_deck"
+SCRATCH = os.environ.get("DANE_SCRATCH", "/root/capsule/scratch/dane")   # stored tables; set DANE_SCRATCH to a local copy
+S6 = os.path.join(SCRATCH, "reorg/precue_state")
+OUT = os.path.join(SCRATCH, "tail_deck")
 MOVE = ["me_pre", "log_since_lick", "prev_licks"]
 SETS = {"none": [], "movement": MOVE, "tail": ["tail_cue"], "tail + movement": ["tail_cue"] + MOVE}
 

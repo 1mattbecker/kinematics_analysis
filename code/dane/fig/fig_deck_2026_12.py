@@ -48,7 +48,8 @@ from analysis import signal_relations as sr
 from analysis import signals_overview as so
 from analysis import trial_coupling as tc
 
-REORG = "/root/capsule/scratch/dane/reorg"
+SCRATCH = os.environ.get("DANE_SCRATCH", "/root/capsule/scratch/dane")   # stored tables; set DANE_SCRATCH to a local copy
+REORG = os.path.join(SCRATCH, "reorg")
 OUT = "/root/capsule/docs/dane_results/figures/deck_2026-12"
 DA, NE, ME, REW, UNR = "#1f4e9c", "#d95f02", "#404040", "#B87F00", "#7A7A7A"
 WIDTH_IN = 11.0                      # figures wider than this are scaled down to it (aspect kept)
@@ -531,8 +532,8 @@ SES = "818586_2026-01-20"
 
 
 def _s4_rows():
-    keys = pd.read_parquet("/root/capsule/scratch/dane/s4b/trial_traces_keys.parquet")
-    M = np.load("/root/capsule/scratch/dane/s4b/trial_traces.npy", mmap_mode="r")
+    keys = pd.read_parquet(os.path.join(SCRATCH, "s4b/trial_traces_keys.parquet"))
+    M = np.load(os.path.join(SCRATCH, "s4b/trial_traces.npy"), mmap_mode="r")
     rows = pd.read_parquet(f"{REORG}/precue_state/s5_rows.parquet",
                            columns=["ses_idx", "trial", "signal", "region", "pre", "post", "change", "tail_cue",
                                     "pre_tc", "post_tc", "RPE_earned", "rewarded", "go_cue", "outcome",
