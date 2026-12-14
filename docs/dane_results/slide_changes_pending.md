@@ -19,7 +19,7 @@ already in the figures and the plan; the deck build will pick up the figures, an
 - Summary of section 3 ("Summary: RPE at the outcome"), bullet "On rewarded trials DA shows no positive RPE slope
   with any baseline": qualify. Suggested: "On rewarded trials DA shows no positive RPE slope as recorded; minus the
   level before the cue it is positive once switching is in the model (0.23, 12 of 15 mice)".
-- New slides to add (figures not drawn yet): (a) DA's reward response is smaller after a switch at equal RPE, and
+- New slides to add (figure `figS_switch.png`, panels `figS_switch_a`…`_e`; a+b+c for slide a, d+e for slide b): (a) DA's reward response is smaller after a switch at equal RPE, and
   what that does to the RPE slopes; (b) the outcome response predicts the next choice: larger DA → stay; larger NE
   after no reward → switch.
 - The NE conclusion slide can add: NE's RPE grading is unchanged with switching in the model.

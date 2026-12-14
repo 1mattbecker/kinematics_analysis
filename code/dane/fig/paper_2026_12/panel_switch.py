@@ -156,6 +156,41 @@ def precue_summary(d):
     return trm.summarise(f, ["region", "covset"], ["expected_reward", "switch"])["summary"], f
 
 
+# ---- traces after a stay and after a switch -------------------------------------------------------------------
+TRACE_LAGS = cm.lags(-2.0, 4.0)
+MIN_TRACE_TRIALS = 3           # trials of a site x session x outcome x choice type for its trace
+
+
+def traces(d, recs):
+    """Outcome-aligned DA and NE (cut at the next go cue) after a stay and after a switch, by outcome; site x
+    session cells need both choice types in an outcome. Also per mouse: the window means, expected reward and RPE
+    of the same trials (``raw``)."""
+    cells = []
+    for (reg, ses, sig), g in d.groupby(["region", "ses_idx", "signal"]):
+        rec = recs[ses]
+        M = cm.peri(rec["z"][sig], rec, g["outcome"], g["next_cue"], TRACE_LAGS)
+        sw, rew = g["switch"].to_numpy(float), g["rewarded"].to_numpy(bool)
+        for kind, flag_sw in (("stay", 0.0), ("switch", 1.0)):
+            for name, flag in (("rewarded", True), ("unrewarded", False)):
+                ix = np.flatnonzero((sw == flag_sw) & (rew == flag))
+                if len(ix) >= MIN_TRACE_TRIALS:
+                    cells.append(dict(region=reg, outcome=name, choice=kind, mouse=g["subject"].iloc[0],
+                                      site=g["site"].iloc[0], session=ses, trials=len(ix),
+                                      trace=cm.nanmean0(M[ix]), n_at=np.isfinite(M[ix]).sum(0)))
+    x = pd.DataFrame(cells)
+    x = x[x.groupby(["site", "session", "outcome"])["choice"].transform("nunique") == 2]
+    tr, _ = cm.trace_rows(x.to_dict("records"), ["region", "outcome", "choice"], TRACE_LAGS)
+    keep = set(zip(x["site"], x["session"]))
+    y = d[[k in keep for k in zip(d["site"], d["ses_idx"])]].assign(
+        outcome=lambda v: np.where(v["rewarded"], "rewarded", "unrewarded"),
+        choice=lambda v: np.where(v["switch"] > 0, "switch", "stay"))
+    cols = ["pre", "full_0_2", "Q_chosen", "RPE_earned"]
+    site = y.groupby(["region", "outcome", "choice", "subject", "site", "ses_idx"])[cols].mean()
+    raw = site.groupby(level=["region", "outcome", "choice", "subject", "site"]).mean() \
+              .groupby(level=["region", "outcome", "choice", "subject"]).mean().reset_index()
+    return tr, raw
+
+
 # ---- 2. switch on the next trial ------------------------------------------------------------------------------
 def next_table(d, w):
     """One row per mouse and trial: the response in window ``w`` z-scored within site and session and averaged over
@@ -208,6 +243,18 @@ def next_summary(m):
     return pd.DataFrame(out)
 
 
+def main_traces():
+    recs = cm.records()
+    d, _ = rows(recs)
+    tr, raw = traces(d, {r["ses_idx"]: r for r in recs})
+    out = cm.out_dir(PANEL)
+    tr.to_parquet(os.path.join(out, "traces.parquet"), index=False)
+    raw.to_csv(os.path.join(out, "raw.csv"), index=False)
+    with pd.option_context("display.width", 200, "display.float_format", "{:.3f}".format):
+        print(raw.groupby(["region", "outcome", "choice"])[["pre", "full_0_2", "Q_chosen", "RPE_earned"]].mean())
+        print(raw.groupby(["region", "outcome", "choice"]).subject.nunique())
+
+
 def main():
     recs = cm.records()
     d, counts = rows(recs)
@@ -237,4 +284,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main_traces() if sys.argv[1:] == ["traces"] else main()
