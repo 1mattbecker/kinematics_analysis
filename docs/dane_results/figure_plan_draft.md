@@ -492,3 +492,44 @@ Convention of each main panel:
 - **Branch and location:** `remote/dane-figure-plan` in a worktree at `.claude/worktrees/dane-figure-plan`,
   so your checkout of `remote/dane-movement` and its uncommitted change to `code/make_me_example_clip.py`
   were not touched.
+
+---
+
+## 11. Built 2026-12-14: what exists and what changed against this plan
+
+The seven figures are drawn: `docs/dane_results/figures/paper_2026_12/fig1.png` … `fig7.png` (composed) and
+`fig1a.png` … `fig7e.png` (one panel each; PNG and SVG). Code: `code/dane/fig/paper_2026_12/fig1.py` … `fig7.py`
+with `paper_style.py`; the six new panels are computed by `panel_3d.py`, `panel_4b.py`, `panel_6c.py`,
+`panel_6d.py`, `panel_7c.py`, `panel_floor.py` (report: `new_panels_report.md`). Slides:
+`build_slides.py` (one or two panels per slide, on the layouts of an existing talk file).
+
+To redraw, from `code/dane` with the stored tables at `$DANE_SCRATCH` (default `/root/capsule/scratch/dane`):
+`python -m fig.paper_2026_12.fig1` … `fig7`. Images go to `scratch/dane_paper/figures/`.
+
+Changes against sections 4 to 6:
+
+- **RPE groups (Fig 6b–d, 7a–c).** Trials are now sorted by outcome first, then into thirds of RPE
+  (`rpe_rachel_psth.rpe_group`). Before, unrewarded trials with Q_chosen = 0 fell into the lowest rewarded group
+  (7–9 % of it). DA's pre-cue offset on rewarded trials is +0.35 with the new groups (was +0.33).
+- **Fig 3d.** The movement model reproduces NE's level after the go cue, not its trace: the first peak is about
+  0.45 z above the prediction (0–2 s: NE +0.11, 8/9; DA +0.56, 15/15).
+- **Fig 6c.** With the regrouped trials licking falls with RPE in both outcomes on the 9 NE mice (rewarded 4.68 /
+  4.62 / 4.24 licks/s, highest − lowest −0.43, 0/9; unrewarded −0.24, 1/9); ME +0.03 and +0.01, n.s.
+- **Fig 6d.** The movement model predicts 36 % (rewarded) and 46 % (unrewarded) of NE's difference between the
+  highest and lowest RPE group.
+- **Fig 7c.** The prediction from past rewards gives 89 % of DA's pre-cue difference between groups.
+- **Fig 7e (new panel, section 6 gap 3).** After an omission DA's minimum is the same in every fifth of the
+  predicted starting level (−0.88 to −0.84 z; +0.04, 9/15, p 0.08) while the level before the outcome rises by
+  0.34 z (15/15). The provisional reading of Fig 7 stands on this panel. A lower limit of the sensor gives the
+  same picture.
+- **Fig 7d.** DA on rewarded trials has a slope of −0.54 as recorded (the pre-cue offset), −0.14 and −0.01 with a
+  baseline subtracted (n.s.). "No grading under any convention" in section 6 should read "no positive slope".
+- **Fig 7a.** The omission minimum is −0.59 to −0.61 z (plan: −0.57 to −0.60). The plan's "peak +0.33" for
+  rewarded trials could not be reproduced from the stored traces and is not on the figure or the slides.
+- **Fig 5b** 0.30 recorded at 5–8 s (plan 0.31). **Fig 5d** has 159,071 DA site-trials (311,928 counted every
+  signal).
+- **Fig 4b** cuts off the first peak of DA and NE to show 2–20 s. **Fig 4f** uses runs of exactly 6 at each end
+  (the stored per-mouse table), where the working figure pooled 6 or more.
+- **Not done:** marking in DA panels the mice that also have NE; the fit-time diagram of Fig 3c is a simple strip;
+  Fig 5a/5b pool trials within mouse as the working script does (session → site → mouse gives DA's top bin 0.074
+  above the prediction instead of 0.061); supplementary figures.
