@@ -30,8 +30,10 @@ pre / post / change, and a result is called robust only if it holds under all th
 - All three rise at the go cue, the same on rewarded and unrewarded trials up to the choice; after the choice
   they split (rewarded − unrewarded, 0–2 s after the choice: DA 1.28 z, 15/15 mice; NE 0.44, 9/9; ME 0.93, 15/15).
 - **NE rises with every kind of movement**, also without a cue, reward or lick (about 0.4 z for movement without
-  licking, 9/9). **DA rises with licking after a cue and with reward**, hardly with movement without licking
-  (0.09 z) and not with lick bouts outside a trial (−0.02, n.s.).
+  licking, 9/9). **DA rises with the cue and the outcome**: the cue alone (no-response trials) 0.51 z, unrewarded
+  0.80, rewarded 2.13 (all from the go cue). Between trials DA does not change over 0–1 s at lick bouts (−0.02,
+  n.s.) or ME onsets with licking (−0.05, n.s.) and hardly at ME onsets without licking (0.09 z); at a lick bout
+  it rises briefly and then dips, which the window averages away (stage 1 section 3, added 2026-12-14).
 - Timing limits, stated once: onsets cannot be read through the 3 Hz filter; half-rise times hold to within
   15 ms; peaks come about 30 ms late; samples are 50 ms apart.
 - Caveat: rewarded trials have more and longer licking, so part of the outcome difference is movement-locked

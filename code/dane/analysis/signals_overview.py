@@ -11,7 +11,12 @@ Sections (``SECTIONS``; status in brackets)
 -------------------------------------------
 ``example``          [primary]     one session: DA, NE, ME, licks, go cues and outcomes.
 ``task_traces``      [primary]     DA, NE and ME aligned to the go cue and to the choice (outcome), by outcome.
-``movement_types``   [primary]     DA, NE and ME at four kinds of movement: lick bouts starting <= 2 s after a go
+``movement_contexts`` [primary]    DA, NE and ME in two contexts (added 2026-12-13, replaces ``movement_types`` as
+                                   the primary view). Task: go-cue aligned, by outcome (rewarded, unrewarded, no
+                                   response). Inter-trial: lick bouts starting > 2 s after a go cue, ME onsets with
+                                   licking from such bouts, ME onsets without licking. Also the time from the last
+                                   outcome and the last reward to each inter-trial event.
+``movement_types``   [supporting]  DA, NE and ME at four kinds of movement: lick bouts starting <= 2 s after a go
                                    cue (split by that trial's outcome), lick bouts later than that (outside
                                    trials), and ME onsets with no lick and no task event nearby.
 ``me_outcome``       [primary]     ME by outcome at the go cue and the choice, both cameras computed; the
@@ -26,7 +31,8 @@ Sections (``SECTIONS``; status in brackets)
 
 Data and selection
 ------------------
-FIP sections (``example``, ``task_traces``, ``task_traces_rpe``, ``movement_types``, ``me_onsets``) read the
+FIP sections (``example``, ``task_traces``, ``task_traces_rpe``, ``movement_contexts``, ``movement_types``,
+``me_onsets``) read the
 asset's ``data`` column (dF/F), interpolated onto a 20 Hz grid over the stored rows and z-scored there
 (:mod:`shared.fip_sessions`); ME is bin-averaged onto the same grid on ``floor_sd``. Trial flags (``kept`` =
 responded, no auto water, not the trial after it) come from the S-4 trial table (:mod:`shared.trial_table`, read
@@ -80,7 +86,7 @@ from shared.selection import session_table_from_asset
 from shared.sites import select_sites_with_me
 
 __all__ = ["Settings", "LEGACY", "SECTIONS", "run", "main", "plot_example", "plot_task_traces",
-           "plot_movement_types", "plot_me_outcome", "plot_me_value", "plot_side_camera", "plot_me_onsets",
+           "plot_movement_types", "plot_movement_contexts", "plot_context_timing", "plot_me_outcome", "plot_me_value", "plot_side_camera", "plot_me_onsets",
            "plot_me_value_cv", "plot_clock", "plot_task_traces_rpe"]
 
 NAME = "signals_overview"
@@ -92,7 +98,8 @@ OUT_DIR = "/root/capsule/scratch/dane/reorg"
 SECTIONS = {
     "example": "primary",
     "task_traces": "primary",
-    "movement_types": "primary",
+    "movement_contexts": "primary",
+    "movement_types": "supporting",
     "me_outcome": "primary",
     "me_value": "primary",
     "side_camera": "sensitivity",
@@ -101,7 +108,7 @@ SECTIONS = {
     "clock": "supporting",
     "task_traces_rpe": "supporting",
 }
-FIP_SECTIONS = {"task_traces", "task_traces_rpe", "movement_types", "me_onsets"}
+FIP_SECTIONS = {"task_traces", "task_traces_rpe", "movement_contexts", "movement_types", "me_onsets"}
 ME_ONLY_SECTIONS = {"me_outcome", "me_value", "side_camera", "me_value_cv", "clock"}
 
 
@@ -189,6 +196,13 @@ TYPES = ["instructed, rewarded", "instructed, unrewarded", "uninstructed lick bo
 TYPE_LABEL = {"instructed, rewarded": "rewarded trial licking", "instructed, unrewarded": "unrewarded trial licking",
               "uninstructed lick bout": "lick bout outside trials", "movement, no lick": "movement without licking"}
 DIFFS = ("uninstructed − instructed unrewarded", "no-lick movement − uninstructed bout")
+#: movement_contexts: task events (go-cue aligned, by outcome) and inter-trial events
+CTX_TASK = ["task: rewarded", "task: unrewarded", "task: no response"]
+CTX_ITI = ["ITI: lick bout", "ITI: ME onset with licking", "ITI: ME onset without licking"]
+CTX_KINDS = CTX_TASK + CTX_ITI
+CTX_LABEL = {"task: rewarded": "rewarded", "task: unrewarded": "unrewarded", "task: no response": "no response",
+             "ITI: lick bout": "lick bout", "ITI: ME onset with licking": "ME onset, licking",
+             "ITI: ME onset without licking": "ME onset, no licking"}
 ME_CHANNEL = "ME-BottomCamera"
 SITE_REGION_MAP = {**cfg.REGION_MAP, ME_CHANNEL: "ME"}
 SITE_CHANNEL_ORDER = [*cfg.CHANNEL_ORDER, ME_CHANNEL]
@@ -216,6 +230,9 @@ CAM_COLOR = {"BottomCamera": SIG_COLOR["ME"], "SideCameraRight": "0.62"}
 CAM_LABEL = {"BottomCamera": "Bottom camera", "SideCameraRight": "Side camera"}
 TYPE_COLOR = {"instructed, rewarded": _OKABE_ITO["orange"], "instructed, unrewarded": "0.55",
               "uninstructed lick bout": _OKABE_ITO["bluish_green"], "movement, no lick": _OKABE_ITO["reddish_purple"]}
+CTX_COLOR = {"task: rewarded": _OKABE_ITO["orange"], "task: unrewarded": "0.55", "task: no response": "0.15",
+             "ITI: lick bout": _OKABE_ITO["bluish_green"], "ITI: ME onset with licking": _OKABE_ITO["sky_blue"],
+             "ITI: ME onset without licking": _OKABE_ITO["reddish_purple"]}
 #: ME predictors in the ME colour (dark grey); RT, not a signal, in mid grey; ME + RT in between
 PRED_COLOR = {**{k: SIG_COLOR["ME"] for k in list(PREDICTORS)[:3]}, "log RT": "0.62"}
 SET_COLOR = {**{k: SIG_COLOR["ME"] for k in list(SETS)[:4]}, "log RT": "0.62", "ME windows + RT": "0.45"}
@@ -804,6 +821,138 @@ def _group(lst):
 # ======================================================================================
 # ME-only sections (M-1): reader
 # ======================================================================================
+def _since_last(sorted_ev, t):
+    """Time from the last of ``sorted_ev`` at or before each ``t`` (inf if none)."""
+    t = np.asarray(t, float)
+    j = np.searchsorted(sorted_ev, t, side="right") - 1
+    d = np.full(len(t), np.inf)
+    d[j >= 0] = t[j >= 0] - sorted_ev[j[j >= 0]]
+    return d
+
+
+def context_events(rec, settings):
+    """Event times of the six ``CTX_KINDS`` in one session (dict ``kind -> times``) and a table of the
+    inter-trial events with the time since the last outcome and the last reward.
+
+    Task kinds are go cues (auto-water trials dropped), by outcome; their baseline is ``pre_win`` before the cue.
+    ``ITI: lick bout`` is stage 1's uninstructed bout (onset > ``instructed_s`` after the preceding go cue, before
+    the next one). ``ITI: ME onset without licking`` is stage 1's ``movement, no lick``. ``ITI: ME onset with
+    licking`` is an ME onset > ``instructed_s`` after the preceding go cue and before the next one, not in a task
+    context (``label_context``), with a lick in onset + ``lick_win``, every such lick from an inter-trial bout (so ME
+    inside a reward bout that runs past ``instructed_s`` is out)."""
+    tr = rec["trials"]
+    cues = tr["goCue_start_time_in_session"].to_numpy(float)
+    resp = (tr["animal_response"] < 2).to_numpy()
+    rewarded = tr["earned_reward"].fillna(0).astype(bool).to_numpy() & resp
+    auto = tr["extra_reward"].fillna(0).astype(float).to_numpy() > 0
+    span = (np.nanmin(cues), np.nanmax(cues) + settings.span_post_s)
+    if settings.events_in_grid:
+        span = (max(span[0], rec["t0"]), min(span[1], rec["t0"] + (rec["n"] - 1) / rec["fs"]))
+    ok = np.isfinite(cues) & (cues >= span[0]) & (cues < span[1])
+    if settings.instructed_drop_auto_water:
+        ok &= ~auto
+    ev = {"task: rewarded": cues[ok & rewarded], "task: unrewarded": cues[ok & resp & ~rewarded],
+          "task: no response": cues[ok & ~resp]}
+    good_cues = np.sort(cues[np.isfinite(cues)])
+    le = rec["lick_events"]
+    bouts = bu.lick_bouts(le[(le.timestamps >= span[0]) & (le.timestamps < span[1])]).sort_values("onset")
+    _, iti_bouts = bu.classify_bout_times(bouts["onset"], good_cues, go_response_window_s=settings.instructed_s,
+                                          iti_min_post_cue_s=settings.instructed_s, iti_min_pre_next_s=0.0)
+    ev["ITI: lick bout"] = iti_bouts
+    licks = np.asarray(rec["licks"], float)
+    on, off = bouts["onset"].to_numpy(float), bouts["offset"].to_numpy(float)
+    k = np.clip(np.searchsorted(on, licks, side="right") - 1, 0, None)
+    lick_iti = (np.searchsorted(on, licks, side="right") > 0) & (licks <= off[k] + 1e-9) & np.isin(on, iti_bouts)[k] \
+        if len(on) else np.zeros(len(licks), bool)
+    me_on = rec["me_onsets"] if rec["me_onsets"] is not None else np.empty(0)
+    me_on = me_on[(me_on >= span[0]) & (me_on < span[1])]
+    has_lick = su.near_any(me_on, licks, *settings.lick_win)
+    ctx = bu.label_context(me_on, tr, licks)
+    ev["ITI: ME onset without licking"] = me_on[~has_lick & (ctx == "quiet")]
+    after_cue = _since_last(good_cues, me_on) > settings.instructed_s
+    before_next = np.searchsorted(good_cues, me_on, side="right") < len(good_cues)
+    i0 = np.searchsorted(licks, me_on + settings.lick_win[0], side="left")
+    i1 = np.searchsorted(licks, me_on + settings.lick_win[1], side="right")
+    all_iti = np.array([c > a and bool(lick_iti[a:c].all()) for a, c in zip(i0, i1)], bool)
+    task_ctx = np.isin(ctx, ["rewarded", "unrewarded", "cue, no response"])
+    ev["ITI: ME onset with licking"] = me_on[has_lick & after_cue & before_next & ~task_ctx & all_iti]
+    out_t = tr["reward_outcome_time_in_session"].to_numpy(float)
+    last_out = np.sort(out_t[resp & np.isfinite(out_t)])
+    last_rew = np.sort(out_t[rewarded & np.isfinite(out_t)])
+    timing = pd.concat([pd.DataFrame(dict(kind=kind, t=ev[kind], since_outcome=_since_last(last_out, ev[kind]),
+                                          since_reward=_since_last(last_rew, ev[kind]))) for kind in CTX_ITI],
+                       ignore_index=True)
+    return {kd: ev[kd] for kd in CTX_KINDS}, timing
+
+
+def movement_contexts(recs, chans, settings):
+    """Site rule: DA, NE and ME at the six ``CTX_KINDS``. Returns tidy ``values`` (level, signal, subject, site,
+    session, measure, value; ``n <kind>`` rows hold event counts), animal and site ``traces`` (unit, signal,
+    measure, subject, lag_s, value), ``numbers`` (Wilcoxon over mice and over sites) and ``timing`` (one row per
+    inter-trial event)."""
+    region_of = {cfg.fip_key(k): v for k, v in SITE_REGION_MAP.items()}
+    lags = _lags(settings.eta_lags, settings.fs)
+    rows, traces, timing = [], [], []
+    for rec in recs:
+        has_me = rec["me_status"] == "ok"
+        ev, tm = context_events(rec, settings)
+        timing.append(tm.assign(subject=rec["subject_id"], session=rec["ses_idx"]))
+        for ch in chans[rec["ses_idx"]]:
+            if ch == ME_CHANNEL and not has_me:
+                continue
+            x = rec["me"] if ch == ME_CHANNEL else rec["z"][ch]
+            site = cfg.site_id(rec["subject_id"], ch)
+            r = dict(region=region_of[ch], subject=rec["subject_id"], site=site, session=rec["ses_idx"])
+            for kind, t in ev.items():
+                if kind.startswith("ITI: ME onset") and not has_me:
+                    continue
+                r[f"n {kind}"] = len(t)
+                if len(t) >= settings.min_events:
+                    r[kind] = _response(x, rec, t, settings)
+                    traces.append((region_of[ch], rec["subject_id"], site, kind, _eta(x, rec, t, settings)))
+            rows.append(r)
+    sess = pd.DataFrame(rows)
+    cols = [c for c in [*CTX_KINDS, *[f"n {k}" for k in CTX_KINDS]] if c in sess]
+    site = sess.groupby(["region", "subject", "site"])[cols].mean()
+    animal = site.groupby(level=["region", "subject"]).mean()
+    vals = []
+    for _, r in sess.iterrows():
+        for c in cols:
+            if pd.notna(r[c]):
+                vals.append(("session", SIG_OF_REGION[r["region"]], r["subject"], r["site"], r["session"], c, r[c]))
+    for lvl, tab in (("site", site), ("animal", animal)):
+        for idx, r in tab.iterrows():
+            region, subj = idx[0], idx[1]
+            st_ = idx[2] if lvl == "site" else ""
+            for c, v in r.items():
+                if pd.notna(v):
+                    vals.append((lvl, SIG_OF_REGION[region], subj, st_, "", c, v))
+    values = pd.DataFrame(vals, columns=["level", "signal", "subject", "site", "session", "measure", "value"])
+    values["value"] = values["value"].astype(float)
+    tr = pd.DataFrame(traces, columns=["region", "subject", "site", "kind", "trace"])
+    trs = []
+    site_tr = {k: np.nanmean(np.stack(g["trace"].to_list()), 0) for k, g in tr.groupby(["region", "subject", "site", "kind"])}
+    for (region, subj, st_, kind), x in site_tr.items():
+        trs.append(pd.DataFrame(dict(unit="sites", signal=SIG_OF_REGION[region], measure=kind, subject=st_,
+                                     lag_s=lags, value=x)))
+    by_an = {}
+    for (region, subj, st_, kind), x in site_tr.items():
+        by_an.setdefault((region, subj, kind), []).append(x)
+    for (region, subj, kind), xs in by_an.items():
+        trs.append(pd.DataFrame(dict(unit="animals", signal=SIG_OF_REGION[region], measure=kind, subject=subj,
+                                     lag_s=lags, value=np.nanmean(np.stack(xs), 0))))
+    nums = []
+    for unit, lvl in (("animals", "animal"), ("sites", "site")):
+        tab = values[(values["level"] == lvl) & values["measure"].isin(CTX_KINDS)]
+        for (sig, meas), g in tab.groupby(["signal", "measure"]):
+            v = g["value"]
+            m, p, n = st.wilcoxon_animals(v)
+            nums.append(dict(signal=sig, measure=meas, unit=unit, mean=m, sem=v.sem(), p=p,
+                             positive=f"{int((v > 0).sum())}/{n}", n=n))
+    return dict(values=values, traces=pd.concat(trs, ignore_index=True), numbers=pd.DataFrame(nums),
+                timing=pd.concat(timing, ignore_index=True))
+
+
 def me_inventory(roots, settings, me_root=ME_ROOT, subjects=None, sessions=None, counts=None):
     """One row per ME-table session with trial tables under ``roots``, and per-camera use (M-1)."""
     sec = "me_outcome"
@@ -1298,6 +1447,27 @@ def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects,
             out["movement_sides"] = res["site_sess"][["subject", "site", "channel"]].drop_duplicates() \
                 .assign(side=lambda d: d["channel"].map(_side))
 
+    if "movement_contexts" in sections:
+        use = [r for r in recs if r["me_status"] == "ok"] if settings.site_need_me else recs
+        res = movement_contexts(use, chans, settings)
+        out["context_values"] = res["values"]
+        out["context_traces"] = res["traces"]
+        out["context_numbers"] = res["numbers"]
+        out["context_timing"] = res["timing"]
+        sv = res["values"][res["values"]["level"] == "session"]
+        nev = sv[sv["measure"].str.startswith("n ")].drop_duplicates(["session", "measure"])
+        counts.add("movement_contexts", "sessions (site rule, usable ME)" if settings.site_need_me else
+                   "sessions (site rule)", sessions=len(use), mice=len({r["subject_id"] for r in use}))
+        for kind in CTX_KINDS:
+            g = nev[nev["measure"] == f"n {kind}"]
+            counts.add("movement_contexts", f"events: {kind} (sessions with >= {settings.min_events} enter)",
+                       sessions=int((g["value"] >= settings.min_events).sum()), n=int(g["value"].sum()))
+        for reg in SITE_REGIONS:
+            g = sv[sv["signal"] == SIG_OF_REGION[reg]]
+            if len(g):
+                counts.add("movement_contexts", f"site rule: {reg} site x sessions", sessions=g["session"].nunique(),
+                           sites=g["site"].nunique(), mice=g["subject"].nunique())
+
 
 def _run_me_only(settings, data_dir, me_root, sections, n_jobs, subjects, counts, out, verbose):
     t0 = time.time()
@@ -1374,6 +1544,10 @@ def headline(out, settings):
             sec = "me_onsets" if r["measure"] in ("ME onset", "onsets_per_min") else "movement_types"
             rows.append(dict(section=sec, measure=f"{r['measure']} ({r['unit']})", signal=r["signal"], mean=r["mean"],
                              sem=r["sem"], p=r["p"], positive=r["positive"], n=r["n"]))
+    if "context_numbers" in out:
+        for _, r in out["context_numbers"].iterrows():
+            rows.append(dict(section="movement_contexts", measure=f"{r['measure']} ({r['unit']})", signal=r["signal"],
+                             mean=r["mean"], sem=r["sem"], p=r["p"], positive=r["positive"], n=r["n"]))
     if "me_numbers" in out:
         for _, r in out["me_numbers"].iterrows():
             if r["section"] == "1 clock":
@@ -1736,9 +1910,92 @@ def plot_task_traces_rpe(tables, ax=None):
     return fig
 
 
+def plot_movement_contexts(tables, ax=None, signals=("DA", "NE", "ME"), unit="animals", share_y=True):
+    """Rows 1-2: DA, NE and ME at task events (go-cue aligned, by outcome) and at inter-trial events; with
+    ``share_y`` the two rows of a signal share one y range. Row 3: each mouse's response (mean ``resp_win`` minus
+    mean ``pre_win``; task: both from the go cue), mice positive and Wilcoxon stars."""
+    tr, vals, nums = tables["context_traces"], tables["context_values"], tables["context_numbers"]
+    fig, ax = _axes(ax, 3, len(signals), (5.0 * len(signals), 11.5))
+    lev, key = ("animal", "subject") if unit == "animals" else ("site", "site")
+    for j, s in enumerate(signals):
+        u = ME_UNIT if s == "ME" else "z"
+        for i, (kinds, xl, ctx) in enumerate([(CTX_TASK, "time from go cue (s)", "task"),
+                                              (CTX_ITI, "time from event onset (s)", "inter-trial")]):
+            a = ax[i, j]
+            for kind in kinds:
+                x, arr, subj = _wide(tr[(tr["unit"] == unit) & (tr["signal"] == s) & (tr["measure"] == kind)])
+                if len(subj):
+                    _mean_sem(a, x, arr, CTX_COLOR[kind], f"{CTX_LABEL[kind]} (n={len(subj)})")
+            a.axvline(0, color="k", lw=0.5)
+            a.axhline(0, color=_NEUTRAL, lw=0.8, ls=":")
+            a.axvspan(*Settings().pre_win, color="0.9", zorder=-1)  # the default baseline window
+            a.set(xlabel=xl, ylabel=u)
+            a.set_title(f"{SIG_LABEL[s]}: {ctx}", loc="left", color=SIG_COLOR[s], fontsize=10)
+            a.legend(fontsize=7, frameon=False, loc="upper right")
+            _style_ax(a)
+        if share_y:
+            lo = min(ax[0, j].get_ylim()[0], ax[1, j].get_ylim()[0])
+            hi = max(ax[0, j].get_ylim()[1], ax[1, j].get_ylim()[1])
+            ax[0, j].set_ylim(lo, hi)
+            ax[1, j].set_ylim(lo, hi)
+        a = ax[2, j]
+        w = vals[(vals["level"] == lev) & (vals["signal"] == s) & vals["measure"].isin(CTX_KINDS)] \
+            .pivot_table(index=key, columns="measure", values="value").reindex(columns=CTX_KINDS)
+        rng = np.random.default_rng(0)
+        for k, kind in enumerate(CTX_KINDS):
+            v = w[kind].dropna()
+            a.scatter(k + rng.uniform(-0.12, 0.12, len(v)), v, s=14, color=CTX_COLOR[kind], alpha=0.8, lw=0)
+            if len(v):
+                a.hlines(v.mean(), k - 0.25, k + 0.25, color="k", lw=1.6)
+            r = nums[(nums["signal"] == s) & (nums["measure"] == kind) & (nums["unit"] == unit)]
+            if len(r):
+                a.text(k, 0.99, f"{r['positive'].iloc[0]} {st.stars(r['p'].iloc[0])}",
+                       transform=a.get_xaxis_transform(), ha="center", va="top", fontsize=7)
+        a.axhline(0, color=_NEUTRAL, lw=0.8, ls=":")
+        a.axvline(len(CTX_TASK) - 0.5, color="0.7", lw=0.8)
+        a.set_xticks(range(len(CTX_KINDS)), [CTX_LABEL[k] for k in CTX_KINDS], rotation=35, ha="right", fontsize=8)
+        a.set_ylabel(f"response ({u})")
+        a.set_title(f"{s}: mean 0–1 s minus −1 to −0.2 s (task: from the go cue)", loc="left", fontsize=9, pad=14)
+        lo, hi = a.get_ylim()
+        a.set_ylim(lo, hi + 0.12 * (hi - lo))
+        _style_ax(a)
+    fig.suptitle(f"Task (go-cue aligned) and inter-trial events · mean ± SEM over {unit} · grey band = baseline",
+                 x=0.01, ha="left", fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
+def plot_context_timing(tables, ax=None):
+    """Raw: time from the last outcome and from the last reward to each inter-trial event (last bin: 40 s or
+    more), with DA's reward-tail time constant from stage 6 marked."""
+    tm = tables["context_timing"]
+    fig, ax = _axes(ax, 1, 2, (11, 3.6))
+    ax = np.ravel(ax)
+    bins = np.arange(0, 40.5, 1.0)
+    for a, col, xl in [(ax[0], "since_outcome", "time since the last outcome (s)"),
+                       (ax[1], "since_reward", "time since the last reward (s)")]:
+        for kind in CTX_ITI:
+            v = tm.loc[tm["kind"] == kind, col].astype(float)
+            v = v[np.isfinite(v)]
+            a.hist(np.clip(v, 0, 40), bins=bins, histtype="step", color=CTX_COLOR[kind], lw=1.5, density=True,
+                   label=f"{CTX_LABEL[kind]} (median {np.median(v):.1f} s)")
+        a.axvline(6.6, color=SIG_COLOR["DA"], ls="--", lw=0.8)
+        a.set(xlabel=xl, ylabel="fraction per s")
+        a.legend(fontsize=7, frameon=False)
+        _style_ax(a)
+    ax[1].text(6.8, ax[1].get_ylim()[1] * 0.95, "DA tail τ 6.6 s (stage 6)", fontsize=7, color=SIG_COLOR["DA"],
+               va="top")
+    fig.suptitle("Inter-trial events: time since the last outcome (raw; last bin = 40 s or more)", x=0.01,
+                 ha="left", fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
 FIGURES = {
     "example": [("fig_example_session", plot_example)],
     "task_traces": [("fig_task_traces", plot_task_traces)],
+    "movement_contexts": [("fig_movement_contexts", plot_movement_contexts),
+                          ("fig_context_timing", plot_context_timing)],
     "movement_types": [("fig_movement_types", plot_movement_types)],
     "me_outcome": [("fig_me_outcome", plot_me_outcome)],
     "me_value": [("fig_me_value", plot_me_value)],
@@ -1818,7 +2075,7 @@ def main(out_dir=OUT_DIR, settings=Settings(), data_dir=DATA_DIR, me_root=ME_ROO
 #     fig = so.plot_task_traces(tables)                    # one panel set
 #     so.main(out_dir="/scratch")                          # tables + figures + settings.json
 #
-# ``sections``: any of example, task_traces, movement_types, me_outcome, me_value, side_camera, me_onsets,
+# ``sections``: any of example, task_traces, movement_contexts, movement_types, me_outcome, me_value, side_camera, me_onsets,
 # me_value_cv, clock, task_traces_rpe (default: all). ``subjects``: subject ids (default: all). ``data_dir``: the
 # FIP asset root (DANE_bilateral); ``me_root``: the ME table (fip_motion_energy_aligned); ``table_dir``: the S-4
 # trial table (read only). Settings are the ``Settings`` dataclass (``--legacy`` = ``LEGACY``). Outputs go to

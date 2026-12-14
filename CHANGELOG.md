@@ -2,6 +2,18 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-14 — branch `remote/dane-consolidation`: stage 1 task vs between-trial events
+
+- `code/dane/analysis/signals_overview.py`: new primary section `movement_contexts` (Matt's categories): DA, NE and
+  ME at task events aligned to the go cue (rewarded, unrewarded, no response) and at between-trial events (lick
+  bouts, ME onsets with licking, ME onsets without licking; the stage 1 ITI rule), with the time from the last
+  outcome and reward to each between-trial event. Figures `fig_movement_contexts.png` (task and between-trial rows
+  share a y range per signal) and `fig_context_timing.png`. `movement_types` becomes supporting.
+- Result: the cue alone gives DA 0.51 z, so stage 1's "DA follows task licking" was largely the cue; between trials
+  DA does not change over 0–1 s at licking (a brief rise and a dip cancel). Stage 1 results section 3 (old 3 is 3b),
+  answer 2 and the results README updated.
+- Deck: slide 8 replaced by two slides (traces; per-mouse responses), figures from `scratch/dane/deck/deck_s1_contexts.py`.
+
 ## 2026-12-10 — branch `remote/dane-consolidation`: scientific consolidation proposal
 
 - `docs/dane_consolidation.md`: review of the movement and DA–NE coupling modules as a whole; five-stage order,

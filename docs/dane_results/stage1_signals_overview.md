@@ -1,6 +1,6 @@
 # Stage 1: what DA, NE and movement look like
 
-_2026-12-10; defaults for instructed lick bouts changed 2026-12-12 (section 3). Entry point `code/dane/analysis/signals_overview.py` (primary and sensitivity sections) and
+_2026-12-10; defaults for instructed lick bouts changed 2026-12-12 (section 3b); section 3 (task vs between-trial events) added 2026-12-14. Entry point `code/dane/analysis/signals_overview.py` (primary and sensitivity sections) and
 `analysis/signals_overview_supp.py` (supporting sections); figure script `code/dane/fig/fig_signals_overview.py`.
 Outputs in `/root/capsule/scratch/dane/reorg/signals_overview/` (supporting: `supp/`); figures also in
 `docs/dane_results/figures/stage1/`._
@@ -31,9 +31,12 @@ that stays above 2.5 SD for at least 30 ms; at most one onset per 0.5 s (`ME_ONS
 1. **All three signals rise at the go cue, the same on rewarded and unrewarded trials, until the choice. After the
    choice they split.** Rewarded − unrewarded, 0–2 s after the choice: DA 1.28 z (15/15 mice), NE 0.44 z (9/9),
    ME 0.93 SD (15/15); 258 sessions, NE 106 (section 2).
-2. **NE rises with every kind of movement; DA rises with licking after a cue and with reward.** Movement without
-   licking: NE +0.39 z (9/9), DA +0.09 z (14/15). Lick bouts outside a trial: NE +0.44 z (9/9), DA −0.02 z (7/15,
-   p 0.93) (section 3).
+2. **NE rises with every kind of movement; DA rises with the cue and the outcome, not with licking between
+   trials.** The cue alone (no-response trials, from the go cue): DA +0.51 z (15/15), NE +0.51 z (9/9); unrewarded
+   DA +0.80, rewarded +2.13. Between trials, NE +0.39 to +0.56 z at lick bouts and ME onsets with and without
+   licking (9/9 each); DA −0.02 (lick bouts, 7/15, p 0.93), −0.05 (ME onsets with licking, 6/15, p 0.42), +0.09
+   (ME onsets without licking, 14/15). At a lick bout between trials DA rises briefly (about 0.2 z at the onset)
+   and dips (about −0.25 z at 0.5 s), which the 0–1 s window averages away (section 3).
 3. **After a reward the mouse keeps moving**: ME 0.5–2 s after the choice is +1.05 SD higher than after no reward
    (15/15). Before the outcome ME follows the chosen side's value only weakly (r +0.12 with Q_chosen at −2…−1 s,
    15/15 mice, 251 sessions) (sections 4 and 5).
@@ -110,7 +113,52 @@ are not independent. Supporting: the same traces split by Q_chosen third (`fig_t
 the choice: DA's pre-choice level rises with Q_chosen (by ~0.35–0.4 z from lowest to highest third), and the peaks near
 the choice follow the same order, so these traces should not be read as RPE coding without the pre-choice level (stage 4).
 
-## 3. Four kinds of movement (primary) — `fig_movement_types.png`
+## 3. Task and between-trial events (primary) — `fig_movement_contexts.png`, `fig_context_timing.png`
+
+![movement contexts](figures/stage1/fig_movement_contexts.png)
+
+Six kinds of event, the same response as section 3b (mean 0–1 s minus mean −1 to −0.2 s):
+
+- **Task**, aligned to the go cue, baseline before the cue: rewarded, unrewarded and no-response trials
+  (auto-water trials dropped). No-response trials give the cue alone.
+- **Between trials** (the stage 1 ITI rule: more than 2 s after the preceding go cue, before the next one): lick
+  bouts (section 3b's "lick bout outside a trial", aligned to the first lick); ME onsets with licking (an ME onset
+  more than 2 s after a go cue, outside outcome and ignored-cue windows, with a lick from −0.5 to +1 s, every such
+  lick from a between-trial bout, so ME inside a reward bout that runs past 2 s is out); ME onsets without
+  licking (section 3b's "movement without licking", unchanged).
+
+In the figure each signal's task row and between-trial row share one y range. 258 sessions, 15 mice (NE 9 mice,
+106 sessions); a session enters a kind with at least 3 events. Site rule, session -> site -> mouse:
+
+| Event kind | events (sessions) | DA (15 mice) | NE (9) | ME (15) |
+|---|---|---|---|---|
+| task: rewarded | 54,405 (258) | 2.13 ± 0.08 (15/15) | 1.13 ± 0.09 (9/9) | 1.56 ± 0.07 (15/15) |
+| task: unrewarded | 61,360 (258) | 0.80 ± 0.07 (15/15) | 0.94 ± 0.10 (9/9) | 1.08 ± 0.11 (15/15) |
+| task: no response | 8,051 (202) | 0.51 ± 0.06 (15/15) | 0.51 ± 0.10 (9/9) | 0.24 ± 0.07 (11/15, p 0.004) |
+| between trials: lick bout | 112,943 (258) | −0.02 ± 0.03 (7/15, p 0.93) | 0.44 ± 0.05 (9/9) | 0.51 ± 0.04 (15/15) |
+| between trials: ME onset with licking | 9,027 (255) | −0.05 ± 0.05 (6/15, p 0.42) | 0.56 ± 0.07 (9/9) | 0.96 ± 0.07 (15/15) |
+| between trials: ME onset without licking | 18,417 (251) | 0.09 ± 0.02 (14/15, p 0.001) | 0.39 ± 0.09 (9/9) | 0.46 ± 0.07 (15/15) |
+
+Raw observations:
+
+- The cue alone gives DA 0.51 z; the unrewarded outcome adds about 0.3 z to it, reward about 1.6 z. Section 3b's
+  "unrewarded trial licking" (0.44 z, measured 0–1 s from the bout) was mostly the cue response.
+- NE rises at every movement between trials by about as much as at the cue on no-response trials.
+- DA at a lick bout between trials has two phases: a brief rise to about 0.2 z at the onset and a dip to about
+  −0.25 z at 0.5 s; ME onsets with licking show a smaller version, ME onsets without licking the dip only. The
+  0–1 s window averages the two phases to about zero. DA also rises 1–3 s after between-trial events.
+- Between-trial events come a median 4.7–6.1 s after the last outcome and 10.5–13.4 s after the last reward;
+  42–48 % come within 10 s of a reward (`fig_context_timing.png`), while DA's reward tail (τ ≈ 6.6 s, stage 6)
+  is still falling. DA before between-trial lick bouts falls from −2 s to −0.5 s.
+
+*Else:* the rise at the bout onset may partly be the 3 Hz filter spreading the response earlier (a brief event
+reaches 10 % of its peak about 140 ms early, section 8); the falling reward tail lowers the baseline of
+between-trial events and so pushes their response down; the late rise is probably the next go cue (traces are not
+cut there); the dip could be an outcome-like response to licking a dry spout, or filter and indicator kinetics.
+Not tested here: phase windows (for example 0–0.3 s and 0.3–0.8 s), cutting traces at the next go cue, a split by
+time since the last reward.
+
+## 3b. Four kinds of movement (supporting; primary until 2026-12-14) — `fig_movement_types.png`
 
 ![movement types](figures/stage1/fig_movement_types.png)
 
@@ -316,7 +364,7 @@ The new entry point re-extracts the M-16 snippets from the assets; the old one r
 
 Headline numbers that change between the old defaults (`LEGACY`) and the agreed new defaults (the `headline`
 tables; full list in `docs/dane_reorg/equiv_signals_overview_defaults.csv`, rows with `comparison` = "LEGACY vs
-default"; its 24 rows with "default 2026-12-11 vs default 2026-12-12" are the instructed-bout rows of section 3). The ME-only sections (M-1) and the ME task
+default"; its 24 rows with "default 2026-12-11 vs default 2026-12-12" are the instructed-bout rows of section 3b). The ME-only sections (M-1) and the ME task
 traces have no default change and are identical. Mean over mice (p, mice):
 
 | Number | Old default | New default | Why it changes |
@@ -328,7 +376,7 @@ traces have no default change and are identical. Mean over mice (p, mice):
 | NE go cue, unrewarded, 0–2 s | 0.54 (10) | 0.34 (9) | same |
 | NE outcome, rewarded − unrewarded | 0.40 (10) | 0.44 (9) | same |
 | ME onsets per minute | 4.57 (p = 0.002, 10) | 3.70 (1e-4, 15) | pair rule (10 mice) -> site rule (15); 40 ms lick refractory |
-| DA, licking after the cue, rewarded | 2.01 (10) | 2.12 (15) | same; and since 2026-12-12 the go-cue baseline and auto water out (section 3) |
+| DA, licking after the cue, rewarded | 2.01 (10) | 2.12 (15) | same; and since 2026-12-12 the go-cue baseline and auto water out (section 3b) |
 | DA, licking after the cue, unrewarded | 0.32 (p = 0.02, 10) | 0.44 (2e-4, 15) | same |
 | DA, movement without licking | 0.069 (p = 0.04, 10) | 0.092 (9e-4, 15) | same |
 | DA, lick bout outside a trial | −0.05 (0.28, 10) | −0.02 (0.93, 15) | same |
@@ -380,7 +428,7 @@ cancel over 0–2 s.
 - **medNAcc** (2 sites, 2 mice) stays in the tables and the headline (marked "medNAcc"), not in the figures or the text.
 - **Colours** are `shared/style.py`'s (DA blue, NE vermillion), the reverse of the kinematics repo's FIP notebooks
   (DA vermillion, NE blue). I kept the shared style so every figure of this entry point agrees.
-- **Two M-2 points fixed on 2026-12-12, legacy kept** (section 3, old vs new table):
+- **Two M-2 points fixed on 2026-12-12, legacy kept** (section 3b, old vs new table):
   - The baseline of an instructed lick bout was −1 to −0.2 s from the bout, which holds the go cue when the bout starts
     0.2–1 s after it (36% of bouts, 37.8% of kept trials). New default `instructed_baseline="go_cue"`: −1 to −0.2 s
     before that trial's go cue. Alternative: a baseline before the bout that stops before the cue (variable length).
