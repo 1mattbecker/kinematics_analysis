@@ -614,6 +614,22 @@ SLIDES = [
     dict(title="Figure 3", fig="fig3.png"), dict(title="Figure 4", fig="fig4.png"),
     dict(title="Figure 5", fig="fig5.png"), dict(title="Figure 6", fig="fig6.png"),
     dict(title="Figure 7", fig="fig7.png"),
+
+    # ---- supplementary
+    dict(title="Supplementary: left and right DA sites agree; choice side matters little",
+         fig="figS_laterality.png",
+         main="Averaging the left and right site of a mouse is safe: the two sides correlate above 0.9 and give "
+              "the same slopes, and neither DA nor NE differs by the side of the choice in the mice with both "
+              "sides.",
+         notes="New analysis, computed on the laptop from stored tables; not yet rerun on Code Ocean. 9 of 15 DA "
+               "mice have both sides (129 of 251 sessions). a: left-right correlation, whole-session trace 0.93, "
+               "level before the go cue 0.90, response 0.96. b: slopes on the left and right site, none differs "
+               "(p 0.43 to 0.65). c, d: contra minus ipsi choice. Mice with both sides: nothing differs. All 15 "
+               "mice: the 0.5 to 2 s response after a reward is 0.17 z larger after a contra choice (11 of 15, "
+               "p 0.018, one of 11 measures, uncorrected); it comes from the six mice with one site (0.35 z, 5 "
+               "of 6), where contra against ipsi is also right against left spout. The RPE slopes and the slopes "
+               "on expected reward and past rewards do not differ by choice side. e: NE, no difference; 8 of 9 "
+               "mice have one site."),
 ]
 
 

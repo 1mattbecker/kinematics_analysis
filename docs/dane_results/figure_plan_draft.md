@@ -598,3 +598,44 @@ Changed readings:
   summed traces predict (0.15 z at 5–8 s before the next cue; 0.18 z at 3–5 s after the outcome). Not tested:
   a larger trace after an expected reward, traces that do not simply add, licking (which rises with expected
   reward after a reward, Fig 6c).
+
+## 13. Supplementary analysis 2026-12-14: laterality
+
+The paper averages the left and right lateral-NAc sites of a mouse (9 of 15 DA mice have both; 129 of 251
+sessions have both recorded). `panel_laterality.py` tests whether that is safe and whether a site depends on the
+side of the choice; `figS_laterality.py` draws it. Rows: stage 6 section 5's comparison rows with a left or right
+choice (DA 110,461 trials, 24 sites, 15 mice; NE 46,657 trials, 10 sites, 9 mice). Nothing is refitted from the
+stages; computed on a laptop from `s5_rows.parquet` and the session records, not yet rerun on Code Ocean.
+
+**A. The two sides carry the same signal** (9 mice, per session then mouse). Left–right correlation: whole-session
+trace 0.93; across trials, level before the go cue 0.90, response 0–2 s 0.96, response minus level before 0.95
+(each 9/9 mice above 0.8).
+
+**B. The main slopes are the same on each side** (per site and session, then site; left, right, left minus right,
+correlation across the 9 mice):
+
+| measure | left | right | left − right | p | r across mice |
+|---|---|---|---|---|---|
+| level before go cue on expected reward | 0.47 | 0.51 | −0.04 | 0.57 | 0.91 |
+| level before go cue on the past-reward prediction | 0.96 | 0.97 | −0.02 | 0.43 | −0.19 (range 0.8–1.1) |
+| expected reward with past rewards in the model | 0.07 | 0.11 | −0.04 | 0.50 | 0.69 |
+| response on RPE, rewarded | −0.53 | −0.59 | 0.06 | 0.43 | 0.96 |
+| response on RPE, unrewarded | −0.24 | −0.28 | 0.03 | 0.65 | 0.85 |
+
+**C. Choice side** (contra minus ipsi per site and session, then site, then mouse). In a mouse with one site,
+contra against ipsi is also right against left; in a mouse with both sides the two sites have opposite contra
+sides, so the mouse mean removes a spout or lick-direction effect.
+- DA, mice with both sides (9): no measure differs. Level before the go cue 0.00 z; response 0–0.5 s 0.05
+  (rewarded) and 0.01 (unrewarded); 0.5–2 s 0.06 and 0.00; RPE slopes −0.01 and −0.01; slope on expected reward
+  −0.05; coefficient of the contra spout's expected reward minus the ipsi spout's −0.02 (all p ≥ 0.07).
+- DA, all 15 mice: one nominal difference among 11 measures, the 0.5–2 s response after a reward, 0.17 z larger
+  after a contra choice (11/15, p 0.018, uncorrected). It comes from the six mice with one site (0.35 z, 5/6,
+  p 0.09; left sites +0.36, right sites +0.31) and is 0.06 z in the mice with both sides. With six mice it cannot
+  be told apart from individual spout preferences.
+- The RPE slopes and the slopes on expected reward and on past rewards do not differ by choice side in any set
+  of mice (all p ≥ 0.18 in all 15 mice).
+- NE (9 mice, 8 with one site, 9 of 10 sites left, so contra is the right spout): no difference in any window
+  (−0.01 to 0.04 z, p ≥ 0.35) or slope (p ≥ 0.49).
+
+Reading: averaging the two sides of a mouse is safe for the measures the paper uses. The one place to watch is
+the late reward response in the six one-site mice.

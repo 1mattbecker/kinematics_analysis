@@ -17,6 +17,10 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 - `fig4.trials_seconds_shares`: per mouse, how much of the variation between the cells of the seconds-against-trials
   panel the time bin, the trial number and the two stored models account for; printed when `fig4` is built and
   quoted on the slide in place of the single-trial held-out R².
+- Laterality (supplementary): `panel_laterality.py` (left against right DA site of a mouse: agreement and the
+  main slopes on each side; contra against ipsi choice for DA and NE) and `figS_laterality.py`. Results in
+  `docs/dane_results/figure_plan_draft.md` section 13; `docs/dane_results/local_panels_prompt.md` is the prompt
+  to rerun the three laptop analyses on Code Ocean.
 - `panel_joint.py`: a second prediction that adds the trace of the trial's own outcome from 5 s after it; window
   to 15 s (a mouse's value at a time needs 20 trials; a time point 12 mice); tests of recorded minus each
   prediction at 5 to 8 s and 8 to 12 s. `fig7.panel_joint_traces` draws it dotted.
