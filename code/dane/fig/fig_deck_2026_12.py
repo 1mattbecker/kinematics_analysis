@@ -382,11 +382,63 @@ def s11():
     return fig, "deck crop (example session) as its own figure; session ID out of the title; text >= 10 pt"
 
 
+PAIRS3 = ["ne_da", "da_me", "ne_me"]   # slide 12: the three signal pairs, no lick-rate pairs
+EXAMPLE_MOUSE = "800886"                # the example session's mouse (slide 11); has DA, NE and ME
+
+
 def s12():
-    fig = _corr("summary")
-    finish(fig, (11, 11 / 3.6))
-    return fig, ("deck crop (r per mouse) as its own figure; 'zero-lag r (mouse means)' -> 'correlation r (mean per "
-                 "mouse)'; 'all time' -> 'all of the session'; text >= 10 pt; a little taller than the crop")
+    """Examples (one mouse), averages (mean ± SEM over mice) and summary for DA–NE, DA–ME, NE–ME, from stage 2's
+    stored tables, drawn with the stage module's own plot functions on the three pairs only."""
+    t = dict(T("signal_relations"))
+    a = t["corr_animals"]
+    t["corr_animals"] = a[a["pair"].isin(PAIRS3)]
+    ex = dict(t)
+    for k in ("xcorr_curves", "coherence_curves"):
+        c = t[k]
+        ex[k] = c[(c["kind"] == "null") | (c["subject"].astype(str) == EXAMPLE_MOUSE)]
+    fig = plt.figure(figsize=(11, 6.2))
+    gs = GridSpec(2, 12, figure=fig, height_ratios=[1, 1.1])
+    axs = [fig.add_subplot(gs[0, i * 3:(i + 1) * 3]) for i in range(4)]
+    sr.plot_xcorr(ex, axs[0]); sr.plot_xcorr(t, axs[1])
+    sr.plot_coherence(ex, axs[2]); sr.plot_coherence(t, axs[3])
+    for ln in [l for l in axs[2].get_lines() if l.get_linestyle() == "--"]:
+        ln.remove()   # the null is pooled over mice, not this mouse's own; shown on the average only
+    b = [fig.add_subplot(gs[1, i * 4:(i + 1) * 4]) for i in range(3)]
+    sr.plot_r0(t, b[0], mask="all"); sr.plot_coherence_bands(t, b[1]); sr.plot_r0(t, b[2], mask="out")
+    for ax in axs[:2]:
+        ax.set_xlim(-3, 3); ax.set_xlabel("lag (s)"); ax.set_ylabel("correlation r")
+    for ax in axs[1:]:
+        if ax.get_legend():
+            ax.get_legend().remove()
+    axs[0].legend(fontsize=MIN_PT, frameon=False, loc="upper left", handlelength=1.2)
+    for ax in axs[2:]:
+        ax.set_ylabel("coherence")
+    lo = min(ax.get_ylim()[0] for ax in axs[:2]); hi = max(ax.get_ylim()[1] for ax in axs[:2])
+    for ax in axs[:2]:
+        ax.set_ylim(lo, hi)
+    hi = max(ax.get_ylim()[1] for ax in axs[2:])
+    for ax in axs[2:]:
+        ax.set_ylim(0, hi)
+    axs[0].set_title("Example mouse:\ncross-correlation", loc="left")
+    axs[1].set_title("Mean ± SEM over mice:\ncross-correlation", loc="left")
+    axs[2].set_title("Example mouse:\ncoherence", loc="left")
+    axs[3].set_title("Mean ± SEM over mice:\ncoherence (dashed: null)", loc="left")
+    b[0].set_title("Zero-lag r, whole session", loc="left", pad=14)
+    b[1].set_title("Coherence above shift null, by band", loc="left", pad=14)
+    b[2].set_title("Zero-lag r, outside lick bouts", loc="left", pad=14)
+    b[1].get_legend().remove()
+    b[1].set_xticks(b[1].get_xticks(), [x.get_text().replace(" Hz", "") + " Hz" for x in b[1].get_xticklabels()],
+                    rotation=35, ha="right")
+    for ax in (b[0], b[2]):
+        ax.set_ylabel("r (mean per mouse)")
+        ax.set_xticks(ax.get_xticks(), [x.get_text() for x in ax.get_xticklabels()], rotation=35, ha="right")
+    b[0].set_ylim(b[2].get_ylim()[0], max(b[0].get_ylim()[1], b[2].get_ylim()[1]))
+    b[2].set_ylim(b[0].get_ylim())
+    finish(fig, (11, 6.2))
+    return fig, ("new layout (examples, averages, summary) for DA–NE, DA–ME, NE–ME only; lick-rate pairs and the "
+                 "inside-bout column dropped; drawn with signal_relations.plot_xcorr / plot_coherence / "
+                 "plot_coherence_bands / plot_r0 on the stored tables; example = mouse 800886 (its sessions' mean); "
+                 "+ lag = first named signal of the pair id later (NE for DA–NE and NE–ME, DA for DA–ME)")
 
 
 def s14():
@@ -790,7 +842,7 @@ def s32():
 SLIDES = {
     6: ("example_session", s06), 7: ("task_traces_by_outcome", s07), 8: ("task_vs_between_trial_traces", s08),
     9: ("task_vs_between_trial_responses", s09), 11: ("correlation_example_session", s11),
-    12: ("correlation_by_mouse", s12), 14: ("encoding_model_example", s14), 15: ("variance_explained", s15),
+    12: ("correlation_coherence", s12), 14: ("encoding_model_example", s14), 15: ("variance_explained", s15),
     16: ("covariance_by_entry_order", s16), 17: ("between_trial_model_offset", s17),
     19: ("example_session_trials_by_rpe", s19), 20: ("rpe_by_third", s20), 21: ("rpe_slope_movement_controls", s21),
     22: ("rpe_slope_timecourse_rt03", s22), "24a": ("da_ne_one_mouse", s24a), "24b": ("da_ne_r_per_session", s24b),
