@@ -30,18 +30,6 @@ and `m9/cache/records.pkl`.
 excluded file for plotting. The only reads of those caches are the stage loaders (`load`, `load_records`,
 `load_sessions`), which rebuild a missing cache from raw data.
 
-## One thing that looks wrong, affecting 6b/6c/6d/7a/7c: Rachel's bin edge at zero
-
-`rpe_rachel_psth.EDGES = np.r_[np.arange(-1, 0.99, 1/3), 1.001]` puts the edge meant to be 0 at about −2e-16. Bins
-are right-closed, so unrewarded trials with Q_chosen = 0 (RPE exactly 0) go into **bin 3 ("0 to 0.33", the lowest
-rewarded bin)** instead of bin 2:
-- NE: bin 3 is 92.5 % rewarded in the mouse mean (504 of its 7,269 trials are unrewarded);
-- DA: bin 3 is 90.9 % rewarded (`fig7c/counts.csv`, `rewarded_share_mean`).
-
-I kept the bins exactly as `rpe_rachel_psth` makes them, so the new panels line up with the existing 6b/7a traces.
-Every bin table has a `rewarded_share` column. If the edge is fixed, all five panels and the 6b/7a traces need to be
-redrawn together. Whether Rachel's own code does the same depends on her edges; I have not checked.
-
 ---
 
 ## Fig 3d. Go-cue-aligned NE and DA, observed against the between-trial movement model
@@ -121,8 +109,8 @@ redrawn together. Whether Rachel's own code does the same depends on her edges; 
 - **Computed.** −1…4 s from the choice, continuous (not cut, like the NE traces). Lick rate and ME as in 4b. Trials →
   session mean per bin → mouse.
 - **Rows.** The NE rows of `rpe_rachel_psth.py`: stage 4's trial set, PL sites (10 sites, 9 mice, 105 sessions),
-  Rachel's six bins, cells ≥ 5 trials (12 site-trial rows in 6 cells dropped). Each session × trial is counted once
-  (47,221 trials).
+  the six RPE groups (`rpe_group`), cells ≥ 5 trials (10 site-trial rows in 4 cells dropped). Each session × trial
+  is counted once (47,223 trials).
 - **Table.**
   - `fig6c/traces.parquet` (`time_s`, `measure`, `rpe_bin`, `bin_label`, `outcome`, `mean_rpe`, `mouse`, `value`,
     `trials_at_time`).
@@ -132,16 +120,15 @@ redrawn together. Whether Rachel's own code does the same depends on her edges; 
 
   | bins 0…5 | 0 | 1 | 2 | 3 | 4 | 5 |
   |---|---|---|---|---|---|---|
-  | lick rate (licks/s) | 1.30 | 1.23 | 1.06 | 4.42 | 4.62 | 4.24 |
-  | ME (SD above floor) | 1.24 | 1.25 | 1.24 | 2.08 | 2.15 | 2.16 |
+  | lick rate (licks/s) | 1.30 | 1.23 | 1.06 | 4.68 | 4.62 | 4.24 |
+  | ME (SD above floor) | 1.24 | 1.25 | 1.24 | 2.13 | 2.15 | 2.16 |
 
-  Highest − lowest bin within outcome: lick rate rewarded −0.17 (2/9, p 0.25), unrewarded −0.24 (1/9, p 0.008); ME
-  rewarded +0.08 (7/9, p 0.10), unrewarded +0.00 (4/9).
+  Highest − lowest bin within outcome: lick rate rewarded −0.43 (0/9, p 0.004), unrewarded −0.24 (1/9, p 0.008); ME
+  rewarded +0.03 (7/9, p 0.20), unrewarded +0.01 (5/9, p 0.82).
 - **Against the plan.** The plan's caption ("licks 0–2 s fall with RPE, −1.57 rewarded, 0/15") is S4 §2's per-trial
-  slope of the lick count on continuous RPE, from 15 mice. Here, on the 9 NE mice and Rachel's bins, the rewarded lick
-  rate is not monotone (4.42 / 4.62 / 4.24). Bin 3 holds the unrewarded Q = 0 trials (above), which lick less and pull
-  bin 3 down. So the bin traces will not show the slope as clearly as the caption says. The ME statement (no RPE slope
-  after the outcome) agrees.
+  slope of the lick count on continuous RPE, from 15 mice. Here, on the 9 NE mice and the six groups, licking also
+  falls with RPE in both outcomes (rewarded 4.68 / 4.62 / 4.24, 0/9 mice positive). The direction agrees; the size is
+  a different measure. The ME statement (no RPE slope after the outcome) agrees.
 - **Open choice.** The instructions said "the same rows as the NE traces", and I followed that (9 mice). The plan's n
   for this panel (15 mice, 111,805 trials) is the full stage 4 set. Using all 15 mice is a one-line change
   (`cm.rachel_rows("PL")` → all regions, deduplicated), but then the panel no longer sits on the NE traces' trials.
@@ -155,7 +142,7 @@ redrawn together. Whether Rachel's own code does the same depends on her edges; 
   - Choice-aligned NE (−1…4 s, continuous) for the lowest and highest bin of each outcome group: unrewarded bins 0
     and 2, rewarded bins 3 and 5.
   - Three traces: observed (as recorded), the between-trial kernel's prediction (as in 3d), and the remainder.
-- **Rows.** As 6c (NE rows of `rpe_rachel_psth`), restricted to bins 0, 2, 3, 5: 31,692 trials (33,161 site-trial
+- **Rows.** As 6c (NE rows of `rpe_rachel_psth`), restricted to groups 0, 2, 3, 5: 31,694 trials (33,163 site-trial
   rows), 10 sites, 9 mice, 105 sessions.
 - **Table.** `fig6d/traces.parquet` (`time_s`, `outcome`, `bin` low/high, `rpe_bin`, `trace` observed / predicted /
   remainder, `mouse`, `value`, `trials_at_time`), `summary.csv`, `tests.csv`, `bins.csv`.
@@ -163,12 +150,12 @@ redrawn together. Whether Rachel's own code does the same depends on her edges; 
 
   | | observed | predicted | remainder |
   |---|---|---|---|
-  | rewarded | +0.20 (9/9, p 0.004) | +0.08 (8/9, p 0.07) | +0.12 (8/9, p 0.02) |
-  | unrewarded | +0.09 (9/9, p 0.004) | +0.04 (6/9, p 0.055) | +0.05 (7/9, p 0.02) |
+  | rewarded | +0.19 (9/9, p 0.004) | +0.07 (8/9, p 0.10) | +0.13 (8/9, p 0.02) |
+  | unrewarded | +0.10 (9/9, p 0.004) | +0.04 (6/9, p 0.055) | +0.05 (7/9, p 0.02) |
 
-  The kernel's prediction carries about 40 % of the bin difference in both outcomes. That fits the plan's "about a
+  The kernel's prediction carries 36 % of the group difference on rewarded trials and 46 % on unrewarded trials. That fits the plan's "about a
   third" (S4 §4, rewarded `post` 0.291 → 0.187 with the kernel, 36 %), on a different measure.
-- **Disagreement:** none beyond the bin-3 issue (bin 3 is 92.5 % rewarded).
+- **Disagreement:** none.
 - *What else could explain it:* the remainder is only what a linear kernel learned between trials leaves; a movement
   response that is larger in the task than between trials stays in it (see 3d).
 
@@ -179,8 +166,8 @@ redrawn together. Whether Rachel's own code does the same depends on her edges; 
     `tail_cue`), on the same trials.
   - The tail has no intercept, so both are also given with the site × session mean removed (as `fig_tail_deck.t6`).
     I added these columns; the plan did not ask for them.
-- **Rows.** The rows of Fig 7a / 6b (`rpe_rachel_psth`): DA latNAcc 24 sites, 15 mice, 251 sessions, 111,756 trials
-  (167,692 site-trial rows). NE PL 10 sites, 9 mice, 105 sessions, 47,221 trials. Every row has a `tail_cue`
+- **Rows.** The rows of Fig 7a / 6b (`rpe_rachel_psth`): DA latNAcc 24 sites, 15 mice, 251 sessions, 111,766 trials
+  (167,712 site-trial rows). NE PL 10 sites, 9 mice, 105 sessions, 47,223 trials. Every row has a `tail_cue`
   (0 lost). The pre-cue values equal stage 6's `pre` (asserted).
 - **Table.** `fig7c/summary.csv` (`signal`, `rpe_bin`, `bin_label`, `outcome`, `mouse`, `mean_rpe`, `rewarded_share`,
   `precue`, `tail`, `precue_session_mean_removed`, `tail_session_mean_removed`, `trials`, `sessions`, `sites`);
@@ -189,15 +176,17 @@ redrawn together. Whether Rachel's own code does the same depends on her edges; 
 
   | | pre-cue | tail | pre-cue, session mean removed | tail, session mean removed |
   |---|---|---|---|---|
-  | DA rewarded | −0.33 (0/15) | −0.29 (0/15) | −0.33 | −0.29 |
+  | DA rewarded | −0.35 (0/15) | −0.31 (0/15) | −0.35 | −0.31 |
   | DA unrewarded | −0.38 (0/15) | −0.34 (0/15) | −0.38 | −0.33 |
-  | NE rewarded | −0.04 (3/9, p 0.25) | −0.06 (4/9, p 0.20) | | |
-  | NE unrewarded | −0.07 (1/9, p 0.04) | −0.07 (3/9, p 0.10) | | |
+  | NE rewarded | −0.05 (3/9, p 0.16) | −0.07 (4/9, p 0.20) | | |
+  | NE unrewarded | −0.07 (1/9, p 0.04) | −0.07 (2/9, p 0.07) | | |
 
-  The tail gives 88 % of DA's pre-cue difference in each outcome (my arithmetic). The DA pre-cue differences equal
-  the plan's +0.33 / +0.38 (high − low expectation, sign reversed). By bin, after removing the session mean: DA
-  pre-cue +0.25 / +0.02 / −0.14 / +0.22 / +0.04 / −0.11, tail +0.20 / +0.03 / −0.14 / +0.18 / +0.05 / −0.11.
-- **Against the plan.** Nothing. On the raw scale the tail sits about 0.2–0.25 z above the pre-cue level for DA
+  The tail gives 89 % of DA's pre-cue difference in each outcome (my arithmetic). By group, after removing the
+  session mean: DA pre-cue +0.25 / +0.01 / −0.13 / +0.25 / +0.04 / −0.11, tail +0.20 / +0.03 / −0.14 / +0.21 /
+  +0.05 / −0.11.
+- **Against the plan.** The plan quotes +0.33 (rewarded) and +0.38 (unrewarded) for high − low expectation (RPE mock
+  3). With the regrouped rows the rewarded value is 0.35; the unrewarded value is unchanged. The plan's +0.33 came from
+  the earlier grouping, before `fe60110`. On the raw scale the tail sits about 0.2–0.25 z above the pre-cue level for DA
   because it has no intercept; that is why the session-mean-removed columns exist.
 - **Open choice.** Which scale to draw: raw (pre-cue as recorded, tail on its own zero) or both with the session mean
   removed (comparable). I would draw the session-mean-removed pair.
@@ -277,7 +266,6 @@ redrawn together. Whether Rachel's own code does the same depends on her edges; 
 | 3d: trials cut at the next go cue; trials = `kept` responded | no cut (pre-cue samples of the next trial enter at 4–6 s) | Little before 5 s |
 | 3d summary windows 0–2 and 2–6 s after the cue | S3's go cue → outcome + 3 s | Changes the NE number from +0.11 to about S3's +0.04 |
 | 4b: sites = the records' (site rule with ME), NE 9 mice | S6 §1's 296 sessions, NE 10 mice | Needs raw data; small |
-| 6c/6d/7c: Rachel's bins kept with the −2e-16 edge | edge at exactly 0 | Moves ~7–9 % of bin 3's trials to bin 2; matters for the lowest rewarded bin |
 | 6c: the 9 NE mice (as instructed) | all 15 mice of stage 4 | n; the panel's alignment with 6b |
 | 6c/6d traces continuous (not cut at the next go cue), as Rachel's | cut | None within 4 s for most trials |
 | 7c: session-mean-removed columns added | raw only | Needed to compare tail and level on one scale |
