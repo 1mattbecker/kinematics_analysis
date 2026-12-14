@@ -513,8 +513,10 @@ Changes against sections 4 to 6:
   (7–9 % of it). DA's pre-cue offset on rewarded trials is +0.35 with the new groups (was +0.33).
 - **Fig 3d.** The movement model reproduces NE's level after the go cue, not its trace: the first peak is about
   0.45 z above the prediction (0–2 s: NE +0.11, 8/9; DA +0.56, 15/15).
-- **Fig 6c.** With the regrouped trials licking falls with RPE in both outcomes on the 9 NE mice (rewarded 4.68 /
-  4.62 / 4.24 licks/s, highest − lowest −0.43, 0/9; unrewarded −0.24, 1/9); ME +0.03 and +0.01, n.s.
+- **Fig 6c.** With the regrouped trials licking falls with RPE in both outcomes on the 9 NE mice (rewarded 4.97 /
+  4.91 / 4.52 licks/s, highest − lowest −0.45, 0/9; unrewarded −0.25, 1/9); ME +0.03 and +0.01, n.s. (Lick rate
+  per 50 ms bin without smoothing since 2026-12-14; with the earlier 0.5 s centred running mean: 4.68 / 4.62 / 4.24,
+  −0.43 and −0.24.)
 - **Fig 6d.** The movement model predicts 36 % (rewarded) and 46 % (unrewarded) of NE's difference between the
   highest and lowest RPE group.
 - **Fig 7c.** The prediction from past rewards gives 89 % of DA's pre-cue difference between groups.
@@ -639,3 +641,17 @@ sides, so the mouse mean removes a spout or lick-direction effect.
 
 Reading: averaging the two sides of a mouse is safe for the measures the paper uses. The one place to watch is
 the late reward response in the six one-site mice.
+
+## 14. Lick rate around events: no smoothing (2026-12-14)
+
+The lick rate in the event-aligned panels (Fig 4b, Fig 6c) was a 0.5 s running mean centred on each sample. Averaged
+around the outcome it showed licking from about 0.2 s before the choice, which the raw lick times do not contain
+(no lick in the 1 s before the choice lick on 39,368 responded trials, every third session). Both panels now use
+licks per 50 ms bin without smoothing (`common.lick_rate`): 0 before the choice, the choice lick alone 20 licks/s
+in the bin at 0, then the ~7 Hz lick rhythm. Fig 4b's lick axis is cut at 12 licks/s like its DA and NE peaks.
+Numbers that move (window means include the whole choice lick now): Fig 4b rewarded − unrewarded lick rate
+−2–0 s 0.034 → 0.020, 0–2 s 3.37 → 3.42, 2–5 s 0.71 → 0.69, 5–10 s 0.24 → 0.24, 10–20 s 0.08 → 0.07; Fig 6c as
+above. DA, NE and ME are unchanged. Both panels were recomputed on the laptop; `panel_6c` reads stage 4's trial set
+from `s5_rows.parquet` there (same 47,233 trials). The old tables are kept in `paper_panels_smoothed_licks/`.
+The whole-session lick trace of Fig 2a (a stage table) and the movement model's input (unsmoothed counts) are
+unaffected.

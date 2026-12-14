@@ -7,8 +7,10 @@
   ``me_lick_iti``) = stage 4's ``iti_me_lick``: the same lines as ``fig/wip_2026_12_14/rpe_psth.kernel_cue``
   (bottom ME + lick rate with the choice lick kept, 12 raised cosines, ridge fit on ``iti_span``), returning the
   whole-session observed trace and prediction so that any alignment can be cut from them.
-* :func:`lick_rate_smoothed` is ``fig_tail_deck.t0_post_outcome``'s lick rate (S-4 v2 licks: 40 ms refractory,
-  choice lick kept; 0.5 s running mean).
+* :func:`lick_rate` is the lick rate the panels average around events: S-4 v2 licks (40 ms refractory, choice lick
+  kept) counted per 50 ms bin, in licks/s, not smoothed. :func:`lick_rate_smoothed` (``fig_tail_deck.t0_post_outcome``'s,
+  0.5 s centred running mean) is kept for the older scripts; averaged around an event its centred window shows licks
+  up to 0.25 s before the first one.
 * :func:`rachel_rows` is ``fig/wip_2026_12_14/rpe_rachel_psth.traces``' trial selection: stage 4's trial frame
   ``d`` (``outcome_coding.load_inputs``), Rachel's six fixed ``RPE_earned`` bins, rows with choice and go-cue
   times, and (site, session, bin) cells with >= 5 trials.
@@ -64,6 +66,11 @@ def kernel_prediction(rec: dict, chans: Sequence[str]) -> Dict[str, Tuple[np.nda
     return {c: (Y[:, j], P[:, j]) for j, c in enumerate(chans)}
 
 
+def lick_rate(rec: dict) -> np.ndarray:
+    """Licks/s per 50 ms bin of the session grid (S-4 v2 licks: 40 ms refractory, choice lick kept), not smoothed."""
+    return mk.lick_rate(rec, keep_choice=True)[0]
+
+
 def lick_rate_smoothed(rec: dict) -> np.ndarray:
     return pd.Series(mk.lick_rate(rec, keep_choice=True)[0]).rolling(10, center=True, min_periods=1).mean().to_numpy()
 
@@ -82,14 +89,21 @@ def nanmean0(m: np.ndarray) -> np.ndarray:
 
 def rachel_rows(region=None):
     """Stage 4's trial frame with Rachel's bins; rows as in ``rpe_rachel_psth.traces`` (>= 5 trials per site x
-    session x bin). Returns ``(rows, counts)``; ``counts`` lists rows before and after each step."""
+    session x bin). Returns ``(rows, counts)``; ``counts`` lists rows before and after each step.
+
+    Where the capsule's data are not mounted (a laptop), the same frame is read from stage 6's stored
+    ``s5_rows.parquet``, which holds stage 4's trial set unfiltered (PL: 47,233 trials, 49,577 site-trials in both)."""
     from analysis import outcome_coding as oc
-    s = oc.Settings()
-    inp = oc.load_inputs(s, oc.DATA_DIR, oc.ME_ROOT, oc.TABLE_DIR)
-    d = inp["d"].copy()
+    if os.path.isdir(oc.DATA_DIR):
+        s = oc.Settings()
+        d = oc.load_inputs(s, oc.DATA_DIR, oc.ME_ROOT, oc.TABLE_DIR)["d"].copy()
+        source = "stage 4 trial set (outcome_coding.load_inputs), these regions"
+    else:
+        d = pd.read_parquet(os.path.join(S6, "s5_rows.parquet"))
+        source = "stage 4 trial set (read from stage 6's s5_rows, unfiltered), these regions"
     if region is not None:
         d = d[d["region"].isin([region] if isinstance(region, str) else region)]
-    counts = [_count("stage 4 trial set (outcome_coding.load_inputs), these regions", d)]
+    counts = [_count(source, d)]
     from fig.wip_2026_12_14 import rpe_rachel_psth as rr
     d["bin"] = rr.rpe_group(d["RPE_earned"], d["rewarded"])
     d = d.dropna(subset=["bin", "choice_time", "go_cue"]).copy()

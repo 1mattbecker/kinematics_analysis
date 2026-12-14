@@ -7,7 +7,8 @@ b  ``rpe_rachel/traces.csv`` (``kind == "raw"``, region PL) and ``precue.csv``: 
    and the level before the go cue per group. The tables hold one row per site (the mean of its sessions,
    ``rpe_rachel_psth.traces``); here site -> mouse, then mean and SEM over the 9 mice
    (``fig_rpe_mock._psth_row`` drew mean and SEM over the 10 sites).
-c  new, ``paper_panels/fig6c/traces.parquet`` (``panel_6c.py``): lick rate and motion energy per RPE group.
+c  new, ``paper_panels/fig6c/traces.parquet`` (``panel_6c.py``): lick rate (per 50 ms bin, not smoothed; the
+   choice lick alone is 20 licks/s at 0) and motion energy per RPE group.
 d  new, ``paper_panels/fig6d/traces.parquet`` (``panel_6d.py``): NE of the lowest and highest RPE group of each
    outcome as recorded, predicted from movement, and the remainder.
 e  ``outcome_coding``: RPE slope of the 0-2 s response per mouse with no control (``window_mouse``, covariate

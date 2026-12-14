@@ -4,7 +4,7 @@ a  Go-cue-aligned DA and NE, trials split in three by expected reward within the
    ``fig.wip_2026_12_14.fig_tail_deck.psth_by_q`` computes the session traces from ``precue_state/s5_rows`` and the
    session records (``m9/cache/records.pkl``); it is imported and called here, and its site -> mouse averaging
    (``fig_psth_by_q``) repeated.
-b  Outcome-aligned DA, NE, lick rate and motion energy to 20 s. New panel: ``paper_panels/fig4b/traces.parquet``
+b  Outcome-aligned DA, NE, lick rate (per 50 ms bin, not smoothed) and motion energy to 20 s. New panel: ``paper_panels/fig4b/traces.parquet``
    (written by ``panel_4b.py``). Drawn as an empty axes while that table is not downloaded.
 c  Level before the go cue against time since the previous outcome: ``precue_state/tail_raw_bins`` (stored mean
    and SEM over mice per bin).
@@ -171,8 +171,9 @@ B_SIGNALS = (("DA", "DA", "z", ps.DA), ("NE", "NE", "z", ps.NE),
              ("lick rate", "lick rate", "licks per s", "k"), ("ME", "motion energy", "SD above\nsession floor", ps.ME))
 
 
-#: y range of the DA and NE axes of panel b; the peak after the outcome (shown in Fig 1) is cut off
-B_YLIM = {"DA": (-0.7, 1.0), "NE": (-0.5, 0.6)}
+#: y range of the DA, NE and lick axes of panel b; the peak after the outcome (shown in Fig 1) is cut off. The lick
+#: rate is counted per 50 ms bin without smoothing, so the choice lick alone makes 20 licks/s in the bin at 0.
+B_YLIM = {"DA": (-0.7, 1.0), "NE": (-0.5, 0.6), "lick rate": (0, 12)}
 
 
 def panel_b(sf, path=None):
