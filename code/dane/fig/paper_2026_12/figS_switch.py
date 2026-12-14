@@ -16,6 +16,9 @@ e  Next choice: change in log-odds of switching on the next trial per SD of the 
    with expected reward, the last two rewards and position in the session in the model (filled), and with movement
    too (open) (``next_mouse.csv``).
 
+Stars: Wilcoxon over mice against zero (b: after a switch minus after a stay); n.s. p >= 0.05, * < 0.05,
+** < 0.01, *** < 0.001.
+
 Run from ``code/dane``:  python -m fig.paper_2026_12.figS_switch
 """
 from __future__ import annotations
@@ -26,6 +29,7 @@ from matplotlib.lines import Line2D
 from fig.paper_2026_12 import fig4 as f4
 from fig.paper_2026_12 import fig6 as f6
 from fig.paper_2026_12 import paper_style as ps
+from shared import stats as st
 from shared import trial_model as trm
 
 PANEL = "switch"
@@ -55,6 +59,7 @@ def _paired(ax, x0, x1, a, b, color):
         ax.plot([x0, x1], [va, vb], color=color, alpha=0.35, lw=0.7)
     for x, v in ((x0, a), (x1, b)):
         ax.plot([x - 0.18, x + 0.18], [np.nanmean(v)] * 2, color="k", lw=1.4, solid_capstyle="butt", zorder=3)
+    f6.star_row(ax, (x0 + x1) / 2, st.wilcoxon_animals(np.asarray(b, float) - np.asarray(a, float))[1])
 
 
 # ---- panels ----------------------------------------------------------------------------------------------------
@@ -100,6 +105,8 @@ def panel_b(sf):
     for ax in (left, right):
         ax.set_xticks([0, 1], ["after\nstay", "after\nswitch"])
         ax.set_xlim(-0.5, 1.5)
+    for ax in (left, right):
+        ax.set_title(" ", pad=11)                     # room for the stars
     sf.suptitle(f"rewarded trials, {len(w)} mice", fontsize=ps.PT, color="0.2")
 
 
@@ -114,13 +121,14 @@ def panel_c(sf):
         for j, (cov, shade) in enumerate((("switch by outcome", col), ("movement + switch by outcome", "0.55"))):
             v = m[(m.region == reg) & (m.covset == cov)].switch_x_reward
             ps.dots(ax, i * 1.2 + j * 0.5, v, shade, width=0.4, seed=i * 2 + j)
+            f6.star_row(ax, i * 1.2 + j * 0.5, st.wilcoxon_animals(v)[1])
     ps.zero_line(ax)
     ax.set_xticks([0, 0.5, 1.2, 1.7], ["DA", "DA +\nmovement", "NE", "NE +\nmovement"])
     for lab, c in zip(ax.get_xticklabels(), (ps.DA, ps.DA, ps.NE, ps.NE)):
         lab.set_color(c)
     ax.set_xlim(-0.4, 2.1)
     ax.set_ylabel("extra response on rewarded\nswitch trials at equal RPE (z)")
-    ax.set_title("switch × reward, 0–2 s", color="0.2")
+    ax.set_title("switch × reward, 0–2 s", color="0.2", pad=11)
 
 
 def panel_d(sf):
@@ -136,10 +144,11 @@ def panel_d(sf):
             ax.plot(range(len(MODELS)), row.to_numpy(), color=ps.DA, alpha=0.3, lw=0.7)
         for k, c in enumerate(w.columns):
             ax.plot([k - 0.2, k + 0.2], [w[c].mean()] * 2, color="k", lw=1.4, solid_capstyle="butt", zorder=3)
+            f6.star_row(ax, k, st.wilcoxon_animals(w[c])[1])
         ps.zero_line(ax)
         ax.set_xticks(range(len(MODELS)), [lab for _, lab in MODELS])
         ax.set_xlim(-0.4, len(MODELS) - 0.6)
-        ax.set_title(title, color=ps.DA)
+        ax.set_title(title, color=ps.DA, pad=11)
         ax.set_xlabel("switch terms in model")
     axes[0].set_ylabel("DA slope on RPE,\nrewarded trials, 0–2 s")
 
@@ -166,6 +175,7 @@ def panel_e(sf):
                 else:
                     ax.scatter(xx + jit, v, s=8, facecolors="none", edgecolors=col, alpha=0.8, lw=0.6, zorder=2)
                 ax.plot([xx - 0.14, xx + 0.14], [v.mean()] * 2, color="k", lw=1.4, solid_capstyle="butt", zorder=3)
+                f6.star_row(ax, xx, st.wilcoxon_animals(v)[1])
             ticks.append(x + 0.175)
             labels.append(f"{name} {lab}")
             x += 1.0
@@ -174,6 +184,7 @@ def panel_e(sf):
     ax.set_xticks(ticks, labels)
     for lab, c in zip(ax.get_xticklabels(), (ps.DA, ps.DA, ps.NE, ps.NE)):
         lab.set_color(c)
+    ax.set_title(" ", pad=11)                         # room for the stars
     ax.set_ylabel("log-odds of switching next\nper SD of response 0–2 s")
     ax.legend(handles=[Line2D([], [], marker="o", ls="", ms=3.5, color="0.3", label="expected reward, last 2 rewards"),
                        Line2D([], [], marker="o", ls="", ms=3.5, mfc="none", color="0.3", label="+ movement")],
