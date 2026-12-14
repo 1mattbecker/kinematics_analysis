@@ -44,7 +44,6 @@ import subprocess
 import tempfile
 from fractions import Fraction
 
-import av
 import matplotlib
 
 matplotlib.use("Agg")
@@ -84,13 +83,15 @@ def session_tables(ses_idx, data_roots):
     raise FileNotFoundError(f"no trial table for {ses_idx}")
 
 
-def check_alignment(url, check_frame, me_clean, n=1000):
+def check_alignment(url, check_frame, me_clean, n=1000, index=None):
     """Best frame offset between ME recomputed from the video and the table's me_clean.
 
     Decodes ``n + 1`` full-resolution frames from ``check_frame`` (place it where the mouse moves,
     e.g. just before a go cue; a still stretch is mostly noise and cannot tell offsets apart).
+    ``index``: the MP4's frame index when the caller already has it (read here otherwise).
     """
-    seek = read_mp4_frame_index(url).presentation_seconds(check_frame)
+    index = index if index is not None else read_mp4_frame_index(url)
+    seek = index.presentation_seconds(check_frame)
     raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{seek:.6f}", "-i", url, "-frames:v", str(n + 1),
                           "-pix_fmt", "gray", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
     frames = np.frombuffer(raw, np.uint8).reshape(n + 1, 540, 720).astype(np.float32)
@@ -138,6 +139,8 @@ def me_strip(traces, events_rel, marks_rel, duration, width_px, height_px):
 
 
 def main():
+    import av  # here, so check_alignment imports without PyAV (make_transient_reel.py)
+
     p = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     p.add_argument("--session", default="809491_2025-10-23")
     p.add_argument("--start", type=float, default=2342.8998720000964, help="session time, s from first go cue")

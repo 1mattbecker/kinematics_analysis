@@ -46,6 +46,11 @@ POST_S_SWEEP = (1.0, 2.0, 3.0)  # buffers after the previous trial's end
 CLIP_PRE_S, CLIP_POST_S = 3.0, 3.0
 CONTROL_STEP_S = 1.0
 CATEGORIES = ("both", "da_only", "ne_only", "control")
+REEL_PROM = 3.0                 # "large" for the reel (decided 2026-12-14: 3 z, 2 s buffer)
+REEL_POST_S = 2.0
+N_PER_MOUSE = 2
+SEED = 0
+ETA_LAGS = np.arange(-CLIP_PRE_S, CLIP_POST_S + 1e-9, 1 / FS)
 
 
 def trial_bounds(trials):
@@ -129,6 +134,65 @@ def apply_iti_rule(ev, post_s):
     return out
 
 
+def reel_events(ev, prom=REEL_PROM, post_s=REEL_POST_S):
+    """ITI events of the four categories at ``prom`` z, sessions with a usable bottom camera."""
+    ev = apply_iti_rule(ev[ev["has_me"] & ev["cat"].isin(CATEGORIES)], post_s)
+    big = ((ev["cat"] == "control")
+           | ((ev["cat"] == "both") & (ev["prom_da"] >= prom) & (ev["prom_ne"] >= prom))
+           | ((ev["cat"] == "da_only") & (ev["prom_da"] >= prom))
+           | ((ev["cat"] == "ne_only") & (ev["prom_ne"] >= prom)))
+    return ev[big].reset_index(drop=True)
+
+
+def pick_clips(ev, n=N_PER_MOUSE, seed=SEED):
+    """``n`` events per mouse and category at random (one generator, categories then mice in
+    sorted order); fewer where a mouse has fewer."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for cat in CATEGORIES:
+        for subj in sorted(ev["subject"].unique()):
+            g = ev[(ev["cat"] == cat) & (ev["subject"] == subj)]
+            out.append(g.iloc[np.sort(rng.choice(len(g), min(n, len(g)), replace=False))])
+    return pd.concat(out, ignore_index=True)
+
+
+def triggered(recs, roles, ev):
+    """DA, NE and ME (20 Hz grid) around each event at ``ETA_LAGS``; NaN outside the clip
+    bounds (so no trial period enters). Returns ``{signal: (n_events, n_lags)}``."""
+    by_ses = {r["ses_idx"]: r for r in recs}
+    out = {s: np.full((len(ev), len(ETA_LAGS)), np.nan) for s in ("da", "ne", "me")}
+    for ses, g in ev.groupby("session"):
+        rec = by_ses[ses]
+        z = tr._z(rec, roles)
+        z["me"] = rec["me"]
+        rows = g.index.to_numpy()
+        for s in out:
+            out[s][rows] = su.peri_event_grid(z[s], rec["t0"], FS, g["t"].to_numpy(), ETA_LAGS)
+        rel = ETA_LAGS[None, :]
+        outside = ((g["t"].to_numpy()[:, None] + rel < g["clip_start"].to_numpy()[:, None] - 1e-9)
+                   | (g["t"].to_numpy()[:, None] + rel > g["clip_end"].to_numpy()[:, None] + 1e-9))
+        for s in out:
+            out[s][rows] = np.where(outside, np.nan, out[s][rows])
+    return out
+
+
+def clip_traces(recs, roles, clips, pad_s=0.0):
+    """The 20 Hz DA, NE and ME of each clip window, for drawing: arrays per clip in a dict
+    ``{f"{k}_{signal}": values, f"{k}_t": session times}``, plus lick times ``{k}_licks``."""
+    by_ses = {r["ses_idx"]: r for r in recs}
+    out = {}
+    for k, c in clips.iterrows():
+        rec = by_ses[c["session"]]
+        z = tr._z(rec, roles)
+        t = rec["t0"] + np.arange(rec["n"]) / FS
+        m = (t >= c["clip_start"] - pad_s) & (t <= c["clip_end"] + pad_s)
+        out[f"{k}_t"] = t[m]
+        out[f"{k}_da"], out[f"{k}_ne"], out[f"{k}_me"] = z["da"][m], z["ne"][m], rec["me"][m]
+        lk = np.asarray(rec["licks"], float)
+        out[f"{k}_licks"] = lk[(lk >= c["clip_start"] - pad_s) & (lk <= c["clip_end"] + pad_s)]
+    return out
+
+
 def main(data_dir, out_dir, cache_dir=None, subjects=None):
     os.makedirs(out_dir, exist_ok=True)
     log = []
@@ -144,7 +208,16 @@ def main(data_dir, out_dir, cache_dir=None, subjects=None):
                                         iti_len=np.subtract(*trial_bounds(r["trials"])[::-1])))
                       for r in recs], ignore_index=True)
     itis.to_parquet(os.path.join(out_dir, "iti_lengths.parquet"))
-    return ev, itis, recs
+
+    # the reel: events at REEL_PROM, the picked clips, their traces, and the averages
+    reel = reel_events(ev)
+    reel.to_parquet(os.path.join(out_dir, "reel_events.parquet"))
+    clips = pick_clips(reel)
+    clips.to_csv(os.path.join(out_dir, "clips.csv"), index_label="clip")
+    np.savez_compressed(os.path.join(out_dir, "clip_traces.npz"), **clip_traces(recs, roles, clips))
+    eta = triggered(recs, roles, reel)
+    np.savez_compressed(os.path.join(out_dir, "reel_triggered.npz"), lags=ETA_LAGS, **eta)
+    return ev, itis, recs, reel, clips, eta
 
 
 if __name__ == "__main__":
