@@ -18,6 +18,10 @@ e  new, ``paper_panels/floor/summary_tail_quintiles.csv`` (``panel_floor.py``): 
    fifth of the level predicted from past rewards: the level just before the outcome and the lowest level
    0-2 s after it.
 
+For the slides only (not in the assembled figure): ``fig7_joint_traces`` and ``fig7_joint_slope``, DA through
+the trial against the level the earlier rewards predict at each moment (``paper_panels/joint``, written by
+``panel_joint.py``), and ``fig7_schematic``, a drawn example of the description (no data).
+
 The RPE groups, their colours and the shared helpers come from ``fig6.py``.
 
 Run from ``code/dane``:  python -m fig.paper_2026_12.fig7
@@ -158,12 +162,105 @@ def panel_e(sf):
     ax.legend(loc="center right", bbox_to_anchor=(1.0, 0.3))
 
 
+# ---- slide panels: DA through the trial against the past-reward level ---------------------------------------
+STYLE_HANDLES = [Line2D([], [], color="0.35", label="recorded"),
+                 Line2D([], [], color="0.35", ls="--", label="predicted from\npast rewards")]
+
+
+def panel_joint_traces(sf):
+    """Outcome-aligned DA per RPE group (solid) with the level the earlier rewards predict at each moment (dashed):
+    unrewarded and rewarded trials. ``paper_panels/joint/traces.parquet`` (``panel_joint.py``)."""
+    t = f6.panel_table("joint", "traces.parquet")
+    if t is None:
+        return f6.missing(sf)
+    axes = sf.subplots(1, 2, sharey=True)
+    for ax, (outcome, groups) in zip(axes, (("unrewarded", (0, 1, 2)), ("rewarded", (3, 4, 5)))):
+        for k in groups:
+            for kind, ls, band in (("recorded", "-", True), ("past rewards", "--", False)):
+                w = t[(t.bin == k) & (t.kind == kind)].pivot(index="mouse", columns="time_s", values="value")
+                ps.trace(ax, w, f6.GROUP_COLORS[k], ls=ls, band=band)
+        ps.event_line(ax)
+        ps.zero_line(ax)
+        ax.set_xlim(-2, 6)
+        ax.set_ylim(-1.0, 1.2)                                 # the first peak is cut off
+        ax.set_title(f"DA, {outcome}, {w.shape[0]} mice", color=ps.DA)
+        ax.set_xlabel("time from outcome (s)")
+        first = f6.group_legend(ax, groups=groups, loc="upper right", labelspacing=0.25)
+        if outcome == "unrewarded":
+            ax.add_artist(first)
+            ax.legend(handles=STYLE_HANDLES, loc="lower right", handlelength=2.2)
+    axes[0].set_ylabel("DA (z)")
+
+
+def panel_joint_slope(sf):
+    """How much of the past-reward level is present in DA at each moment: the slope of DA on that level over
+    trials, per mouse. ``paper_panels/joint/slopes.parquet``."""
+    t = f6.panel_table("joint", "slopes.parquet")
+    if t is None:
+        return f6.missing(sf)
+    ax = sf.subplots()
+    for name, _, col in f6.OUTCOMES:
+        w = t[t.outcome == name].pivot(index="mouse", columns="time_s", values="slope")
+        ps.trace(ax, w, col, name)
+    ps.event_line(ax)
+    ps.zero_line(ax)
+    ax.axhline(1, color="0.6", lw=0.6, ls="--", zorder=0)
+    ax.set_xlim(-2, 6)
+    ax.set_title(f"DA, {w.shape[0]} mice", color=ps.DA)
+    ax.set_xlabel("time from outcome (s)")
+    ax.set_ylabel("slope of DA on the level\npredicted from past rewards")
+    ax.legend(loc="upper left")
+
+
+def _schematic():
+    """A drawn example of the description, not data: times (s), the summed reward traces, DA, and the events.
+    Sizes are the measured ones: a trace of 0.43 z at 5 s decaying with 6.6 s, a floor of -0.88 z."""
+    t = np.arange(0, 62, 0.05)
+    rewards, omissions = [3.0, 11.0, 19.0, 46.0], [24.5, 36.0, 54.0]
+    amp, tau, rest, floor = 0.92, 6.6, -0.35, -0.88
+    level = rest + sum(np.where(t > r, amp * np.exp(-(t - r) / tau), 0.0) for r in rewards)
+    peak = lambda u, size, width: np.where(u > 0, size * (u / width) * np.exp(1 - u / width), 0.0)
+    da = level + sum(peak(t - r, 2.0, 0.35) for r in rewards)   # a brief response added to the level
+    for o in omissions:                                          # a fall to the floor, whatever the level
+        u = t - o
+        gate = np.where(u > 0, (1 - np.exp(-u / 0.25)) * np.exp(-np.maximum(u - 1.0, 0) / 1.2), 0.0)
+        da = da * (1 - gate) + floor * gate
+    return t, level, da, rewards, omissions, floor
+
+
+def panel_schematic(sf):
+    """The description drawn: rewards add decaying traces, a reward response rides on the summed traces, and after
+    an omission DA falls to one level and then returns to the summed traces."""
+    t, level, da, rewards, omissions, floor = _schematic()
+    ax = sf.subplots()
+    ax.plot(t, da, color=ps.DA, lw=1.2, label="DA")
+    ax.plot(t, level, color="k", lw=1.0, ls="--", label="sum of the traces of past rewards")
+    ax.axhline(floor, color="0.5", lw=0.6, ls=":")
+    ax.text(t[-1], floor - 0.06, "level reached after every omission", color="0.4", ha="right", va="top",
+            fontsize=ps.PT - 1)
+    y0 = floor - 0.75
+    ax.vlines(rewards, y0, y0 + 0.3, color=ps.REW, lw=1.6)
+    ax.vlines(omissions, y0, y0 + 0.3, color=ps.UNR, lw=1.6)
+    h = ax.get_legend_handles_labels()[0] + [Line2D([], [], color=ps.REW, lw=1.6, label="reward"),
+                                             Line2D([], [], color=ps.UNR, lw=1.6, label="no reward")]
+    ax.legend(handles=h, loc="lower left", bbox_to_anchor=(0, 1.0), ncol=4, columnspacing=1.4)
+    ax.set_xlim(0, t[-1])
+    ax.set_ylim(y0 - 0.1, 2.3)
+    ax.set_xlabel("time (s)")
+    ax.set_ylabel("DA (z)")
+
+
 PANELS = [("fig7a", panel_a, 2.4, 2.3), ("fig7b", panel_b, 2.4, 2.3), ("fig7c", panel_c, 2.4, 2.6),
           ("fig7d", panel_d, 2.4, ps.WIDTH), ("fig7e", panel_e, 2.1, 2.9)]
 
 
+#: drawn for the slides only, not part of the assembled figure
+SLIDE_PANELS = [("fig7_joint_traces", panel_joint_traces, 2.6, ps.WIDTH * 0.85),
+                ("fig7_joint_slope", panel_joint_slope, 2.4, 3.4), ("fig7_schematic", panel_schematic, 2.3, ps.WIDTH)]
+
+
 def main():
-    out = [ps.alone(fn, name, h, w) for name, fn, h, w in PANELS]
+    out = [ps.alone(fn, name, h, w) for name, fn, h, w in PANELS + SLIDE_PANELS]
     p = {name: (fn, w) for name, fn, _, w in PANELS}
     rows = [[p["fig7a"], p["fig7b"], p["fig7c"]], [p["fig7d"]], [p["fig7e"], (None, ps.WIDTH - p["fig7e"][1])]]
     out.append(f6.compose_rows(rows, [2.4, 2.4, 2.1], "fig7"))

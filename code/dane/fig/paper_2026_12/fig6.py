@@ -18,6 +18,9 @@ e  ``outcome_coding``: RPE slope of the 0-2 s response per mouse with no control
 f  ``outcome_coding/lag_summary``: RPE slope of NE at each time from the choice (mean and SEM over mice as
    stored), all trials and trials with reaction time above 0.3 s; times with all 9 mice only.
 
+For the slides only (not in the assembled figure): ``fig6_shared``, the variance of NE's response that goes with
+movement only, with RPE only and with both (``paper_panels/ne_partition``, written by ``panel_ne_partition.py``).
+
 The six RPE groups are read by their index only: 0-2 unrewarded, 3-5 rewarded, thirds of the RPE range within
 the outcome (``GROUP_OUTCOME``, ``GROUP_LABELS``). Nothing here depends on trial counts, so the figure can be
 rerun unchanged when the tables are regenerated. In the tables as first stored, group 3 also held the
@@ -311,8 +314,39 @@ PANELS = [("fig6a", panel_a, 2.1, 2.5), ("fig6b", panel_b, 2.1, 4.7), ("fig6c", 
           ("fig6d", panel_d, 1.7, ps.WIDTH), ("fig6e", panel_e, 2.4, ps.WIDTH), ("fig6f", panel_f, 1.7, ps.WIDTH)]
 
 
+# ---- slide panel: movement and RPE in NE's response, shared and own ----------------------------------------
+PARTS = [("only_movement", "movement\nonly", ps.ME), ("shared", "shared", "0.55"), ("only_rpe", "RPE\nonly", ps.NE)]
+
+
+def panel_shared(sf):
+    """Variance of NE's response 0-2 s after the outcome, trial to trial within an outcome, that goes with
+    movement only, with RPE only, and with both, per mouse (``paper_panels/ne_partition/mouse.csv``, written by
+    ``panel_ne_partition.py``). Right: the two small parts on their own scale."""
+    t = panel_table("ne_partition", "mouse.csv")
+    if t is None:
+        return missing(sf)
+    left, right = sf.subplots(1, 2, width_ratios=[3, 2])
+    for ax, parts in ((left, PARTS), (right, PARTS[1:])):
+        for j, (outcome, _, _) in enumerate(OUTCOMES):
+            g = t[t.outcome == outcome]
+            for i, (col, _, color) in enumerate(parts):
+                ps.dots(ax, j * (len(parts) + 0.6) + i, 100 * g[col], color, seed=10 * j + i)
+        ps.zero_line(ax)
+        n = len(parts)
+        ax.set_xticks([j * (n + 0.6) + i for j in range(2) for i in range(n)], [p[1] for p in parts] * 2)
+        top_labels(ax, [(n - 1) / 2, n + 0.6 + (n - 1) / 2], [o[0] for o in OUTCOMES], pad=3)
+        ax.axvline(n - 0.2, color="0.8", lw=0.6)
+    left.set_ylabel("NE response variance\nexplained (%)", color=ps.NE)
+    right.set_ylabel("the same, enlarged (%)", color=ps.NE)
+    left.set_title(f"NE, {t.mouse.nunique()} mice", color=ps.NE, loc="left", pad=16)
+
+
+#: drawn for the slides only, not part of the assembled figure
+SLIDE_PANELS = [("fig6_shared", panel_shared, 2.5, ps.WIDTH * 0.8)]
+
+
 def main():
-    out = [ps.alone(fn, name, h, w) for name, fn, h, w in PANELS]
+    out = [ps.alone(fn, name, h, w) for name, fn, h, w in PANELS + SLIDE_PANELS]
     p = {name: (fn, w) for name, fn, _, w in PANELS}
     rows = [[p["fig6a"], p["fig6b"]], [p["fig6c"]], [p["fig6d"]], [p["fig6e"]], [p["fig6f"]]]
     out.append(compose_rows(rows, [2.1, 1.7, 1.7, 2.4, 1.6], "fig6"))

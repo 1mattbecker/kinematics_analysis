@@ -14,6 +14,10 @@ d  One session: ``fig_tail_deck.t4``'s computation repeated (that function only 
 e  The fitted traces: ``precue_state/impulse_kernels`` (``model == "fir"``), one row per mouse, type and lag.
 f  Runs of the same outcome: ``precue_state/streak_obs_vs_pred_per_mouse`` (``obs`` and ``pred_fir``).
 
+For the slides only (not in the assembled figure): ``fig4_trials_seconds``, DA before the go cue by the seconds
+and by the trials since the last reward (``precue_state/svt_raw_cells_per_mouse``), and ``fig4_exponential``, the
+reward trace of panel e with each mouse's one- and two-exponential fit (``precue_state/impulse_taus``).
+
 DA is lateral NAc. No model is fitted here.
 
 Helpers that ``paper_style`` lacks, also used by ``fig5.py``: :func:`shades`, :func:`band`, :func:`binned`,
@@ -329,6 +333,91 @@ def panel_f(sf):
     recorded_predicted_legend(sf)
 
 
+# ---- slide panels: seconds against trials, and the exponential ---------------------------------------------
+ST_MIN_MICE = 12                                          # a point is drawn with this many mice or more
+N_LABELS = ["1", "2", "3", "4", "5", "6 or more"]
+
+
+def trials_seconds():
+    """DA before the go cue (session mean removed) per mouse, by the seconds and by the trials since the last
+    reward: ``precue_state/svt_raw_cells_per_mouse`` (cells of 10 or more trials per mouse; trials of 6 or more
+    are one group). Returns ``(cells, bin labels, bin geometric mids)``."""
+    c = ps.table(STAGE, "svt_raw_cells_per_mouse")
+    c = c[c.target == "DA"].copy()
+    bins = sorted(c.s_bin.unique(), key=lambda b: float(b.strip("[)").split(",")[0]))
+    edges = [[float(v) for v in b.strip("[)").split(",")] for b in bins]
+    return c, bins, [np.sqrt(lo * hi) for lo, hi in edges], [f"{lo:g}–{hi:g}" for lo, hi in edges]
+
+
+def panel_trials_seconds(sf):
+    """Left: DA before the go cue against the seconds since the last reward, one line per number of trials since
+    it. Right: the same cells against the number of trials, one line per time bin."""
+    c, bins, mids, labels = trials_seconds()
+    left, right = sf.subplots(1, 2, sharey=True)
+    for n, col in zip(range(1, 7), shades(ps.DA, 6, 0.75)[::-1]):
+        w = c[c.n_bin == n].pivot(index="subject", columns="s_bin", values="obs").reindex(columns=bins)
+        keep = (w.notna().sum() >= ST_MIN_MICE).to_numpy()
+        binned(left, w.loc[:, keep], col, x=np.asarray(mids)[keep], label=N_LABELS[n - 1])
+    log_time(left, (5, 10, 20, 50))
+    left.set_xlim(5, 62)
+    left.set_xlabel("time since last reward (s)")
+    left.set_ylabel("DA before go cue\nminus session mean (z)")
+    left.legend(loc="upper right", title="trials since\nlast reward", title_fontsize=ps.PT - 1, alignment="left")
+    for b, lab, col in zip(bins, labels, shades("k", len(bins), 0.8)[::-1]):
+        w = c[c.s_bin == b].pivot(index="subject", columns="n_bin", values="obs")
+        w = w.loc[:, w.notna().sum() >= ST_MIN_MICE]
+        binned(right, w, col)
+        m = np.nanmean(w.to_numpy(float), 0)
+        right.text(w.columns[-1] + 0.15, m[-1], f"{lab} s", color=col, va="center", fontsize=ps.PT - 1)
+    right.set_xticks(range(1, 7), ["1", "2", "3", "4", "5", "6+"])
+    right.set_xlim(0.7, 7.6)
+    right.set_xlabel("trials since last reward")
+    right.set_title("time since last reward", loc="right", color="0.4")
+    for ax in (left, right):
+        ps.zero_line(ax)
+    left.set_title(f"DA, {c.subject.nunique()} mice", color=ps.DA)
+
+
+EXP_T = np.linspace(5, 60, 221)
+
+
+def exponentials():
+    """Per mouse (lateral NAc): the one- and two-exponential curves fitted to its reward trace
+    (``precue_state/impulse_taus``: ``kernel_R_exp1_*``, ``kernel_R_exp2_*``) on ``EXP_T``, and the one-exponential
+    time constant. Returns ``(one, two, tau)`` with mice as rows."""
+    t = ps.table(STAGE, "impulse_taus")
+    t = t[t.region == "latNAcc"].set_index("subject")
+    e = lambda a, tau: pd.DataFrame(np.outer(t[a], np.ones_like(EXP_T)) * np.exp(-EXP_T[None, :] / t[tau].to_numpy()[:, None]),
+                                    index=t.index, columns=EXP_T)
+    one = e("kernel_R_exp1_a", "kernel_R_exp1_tau")
+    two = e("kernel_R_exp2_a1", "kernel_R_exp2_tau1") + e("kernel_R_exp2_a2", "kernel_R_exp2_tau2")
+    return one, two, t["kernel_R_exp1_tau"]
+
+
+def panel_exponential(sf):
+    """The trace a reward leaves in DA (free shape, mean and SEM over mice) with the mean of the mice's one- and
+    two-exponential fits; beside it each mouse's time constant with the median."""
+    one, two, tau = exponentials()
+    left, right = sf.subplots(1, 2, width_ratios=[3, 1])
+    binned(left, kernels("latNAcc", "R"), ps.REW, label="fitted trace, free shape", marker=None)
+    left.plot(EXP_T, one.mean(), color="k", ls="--", label="one exponential")
+    left.plot(EXP_T, two.mean(), color="k", ls=":", label="two exponentials")
+    ps.zero_line(left)
+    left.set_xlim(5, 60)
+    left.set_xticks([5, 10, 20, 30, 40, 50, 60])
+    left.set_xlabel("time since reward (s)")
+    left.set_ylabel("added to DA before\nthe go cue (z)")
+    left.set_title(f"DA, {len(tau)} mice", color=ps.DA)
+    left.legend(loc="upper right")
+    jit = np.random.default_rng(0).uniform(-0.12, 0.12, len(tau))
+    right.scatter(jit, tau, s=9, color=ps.DA, alpha=0.6, lw=0, zorder=2)
+    right.plot([-0.25, 0.25], [tau.median()] * 2, color="k", lw=1.4, zorder=3, solid_capstyle="butt")
+    right.set_xlim(-0.6, 0.6)
+    right.set_xticks([0], ["one\nexponential"])
+    right.set_ylim(0, None)
+    right.set_ylabel("time constant (s)")
+
+
 A_SHARE, B_SHARE = 0.46, 0.54
 PANELS = [("fig4a", panel_a, 2.4, ps.WIDTH * A_SHARE), ("fig4b", panel_b, 2.4, ps.WIDTH * B_SHARE),
           ("fig4c", panel_c, 1.65, ps.WIDTH), ("fig4d", panel_d, 1.6, ps.WIDTH),
@@ -337,8 +426,13 @@ ROWS = [(2.4, [(panel_a, A_SHARE), (panel_b, B_SHARE)]), (1.65, [(panel_c, 1)]),
         (1.7, [(panel_e, 1)]), (1.95, [(panel_f, 1)])]
 
 
+#: drawn for the slides only, not part of the assembled figure
+SLIDE_PANELS = [("fig4_trials_seconds", panel_trials_seconds, 2.6, ps.WIDTH),
+                ("fig4_exponential", panel_exponential, 2.4, ps.WIDTH * 0.8)]
+
+
 def main():
-    out = [ps.alone(fn, name, h, w) for name, fn, h, w in PANELS]
+    out = [ps.alone(fn, name, h, w) for name, fn, h, w in PANELS + SLIDE_PANELS]
     out.append(compose_rows(ROWS, "fig4"))
     for o in out:
         print(o)

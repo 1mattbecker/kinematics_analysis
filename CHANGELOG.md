@@ -2,6 +2,19 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-14 — branch `remote/dane-figure-plan`: paper figures and slides, second pass
+
+- `code/dane/fig/paper_2026_12/build_slides.py`: outline slides for the three sections, a main point and a
+  transition in the speaker notes, question boxes, a diagram slide type, description slides for the two models.
+- New panels for the slides: `fig3.panel_c_example` (the between-trial movement model on one session),
+  `fig4.panel_trials_seconds` and `fig4.panel_exponential` (stored stage 6 tables), `fig6.panel_shared`,
+  `fig7.panel_joint_traces` / `panel_joint_slope` / `panel_schematic`. `fig5.panel_b` now shows recorded minus
+  predicted.
+- New analyses, run locally on stored tables (not yet on Code Ocean): `panel_ne_partition.py` (NE response variance
+  that goes with movement only, RPE only, both) and `panel_joint.py` (DA through the trial against the level
+  predicted from past rewards at each moment). Numbers and changed readings: `docs/dane_results/figure_plan_draft.md`
+  section 12.
+
 ## 2026-12-14 — branch `remote/dane-wip-tail-rpe-figs`: work-in-progress figures for two working decks
 
 - `code/dane/fig/wip_2026_12_14/`: exploratory figure scripts for the RPE-section mock-up and the reward-tail deck

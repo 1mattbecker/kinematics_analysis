@@ -13,11 +13,15 @@ c  ``kernel_shapes`` (variant ``me_lick_iti``: the weights per mouse of the mode
    motion energy and lick rate), beside a schematic of the two fitting times.
 d  ``paper_panels/fig3d/traces`` (written by ``panel_3d.py``): go-cue-aligned NE and DA per mouse, recorded and
    predicted by c's model, all trials with a response pooled. Untested until the table is downloaded.
+   For the slides, ``panel_c_example`` draws that model for the example session (``fig3c_example``): motion
+   energy, lick rate, and NE and DA recorded and predicted, with the time used for fitting shaded. This one
+   session is fitted here with ``shared.movement_kernel`` from the session records (a ridge fit, under a second).
 e  ``fitset_mouse`` (per mouse, fit sets ``default`` and ``clean``: recorded minus predicted in the task period
    = go cue to 3 s after the outcome, and the outcome period = 0 to 2 s after the outcome; R² in the task
    period), tests from ``kernel_fit_sets``.
 
-NE 9 mice, DA (lateral NAc) 15 mice; the two medial-NAc mice are left out. No analysis here.
+NE 9 mice, DA (lateral NAc) 15 mice; the two medial-NAc mice are left out. No analysis here, except the
+one-session fit of ``panel_c_example``.
 
 Run from ``code/dane``:  python -m fig.paper_2026_12.fig3
 """
@@ -202,6 +206,69 @@ def panel_c(sf):
     axes[0].legend(loc="upper right")
 
 
+def movement_example(length_s=45.0):
+    """The movement model of panel c for the example session, fitted here as stage 3 fits it
+    (``shared.movement_kernel``: motion energy and lick rate, raised cosines, fitted between trials): the
+    session grid's time, motion energy, lick rate, NE and DA recorded and predicted, and the samples used for
+    fitting, cut to ``length_s`` seconds from the start of panel a's window. None without the session records."""
+    if not os.path.exists(RECORDS):
+        return None
+    from shared import config as cfg
+    from shared import movement_kernel as mk
+    with open(RECORDS, "rb") as fh:
+        rec = next(r for r in pickle.load(fh) if r["ses_idx"] == EXAMPLE_SESSION)
+    fl, masks = mk.session_masks(rec, span=mk.COS_SPAN)
+    lick = mk.lick_rate(rec, keep_choice=True)[0]
+    _, _, preds = mk.session_fits(rec, fl, masks, traces=[rec["me"], lick], form="cos", fit_set="iti_span")
+    t = rec["t0"] + np.arange(rec["n"]) / rec["fs"]
+    cues = fl["go_cue"].to_numpy(float)
+    start = cues[cues >= np.nanmedian(cues)][0] - 2.0
+    sel = (t >= start) & (t < start + length_s)
+    out = dict(time=t[sel] - start, me=np.asarray(rec["me"], float)[sel], lick=lick[sel],
+               fitted=masks["iti_span"][sel], session=rec["ses_idx"])
+    for ch in rec["z"]:
+        sig = dict(SIGNALS).get(cfg.region_of(ch))
+        if sig:
+            out[sig] = (np.asarray(rec["z"][ch], float)[sel], preds[ch][sel])
+    for name in ("go_cue", "outcome"):
+        v = fl[name].to_numpy(float) - start
+        out[name] = v[(v >= 0) & (v < length_s)]
+    return out
+
+
+def panel_c_example(sf):
+    """One session: motion energy and lick rate, and NE and DA recorded and predicted by the movement model;
+    the time used for fitting is shaded."""
+    e = movement_example()
+    if e is None:
+        return _missing(sf, "session records not downloaded")
+    rows = [("me", "motion\nenergy (SD)", ps.ME), ("lick", "licks\nper s", "k"), ("NE", "NE (z)", ps.NE),
+            ("DA", "DA (z)", ps.DA)]
+    axes = sf.subplots(4, 1, sharex=True, height_ratios=[0.9, 0.6, 1.3, 1.3])
+    for ax, (key, ylabel, col) in zip(axes, rows):
+        edges = np.flatnonzero(np.diff(np.r_[0, e["fitted"].astype(int), 0]))
+        for a, b in zip(edges[::2], edges[1::2]):
+            ax.axvspan(e["time"][a], e["time"][b - 1], color="0.9", lw=0, zorder=0)
+        for c in e["go_cue"]:
+            ax.axvline(c, color="0.6", lw=0.6, ls=":", zorder=1)
+        if key in ("NE", "DA"):
+            ax.plot(e["time"], e[key][0], color=col, lw=0.8, label="recorded")
+            ax.plot(e["time"], e[key][1], color=PREDICTED, lw=1.0, label="predicted from movement")
+        else:
+            ax.plot(e["time"], e[key], color=col, lw=0.8)
+        ax.set_ylabel(ylabel)
+        if ax is not axes[-1]:
+            ax.spines["bottom"].set_visible(False)
+            ax.tick_params(bottom=False)
+    axes[2].legend(loc="lower right", bbox_to_anchor=(1, 0.93), ncol=2)
+    axes[0].text(e["go_cue"][0], 1.0, " go cue", color="0.45", fontsize=ps.PT - 1, va="bottom",
+                 transform=axes[0].get_xaxis_transform()).set_in_layout(False)
+    axes[0].set_title("grey: time used for fitting", loc="right", color="0.4")
+    axes[-1].set_xlabel("time (s)")
+    axes[-1].set_xlim(0, e["time"][-1])
+    sf.align_ylabels(axes)
+
+
 def panel_d(sf):
     """Go-cue-aligned NE and DA, recorded and predicted from movement (mouse mean and SEM)."""
     if not os.path.exists(FIG3D):
@@ -289,10 +356,12 @@ def numbers():
 PANELS = [("fig3a", panel_a, 2.3, ps.WIDTH), ("fig3b", panel_b, 1.8, ps.WIDTH), ("fig3c", panel_c, 1.7, ps.WIDTH),
           ("fig3d", panel_d, 1.6, ps.WIDTH), ("fig3e", panel_e, 1.95, ps.WIDTH)]
 ROWS = [[p[0]] for p in PANELS]
+#: drawn for the slides only, not part of the assembled figure
+SLIDE_PANELS = [("fig3c_example", panel_c_example, 3.0, ps.WIDTH)]
 
 
 def main():
-    out = [ps.alone(fn, name, h, w) for name, fn, h, w in PANELS]
+    out = [ps.alone(fn, name, h, w) for name, fn, h, w in PANELS + SLIDE_PANELS]
     out.append(compose_rows(PANELS, ROWS, "fig3"))
     for o in out:
         print(o)
