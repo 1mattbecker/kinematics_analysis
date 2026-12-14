@@ -573,7 +573,7 @@ def s19():
             xx = np.array([x.min(), x.max()])
             ax.plot(xx, np.polyval(b, xx), color=c, lw=2.2, label=f"{lab}: slope {b[0]:+.2f}")
         if i == 1:
-            ax.set_xlabel("RPE (from the behavioural model)")
+            ax.set_xlabel("RPE (from the behavioral model)")
         ax.set_title("slope: z per unit RPE", loc="left", fontsize=11)
         ax.set_ylabel(f"{s}, mean 0–2 s after outcome (z)")
         ax.legend(frameon=False, fontsize=11, loc="upper left")
