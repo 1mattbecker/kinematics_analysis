@@ -60,15 +60,13 @@ plt.rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Arial", "
 
 # ---- relabelling: (regex, replacement), applied in order to every text --------------------------------------
 GLOBAL = [
-    (r"\bSEM\b", "standard error"),
     (r"ME \(SD above floor\)", "ME (SD above session floor)"),
     (r"SD above floor", "SD above session floor"),
     (r"ME floor-SD", "ME: SD above session floor"),
     (r"DA \(lateral NAc, dLight\)", "DA"), (r"NE \(PL, LC-axon GCaMP\)", "NE"), (r"ME \(bottom camera\)", "ME"),
     (r"DA \(latNAcc\)", "DA"), (r"NE \(PL\)", "NE"), (r"ME \(bottom\)", "ME"),
     (r"latNAcc\(L\)-DA", "DA"), (r"PL\(L\)-LCAxonCa", "NE"),
-    (r"\bITI\b", "between trials"),
-    (r"Q_sum", "summed value"), (r"Q_chosen", "chosen value"),
+    (r"Q_sum", "summed Q"), (r"Q_chosen", "Q chosen"),
 ]
 
 # ---- colours: exact old colours -> house colours, per kind -----------------------------------------------------
@@ -272,8 +270,8 @@ def s06():
 def s07():
     fig = so.plot_task_traces(T("signals_overview"))
     relabel(fig, GLOBAL + [
-        (r"DA, NE and ME by outcome \(kept trials, each cut at the next go cue; mean ± standard error over mice\)",
-         "DA, NE and movement (ME) by outcome · mean ± standard error over mice · each trial ends at the next go cue"),
+        (r"DA, NE and ME by outcome \(kept trials, each cut at the next go cue; mean ± SEM over mice\)",
+         "DA, NE and movement (ME) by outcome · mean ± SEM over mice · each trial ends at the next go cue"),
         (r"aligned to the choice \(outcome\)", "aligned to the choice (= outcome)"),
         (r"\(n=(\d+) mice\)", r"(\1 mice)"),
     ])
@@ -304,7 +302,7 @@ def _contexts(rows):
         keep = ax[0:6]
         for k, a in enumerate(keep):
             sig = ["DA", "NE", "ME"][k % 3]
-            a.set_title(f"{sig}, {'task trials' if k < 3 else 'between trials'} ({mice[sig]} mice)", loc="left",
+            a.set_title(f"{sig}, {'task trials' if k < 3 else 'ITI'} ({mice[sig]} mice)", loc="left",
                         color={"DA": DA, "NE": NE, "ME": ME}[sig], fontsize=11)
             lg = a.get_legend()
             if lg is not None:
@@ -313,7 +311,7 @@ def _contexts(rows):
                 h, l = a.get_legend_handles_labels()
                 for pat, rep in CTX_LEG:
                     l = [re.sub(pat, rep, x) for x in l]
-                a.legend(h, l, fontsize=MIN_PT, frameon=True, facecolor="white", edgecolor="none", framealpha=1, loc="upper right")
+                a.legend(h, l, fontsize=MIN_PT, frameon=False, loc="upper right")
             if sig == "ME":
                 a.set_ylabel("ME (SD above\nsession floor)")
         for k in range(3):  # head room for the legends, same range in both rows (as in the module figure)
@@ -340,7 +338,7 @@ def _contexts(rows):
 def s08():
     fig = _contexts("traces")
     finish(fig, (11, 11 / 2.088))
-    return fig, ("deck crop (traces) as its own figure; 'inter-trial' -> 'between trials'; 'ME onset' -> 'movement'; "
+    return fig, ("deck crop (traces) as its own figure; 'inter-trial' -> 'ITI'; 'ME onset' -> 'movement'; "
                  "number of mice in the panel titles, one legend per row; y range extended upwards for the legend "
                  "(still shared between rows); ME unit; house colours")
 
@@ -554,8 +552,8 @@ METHODS = {
     "covariates: none": "no movement control",
     "covariates: ME post + pre": "regress out movement before and after",
     "covariates: ME post + pre + licks": "regress out movement and licks",
-    "kernel: between trials, ME + licks (default)": "subtract a movement model fitted between trials",
-    "kernel: lick-free between trials, ME only (bound)": "same, fitted only on lick-free time, movement only",
+    "kernel: ITI, ME + licks (default)": "subtract a movement model fitted in the ITI",
+    "kernel: lick-free ITI, ME only (bound)": "same, fitted only on lick-free time, movement only",
     "kernel: non-outcome samples, ME + licks (bound)": "same, fitted on all time outside outcomes",
     "matching: unmatched slope": "all trials (before matching)",
     "matching: matched slope": "trials matched for movement",
@@ -600,7 +598,7 @@ def s22():
     keep = [ax[0], ax[1], ax[4], ax[5]]
     keep_axes(fig, keep)
     set_suptitle(fig, "RPE slope at each time point · trials with RT > 0.3 s · controlled for position in session\n"
-                      "mean ± standard error over mice · ticks at the top: p < .05 at that time (uncorrected)", size=10)
+                      "mean ± SEM over mice · ticks at the top: p < .05 at that time (uncorrected)", size=10)
     relabel(fig, GLOBAL + [
         (r"^(rewarded|unrewarded): cue-aligned, nuisance trial_frac$", r"\1, aligned to the go cue"),
         (r"^(rewarded|unrewarded): choice-aligned, nuisance trial_frac$", r"\1, aligned to the outcome"),
@@ -665,7 +663,7 @@ def s25():
     fig = tc.plot_triple(T("trial_coupling"))
     ax = fig.axes
     keep_axes(fig, [ax[0]])
-    ax[0].set_title("DA–NE correlation within outcome, 0–2 s\ndots: mice · black: mean ± standard error (10 mice)")
+    ax[0].set_title("DA–NE correlation within outcome, 0–2 s\ndots: mice · black: mean ± SEM (10 mice)")
     relabel(fig, GLOBAL + [
         (r"^post\nlevels$", "post-outcome\nlevels"),
         (r"^post, own\npre partialled$", "post-outcome,\neach adjusted\nfor its pre-cue"),
