@@ -710,3 +710,32 @@ log-odds per SD; median 183 (DA) and 97 (NE) switches after a reward per mouse, 
   nothing.
 - Not done: a held-out (cross-validated) version; reward history beyond two trials (the past-reward model's
   prediction could replace R1, R2); the response's timing relative to the next go cue.
+
+## 16. Comparison with Su et al. (Nature 2026) (2026-12-14, laptop run, `panel_su_compare.py`, `figS_su_compare.py`)
+
+The paper's tests on our data, then with the terms the paper left out. Per site x session, mouse means, Wilcoxon over
+mice. 15 DA mice (251 sessions), 9 NE mice (105 sessions); ignored go cues: 11,854 DA, 4,228 NE rows.
+
+1. Switch at the go cue, mean 0-0.75 s (the paper's axon window), switch minus stay (z):
+
+| model | DA | NE |
+|---|---|---|
+| switch alone (paper) | 0.05 (8/15, p 0.39) | 0.13 (9/9, p 0.004) |
+| + log RT | 0.24 (13/15, p 0.001) | 0.13 (9/9, p 0.004) |
+| + expected reward, position | 0.54 (15/15, p < 0.001) | 0.13 (9/9, p 0.004) |
+| + outcome, RPE | -0.04 (6/15, p 0.33) | 0.05 (8/9, p 0.02) |
+
+   Minus the level 1 s before the cue, NE switch alone is 0.09 (7/9, p 0.07). Switch trials are slower: RT switch
+   minus stay 93 ms (DA sessions, 15/15) and 117 ms (NE sessions, 9/9). The paper's NE switch effect reproduces and is
+   not a reaction-time effect; part of it is the higher level before the cue, and a little survives outcome and RPE.
+   DA has no switch effect beyond value, outcome and RPE.
+2. Level 2 s before the go cue, ignored minus responded: NE +0.11 (6/9, p 0.25, n.s.; the paper's axons: higher
+   before ignored), DA -0.12 (1/15 positive, p < 0.001). Pre-cue switch term with the previous trial ignored and log
+   RT added: NE 0.070 (9/9, p 0.004), DA 0.029 (14/15, p 0.004), unchanged from 0.071 and 0.025.
+3. Change in choice likelihood (the paper's Fig. 6h measure; P(c(t)) from a per-session logistic fit on Q_right -
+   Q_left in place of the paper's Q-learning softmax). Slope of DeltaL on the outcome response, per mouse: NE all
+   trials 0.41 (9/9), rewarded 0.29 (9/9), unrewarded 0.08 (8/9, p 0.012); DA all 0.27 (13/15), rewarded -0.23
+   (1/15), unrewarded -0.25 (3/15, p 0.026). DeltaL is computed from the choice and reward history only (the next
+   choice does not enter), so it tracks RPE (paper Fig. 6c, rho 0.84); these slopes repeat the RPE slopes (DA
+   negative within rewarded trials as recorded), and differ from section 15's next-switch test, which uses the actual
+   next choice beyond expected reward and the last two rewards.

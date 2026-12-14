@@ -8,7 +8,7 @@ a  DA and NE aligned to the outcome, after a stay (solid) and after a switch (da
    site x session cells with both choice types in the outcome, cut at the next go cue).
 b  Rewarded trials, per mouse: expected reward of the chosen side and the DA response 0-2 s, after a stay and after
    a switch (``raw.csv``).
-c  DA's RPE slope within rewarded trials, response 0-2 s as recorded and minus the level before the go cue, in three
+c  DA's and NE's RPE slope within rewarded trials, response 0-2 s as recorded and minus the level before the go cue, in three
    models: no switch term, switch terms, switch terms and movement. One line per mouse.
 d  Switch x reward term of the trial model (response 0-2 s, as recorded): the extra response on rewarded switch
    trials at equal RPE, with switch terms (colour) and with the movement covariates too (grey).
@@ -135,22 +135,29 @@ def panel_d(sf):
     m = _mouse_terms()
     if m is None:
         return f6.missing(sf)
-    m = m[m.region == "latNAcc"]
-    axes = sf.subplots(1, 2, sharey=True)
-    for ax, (conv, title) in zip(axes, (("post", "as recorded"), ("change", "minus level\nbefore go cue"))):
-        w = m[m.convention == conv].pivot(index="subject", columns="covset", values="rpe_rew")
-        w = w[[c for c, _ in MODELS]]
-        for _, row in w.iterrows():
-            ax.plot(range(len(MODELS)), row.to_numpy(), color=ps.DA, alpha=0.3, lw=0.7)
-        for k, c in enumerate(w.columns):
-            ax.plot([k - 0.2, k + 0.2], [w[c].mean()] * 2, color="k", lw=1.4, solid_capstyle="butt", zorder=3)
-            f6.star_row(ax, k, st.wilcoxon_animals(w[c])[1])
-        ps.zero_line(ax)
-        ax.set_xticks(range(len(MODELS)), [lab for _, lab in MODELS])
-        ax.set_xlim(-0.4, len(MODELS) - 0.6)
-        ax.set_title(title, color=ps.DA, pad=11)
-        ax.set_xlabel("switch terms in model")
-    axes[0].set_ylabel("DA slope on RPE,\nrewarded trials, 0–2 s")
+    axes = sf.subplots(1, 4, gridspec_kw=dict(wspace=0.15))
+    short = ["none", "switch", "switch +\nmovement"]
+    for i, reg in enumerate(("latNAcc", "PL")):
+        name, col = SIGNAL[reg]
+        pair = axes[2 * i: 2 * i + 2]
+        pair[1].sharey(pair[0])
+        for ax, (conv, title) in zip(pair, (("post", "as recorded"), ("change", "minus level\nbefore go cue"))):
+            w = m[(m.region == reg) & (m.convention == conv)].pivot(index="subject", columns="covset",
+                                                                      values="rpe_rew")
+            w = w[[c for c, _ in MODELS]]
+            for _, row in w.iterrows():
+                ax.plot(range(len(MODELS)), row.to_numpy(), color=col, alpha=0.3, lw=0.7)
+            for k, c in enumerate(w.columns):
+                ax.plot([k - 0.2, k + 0.2], [w[c].mean()] * 2, color="k", lw=1.4, solid_capstyle="butt", zorder=3)
+                f6.star_row(ax, k, st.wilcoxon_animals(w[c])[1])
+            ps.zero_line(ax)
+            ax.set_xticks(range(len(MODELS)), short, rotation=40, ha="right", rotation_mode="anchor",
+                          fontsize=ps.PT - 2)
+            ax.set_xlim(-0.4, len(MODELS) - 0.6)
+            ax.set_title(f"{name}, {title}", color=col, pad=11, fontsize=ps.PT - 1)
+        pair[1].tick_params(labelleft=False)
+        pair[0].set_ylabel(f"{name} slope on RPE,\nrewarded trials, 0–2 s")
+    sf.supxlabel("switch terms in model", fontsize=ps.PT)
 
 
 def panel_e(sf):
@@ -192,9 +199,9 @@ def panel_e(sf):
 
 
 PANELS = [("figS_switch_a", panel_a, 2.0, ps.WIDTH), ("figS_switch_b", panel_b, 2.0, ps.WIDTH * 0.35),
-          ("figS_switch_c", panel_c, 2.3, ps.WIDTH * 0.34), ("figS_switch_d", panel_d, 2.3, ps.WIDTH * 0.64),
+          ("figS_switch_c", panel_c, 2.3, ps.WIDTH * 0.34), ("figS_switch_d", panel_d, 2.3, ps.WIDTH * 0.7),
           ("figS_switch_e", panel_e, 2.3, ps.WIDTH * 0.66)]
-ROWS = [(2.0, [(panel_a, 1)]), (2.3, [(panel_b, 0.36), (panel_d, 0.64)]),
+ROWS = [(2.0, [(panel_a, 1)]), (2.3, [(panel_b, 0.3), (panel_d, 0.7)]),
         (2.3, [(panel_c, 0.34), (panel_e, 0.66)])]
 
 

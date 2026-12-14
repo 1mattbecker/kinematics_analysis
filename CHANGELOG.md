@@ -20,7 +20,10 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 - `panel_switch.py`: switch against stay in stage 4's trial model and Fig 5d's regression, and the next switch
   from the outcome response (per-mouse logistic). Plan section 15; one changed reading (DA's rewarded RPE slope
   minus the level before the cue is positive with a switch term). `panel_switch traces` adds outcome-aligned
-  traces after a stay and a switch (`traces.parquet`, `raw.csv`); `figS_switch.py` draws the supplementary figure.
+  traces after a stay and a switch (`traces.parquet`, `raw.csv`); `figS_switch.py` draws the supplementary figure (panel c now DA and NE).
+- `panel_su_compare.py` / `figS_su_compare.py`: Su et al. (Nature 2026) tests on our data: switch at the go cue
+  (with RT, value, outcome/RPE added), level before ignored go cues, pre-cue switch with previous ignored and RT,
+  change in choice likelihood against the outcome response. Plan section 16.
 - Lick rate in the event-aligned panels (`panel_4b`, `panel_6c`) is now licks per 50 ms bin without smoothing
   (`common.lick_rate`); the 0.5 s centred running mean showed licks before the choice. `common.rachel_rows` reads
   stage 4's trial set from `s5_rows.parquet` where the capsule data are not mounted. Plan section 14.
