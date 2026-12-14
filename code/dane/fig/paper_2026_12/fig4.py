@@ -36,6 +36,7 @@ import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from scipy.stats import wilcoxon
 
 from fig.paper_2026_12 import paper_style as ps
 from fig.wip_2026_12_14 import fig_tail_deck as td
@@ -422,6 +423,48 @@ A_SHARE, B_SHARE = 0.46, 0.54
 PANELS = [("fig4a", panel_a, 2.4, ps.WIDTH * A_SHARE), ("fig4b", panel_b, 2.4, ps.WIDTH * B_SHARE),
           ("fig4c", panel_c, 1.65, ps.WIDTH), ("fig4d", panel_d, 1.6, ps.WIDTH),
           ("fig4e", panel_e, 1.7, ps.WIDTH), ("fig4f", panel_f, 1.95, ps.WIDTH)]
+def _share(y, factors):
+    """Share of the variance of ``y`` that the group means of ``factors`` (label arrays, additive) account for."""
+    X = np.column_stack([np.ones(len(y))] + [pd.get_dummies(f, drop_first=True).to_numpy(float) for f in factors])
+    b = np.linalg.lstsq(X, y, rcond=None)[0]
+    return 1 - ((y - X @ b) ** 2).sum() / ((y - y.mean()) ** 2).sum()
+
+
+def _shuffled_within(labels, within, rng):
+    """``labels`` shuffled among the cells that share a value of ``within``."""
+    out = labels.copy()
+    for v in np.unique(within):
+        i = np.flatnonzero(within == v)
+        out[i] = labels[rng.permutation(i)]
+    return out
+
+
+def trials_seconds_shares(n_shuffle=500, seed=0):
+    """How much of the variation between a mouse's cells of :func:`trials_seconds` (each cell counted once) the
+    time bin and the number of trials account for. One row per mouse: ``time_alone`` and ``trials_alone`` (cell
+    means described by that label only), ``both`` (the two added), ``time_adds`` = both − trials alone,
+    ``trials_adds`` = both − time alone, and the mean of each "adds" with that label shuffled among the cells
+    that share the other label (``*_adds_shuffled``, what the extra free values give by chance);
+    ``seconds_model`` / ``trials_model`` = 1 − squared error / variance of the left-out-session predictions
+    stored with the cells (``pred_sec_fir``, ``pred_trial_fir``), below 0 when worse than a flat line."""
+    c = trials_seconds()[0]
+    rng = np.random.default_rng(seed)
+    rows = []
+    for subject, d in c.groupby("subject"):
+        y, t, n = d.obs.to_numpy(float), d.s_bin.to_numpy(), d.n_bin.to_numpy()
+        both, sst = _share(y, [t, n]), ((y - y.mean()) ** 2).sum()
+        row = dict(subject=subject, cells=len(d), time_alone=_share(y, [t]), trials_alone=_share(y, [n]), both=both)
+        row["time_adds"], row["trials_adds"] = both - row["trials_alone"], both - row["time_alone"]
+        row["time_adds_shuffled"] = np.mean([_share(y, [_shuffled_within(t, n, rng), n]) for _ in range(n_shuffle)]
+                                            ) - row["trials_alone"]
+        row["trials_adds_shuffled"] = np.mean([_share(y, [t, _shuffled_within(n, t, rng)])
+                                               for _ in range(n_shuffle)]) - row["time_alone"]
+        for name, col in (("seconds_model", "pred_sec_fir"), ("trials_model", "pred_trial_fir")):
+            row[name] = 1 - ((y - d[col].to_numpy(float)) ** 2).sum() / sst
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 ROWS = [(2.4, [(panel_a, A_SHARE), (panel_b, B_SHARE)]), (1.65, [(panel_c, 1)]), (1.6, [(panel_d, 1)]),
         (1.7, [(panel_e, 1)]), (1.95, [(panel_f, 1)])]
 
@@ -436,6 +479,13 @@ def main():
     out.append(compose_rows(ROWS, "fig4"))
     for o in out:
         print(o)
+    sh = trials_seconds_shares()
+    print("fig4_trials_seconds, share of the variation between cells, per mouse:")
+    print(sh.drop(columns="subject").agg(["mean", "median", "min", "max"]).round(3).T.to_string())
+    for a, b in (("time_alone", "trials_alone"), ("time_adds", "trials_adds"), ("seconds_model", "trials_model"),
+                 ("trials_adds", "trials_adds_shuffled"), ("time_adds", "time_adds_shuffled")):
+        v = sh[a] - sh[b]
+        print(f"  {a} > {b}: {(v > 0).sum()} of {len(v)} mice, p {wilcoxon(v).pvalue:.2g}")
 
 
 if __name__ == "__main__":

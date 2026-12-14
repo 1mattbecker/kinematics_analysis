@@ -548,6 +548,12 @@ Panels drawn for the slides only (not in the assembled figures; names in `figure
 - **`fig4_trials_seconds`** (`fig4.panel_trials_seconds`, from `precue_state/svt_raw_cells_per_mouse`). DA before
   the go cue by seconds and by trials since the last reward. At fixed seconds the slope per trial is −0.002 (10/15
   negative, p 0.49); at fixed trials DA falls with time in 15/15 mice (S6 §3).
+  Over the plotted cells (`fig4.trials_seconds_shares`, per mouse, 19–26 cells each counted once): time bin alone
+  accounts for 0.87 of the variation between cells, trial number alone 0.41, both 0.94 (time > trials 15/15). The
+  stored left-out-session predictions against the cells: decay in seconds 0.85, decay in trials −0.18 (below 0 in
+  10/15 mice; seconds better 15/15). Added to the other label: time 0.52 (0.30 with time labels shuffled), trial
+  number 0.07 (0.04 shuffled, 11/15, p 0.035). The slide quotes these in place of the single-trial held-out R²
+  (0.19 against 0.14), which is small because most trials sit where the two clocks agree.
 - **`fig4_exponential`** (`fig4.panel_exponential`, from `precue_state/impulse_taus`). The reward trace with each
   mouse's one- and two-exponential fit; one exponential: τ 6.6 s (median, IQR 5.4–9.2). Held-out R² (mean over
   mice): free shape 0.191, one exponential 0.183, two 0.192.

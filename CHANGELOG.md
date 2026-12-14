@@ -14,6 +14,9 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
   that goes with movement only, RPE only, both) and `panel_joint.py` (DA through the trial against the level
   predicted from past rewards at each moment). Numbers and changed readings: `docs/dane_results/figure_plan_draft.md`
   section 12.
+- `fig4.trials_seconds_shares`: per mouse, how much of the variation between the cells of the seconds-against-trials
+  panel the time bin, the trial number and the two stored models account for; printed when `fig4` is built and
+  quoted on the slide in place of the single-trial held-out R².
 
 ## 2026-12-14 — branch `remote/dane-wip-tail-rpe-figs`: work-in-progress figures for two working decks
 

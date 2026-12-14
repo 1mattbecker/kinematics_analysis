@@ -222,10 +222,11 @@ SLIDES = [
     dict(title="At equal time since the last reward, the number of trials since it does not matter",
          fig="fig4_trials_seconds.png",
          lines=["Left: the lines for 1 to 6 trials since the last reward fall on one curve of time",
-                "Right: within a time bin DA is flat across trials (−0.002 z per trial, not significant); "
-                "across time bins it falls in 15 of 15 mice",
-                "Summing past rewards with a decay in seconds predicts left-out sessions better than a decay in "
-                "trials: 0.18 against 0.14 of the variance (15 of 15 mice)"],
+                "Right: within a time bin DA is flat across trials (−0.002 z per trial, not significant)",
+                "Time alone accounts for 87 % of the variation between these points, trial number alone for 41 % "
+                "(15 of 15 mice)",
+                "A decay in seconds, fitted on other sessions, reproduces 85 % of it. A decay in trials does "
+                "worse than a flat line in 10 of 15 mice"],
          ask="Can the summed traces of past rewards predict DA before every go cue?",
          main="Time matters and trial number does not. Whatever a reward leaves in DA runs on a clock in "
               "seconds.",
@@ -234,10 +235,18 @@ SLIDES = [
                     "test on sessions it has not seen.",
          notes="DA before the go cue minus the session mean, 15 mice, 296 sessions. Cells with 10 or more trials "
                "per mouse; points with 12 or more mice. Slope per trial at fixed time: −0.002, 10 of 15 mice "
-               "negative, p 0.49. Slope per e-fold of time at fixed trials: −0.28 z, 15 of 15. With both clocks "
-               "in one model, trials add nothing to a free-shaped decay in seconds (−0.001, p 0.93) and 0.014 to "
-               "a single exponential (15 of 15), which may be the slow part a single exponential misses. "
-               "Slides only, not in the assembled figure."),
+               "negative, p 0.49. Slope per e-fold of time at fixed trials: −0.28 z, 15 of 15. "
+               "Shares are per mouse over its 19 to 26 points, each point counted once (fig4.trials_seconds_shares): "
+               "time bin alone 0.87, trial number alone 0.41, both 0.94. Left-out-session predictions against the "
+               "points: decay in seconds 0.85 (0.69 to 0.97), decay in trials −0.18 (below 0 in 10 mice), seconds "
+               "better in 15 of 15. Added to the other: time 0.52 (0.30 with time labels shuffled), trial number "
+               "0.07 (0.04 shuffled; 11 of 15, p 0.035), so a small part may belong to trial number. "
+               "Over single trials the same models explain 0.19 and 0.14 of the variance of left-out sessions "
+               "(15 of 15). That gap is small because most single-trial variance is noise and most trials sit "
+               "where the two clocks agree (one trial back, a few seconds back); the points weight the places "
+               "where they disagree. In one model, trials add nothing to a free-shaped decay in seconds "
+               "(−0.001, p 0.93) and 0.014 to a single exponential (15 of 15), which may be the slow part a "
+               "single exponential misses. Slides only, not in the assembled figure."),
     dict(title="A model: every past outcome leaves a decaying trace, and the traces add",
          fig="fig4d.png", old="t4_example.png",
          lines=["Linear regression, one fit per mouse over all its sessions. One value per trial: mean DA in the "
