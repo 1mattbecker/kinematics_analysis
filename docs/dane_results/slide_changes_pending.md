@@ -13,3 +13,13 @@ already in the figures and the plan; the deck build will pick up the figures, an
   positive), −0.25 unrewarded (1 of 9)".
 - Slide with Fig 4b: no number quoted on it; consider a note: "Lick rate per 50 ms bin, not smoothed: the first
   bin is the choice lick."
+
+## 2. Switch against stay (2026-12-14, plan section 15)
+
+- Summary of section 3 ("Summary: RPE at the outcome"), bullet "On rewarded trials DA shows no positive RPE slope
+  with any baseline": qualify. Suggested: "On rewarded trials DA shows no positive RPE slope as recorded; minus the
+  level before the cue it is positive once switching is in the model (0.23, 12 of 15 mice)".
+- New slides to add (figures not drawn yet): (a) DA's reward response is smaller after a switch at equal RPE, and
+  what that does to the RPE slopes; (b) the outcome response predicts the next choice: larger DA → stay; larger NE
+  after no reward → switch.
+- The NE conclusion slide can add: NE's RPE grading is unchanged with switching in the model.

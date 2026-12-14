@@ -655,3 +655,58 @@ above. DA, NE and ME are unchanged. Both panels were recomputed on the laptop; `
 from `s5_rows.parquet` there (same 47,233 trials). The old tables are kept in `paper_panels_smoothed_licks/`.
 The whole-session lick trace of Fig 2a (a stage table) and the movement model's input (unsmoothed counts) are
 unaffected.
+
+## 15. Switch against stay (2026-12-14)
+
+`panel_switch.py`, run on the laptop from `s5_rows.parquet` and the session records (not yet on Code Ocean).
+Switch = the choice differs from the last responded trial's (stage 6's `trial_outcomes` rule). Mice switch on
+8.7 % of trials (3–15 % per mouse; 11 % after no reward, 6 % after a reward). On a switch the model's expected
+reward of the chosen side is low (0.07 against 0.44 on stay trials), so within rewarded trials switch and RPE
+correlate 0.54.
+
+**1. Switch on this trial, added to stage 4's trial model** (per site and session, cells with ≥ 5 switches and
+≥ 2 per outcome: DA 230 of 251 sessions, 15 mice; NE 96 of 105, 9 mice). Window 0–2 s. Mean over mice (mice
+positive):
+
+| | DA rewarded RPE slope, as recorded | DA rewarded, minus level before cue | DA unrewarded, as recorded | DA unrewarded, minus before | NE rewarded, as recorded |
+|---|---|---|---|---|---|
+| no switch term | −0.51 (2/15) | 0.01 (8/15, p 0.76) | −0.24 (1/15) | 0.27 (15/15) | 0.29 (9/9) |
+| + switch, switch × reward | −0.35 (5/15) | 0.23 (12/15, p 0.04) | −0.24 (1/15) | 0.29 (15/15) | 0.23 (9/9) |
+| + movement | −0.27 (4/15) | 0.22 (11/15, p 0.01) | −0.13 (4/15) | 0.38 (15/15) | 0.23 (9/9) |
+| + movement + switch, switch × reward | −0.19 (6/15, p 0.15) | 0.37 (13/15, p 0.001) | −0.13 (3/15) | 0.40 (15/15) | 0.20 (9/9) |
+
+- DA's response to a reward is smaller after a switch at equal RPE: switch × reward −0.24 z as recorded (0/15) and
+  −0.23 minus the level before (0/15). Raw means per mouse, rewarded trials: response 0.81 z after a switch
+  against 1.20 after a stay, although the model's expected reward is 0.07 against 0.51 (larger RPE). Unrewarded
+  trials: no switch effect (+0.02, n.s.).
+- **Changed reading:** with the level before the cue removed, DA's RPE slope within rewarded trials is positive
+  once switch is in the model (0.23, 12/15; 0.37 with movement, 13/15). The earlier statement "on rewarded trials
+  DA shows no positive RPE slope with any baseline" holds only without a switch term. As recorded, the slope stays
+  negative (−0.35; −0.19 n.s. with movement).
+- NE's RPE grading is unchanged (0.29 → 0.23 as recorded, 9/9 in every set); no switch effect at the outcome.
+- **Alternative explanation:** on a switch the model's value of the chosen side may be wrong; a mouse that switches
+  may expect reward on the new side, so its RPE is smaller than the model's. The data cannot separate "DA's reward
+  response is smaller after a switch" from "the model overstates RPE on switch trials".
+
+**Level before the go cue** (Fig 5d's regression, `s5_ok` rows): the slope on expected reward does not depend on the
+switch term (DA 0.53 → 0.57; with past rewards 0.09 → 0.11). DA is 0.09 z higher before a switch at equal expected
+reward (15/15), 0.02 with past rewards in the model (13/15, p 0.01): the chosen side's low value on a switch
+understates the reward rate that the past rewards carry. NE is 0.08 z higher before a switch (8/9, p 0.01; 0.08
+with past rewards); movement before the cue is not in this model.
+
+**2. Switch on the next trial** (per mouse logistic regression within outcome: switch next ~ expected reward +
+rewards 1 and 2 trials back + position + response; response z-scored within site and session; coefficient =
+log-odds per SD; median 183 (DA) and 97 (NE) switches after a reward per mouse, 449 and 369 after no reward):
+
+| | after a reward | + movement | after no reward | + movement |
+|---|---|---|---|---|
+| DA 0–2 s | −0.46 (0/15, p 0.0001) | −0.29 (3/15, p 0.004) | −0.25 (3/15, p 0.01) | −0.38 (1/15, p 0.0004) |
+| NE 0–2 s | −0.03 (4/9, n.s.) | 0.19 (7/9, n.s.) | +0.20 (9/9, p 0.004) | +0.13 (8/9, p 0.02) |
+| NE 0.5–2 s | −0.03 (n.s.) | 0.21 (n.s.) | +0.22 (9/9, p 0.004) | +0.17 (8/9, p 0.01) |
+
+- A larger DA response predicts staying, after both outcomes, beyond the model's value and the last two rewards,
+  and with movement in the model.
+- A larger NE response after no reward predicts switching (9/9), also with movement; after a reward NE predicts
+  nothing.
+- Not done: a held-out (cross-validated) version; reward history beyond two trials (the past-reward model's
+  prediction could replace R1, R2); the response's timing relative to the next go cue.

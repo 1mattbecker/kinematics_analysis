@@ -17,6 +17,9 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 - `fig4.trials_seconds_shares`: per mouse, how much of the variation between the cells of the seconds-against-trials
   panel the time bin, the trial number and the two stored models account for; printed when `fig4` is built and
   quoted on the slide in place of the single-trial held-out R².
+- `panel_switch.py`: switch against stay in stage 4's trial model and Fig 5d's regression, and the next switch
+  from the outcome response (per-mouse logistic). Plan section 15; one changed reading (DA's rewarded RPE slope
+  minus the level before the cue is positive with a switch term).
 - Lick rate in the event-aligned panels (`panel_4b`, `panel_6c`) is now licks per 50 ms bin without smoothing
   (`common.lick_rate`); the 0.5 s centred running mean showed licks before the choice. `common.rachel_rows` reads
   stage 4's trial set from `s5_rows.parquet` where the capsule data are not mounted. Plan section 14.
