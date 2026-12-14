@@ -17,6 +17,8 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 - `fig4.trials_seconds_shares`: per mouse, how much of the variation between the cells of the seconds-against-trials
   panel the time bin, the trial number and the two stored models account for; printed when `fig4` is built and
   quoted on the slide in place of the single-trial held-out R².
+- `panel_joint.py`: a second prediction that adds the trace of the trial's own outcome from 5 s after it; window
+  to 8 s; tests of recorded minus each prediction at 5 to 8 s. `fig7.panel_joint_traces` draws it dotted.
 
 ## 2026-12-14 — branch `remote/dane-wip-tail-rpe-figs`: work-in-progress figures for two working decks
 

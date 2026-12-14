@@ -164,31 +164,36 @@ def panel_e(sf):
 
 # ---- slide panels: DA through the trial against the past-reward level ---------------------------------------
 STYLE_HANDLES = [Line2D([], [], color="0.35", label="recorded"),
-                 Line2D([], [], color="0.35", ls="--", label="predicted from\npast rewards")]
+                 Line2D([], [], color="0.35", ls="--", label="predicted from the outcomes\nbefore this trial"),
+                 Line2D([], [], color="0.35", ls=":", lw=1.6, label="with this trial's outcome\nadded (model starts at 5 s)")]
 
 
 def panel_joint_traces(sf):
-    """Outcome-aligned DA per RPE group (solid) with the level the earlier rewards predict at each moment (dashed):
-    unrewarded and rewarded trials. ``paper_panels/joint/traces.parquet`` (``panel_joint.py``)."""
+    """Outcome-aligned DA per RPE group (solid) with the level the earlier outcomes predict at each moment (dashed)
+    and, from 5 s on, with the trace of the trial's own outcome added (dotted): unrewarded and rewarded trials.
+    ``paper_panels/joint/traces.parquet`` (``panel_joint.py``)."""
     t = f6.panel_table("joint", "traces.parquet")
     if t is None:
         return f6.missing(sf)
     axes = sf.subplots(1, 2, sharey=True)
     for ax, (outcome, groups) in zip(axes, (("unrewarded", (0, 1, 2)), ("rewarded", (3, 4, 5)))):
         for k in groups:
-            for kind, ls, band in (("recorded", "-", True), ("past rewards", "--", False)):
+            for kind, ls, band in (("recorded", "-", True), ("past rewards", "--", False),
+                                   ("past rewards + this outcome", ":", False)):
                 w = t[(t.bin == k) & (t.kind == kind)].pivot(index="mouse", columns="time_s", values="value")
-                ps.trace(ax, w, f6.GROUP_COLORS[k], ls=ls, band=band)
+                if not len(w):
+                    continue                                   # a table written before the own outcome was added
+                ps.trace(ax, w, f6.GROUP_COLORS[k], ls=ls, band=band, **({"lw": 1.6} if ls == ":" else {}))
         ps.event_line(ax)
         ps.zero_line(ax)
-        ax.set_xlim(-2, 6)
-        ax.set_ylim(-1.0, 1.2)                                 # the first peak is cut off
+        ax.set_xlim(-2, 8)
+        ax.set_ylim(-1.2, 1.2)                                 # the first peak is cut off
         ax.set_title(f"DA, {outcome}, {w.shape[0]} mice", color=ps.DA)
         ax.set_xlabel("time from outcome (s)")
         first = f6.group_legend(ax, groups=groups, loc="upper right", labelspacing=0.25)
-        if outcome == "unrewarded":
+        if outcome == "rewarded":                              # the line styles, where the axes are empty
             ax.add_artist(first)
-            ax.legend(handles=STYLE_HANDLES, loc="lower right", handlelength=2.2)
+            ax.legend(handles=STYLE_HANDLES, loc="lower left", handlelength=2.2, labelspacing=0.35)
     axes[0].set_ylabel("DA (z)")
 
 
@@ -205,10 +210,10 @@ def panel_joint_slope(sf):
     ps.event_line(ax)
     ps.zero_line(ax)
     ax.axhline(1, color="0.6", lw=0.6, ls="--", zorder=0)
-    ax.set_xlim(-2, 6)
+    ax.set_xlim(-2, 8)
     ax.set_title(f"DA, {w.shape[0]} mice", color=ps.DA)
     ax.set_xlabel("time from outcome (s)")
-    ax.set_ylabel("slope of DA on the level\npredicted from past rewards")
+    ax.set_ylabel("slope of DA on the level predicted\nfrom the outcomes before this trial")
     ax.legend(loc="upper left")
 
 

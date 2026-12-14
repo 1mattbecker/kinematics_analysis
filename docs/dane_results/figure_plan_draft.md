@@ -568,6 +568,12 @@ Panels drawn for the slides only (not in the assembled figures; names in `figure
   15/15). Highest minus lowest expected-reward group, unrewarded: recorded 0.41, 0.05, 0.22; past rewards 0.36,
   0.28, 0.24. Rewarded: slope 1.02, 0.83, 1.56; recorded 0.39, 0.28, 0.40 against 0.34, 0.27, 0.22 predicted.
   110,422 trials, 251 sessions, 15 mice.
+  The dashed level leaves out the trial's own outcome, so on rewarded trials DA sits above it by that reward's
+  trace. A second prediction adds the own outcome's trace from 5 s after the outcome (the model's first lag; it
+  has no value earlier) and the window now runs to 8 s. At 5–8 s after a reward: recorded minus the earlier
+  outcomes 0.35 z (15/15); recorded minus earlier + own 0.02 z (10/15, p 0.21). By group, high to low expected
+  reward: +0.08, +0.02, −0.04 z; high minus low 0.12 z (14/15, p 0.0001), the same leftover as Fig 5b's 0.15 z.
+  Unrewarded at 5–8 s: 0.05 z without and 0.01 z with the own outcome.
 
 Both new analyses were computed on a laptop from `s5_rows.parquet`, the session records and the stored traces.
 They have not been rerun on Code Ocean.

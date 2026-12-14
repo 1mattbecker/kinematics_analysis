@@ -343,7 +343,12 @@ SLIDES = [
          main="In one number per mouse: the slope of DA before the cue on expected reward falls from 0.54 to "
               "0.09 once past rewards are in the model. Movement takes it only to 0.44.",
          notes="159,071 site-trials, 251 sessions, 15 mice. Fig 5d. The 0.09 that remains is positive in 13 of 15 "
-               "mice (p 0.0006)."),
+               "mice (p 0.0006). Regression per site and session: DA in the 1 s before the go cue on expected "
+               "reward and position in the session, plus the covariates named. Movement is three numbers per "
+               "trial. Motion energy before the go cue: mean in the same 1 s window as the DA. Time since the "
+               "last lick: log seconds from the previous trial's last lick to this go cue. Licks since the "
+               "previous choice: the count between the previous trial's choice and this go cue. Past rewards: "
+               "the past-reward model's prediction for left-out sessions."),
     dict(title="Summary: DA before the go cue", bullets=[
         "DA before the cue follows expected reward; NE does not",
         "A reward leaves DA raised with a time constant of about 7 s, set in seconds and not in trials; "
@@ -553,28 +558,36 @@ SLIDES = [
                "model; the next slide tests its one new prediction."),
     dict(title="The past-reward level leaves DA in the omission dip and is back by 3 s",
          fig=[["fig7_joint_traces.png", "fig7_joint_slope.png"]],
-         lines=["Dashed: the level each group's earlier rewards predict at every moment, if their traces keep "
-                "decaying through the trial",
+         lines=["Dashed: the level predicted from the outcomes before this trial, if their traces keep decaying "
+                "through it. This trial's own outcome is not in it",
                 "Unrewarded: before the trial DA carries that level in full (slope 0.97); in the dip it does "
-                "not (0.18); from 3 to 5 s it does again (0.86, 15 of 15 mice)",
-                "The unrewarded groups differ by 0.41 z before, 0.05 z in the dip and 0.22 z late. Past rewards "
-                "predict 0.24 z late: the late divergence is reward history",
-                "Rewarded: the level stays in DA through the response (0.83). Late the groups differ by more "
-                "than past rewards predict (0.40 against 0.22 z); not explained"],
+                "not (0.18); from 3 to 5 s it does again (0.86, 15 of 15 mice). The late divergence is reward "
+                "history: 0.22 z recorded, 0.24 z predicted",
+                "Rewarded: DA sits above the dashed line because of this trial's reward. Dotted adds that "
+                "reward's trace from 5 s, where the model starts: the gap goes from 0.35 z to 0.02 z",
+                "Left over: after a reward DA is 0.12 z higher when expected reward was high than the model "
+                "predicts (14 of 15 mice); not explained"],
          main="The test of the description. On unrewarded trials DA carries the past-reward level before the "
-              "trial, loses it in the dip, and has it again by 3 s. The groups that start apart end apart for "
-              "the same reason: their reward history.",
+              "trial, loses it in the dip, and has it again by 3 s. On rewarded trials DA is that level plus "
+              "the trace of the new reward.",
          notes="New analysis, computed on the laptop from stored tables; not yet rerun on Code Ocean. DA 15 mice, "
-               "24 sites, 251 sessions, 110,422 trials. Past-reward level: each mouse's three traces summed "
-               "over every outcome before the trial's go cue, evaluated at each moment of the trial; the "
-               "trial's own outcome is left out. The traces are each mouse's fit to all its sessions, so this "
-               "prediction is not held out. Slope: DA on that level over trials, per mouse, site and session "
-               "means removed. Windows: before = −2 to −1 s, dip = 0.5 to 1.5 s, late = 3 to 5 s from the "
-               "outcome. The slope swings around the choice (−0.3 to 0.3 s), where the fast response sits; "
-               "that is not described here. Rewarded, late: slope 1.56. The trace of the trial's own reward "
-               "is larger when expected reward was high, the same direction as the 0.15 z left at 5 to 8 s "
-               "in section 2. Licking after a reward also rises with expected reward. "
-               "Slides only, not in the assembled figure."),
+               "24 sites, 251 sessions, 110,422 trials. Dashed: each mouse's three traces summed over every "
+               "outcome before the trial's go cue, evaluated at each moment of the trial; the trial's own "
+               "outcome is left out. Dotted: the same plus the trace of the trial's own outcome. The model was "
+               "fitted to levels before go cues, 5 s or more after the last outcome, so it has no value for the "
+               "first 5 s after an outcome and the dotted line starts at 5 s. The traces are each mouse's fit "
+               "to all its sessions, so neither prediction is held out. "
+               "5 to 8 s after a reward, recorded minus dashed: 0.35 z (15 of 15); recorded minus dotted: "
+               "0.02 z (10 of 15, p 0.21). By group, recorded minus dotted is +0.08, +0.02 and −0.04 z from "
+               "high to low expected reward; high minus low 0.12 z (14 of 15, p 0.0001). This is the same "
+               "leftover as the 0.15 z at 5 to 8 s in section 2. Unrewarded, 5 to 8 s: recorded minus dotted "
+               "0.01 z. Slope: DA on the dashed level over trials, per mouse, site and session means removed; "
+               "adding the trial's own outcome does not change it. Windows: before = −2 to −1 s, dip = 0.5 to "
+               "1.5 s, late = 3 to 5 s from the outcome. Unrewarded groups differ by 0.41 z before, 0.05 z in "
+               "the dip, 0.22 z late. The slope swings around the choice (−0.3 to 0.3 s), where the fast "
+               "response sits; that is not described here. Rewarded, 3 to 5 s: slope 1.56, so the new reward "
+               "adds more when the earlier level is high. Licking after a reward also rises with expected "
+               "reward. Slides only, not in the assembled figure."),
     dict(title="Summary: RPE at the outcome", bullets=[
         "NE is graded by RPE within rewarded trials in 9 of 9 mice, with every movement method",
         "Movement accounts for about a third of that slope; RPE is a small part of NE beside movement",
