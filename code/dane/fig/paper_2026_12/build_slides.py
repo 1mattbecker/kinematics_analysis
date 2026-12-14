@@ -561,12 +561,14 @@ SLIDES = [
          lines=["Dashed: the level predicted from the outcomes before this trial, if their traces keep decaying "
                 "through it. This trial's own outcome is not in it",
                 "Unrewarded: before the trial DA carries that level in full (slope 0.97); in the dip it does "
-                "not (0.18); from 3 to 5 s it does again (0.86, 15 of 15 mice). The late divergence is reward "
+                "not (0.18); at 3 to 5 s it does again (0.86, 15 of 15 mice). The late divergence is reward "
                 "history: 0.22 z recorded, 0.24 z predicted",
                 "Rewarded: DA sits above the dashed line because of this trial's reward. Dotted adds that "
-                "reward's trace from 5 s, where the model starts: the gap goes from 0.35 z to 0.02 z",
-                "Left over: after a reward DA is 0.12 z higher when expected reward was high than the model "
-                "predicts (14 of 15 mice); not explained"],
+                "reward's trace from 5 s, where the model starts: the gap goes from 0.35 z to 0.02 z at 5 to "
+                "8 s, and from 0.19 z to 0.00 z at 8 to 12 s",
+                "Not explained: at 5 to 8 s after a reward DA is 0.12 z higher when expected reward was high "
+                "(14 of 15 mice; 0.03 z at 8 to 12 s). After an omission the slope falls again, to 0.61 at 8 "
+                "to 12 s"],
          main="The test of the description. On unrewarded trials DA carries the past-reward level before the "
               "trial, loses it in the dip, and has it again by 3 s. On rewarded trials DA is that level plus "
               "the trace of the new reward.",
@@ -581,7 +583,16 @@ SLIDES = [
                "0.02 z (10 of 15, p 0.21). By group, recorded minus dotted is +0.08, +0.02 and −0.04 z from "
                "high to low expected reward; high minus low 0.12 z (14 of 15, p 0.0001). This is the same "
                "leftover as the 0.15 z at 5 to 8 s in section 2. Unrewarded, 5 to 8 s: recorded minus dotted "
-               "0.01 z. Slope: DA on the dashed level over trials, per mouse, site and session means removed; "
+               "0.01 z. At 8 to 12 s after a reward: recorded minus dashed 0.19 z (15 of 15), minus dotted "
+               "0.00 z; high minus low expected reward 0.03 z (p 0.15). At 8 to 12 s after an omission the "
+               "groups are 0.06 z closer than predicted (13 of 15, p 0.003). "
+               "Traces are cut at the next go cue: half the trials reach 7.6 s, a quarter 10 s, 7 % 15 s, so "
+               "the later times hold only the trials with long gaps; each prediction is taken over the same "
+               "trials. A mouse counts at a time with 20 or more trials of the group; a time is drawn with 12 "
+               "or more mice. Slope after 5 s: unrewarded 0.75 at 5 to 8 s, 0.61 at 8 to 12 s (below the 3 to "
+               "5 s slope in 13 of 15 mice, p 0.0006), 0.56 at 12 to 15 s; rewarded 1.29, 0.96, 0.88. Not "
+               "tested: whether this is the trials with long gaps, or errors in the predicted level counting "
+               "for more as the traces decay. Slope: DA on the dashed level over trials, per mouse, site and session means removed; "
                "adding the trial's own outcome does not change it. Windows: before = −2 to −1 s, dip = 0.5 to "
                "1.5 s, late = 3 to 5 s from the outcome. Unrewarded groups differ by 0.41 z before, 0.05 z in "
                "the dip, 0.22 z late. The slope swings around the choice (−0.3 to 0.3 s), where the fast "

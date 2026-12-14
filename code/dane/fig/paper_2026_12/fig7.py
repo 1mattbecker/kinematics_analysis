@@ -163,6 +163,15 @@ def panel_e(sf):
 
 
 # ---- slide panels: DA through the trial against the past-reward level ---------------------------------------
+JOINT_XLIM = (-2, 15)
+JOINT_MIN_MICE = 12                                       # a time point is drawn with this many mice or more
+
+
+def _enough_mice(w):
+    """Columns (times) of a mice x time table with ``JOINT_MIN_MICE`` or more mice."""
+    return w.loc[:, w.notna().sum() >= JOINT_MIN_MICE]
+
+
 STYLE_HANDLES = [Line2D([], [], color="0.35", label="recorded"),
                  Line2D([], [], color="0.35", ls="--", label="predicted from the outcomes\nbefore this trial"),
                  Line2D([], [], color="0.35", ls=":", lw=1.6, label="with this trial's outcome\nadded (model starts at 5 s)")]
@@ -183,10 +192,11 @@ def panel_joint_traces(sf):
                 w = t[(t.bin == k) & (t.kind == kind)].pivot(index="mouse", columns="time_s", values="value")
                 if not len(w):
                     continue                                   # a table written before the own outcome was added
+                w = _enough_mice(w)
                 ps.trace(ax, w, f6.GROUP_COLORS[k], ls=ls, band=band, **({"lw": 1.6} if ls == ":" else {}))
         ps.event_line(ax)
         ps.zero_line(ax)
-        ax.set_xlim(-2, 8)
+        ax.set_xlim(*JOINT_XLIM)
         ax.set_ylim(-1.2, 1.2)                                 # the first peak is cut off
         ax.set_title(f"DA, {outcome}, {w.shape[0]} mice", color=ps.DA)
         ax.set_xlabel("time from outcome (s)")
@@ -205,12 +215,12 @@ def panel_joint_slope(sf):
         return f6.missing(sf)
     ax = sf.subplots()
     for name, _, col in f6.OUTCOMES:
-        w = t[t.outcome == name].pivot(index="mouse", columns="time_s", values="slope")
+        w = _enough_mice(t[t.outcome == name].pivot(index="mouse", columns="time_s", values="slope"))
         ps.trace(ax, w, col, name)
     ps.event_line(ax)
     ps.zero_line(ax)
     ax.axhline(1, color="0.6", lw=0.6, ls="--", zorder=0)
-    ax.set_xlim(-2, 8)
+    ax.set_xlim(*JOINT_XLIM)
     ax.set_title(f"DA, {w.shape[0]} mice", color=ps.DA)
     ax.set_xlabel("time from outcome (s)")
     ax.set_ylabel("slope of DA on the level predicted\nfrom the outcomes before this trial")

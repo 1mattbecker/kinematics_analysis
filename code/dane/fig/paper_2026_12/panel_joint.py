@@ -12,7 +12,9 @@ Rows used
     Stage 6 section 5's comparison rows (``s5_ok``), DA lateral NAc, the six RPE groups of Fig 7
     (``rpe_rachel_psth.rpe_group``: 0-2 unrewarded, 3-5 rewarded), (site, session, group) cells of 5 or more trials.
 Per trial
-    ``DA``: the recorded trace from -2 to 8 s around the outcome, cut at the next go cue.
+    ``DA``: the recorded trace from -2 to 15 s around the outcome, cut at the next go cue. Half the trials reach
+    7.6 s before the next go cue, a quarter 10 s, 7 % 15 s, so the later times hold the trials with long gaps
+    only; every prediction is taken over the same trials and times as the recorded trace.
     ``past``: the past-reward level at the same times: the mouse's three traces (reward, no reward, no response)
     summed over every outcome before this trial's go cue, each evaluated at the time since that outcome (time
     differences under 5 s count as 5 s, as in the model). The trial's own outcome is left out, so ``past`` is what
@@ -24,13 +26,14 @@ Per trial
     For display ``past`` is shifted per site and session by the mean difference between the level before the cue
     and ``past`` at the go cue - 0.5 s; slopes do not depend on that shift.
 Measures
-    ``traces``: DA, ``past`` and ``past + own`` per RPE group, trials -> session -> site -> mouse.
+    ``traces``: DA, ``past`` and ``past + own`` per RPE group, trials -> session -> site -> mouse. A mouse's value
+    at a time is kept with ``MIN_TRIALS_AT`` or more trials of the group at that time.
     ``slopes``: per mouse, outcome and time, the least-squares slope of DA on ``past`` over trials, both with the
     site and session mean removed. A slope of 1: the past-reward level is fully present in DA at that time; 0: DA
     at that time does not depend on it.
 Outputs (``scratch/dane/paper_panels/joint/``)
     ``traces.parquet``, ``slopes.parquet``, ``tests.csv`` (window means of the slope and of the difference between
-    the highest and lowest expected-reward group, recorded and predicted; from 5 to 8 s, recorded minus each
+    the highest and lowest expected-reward group, recorded and predicted; from 5 to 8 s and 8 to 12 s, recorded minus each
     prediction per group), ``counts.csv``.
 
 Run from ``code/dane``:  python -m fig.paper_2026_12.panel_joint
@@ -48,12 +51,13 @@ from fig.wip_2026_12_14 import rpe_rachel_psth as rr
 from shared import stats as st
 
 PANEL = "joint"
-LAGS = cm.lags(-2.0, 8.0)
+LAGS = cm.lags(-2.0, 15.0)
 REGION = "latNAcc"
 #: windows (s from the outcome) for the tests: before the trial's response, the omission dip, and late
 WINDOWS = {"before (-2 to -1 s)": (-2.0, -1.0), "dip (0.5 to 1.5 s)": (0.5, 1.5), "late (3 to 5 s)": (3.0, 5.0)}
 OWN_FROM_S = 5.0                                        # the model's first lag: the own-outcome trace starts here
-OWN_WINDOW = ("5 to 8 s", (5.0, 8.0))
+OWN_WINDOWS = {"5 to 8 s": (5.0, 8.0), "8 to 12 s": (8.0, 12.0)}
+MIN_TRIALS_AT = 20                                      # trials of a mouse and group at a time for its value
 MIN_TRIALS_SLOPE = 200                                  # trials of a mouse at a time point for a slope
 
 
@@ -134,6 +138,7 @@ def compute():
         per_trial.append((subj, g["site"].iloc[0], ses, g["rewarded"].to_numpy(bool), DA, P))
     tr, _ = cm.trace_rows(cells, ["bin", "kind"], LAGS)
     tr["outcome"] = np.where(tr["bin"] >= 3, "rewarded", "unrewarded")
+    tr.loc[tr["trials_at_time"] < MIN_TRIALS_AT, "value"] = np.nan
 
     # slope of DA on the past-reward level per mouse, outcome and time, site and session means removed
     sl = []
@@ -179,22 +184,22 @@ def tests(tr, sl):
                 m, p, n = st.wilcoxon_animals(dlt.to_numpy())
                 out.append(dict(measure=f"{kind}: highest minus lowest expected reward", outcome=oc, window=win,
                                 mean=m, mice_positive=int((dlt > 0).sum()), mice=n, p_wilcoxon=p))
-    # 5 to 8 s after the outcome: what is left of DA with the earlier outcomes only, and with the trial's own added
-    win, (a, b) = OWN_WINDOW
-    g = tr[(tr.time_s >= a - 1e-9) & (tr.time_s < b - 1e-9)]
-    w = g.groupby(["outcome", "bin", "mouse", "kind"]).value.mean().unstack("kind")
-    for kind in ("past rewards", "past rewards + this outcome"):
-        left = (w["recorded"] - w[kind]).rename("left").reset_index()
-        for oc, d in left.groupby("outcome"):
-            rows = [(f"group {k}", v.set_index("mouse").left) for k, v in d.groupby("bin")]
-            rows.append(("mean of the three groups", d.groupby("mouse").left.mean()))
-            hi, lo = (0, 2) if oc == "unrewarded" else (3, 5)
-            piv = d.pivot(index="mouse", columns="bin", values="left")
-            rows.append(("highest minus lowest expected reward", (piv[hi] - piv[lo]).dropna()))
-            for name, v in rows:
-                m, p, n = st.wilcoxon_animals(v.to_numpy())
-                out.append(dict(measure=f"recorded minus {kind}: {name}", outcome=oc, window=win, mean=m,
-                                mice_positive=int((v > 0).sum()), mice=n, p_wilcoxon=p))
+    # after 5 s: what is left of DA with the earlier outcomes only, and with the trial's own outcome added
+    for win, (a, b) in OWN_WINDOWS.items():
+        g = tr[(tr.time_s >= a - 1e-9) & (tr.time_s < b - 1e-9)]
+        w = g.groupby(["outcome", "bin", "mouse", "kind"]).value.mean().unstack("kind")
+        for kind in ("past rewards", "past rewards + this outcome"):
+            left = (w["recorded"] - w[kind]).rename("left").dropna().reset_index()
+            for oc, d in left.groupby("outcome"):
+                rows = [(f"group {k}", v.set_index("mouse").left) for k, v in d.groupby("bin")]
+                piv = d.pivot(index="mouse", columns="bin", values="left")
+                rows.append(("mean of the three groups", piv.dropna().mean(1)))
+                hi, lo = (0, 2) if oc == "unrewarded" else (3, 5)
+                rows.append(("highest minus lowest expected reward", (piv[hi] - piv[lo]).dropna()))
+                for name, v in rows:
+                    m, p, n = st.wilcoxon_animals(v.to_numpy())
+                    out.append(dict(measure=f"recorded minus {kind}: {name}", outcome=oc, window=win, mean=m,
+                                    mice_positive=int((v > 0).sum()), mice=n, p_wilcoxon=p))
     return pd.DataFrame(out)
 
 

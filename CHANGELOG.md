@@ -18,7 +18,8 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
   panel the time bin, the trial number and the two stored models account for; printed when `fig4` is built and
   quoted on the slide in place of the single-trial held-out R².
 - `panel_joint.py`: a second prediction that adds the trace of the trial's own outcome from 5 s after it; window
-  to 8 s; tests of recorded minus each prediction at 5 to 8 s. `fig7.panel_joint_traces` draws it dotted.
+  to 15 s (a mouse's value at a time needs 20 trials; a time point 12 mice); tests of recorded minus each
+  prediction at 5 to 8 s and 8 to 12 s. `fig7.panel_joint_traces` draws it dotted.
 
 ## 2026-12-14 — branch `remote/dane-wip-tail-rpe-figs`: work-in-progress figures for two working decks
 

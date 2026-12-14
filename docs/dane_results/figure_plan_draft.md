@@ -574,6 +574,14 @@ Panels drawn for the slides only (not in the assembled figures; names in `figure
   outcomes 0.35 z (15/15); recorded minus earlier + own 0.02 z (10/15, p 0.21). By group, high to low expected
   reward: +0.08, +0.02, −0.04 z; high minus low 0.12 z (14/15, p 0.0001), the same leftover as Fig 5b's 0.15 z.
   Unrewarded at 5–8 s: 0.05 z without and 0.01 z with the own outcome.
+  The window was then extended to 15 s (traces are cut at the next go cue: half the trials reach 7.6 s, a
+  quarter 10 s, 7 % 15 s; a mouse's value needs 20 trials of the group at that time, a time point 12 mice). At
+  8–12 s after a reward: recorded minus the earlier outcomes 0.19 z (15/15), minus earlier + own 0.00 z; high
+  minus low expected reward 0.03 z (p 0.15). After an omission the groups are 0.06 z closer than predicted at
+  8–12 s (13/15, p 0.003). The slope of DA on the level from earlier outcomes falls after 5 s: unrewarded 0.86
+  (3–5 s), 0.75 (5–8 s), 0.61 (8–12 s; below the 3–5 s slope in 13/15, p 0.0006), 0.56 (12–15 s); rewarded
+  1.56, 1.29, 0.96, 0.88. Not tested: whether that is the selection of trials with long gaps or errors in the
+  predicted level.
 
 Both new analyses were computed on a laptop from `s5_rows.parquet`, the session records and the stored traces.
 They have not been rerun on Code Ocean.
