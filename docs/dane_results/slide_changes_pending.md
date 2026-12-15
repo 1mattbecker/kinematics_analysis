@@ -3,11 +3,11 @@
 The deck is not rebuilt until Matt says go. Each item below is already in the figures and the plan; the deck build
 will pick up the figures, and the slide text in `build_slides.py` needs the edits listed.
 
-Latest deck: `scratch/dane_paper/dane_movement_slides_v8.pptx` (2026-12-14), built with
+Latest deck: `scratch/dane_paper/dane_movement_slides_v9.pptx` (2026-12-14; v8 with American spelling), built with
 
     uv run --with python-pptx --with pillow python code/dane/fig/paper_2026_12/build_slides.py \
         --template /Users/mib/Documents/Allen/talks/BWNM_20261007.pptx \
-        --out scratch/dane_paper/dane_movement_slides_v8.pptx \
+        --out scratch/dane_paper/dane_movement_slides_v9.pptx \
         --panels scratch/dane_paper/figures docs/dane_results/figures/paper_2026_12
 
 ## Nothing pending

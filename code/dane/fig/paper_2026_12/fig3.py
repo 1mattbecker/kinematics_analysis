@@ -263,7 +263,7 @@ def panel_c_example(sf):
     axes[2].legend(loc="lower right", bbox_to_anchor=(1, 0.93), ncol=2)
     axes[0].text(e["go_cue"][0], 1.0, " go cue", color="0.45", fontsize=ps.PT - 1, va="bottom",
                  transform=axes[0].get_xaxis_transform()).set_in_layout(False)
-    axes[0].set_title("grey: time used for fitting", loc="right", color="0.4")
+    axes[0].set_title("gray: time used for fitting", loc="right", color="0.4")
     axes[-1].set_xlabel("time (s)")
     axes[-1].set_xlim(0, e["time"][-1])
     sf.align_ylabels(axes)

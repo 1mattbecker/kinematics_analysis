@@ -147,7 +147,7 @@ def panel_e(sf):
         ps.zero_line(ax)
         ax.set_xlabel(f"{name} 0–2 s after outcome\n(z within session)")
         ax.set_title(name, color=col)
-    axes[0].set_ylabel("change in choice likelihood\n(log odds, centred)")
+    axes[0].set_ylabel("change in choice likelihood\n(log odds, centered)")
     axes[0].legend(loc="lower right")
     ax = axes[2]
     x, ticks, labels = 0, [], []

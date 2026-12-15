@@ -134,7 +134,7 @@ SLIDES = [
          lines=["Linear regression (ridge), one fit per recording site and session",
                 "Inputs: motion energy and lick rate. The signal at each moment is a weighted sum of both, from "
                 "3.35 s before that moment to 1.35 s after it (12 weights each)",
-                "Fitted only on time between trials (grey): from 3 s after the outcome to 0.5 s before the next "
+                "Fitted only on time between trials (gray): from 3 s after the outcome to 0.5 s before the next "
                 "go cue, about 43 min per session",
                 "Prediction: the fitted weights applied to the movement of the whole session. Trials were not in "
                 "the fit, so the prediction during a trial is a test",
@@ -178,7 +178,7 @@ SLIDES = [
         "NE follows motion energy over the whole session, also outside licking",
         "A movement model fitted between trials predicts NE's level during trials, not its first peak after the cue",
         "DA rises at the go cue and the reward, above what movement predicts",
-        "To do: check for a fibre movement artefact with the isosbestic channel"],
+        "To do: check for a fiber movement artifact with the isosbestic channel"],
         ask="DA is above the movement prediction through the trial. What sets its level?",
         main="NE is largely a movement signal with an extra response at the cue. DA is a task signal that "
              "movement does not explain.",
@@ -199,7 +199,7 @@ SLIDES = [
                     "expected reward, or it could be whatever recent rewards leave in DA. First, how long does a "
                     "reward stay visible in DA?",
          notes="DA 24 sites, 251 sessions, 15 mice; NE 10 sites, 105 sessions, 9 mice. Fig 4a. Expected reward: the "
-               "behavioural model's value of the chosen side, split in thirds within the session."),
+               "behavioral model's value of the chosen side, split in thirds within the session."),
     dict(title="After a reward DA stays raised for many seconds",
          fig="fig4b.png", todo="Outcome-aligned DA, NE, lick rate and motion energy out to 20 s, rewarded and unrewarded",
          lines=["DA, rewarded minus unrewarded: +0.45 z at 2 to 5 s, +0.28 at 5 to 10 s, +0.12 at 10 to 20 s "
@@ -426,7 +426,7 @@ SLIDES = [
          footer=["The first uses the relation between movement and NE learned outside the task. The second lets "
                  "the trials set that relation. The third assumes no relation and compares like with like"],
          main="Three controls with different assumptions. If the grading survives all three, it does not "
-              "depend on how movement is modelled.",
+              "depend on how movement is modeled.",
          notes="Stage 4 section 4. The regression also has a term for the position of the trial in the session. "
                "Movement model: 12 smooth weights each for motion energy and lick rate, 1.35 s before to 3.35 s "
                "after, ridge, fitted from 3 s after the outcome to 0.5 s before the next go cue."),
@@ -482,7 +482,7 @@ SLIDES = [
                 "Unrewarded: movement 48 %, RPE 0.8 %; RPE only 0.2 %",
                 "The same split of the slope, rewarded: 0.28 in total, 0.09 predicted by movement, 0.18 not"],
          main="What is shared and what is each one's own. Movement carries about a third to a half of NE's "
-              "trial-to-trial response; RPE carries a few per cent, and about half of that does not overlap "
+              "trial-to-trial response; RPE carries a few percent, and about half of that does not overlap "
               "with movement.",
          notes="New analysis, computed on the laptop from the stored trial table and session records; not yet "
                "rerun on Code Ocean. 47,233 trials, 105 sessions, 10 sites, 9 mice. Per mouse and outcome, site "
@@ -713,7 +713,7 @@ SLIDES = [
                "session. Pre-cue switch term: level 1 s before the cue on responded trials, with expected reward, "
                "position and the past-reward prediction in the model. Change in choice likelihood: logit of "
                "repeating from a 10-lag history model minus logit of the current choice from a per-session "
-               "logistic fit on Q_right − Q_left (in place of the paper's Q-learning softmax), centred per "
+               "logistic fit on Q_right − Q_left (in place of the paper's Q-learning softmax), centered per "
                "session; slope on the response 0 to 2 s, per mouse. All trials: NE 0.41 (9 of 9), DA 0.27 (13 "
                "of 15); unrewarded: NE 0.08 (8 of 9), DA −0.25 (3 of 15 positive). New analysis, laptop. "
                "Supplementary figure, panels d and e."),
