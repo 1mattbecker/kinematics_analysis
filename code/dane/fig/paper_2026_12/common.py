@@ -1,0 +1,168 @@
+"""Helpers shared by the paper panels in this folder (``panel_*.py``). No analysis of its own.
+
+* :func:`records` reads M-9's session records (``m9/cache/records.pkl``): the 258 sessions with usable
+  bottom-camera ME and, in ``z``, only the channels kept by stage 3/4's site rule (557 site x session; PL 10 sites
+  in 9 mice, latNAcc 24 in 15, medNAcc 2 in 2).
+* :func:`kernel_prediction` is the between-trial movement kernel of stage 3 section 5 (default fit set,
+  ``me_lick_iti``) = stage 4's ``iti_me_lick``: the same lines as ``fig/wip_2026_12_14/rpe_psth.kernel_cue``
+  (bottom ME + lick rate with the choice lick kept, 12 raised cosines, ridge fit on ``iti_span``), returning the
+  whole-session observed trace and prediction so that any alignment can be cut from them.
+* :func:`lick_rate_smoothed` is ``fig_tail_deck.t0_post_outcome``'s lick rate (S-4 v2 licks: 40 ms refractory,
+  choice lick kept; 0.5 s running mean).
+* :func:`rachel_rows` is ``fig/wip_2026_12_14/rpe_rachel_psth.traces``' trial selection: stage 4's trial frame
+  ``d`` (``outcome_coding.load_inputs``), Rachel's six fixed ``RPE_earned`` bins, rows with choice and go-cue
+  times, and (site, session, bin) cells with >= 5 trials.
+* :func:`to_mouse` averages session-level traces or values -> site -> mouse.
+"""
+from __future__ import annotations
+
+import os
+import pickle
+import warnings
+from typing import Dict, Sequence, Tuple
+
+import numpy as np
+import pandas as pd
+
+from shared import config as cfg
+from shared import movement_kernel as mk
+from shared import stats as st
+from shared import trial_table as s4
+
+SCRATCH = os.environ.get("DANE_SCRATCH", "/root/capsule/scratch/dane")
+RECS = os.path.join(SCRATCH, "m9/cache/records.pkl")
+S6 = os.path.join(SCRATCH, "reorg/precue_state")
+OUT_ROOT = os.path.join(SCRATCH, "paper_panels")
+SIGNAL_NAME = {"latNAcc": "DA", "PL": "NE", "medNAcc": "DA medNAcc", "ME": "ME"}
+#: Rachel's bin edges; trials are grouped by outcome first (``rpe_rachel_psth.rpe_group``): 0-2 unrewarded, 3-5 rewarded
+EDGES = np.r_[np.arange(-1, 0.99, 1 / 3), 1.001]
+BIN_LABELS = ["-1 to -0.67", "-0.67 to -0.33", "-0.33 to 0", "0 to 0.33", "0.33 to 0.67", "0.67 to 1"]
+MIN_TRIALS = 5
+CHOICE_LAGS = np.round(np.arange(-1.0, 4.0 + 1e-9, 0.05), 3)
+
+
+def lags(a: float, b: float) -> np.ndarray:
+    return np.round(np.arange(a, b + 1e-9, 0.05), 3)
+
+
+def records() -> list:
+    with open(RECS, "rb") as fh:
+        return pickle.load(fh)
+
+
+def region_of(ch: str) -> str:
+    return cfg.region_of(ch)
+
+
+def kernel_prediction(rec: dict, chans: Sequence[str]) -> Dict[str, Tuple[np.ndarray, np.ndarray]]:
+    """``{channel: (observed, predicted)}`` on the session grid; the fit is ``rpe_psth.kernel_cue``'s."""
+    Y = np.column_stack([np.nan_to_num(rec["z"][c]) for c in chans])
+    lick = mk.lick_rate(rec, keep_choice=True)[0]
+    _, masks = mk.session_masks(rec, span=mk.COS_SPAN)
+    X = mk.design([np.asarray(rec["me"], float), lick], "cos")
+    P = X @ mk.fit(X, Y, masks["iti_span"])
+    return {c: (Y[:, j], P[:, j]) for j, c in enumerate(chans)}
+
+
+def lick_rate_smoothed(rec: dict) -> np.ndarray:
+    return pd.Series(mk.lick_rate(rec, keep_choice=True)[0]).rolling(10, center=True, min_periods=1).mean().to_numpy()
+
+
+def peri(x, rec, times, stops=None, lg=CHOICE_LAGS) -> np.ndarray:
+    times = np.asarray(times, float)
+    stops = np.full(len(times), np.inf) if stops is None else np.asarray(stops, float)
+    return s4.peri(np.asarray(x, float), rec["t0"], rec["fs"], times, stops, lg)
+
+
+def nanmean0(m: np.ndarray) -> np.ndarray:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmean(m, 0)
+
+
+def rachel_rows(region=None):
+    """Stage 4's trial frame with Rachel's bins; rows as in ``rpe_rachel_psth.traces`` (>= 5 trials per site x
+    session x bin). Returns ``(rows, counts)``; ``counts`` lists rows before and after each step."""
+    from analysis import outcome_coding as oc
+    s = oc.Settings()
+    inp = oc.load_inputs(s, oc.DATA_DIR, oc.ME_ROOT, oc.TABLE_DIR)
+    d = inp["d"].copy()
+    if region is not None:
+        d = d[d["region"].isin([region] if isinstance(region, str) else region)]
+    counts = [_count("stage 4 trial set (outcome_coding.load_inputs), these regions", d)]
+    from fig.wip_2026_12_14 import rpe_rachel_psth as rr
+    d["bin"] = rr.rpe_group(d["RPE_earned"], d["rewarded"])
+    d = d.dropna(subset=["bin", "choice_time", "go_cue"]).copy()
+    d["bin"] = d["bin"].astype(int)
+    counts.append(_count("with an RPE bin, choice and go-cue time", d))
+    n = d.groupby(["site", "ses_idx", "bin"])["trial"].transform("size")
+    dropped = d[n < MIN_TRIALS]
+    d = d[n >= MIN_TRIALS].copy()
+    counts.append(_count(f"site x session x bin cells with >= {MIN_TRIALS} trials (Rachel's rule)", d,
+                         excluded=f"{len(dropped)} rows in {dropped.groupby(['site', 'ses_idx', 'bin']).ngroups} cells"))
+    d["subject"] = d["subject"].astype(str)
+    return d, counts
+
+
+def _count(step, d, excluded="", region_col="region"):
+    rows = []
+    for reg, g in d.groupby(region_col):
+        rows.append(dict(step=step, region=reg, signal=SIGNAL_NAME.get(reg, reg), mice=g["subject"].nunique(),
+                         sites=g["site"].nunique() if "site" in g else np.nan,
+                         sessions=g["ses_idx"].nunique(), trials=g.drop_duplicates(["ses_idx", "trial"]).shape[0],
+                         site_trials=len(g), excluded=excluded))
+    return pd.DataFrame(rows)
+
+
+def to_mouse(ses: pd.DataFrame, keys: Sequence[str], value_cols: Sequence[str], trial_col: str = "trials",
+             site_col: str = "site") -> pd.DataFrame:
+    """Session-level rows -> site means -> mouse means of ``value_cols`` per ``keys``; ``trials``, ``sessions``,
+    ``sites`` summed / counted per mouse."""
+    keys = list(keys)
+    site = ses.groupby(keys + ["mouse", site_col])[list(value_cols)].mean()
+    mouse = site.groupby(level=keys + ["mouse"]).mean()
+    agg = ses.groupby(keys + ["mouse"]).agg(trials=(trial_col, "sum"), sessions=("session", "nunique"),
+                                            sites=(site_col, "nunique"))
+    return mouse.join(agg).reset_index()
+
+
+def trace_rows(ses_rows: list, keys: Sequence[str], lg: np.ndarray) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """``ses_rows``: dicts with ``keys``, ``mouse``, ``site``, ``session``, ``trials``, ``trace`` (array over
+    ``lg``) and ``n_at`` (trials with a finite sample at each lag). Returns the mouse-level long table
+    (time, keys, mouse, value, trials contributing at that time, sessions, sites) and the session-level table."""
+    x = pd.DataFrame(ses_rows)
+    keys = list(keys)
+    out = []
+    for k, g in x.groupby(keys + ["mouse"], sort=True):
+        site = g.groupby("site")["trace"].apply(lambda v: nanmean0(np.vstack(v.to_numpy())))
+        val = nanmean0(np.vstack(site.to_numpy()))
+        n_at = np.sum(np.vstack(g["n_at"].to_numpy()), 0)
+        out.append(pd.DataFrame(dict(zip(keys + ["mouse"], k), time_s=lg, value=val, trials_at_time=n_at,
+                                     trials=int(g["trials"].sum()), sessions=g["session"].nunique(),
+                                     sites=g["site"].nunique())))
+    return pd.concat(out, ignore_index=True), x
+
+
+def window_mean(tr: pd.DataFrame, a: float, b: float, keys: Sequence[str]) -> pd.DataFrame:
+    sel = (tr["time_s"] >= a - 1e-9) & (tr["time_s"] < b - 1e-9)
+    return tr[sel].groupby(list(keys) + ["mouse"])["value"].mean().reset_index()
+
+
+def paired_test(w: pd.DataFrame, by: str, hi, lo, keys: Sequence[str], value: str = "value", label: str = "") -> list:
+    """Per mouse ``value`` at ``by == hi`` minus at ``by == lo``, per ``keys``: mean, mice positive, Wilcoxon p."""
+    rows = []
+    for k, g in w.groupby(list(keys)) if keys else [((), w)]:
+        p = g.pivot_table(index="mouse", columns=by, values=value)
+        if hi not in p or lo not in p:
+            continue
+        dlt = (p[hi] - p[lo]).dropna()
+        m, pv, n = st.wilcoxon_animals(dlt.to_numpy())
+        rows.append(dict(**dict(zip(keys, k if isinstance(k, tuple) else (k,))), contrast=f"{hi} minus {lo}",
+                         measure=label or value, mean=m, mice_positive=int((dlt > 0).sum()), mice=n, p_wilcoxon=pv))
+    return rows
+
+
+def out_dir(panel: str) -> str:
+    p = os.path.join(OUT_ROOT, panel)
+    os.makedirs(p, exist_ok=True)
+    return p

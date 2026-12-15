@@ -2,6 +2,13 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-14 — branch `remote/dane-wip-tail-rpe-figs`: work-in-progress figures for two working decks
+
+- `code/dane/fig/wip_2026_12_14/`: exploratory figure scripts for the RPE-section mock-up and the reward-tail deck
+  (Rachel's PSTH recipe on stage 4 trials; tail model walk-through; tail vs value views; a new movement-covariate
+  control of pre-cue DA's value slope). Not yet in the stage layout: `README.md` there lists files, outputs and
+  known issues; `REFACTOR_PLAN.md` proposes where each piece goes.
+
 ## 2026-12-14 — branch `remote/dane-consolidation`: stage 1 task vs between-trial events
 
 - `code/dane/analysis/signals_overview.py`: new primary section `movement_contexts` (Matt's categories): DA, NE and

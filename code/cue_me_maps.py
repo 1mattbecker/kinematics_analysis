@@ -41,7 +41,6 @@ import glob
 import json
 import os
 
-import av
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -86,6 +85,8 @@ def load_frame_table(me_root, raw_session, camera, column="me_clean"):
 
 def clip_luma(path):
     """Luma planes of every frame of a clip, (n, H, W) int16."""
+    import av  # here, so the module imports without PyAV (make_transient_reel.py)
+
     with av.open(str(path)) as container:
         frames = []
         for frame in container.decode(video=0):
