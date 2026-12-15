@@ -2644,7 +2644,7 @@ def _cells(ax, get, cells=WINDOW_CELLS, ylabel="R²"):
             v = np.asarray(get(fit, test, c), float)
             v = v[np.isfinite(v)]
             x = i + (k - 0.5) * 0.3 if test != WINDOW_FITS[fit][0] else i
-            ax.scatter(np.full(len(v), x), v, s=9, color="0.6", alpha=0.6, lw=0)
+            ax.scatter(np.full(len(v), x) + 0.06, v, s=10, color="0.45", alpha=0.7, lw=0)
             if len(v):
                 ax.errorbar(x, v.mean(), v.std(ddof=1) / np.sqrt(len(v)) if len(v) > 1 else 0, fmt="o", ms=4.5,
                             color="k", mfc="k" if fill else "white", capsize=2)
@@ -2733,8 +2733,8 @@ def plot_reverse_example(tables, ax=None):
     lk = ev[ev["event"] == "lick"]["time"]
     ax[0].plot(lk, np.full(len(lk), np.nanmax(ex["me"]) * 1.05), "|", color=EVENT_COLOR["lick"], ms=5)
     ax[3].set_xlabel("time (s); blue lines go cue, orange outcome, green ticks licks")
-    ax[0].set_title(f"{ex.attrs['session']}: DA {ex.attrs['da']}, NE {ex.attrs['ne']} (reverse model, in sample)",
-                    fontsize=9)
+    fig.suptitle(f"{ex.attrs['session']}: DA {ex.attrs['da']}, NE {ex.attrs['ne']} (reverse model, in sample)",
+                 fontsize=9)
     fig.tight_layout()
     return fig
 
