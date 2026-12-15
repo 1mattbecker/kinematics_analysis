@@ -1,6 +1,6 @@
 # Stage 1: what DA, NE and movement look like
 
-_2026-12-10; defaults for instructed lick bouts changed 2026-12-12 (section 3b); section 3 (task vs between-trial events) added 2026-12-14. Entry point `code/dane/analysis/signals_overview.py` (primary and sensitivity sections) and
+_2026-12-10; defaults for instructed lick bouts changed 2026-12-12 (section 3b); section 3 (task vs between-trial events) added 2026-12-14; section 3c (matched no-movement controls) added 2026-12-15. Entry point `code/dane/analysis/signals_overview.py` (primary and sensitivity sections) and
 `analysis/signals_overview_supp.py` (supporting sections); figure script `code/dane/fig/fig_signals_overview.py`.
 Outputs in `/root/capsule/scratch/dane/reorg/signals_overview/` (supporting: `supp/`); figures also in
 `docs/dane_results/figures/stage1/`._
@@ -37,6 +37,9 @@ that stays above 2.5 SD for at least 30 ms; at most one onset per 0.5 s (`ME_ONS
    licking (9/9 each); DA −0.02 (lick bouts, 7/15, p 0.93), −0.05 (ME onsets with licking, 6/15, p 0.42), +0.09
    (ME onsets without licking, 14/15). At a lick bout between trials DA rises briefly (about 0.2 z at the onset)
    and dips (about −0.25 z at 0.5 s), which the 0–1 s window averages away (section 3).
+   Against time-matched moments without movement (section 3c), DA itself rises +0.05 z (14/15); minus that
+   control DA at lick bouts is −0.07 (3/15, p 0.02) and at ME onsets without licking +0.04 (12/15, p 0.08); NE
+   stays +0.48 to +0.64 (9/9).
 3. **After a reward the mouse keeps moving**: ME 0.5–2 s after the choice is +1.05 SD higher than after no reward
    (15/15). Before the outcome ME follows the chosen side's value only weakly (r +0.12 with Q_chosen at −2…−1 s,
    15/15 mice, 251 sessions) (sections 4 and 5).
@@ -62,6 +65,7 @@ would also look like "NE rises with movement" (no isosbestic channel here).
 | RPE groups: sessions with flat RPE or `poor_model_fit` dropped; trials before the first reward dropped | -7 | | | -3,017; -697 |
 | instructed lick bouts (start <= 2 s after a go cue) / on auto-water trials (dropped) / analysed (not the "kept" rule above: the trial after auto water stays) | 258 / 223 / 258 | | 15 | 122,650 / -1,077 / 121,573 |
 | movement kinds, events (sessions with >= 3 events enter): instructed rewarded / instructed unrewarded / uninstructed bout / movement without licking | 258 / 258 / 258 / 251 | | | 55,879 / 65,694 / 112,943 / 18,417 |
+| no-movement controls (section 3c): grid times / between trials / no ME onset or lick in −1 to +1 s / matched to ME onsets without licking | 258 / 258 / 258 / 256 | | 15 | 11,353,577 / 5,410,613 / 5,050,824 / 18,312 of 18,417 |
 | ME-only sections: ME table / with trial tables / bottom usable / side usable | 300 / 294 / 258 / 231 | | 15 / 15 / 15 / 14 | |
 | ME by outcome, bottom: trials -> responded -> - auto water -> rewarded / unrewarded | 258 | | 15 | 125,439 -> 117,111 -> -1,026 -> 54,550 / 61,535 |
 | ME vs Q_chosen, bottom: sessions with >= 100 complete responded trials | 251 (-7) | | 15 | 113,994 |
@@ -157,6 +161,72 @@ between-trial events and so pushes their response down; the late rise is probabl
 cut there); the dip could be an outcome-like response to licking a dry spout, or filter and indicator kinetics.
 Not tested here: phase windows (for example 0–0.3 s and 0.3–0.8 s), cutting traces at the next go cue, a split by
 time since the last reward.
+
+## 3c. Between trials: matched no-movement controls (primary, added 2026-12-15, A-2) — `fig_nomove_match.png`, `fig_nomove_diff.png`
+
+![no-movement match](figures/stage1/fig_nomove_match.png)
+![ITI minus control](figures/stage1/fig_nomove_diff.png)
+
+A fourth between-trial type, **"ITI: no movement"**: control times when the mouse is not starting a movement,
+matched per session to the ME onsets without licking. Why: DA's baseline drifts for many seconds after an outcome,
+so an ITI response is compared with a time-matched moment without movement. The control is also the dashed trace in
+`fig_movement_contexts.png` (section 3) and the right column of its strip panels.
+
+Definition (`Settings.nomove_*`). Candidate times on a 0.1 s grid over the event span; kept if they follow the ITI
+rule (more than 2 s after the preceding go cue, before the next one, and `label_context` "quiet", as the ME onsets
+without licking) and have **no ME onset and no lick from −1 to +1 s**. That exclusion window is the span every ITI
+response is measured over (baseline −1 to −0.2 s, response 0–1 s), and also the lick-free span of the ME onsets
+without licking (`label_context` ±1 s together with `lick_win` −0.5 to +1 s). Each ME onset without licking (in a
+seeded random order) takes the nearest free candidate in standardized (log time since the last outcome, time in
+session) (per-session SD of the candidates; exact on whether a previous outcome exists), caliper 0.2 SD; controls of a
+session at least 2 s apart.
+
+| Step | Sessions | Mice | n |
+|---|---|---|---|
+| grid times over the event span (0.1 s) | 258 | 15 | 11,353,577 |
+| between trials (ITI rule, quiet context) | 258 | 15 | 5,410,613 |
+| no ME onset and no lick in −1 to +1 s | 258 | 15 | 5,050,824 |
+| targets: ME onsets without licking | 256 | 15 | 18,417 (99 before any outcome) |
+| matched (caliper 0.2 SD, ≥ 2 s apart) | 256 | 15 | 18,312 |
+| sessions with fewer controls than targets (kept as they are) | 57 | 14 | 105 targets unmatched |
+| entering the panels (≥ 3 events) | 251 | 15 | 18,312 |
+
+Match quality: median distance 0.016 SD (max 0.199). Time since the last outcome, quartiles 3.3 / 4.7 / 7.5 s for
+both; time in session, medians 2,366 s (onsets) and 2,369 s (controls).
+
+ME around the controls (floor scale, mean −1 to +1 s, per mouse): 0.79 ± 0.05 SD above the floor, below the
+session's mean over all samples (1.04 ± 0.03) and the ITI events (lick bout 1.30, ME onset without licking 1.89, with
+licking 2.62). ME "response" at the controls is −0.10 SD (2/15 positive): ME is still falling from −2 s into the window
+and rises again after +1 s, where the exclusion window ends.
+
+Responses (mean 0–1 s minus −1 to −0.2 s; session -> site -> mouse; Wilcoxon over mice). Minus control: per session,
+event type − control (sessions with both), then site -> mouse:
+
+| | DA (15 mice) | NE (9) | ME (15) |
+|---|---|---|---|
+| no movement (control) | +0.05 ± 0.01 (14/15, p 0.001) | −0.08 ± 0.03 (2/9, p 0.04) | −0.10 ± 0.03 (2/15, p 0.002) |
+| lick bout | −0.02 (7/15, p 0.93) | +0.44 (9/9, p 0.004) | +0.51 (15/15) |
+| lick bout − control | **−0.07 ± 0.03 (3/15, p 0.018)** | +0.52 ± 0.06 (9/9, p 0.004) | +0.61 (15/15) |
+| ME onset with licking | −0.05 (6/15, p 0.42) | +0.56 (9/9, p 0.004) | +0.96 (15/15) |
+| ME onset with licking − control | −0.10 ± 0.05 (4/15, p 0.064) | +0.64 ± 0.07 (9/9, p 0.004) | +1.03 (15/15) |
+| ME onset without licking | +0.09 (14/15, p 0.001) | +0.39 (9/9, p 0.004) | +0.46 (15/15) |
+| ME onset without licking − control | +0.04 ± 0.03 (12/15, p 0.083) | +0.48 ± 0.08 (9/9, p 0.004) | +0.56 (15/15) |
+
+Raw observations:
+
+- At matched still moments DA **rises** slowly (+0.05 z, 14/15): at a median 4.7 s after an outcome DA is on average
+  climbing back from below zero (traces in section 3), not falling. Subtracting it moves every DA ITI response down by
+  about 0.05 z.
+- With the control subtracted, DA's response to ME onsets without licking (+0.09, 14/15) is no longer significant
+  (+0.04, 12/15, p 0.08); DA at between-trial lick bouts becomes a dip (−0.07, 3/15, p 0.02).
+- NE's movement responses stand and grow slightly (+0.08 z each): at the controls NE falls with ME.
+
+*Else:* the control is not neutral by construction. Excluding onsets in −1 to +1 s selects moments when movement is
+ending (ME and NE fall into the window and rise after +1 s), so its "response" for ME and NE is negative partly by
+selection, and the NE differences are slightly inflated. DA's slow rise could be outcome-specific recovery
+(after an unrewarded dip) that the match on time since the outcome does not separate from a falling reward tail; matching
+on the last outcome's type was not done. Not tested: a longer exclusion window, matching also on outcome type, the
+site-level numbers (in `context_numbers`).
 
 ## 3b. Four kinds of movement (supporting; primary until 2026-12-14) — `fig_movement_types.png`
 
@@ -450,3 +520,12 @@ cancel over 0–2 s.
   - M-16: its numbers came from a cache; re-extracting gives identical tables, so it is current with S-4 v2.
   - `group_traces` exists in both files (the supporting file has a by-outcome copy) because an analysis file may not
     import another. A candidate for `shared/` if a third entry point needs it.
+- **No-movement controls (section 3c).** Exclusion window −1 to +1 s (the measured span); alternative: the displayed
+  span −2 to +3 s or longer, which would leave fewer, stiller candidates and probably shrink the control's negative ME
+  and NE "response" (matters for NE's size, likely not its sign). Candidate grid 0.1 s (finer changes nothing material).
+  Greedy nearest-neighbour matching, caliper 0.2 SD, seed 0 per session (crc32 of the session id), controls ≥ 2 s
+  apart; alternative: optimal matching or matching with replacement; with distances of median 0.016 SD it likely does
+  not matter. Matched on log time since the last outcome and time in session only, not on the last outcome's type;
+  this could matter for DA. Candidates must be > 2 s after the go cue; the ME onsets without licking they are matched
+  to are not held to that rule (section 3b's definition, unchanged). Differences are session-paired (event − control
+  in sessions with both), then site -> mouse; alternative: mouse means subtracted; same sessions in almost all cases.
