@@ -205,20 +205,27 @@ SLIDES = [
          lines=["DA, rewarded minus unrewarded: +0.45 z at 2 to 5 s, +0.28 at 5 to 10 s, +0.12 at 10 to 20 s "
                 "(15 of 15 mice). The first peak of DA and NE is cut off",
                 "Motion energy: +0.46, +0.18, +0.01. NE: +0.24, +0.08, −0.04",
-                "Each trial ends at the next go cue: 28 % of trials remain at 10 s, 3 % at 20 s"],
+                "Each trial ends at the next go cue: 28 % of trials remain at 10 s, 3 % at 20 s",
+                "Lick rate per 50 ms bin, not smoothed: the first bin is the choice lick"],
          main="A reward leaves DA raised for longer than the gap to the next trial, and for longer than licking "
               "and motion energy stay raised.",
          notes="258 sessions, 54,025 rewarded and 61,098 unrewarded trials; DA 15 mice, NE 9. New panel, Fig 4b."),
     dict(title="DA before the cue depends on the time since the last reward",
          fig="fig4c.png", old=DECK + "slide29_precue_by_previous_outcome.png",
          lines=["DA after a reward: +0.40 z at 5 to 6 s, +0.11 z at 13 to 20 s (15 of 15 mice)",
-                "ME: +0.22 z at 5 to 7 s, gone by 13 s. NE: raised in one time bin only"],
+                "ME: +0.22 z at 5 to 7 s, gone by 13 s. NE: raised in one time bin only",
+                "Each point is drawn at the median time of its trials; the last covers 20 to 60 s (median 24 s, "
+                "2 % of trials)"],
          ask="Is it the time since the reward, or the number of trials since it?",
          main="So the level before the next go cue depends on how long ago the last reward was.",
          transition="Time since the last reward and trials since the last reward go together. A learned value "
                     "is updated once per trial; a leftover of the reward response decays in seconds. The two "
                     "can be separated because trial lengths vary.",
-         notes="DA 15 mice, NE 10, ME 15. Fig 4c."),
+         notes="DA 15 mice, NE 10, ME 15. Fig 4c. Time since the previous outcome is one interval: the previous "
+               "trial was responded, and the time runs from its outcome to this go cue. Its distribution starts "
+               "at 5 s and falls off smoothly, with no sharp upper edge: median 7.6 s, 99 % under 27 s. The 20 to "
+               "60 s bin is mostly from a few mice (99th percentile 19 to 49 s across mice). Bin positions: median "
+               "of the DA trials in each bin (fig4.bin_medians)."),
     dict(title="At equal time since the last reward, the number of trials since it does not matter",
          fig="fig4_trials_seconds.png",
          lines=["Left: the lines for 1 to 6 trials since the last reward fall on one curve of time",
@@ -388,8 +395,8 @@ SLIDES = [
          notes="10 sites, 9 mice. Fig 6b. Six groups: thirds of RPE within unrewarded and within rewarded trials."),
     dict(title="Licking falls with RPE while NE rises; motion energy does not change",
          fig="fig6c.png", todo="Lick rate and motion energy in the same six RPE groups, choice-aligned",
-         lines=["Lick rate 0 to 2 s, highest minus lowest RPE group: −0.43 licks/s rewarded (0 of 9 mice positive), "
-                "−0.24 unrewarded (1 of 9)",
+         lines=["Lick rate 0 to 2 s, highest minus lowest RPE group: −0.45 licks/s rewarded (0 of 9 mice positive), "
+                "−0.25 unrewarded (1 of 9)",
                 "Motion energy: +0.03 and +0.01 (not significant)"],
          ask="How much of NE's grading does that movement predict?",
          main="Movement does differ between the groups, but in the wrong direction to produce NE's grading: "
@@ -489,7 +496,8 @@ SLIDES = [
         "Three ways of taking movement out leave two thirds or more of the slope (0.29 to between 0.19 and 0.26)",
         "The grading begins at the outcome, not before it",
         "RPE is a small signal beside movement: 3.6 % of NE's response against 32 %",
-        "On unrewarded trials the answer depends on the method"],
+        "On unrewarded trials the answer depends on the method",
+        "With switching in the model the grading is unchanged (0.29 to 0.23, 9 of 9 mice)"],
         ask="Is DA graded by RPE in the same way?",
         main="NE has a grading by RPE on rewarded trials that movement does not account for, on top of a much "
              "larger movement signal.",
@@ -569,6 +577,7 @@ SLIDES = [
                 "Not explained: at 5 to 8 s after a reward DA is 0.12 z higher when expected reward was high "
                 "(14 of 15 mice; 0.03 z at 8 to 12 s). After an omission the slope falls again, to 0.61 at 8 "
                 "to 12 s"],
+         ask="Does switching sides change these responses?",
          main="The test of the description. On unrewarded trials DA carries the past-reward level before the "
               "trial, loses it in the dip, and has it again by 3 s. On rewarded trials DA is that level plus "
               "the trace of the new reward.",
@@ -599,10 +608,51 @@ SLIDES = [
                "response sits; that is not described here. Rewarded, 3 to 5 s: slope 1.56, so the new reward "
                "adds more when the earlier level is high. Licking after a reward also rises with expected "
                "reward. Slides only, not in the assembled figure."),
+    dict(title="After a switch DA's reward response is smaller, although the model expected less",
+         fig=["figS_switch_a.png", ["figS_switch_b.png", "figS_switch_c.png"]],
+         lines=["Mice switch sides on 9 % of trials. On a switch the model's expected reward is 0.07, against "
+                "0.51 after a stay, so RPE is larger",
+                "Yet DA's reward response is smaller after a switch: 0.79 z against 1.21 (15 of 15 mice). At equal "
+                "RPE, −0.24 z (0 of 15 positive). After no reward, no difference",
+                "With switching in the model, DA minus the level before the cue has a positive RPE slope on "
+                "rewarded trials: 0.23 (12 of 15 mice), 0.37 with movement. As recorded it stays negative",
+                "NE's slope is unchanged: 0.29, then 0.23 and 0.20 (9 of 9 mice)"],
+         ask="Do the outcome responses predict what the mouse does next?",
+         main="Switch trials are where the model's expected reward is lowest, and DA's reward response is "
+              "smallest there. Taking switching into account gives DA a positive RPE slope on rewarded trials "
+              "once the level before the cue is removed. NE does not change.",
+         transition="If DA's response after a switch is smaller, does the size of the outcome response go with "
+                    "the mouse's next choice?",
+         notes="New analysis, computed on the laptop from stored tables; not yet rerun on Code Ocean. Switch: the "
+               "choice differs from the last responded trial's. 3 to 15 % per mouse; 11 % after no reward, 6 % "
+               "after a reward. Trial model per site and session with ≥ 5 switches: DA 230 of 251 sessions, 15 "
+               "mice; NE 96 of 105, 9 mice. Window 0 to 2 s. Supplementary figure, panels a to c. Alternative: "
+               "on a switch the model's value of the chosen side may be wrong. A mouse that switches may expect "
+               "reward on the new side, so its RPE would be smaller than the model's. The data cannot separate "
+               "that from a smaller DA response after a switch."),
+    dict(title="A larger DA response predicts staying; a larger NE response after no reward predicts switching",
+         fig=[["figS_switch_d.png", "figS_switch_e.png"]],
+         lines=["Left: the extra response on rewarded switch trials at equal RPE. DA −0.24 z (0 of 15 mice "
+                "positive); NE not different",
+                "Right: log-odds of switching on the next trial per SD of the response 0 to 2 s, with expected "
+                "reward and the last two rewards in the model",
+                "DA: −0.46 after a reward (0 of 15 mice positive), −0.25 after no reward (3 of 15); with "
+                "movement −0.29 and −0.38",
+                "NE after no reward: +0.20 (9 of 9 mice), +0.13 with movement. After a reward: nothing"],
+         main="The outcome responses go with the next choice beyond what the value model and the last two "
+              "rewards carry: larger DA, the mouse stays; larger NE after an omission, the mouse switches.",
+         notes="New analysis, laptop. Per mouse logistic regression within outcome: switch next ~ expected reward "
+               "+ rewards 1 and 2 trials back + position in the session + response (z within site and session). "
+               "Median 183 (DA) and 97 (NE) switches after a reward per mouse, 449 and 369 after no reward. Not "
+               "done: a cross-validated version; reward history beyond two trials. Supplementary figure, panels "
+               "d and e."),
     dict(title="Summary: RPE at the outcome", bullets=[
         "NE is graded by RPE within rewarded trials in 9 of 9 mice, with every movement method",
         "Movement accounts for about a third of that slope; RPE is a small part of NE beside movement",
-        "On rewarded trials DA shows no positive RPE slope with any baseline",
+        "On rewarded trials DA shows no positive RPE slope as recorded; minus the level before the cue it is "
+        "positive once switching is in the model (0.23, 12 of 15 mice)",
+        "DA's reward response is smaller after a switch; larger DA predicts staying, larger NE after no reward "
+        "predicts switching",
         "On unrewarded trials the sign of DA's slope is set by the baseline",
         "DA fits one description: a level set by past rewards, a reward response on top, and after an "
         "omission a fall to one level and a return to the past-reward level"],
@@ -630,6 +680,43 @@ SLIDES = [
                "of 6), where contra against ipsi is also right against left spout. The RPE slopes and the slopes "
                "on expected reward and past rewards do not differ by choice side. e: NE, no difference; 8 of 9 "
                "mice have one site."),
+    dict(title="Compared with Su et al. 2026: NE is higher after the go cue on switch trials, also at equal "
+               "reaction time",
+         fig=[["figS_su_compare_a.png", "figS_su_compare_b.png", "figS_su_compare_c.png"]],
+         lines=["Their test on our data: mean 0 to 0.75 s after the go cue, switch minus stay",
+                "NE: +0.13 z (9 of 9 mice); unchanged with reaction time or expected reward in the model; +0.05 "
+                "with outcome and RPE too (8 of 9)",
+                "DA: no switch effect alone (+0.05, n.s.); +0.54 at equal expected reward; none once outcome and "
+                "RPE are in the model",
+                "Switch trials are slower by about 100 ms (93 ms DA sessions, 117 ms NE sessions)"],
+         main="The paper's NE result holds in our PL axons and is not a reaction-time effect. Part of it is the "
+              "higher NE level before the go cue. DA has no switch effect beyond expected reward, outcome and "
+              "RPE.",
+         notes="Su et al., Nature 659 (2026): LC spikes 0 to 0.5 s, PL axons 0 to 0.75 s after the go cue, switch "
+               "as the only regressor. Here per site and session (≥ 50 trials, ≥ 5 switches), mouse means, "
+               "Wilcoxon over mice. DA 15 mice, 251 sessions; NE 9 mice, 105 sessions. Minus the level 1 s "
+               "before the cue, NE switch alone is 0.09 (7 of 9, p 0.07). No isosbestic regressor, unlike the "
+               "paper. New analysis, laptop; not yet rerun on Code Ocean. Supplementary figure, panels a to c."),
+    dict(title="Compared with Su et al. 2026: before the go cue, and the change in choice likelihood",
+         fig=["figS_su_compare_d.png", "figS_su_compare_e.png"],
+         lines=["Before ignored go cues NE is higher (+0.11 z, 6 of 9 mice, n.s.), as in the paper; DA is lower "
+                "(−0.12 z, 14 of 15)",
+                "Before switches NE is higher (+0.07 z, 9 of 9 mice), also with the previous trial ignored and "
+                "reaction time in the model. The paper tested only after the cue",
+                "Change in choice likelihood (their Fig. 6h) uses choice and reward history only, not the next "
+                "choice, so it follows RPE: NE slope +0.29 on rewarded trials (9 of 9), DA −0.23 (1 of 15 "
+                "positive)"],
+         main="NE before the go cue is raised on trials where the mouse will switch. The paper's change in "
+              "choice likelihood repeats the RPE slopes; the test with the actual next choice is the earlier "
+              "slide.",
+         notes="Ignored: 2 s before the go cue, the paper's window; median 32 (DA) and 37 (NE) ignored go cues per "
+               "session. Pre-cue switch term: level 1 s before the cue on responded trials, with expected reward, "
+               "position and the past-reward prediction in the model. Change in choice likelihood: logit of "
+               "repeating from a 10-lag history model minus logit of the current choice from a per-session "
+               "logistic fit on Q_right − Q_left (in place of the paper's Q-learning softmax), centred per "
+               "session; slope on the response 0 to 2 s, per mouse. All trials: NE 0.41 (9 of 9), DA 0.27 (13 "
+               "of 15); unrewarded: NE 0.08 (8 of 9), DA −0.25 (3 of 15 positive). New analysis, laptop. "
+               "Supplementary figure, panels d and e."),
 ]
 
 

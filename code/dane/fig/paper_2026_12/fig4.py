@@ -7,7 +7,8 @@ a  Go-cue-aligned DA and NE, trials split in three by expected reward within the
 b  Outcome-aligned DA, NE, lick rate (per 50 ms bin, not smoothed) and motion energy to 20 s. New panel: ``paper_panels/fig4b/traces.parquet``
    (written by ``panel_4b.py``). Drawn as an empty axes while that table is not downloaded.
 c  Level before the go cue against time since the previous outcome: ``precue_state/tail_raw_bins`` (stored mean
-   and SEM over mice per bin).
+   and SEM over mice per bin), each bin drawn at the median time of its trials (``bin_medians``; the last bin,
+   20 to 60 s, at 24 s).
 d  One session: ``fig_tail_deck.t4``'s computation repeated (that function only plots): the session chosen by
    ``fig_tail_deck.example_session``, the mouse's fitted traces from ``precue_state/impulse_kernels`` summed over
    the session's outcomes, the levels before each go cue from ``s5_rows``.
@@ -206,17 +207,38 @@ def _bin_mid(tbin):
     return np.sqrt(lo * hi)
 
 
+@functools.lru_cache(maxsize=1)
+def bin_medians():
+    """Where to draw each bin of ``tail_raw_bins``: the median time since the previous outcome of the trials in
+    it, by previous outcome (``R`` 1 / 0). ``tail_raw_bins`` stores no position, so the medians are taken from
+    ``rows()`` (one row per trial, the DA site-trials; ``dt1`` = go cue minus the previous outcome, finite when
+    the previous trial was responded; ``R1`` = previous trial rewarded) with the stage's bin edges. The trial set
+    is close to, not the same as, the stage's ``tail_rows``; the medians are only x positions."""
+    d = rows()
+    d = d[d.region == "latNAcc"].drop_duplicates(["ses_idx", "trial"])
+    d = d[np.isfinite(d.dt1)]
+    edges = list(STAGE_TAIL_BINS)
+    tb = pd.cut(d.dt1, edges).astype(str)
+    return d.groupby([(d.R1 > 0).astype(float), tb]).dt1.median().rename_axis(["R", "tbin"])
+
+
+STAGE_TAIL_BINS = (5, 6, 7, 8, 10, 13, 20, 60)          # precue_state Settings.tail_bins
+
+
 def panel_c(sf):
-    """Level before the go cue by the previous outcome and the time since it."""
+    """Level before the go cue by the previous outcome and the time since it; each bin drawn at the median
+    time of its trials (:func:`bin_medians`)."""
     raw = ps.table(STAGE, "tail_raw_bins")
+    med = bin_medians()
     axes = sf.subplots(1, 3)
     for ax, (reg, sig) in zip(axes, REGIONS):
         d = raw[raw.region == reg]
         for R, col, lab in ((1.0, ps.REW, "after reward"), (0.0, ps.UNR, "after no reward")):
             x = d[d.R == R]
-            band(ax, x.tbin.map(_bin_mid), x["mean"], x["sem"], col, lab)
+            xpos = [med.get((R, str(b)), _bin_mid(b)) for b in x.tbin]
+            band(ax, xpos, x["mean"], x["sem"], col, lab)
         log_time(ax, (5, 7, 10, 15, 20, 30))
-        ax.set_xlim(5, 40)
+        ax.set_xlim(5, 30)
         _title(ax, sig, int(d.mice.max()))
         ax.set_xlabel("time since previous outcome (s)")
         ax.set_ylabel(f"{TITLE[sig]} before\nthe go cue ({UNIT[sig]})")

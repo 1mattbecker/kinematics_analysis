@@ -4,6 +4,9 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-12-14 — branch `remote/dane-figure-plan`: paper figures and slides, second pass
 
+- Deck v8: `fig4.panel_c` draws each bin at the median time of its trials (`fig4.bin_medians`; the 20–60 s bin at
+  24 s, not its geometric middle of 35 s), axis 5–30 s. `build_slides.py`: the pending edits (lick rate, switch
+  slides, summary bullets) and two supplementary slides comparing with Su et al.
 - `code/dane/fig/paper_2026_12/build_slides.py`: outline slides for the three sections, a main point and a
   transition in the speaker notes, question boxes, a diagram slide type, description slides for the two models.
 - New panels for the slides: `fig3.panel_c_example` (the between-trial movement model on one session),
