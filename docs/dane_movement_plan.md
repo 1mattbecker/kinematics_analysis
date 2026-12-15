@@ -2,6 +2,25 @@
 
 _Branch `remote/dane-movement` of `kinematics_analysis`. Drafted 2026-12-03, placed here 2026-12-04._
 
+> **2026-12-10:** a review of this work as a whole, with a proposed smaller set of analyses, is in
+> `docs/dane_consolidation.md` (branch `remote/dane-consolidation`; a proposal, not yet agreed).
+
+## Reorganization status (branch `remote/dane-consolidation`, started 2026-12-10)
+
+Rules: `code/dane/README.md`, "Layout after the 2026-12 reorganization". One branch per item
+(`remote/dane-c-<name>`), merged here with `--no-ff` after review.
+
+| Item | What | Status |
+|---|---|---|
+| R-0 `shared` | `trial_model`, `matching`, `movement_kernel`, mask and basis in `task_model` | merged 2026-12-10; 71 of 71 comparisons with the old code within 1e-10 (`docs/dane_reorg/equiv_shared.csv`) |
+| R-1 `signals_overview` | stage 1 | merged 2026-12-11; check passed; fix round merged 2026-12-12 (instructed-bout baseline before the go cue, auto-water bouts dropped, legacy kept; responses move ≤ 0.07, no p crosses 0.05) |
+| R-2 `signal_relations` | stage 2 | merged 2026-12-11; 444 of 446 columns within 1e-10 (2 are a float32 null stored as text). New: outside lick bouts DA–NE r is 0.03 (n.s.), NE–ME 0.46. Independent check passed 2026-12-11 (`check_stage2.md`); text corrections applied; fix round merged 2026-12-12 (pair colours, settings.json) |
+| R-3 `encoding_model` | stage 3 | merged 2026-12-12 (83/83). NE is mostly movement (ME added last 0.24 R²), DA mostly task (events added last 0.11); DA–NE covariance is shared with task and ME alike, whichever enters first takes it; residual r after task 0.008. Check passed; fix round merged 2026-12-12 (between-trial kernel on four fit sets: DA offset holds in all, transfer R² depends on the fit set) |
+| R-4 `outcome_coding` | stage 4; adds the unsubtracted slope time course, the pair-set vs site-rule trace, E3 | merged 2026-12-11; check passed; fix round merged 2026-12-12: 28 of 28 comparisons run live, colours, time course rewritten (RT > 0.3 s on both alignments). M-11 decoding merged 2026-12-12 as `outcome_coding_supp.py` (15/15; rewarded gain needs the pre-cue subtraction) |
+| R-5 `trial_coupling` | stage 5; adds pre-cue / post-outcome / change coupling | merged 2026-12-11; 210 of 210 columns within 1e-10. At 0–2 s about two thirds of the change coupling involves the pre-cue levels; at 0.33–1 s it is in the responses. Check passed; fix round merged 2026-12-12 (output folder, figures) |
+| R-6 `precue_state` | stage 6, its own result; adds the previous-trial carry-over check | merged 2026-12-11 (104/104; carry-over: the outcome tail in seconds takes DA's pre-cue RPE slope from −0.52 to −0.08, ME's from −0.21 to −0.04; NE has no tail; check passed; fix round merged 2026-12-12; main file 3,305 lines, split not mechanical) |
+| R-7 retirement | old modules to `analysis/legacy/`, step reports to `docs/dane_ports/archive/` | deferred 2026-12-12 at Matt's request (focus on results); old modules stay in place. Script ready: scratchpad `retire.py` |
+
 ## Where this work lives
 
 - **Here first, then migrate.** Modules are built on this branch under `code/dane/`, which mirrors

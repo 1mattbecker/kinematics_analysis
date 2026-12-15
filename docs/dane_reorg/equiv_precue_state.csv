@@ -1,0 +1,105 @@
+what,n_rows,max_abs_diff,pass_1e10,note
+"old module: trials (one row per trial, every column)",143839,0.0,True,old columns not in new: ['reward_history']
+"old module: site_trials (site x trial, every column)",320656,0.0,True,old columns not in new: ['reward_history']
+old module: counts (N at each filter step),10,0.0,True,
+old module: cue_traces (§6),2754,0.0,True,"(row by row, keys not unique)"
+old module -> supp: readiness,16,0.0,True,"old columns not in new: ['index'] (row by row, keys not unique)"
+old module -> supp: readiness_animals,12,0.0,True,
+old module -> supp: pre_rt,1847,0.0,True,
+old module -> supp: pre_rt_summary,12,0.0,True,
+old module -> supp: tau_profile,195,0.0,True,"(row by row, keys not unique)"
+old module -> supp: best_tau,15,0.0,True,
+old module -> supp: mediation,1316,0.0,True,
+old module -> supp: mediation_summary,6,0.0,True,
+old module -> supp: cue_rt,2892,0.0,True,
+old module -> supp: cue_rt_summary,18,0.0,True,
+old module -> supp: tonic_phasic_summary,18,0.0,True,
+old module -> supp: numbers,78,0.0,True,
+old module -> supp: control_coupling,3576,0.0,True,
+old module -> supp: control_coupling_summary,18,0.0,True,
+old module -> supp: control_mediation_summary,36,0.0,True,
+old module -> supp: covariate_relations_summary,12,0.0,True,
+old module -> supp: since_outcome_quantiles,7,0.0,True,"old columns not in new: ['index'] (row by row, keys not unique)"
+impulse/kernels_per_mouse.csv -> impulse_kernels.csv,3456,0.0,True,"(row by row, keys not unique)"
+impulse/cv_r2_per_mouse.csv -> impulse_cv.csv,162,0.0,True,
+impulse/taus_per_mouse.csv -> impulse_taus.csv,27,0.0,True,
+impulse/heldout_predictions.parquet -> impulse_preds.parquet,318516,0.0,True,
+impulse/cv_r2_summary.csv -> impulse_cv_summary.csv,18,0.0,True,
+impulse/taus_summary.csv -> impulse_taus_summary.csv,34,0.0,True,
+impulse/streak_obs_vs_pred_per_mouse.csv -> streak_obs_vs_pred_per_mouse.csv,1944,0.0,True,"(row by row, keys not unique)"
+impulse/streak_obs_vs_pred_summary.csv -> streak_obs_vs_pred_summary.csv,36,0.0,True,"(row by row, keys not unique)"
+impulse/streak_slope_per_mouse.csv -> streak_slope_per_mouse.csv,81,0.0,True,
+streaks/counts.csv -> streak_counts.csv,6,0.0,True,
+streaks/streak_means_per_mouse.csv -> streak_means_per_mouse.csv,1296,0.0,True,"(row by row, keys not unique)"
+streaks/streak_site_session_rho.csv -> streak_site_session_rho.csv,2632,0.0,True,
+streaks/streak_rho_summary.csv -> streak_rho_summary.csv,12,0.0,True,
+reward_tail/1_raw_bins.csv -> tail_raw_bins.csv,28,0.0,True,
+reward_tail/1_raw_rewarded_minus_unrewarded.csv -> tail_raw_rew_minus_unrew.csv,14,0.0,True,
+reward_tail/2_fits_per_mouse.csv -> tail_fits_per_mouse.csv,150,0.0,True,
+reward_tail/2_fits_summary.csv -> tail_fits_summary.csv,12,0.0,True,
+reward_tail/3_cv_r2_per_mouse.csv -> tail_cv_per_mouse.csv,125,0.0,True,
+reward_tail/3_cv_r2_summary.csv -> tail_cv_summary.csv,8,0.0,True,
+reward_tail/3_residuals_by_bin.csv -> tail_residuals_by_bin.csv,28,0.0,True,"(row by row, keys not unique)"
+reward_tail/4_rt_coupling_per_mouse.csv -> tail_rt_coupling_per_mouse.csv,150,0.0,True,
+reward_tail/4_rt_coupling_summary.csv -> tail_rt_coupling_summary.csv,12,0.0,True,
+reward_tail/5_tail_rt_power.csv -> tail_rt_power_per_mouse.csv,15,0.0,True,
+reward_tail/5_rt_gap_by_bin.csv -> tail_rt_gap_by_bin.csv,7,0.0,True,
+tail_vs_q/counts.csv -> tvq_counts.csv,5,0.0,True,"step labels reworded; compared row by row on the numbers (row by row, keys not unique)"
+tail_vs_q/correlations.csv -> tvq_correlations.csv,10,0.0,True,
+tail_vs_q/fits_per_mouse.csv -> tvq_fits_per_mouse.csv,150,0.0,True,
+tail_vs_q/fits_summary.csv -> tvq_fits_summary.csv,10,0.0,True,
+tail_vs_q/cv_increments.csv -> tvq_cv_increments.csv,11,0.0,True,
+leftovers/seconds_vs_trials/counts.csv -> svt_counts.csv,5,0.0,True,"step labels reworded; compared row by row on the numbers; old table's first 1 row(s) (site-trials of every region, 320,656) not recomputed"
+leftovers/seconds_vs_trials/cv_r2_per_mouse.csv -> svt_cv_per_mouse.csv,210,0.0,True,
+leftovers/seconds_vs_trials/kernels_per_mouse.csv -> svt_kernels_per_mouse.csv,5220,0.0,True,"(row by row, keys not unique)"
+leftovers/seconds_vs_trials/exp_params_per_mouse.csv -> svt_exp_params_per_mouse.csv,90,0.0,True,
+leftovers/seconds_vs_trials/cv_r2_summary.csv -> svt_cv_summary.csv,14,0.0,True,
+leftovers/seconds_vs_trials/cv_comparisons.csv -> svt_cv_comparisons.csv,12,0.0,True,
+leftovers/seconds_vs_trials/exp_params_summary.csv -> svt_exp_params_summary.csv,6,0.0,True,
+leftovers/seconds_vs_trials/raw_cells_per_mouse.csv -> svt_raw_cells_per_mouse.csv,699,0.0,True,
+leftovers/seconds_vs_trials/raw_cells_summary.csv -> svt_raw_cells_summary.csv,54,0.0,True,
+leftovers/seconds_vs_trials/raw_slopes_per_mouse.csv -> svt_raw_slopes_per_mouse.csv,30,0.0,True,
+leftovers/seconds_vs_trials/raw_slopes_summary.csv -> svt_raw_slopes_summary.csv,4,0.0,True,
+leftovers/impulse_events/counts.csv -> ev_counts.csv,4,0.0,True,
+leftovers/impulse_events/cv_r2_per_mouse.csv -> ev_cv_per_mouse.csv,105,0.0,True,
+leftovers/impulse_events/kernels_per_mouse.csv -> ev_kernels_per_mouse.csv,5040,0.0,True,"(row by row, keys not unique)"
+leftovers/impulse_events/lick_me_kernels_per_mouse.csv -> ev_lick_me_kernels_per_mouse.csv,1845,0.0,True,"(row by row, keys not unique)"
+leftovers/impulse_events/cv_r2_summary.csv -> ev_cv_summary.csv,7,0.0,True,
+leftovers/impulse_events/reward_kernel_stats_per_mouse.csv -> ev_reward_kernel_stats_per_mouse.csv,105,0.0,True,
+leftovers/impulse_events/reward_kernel_stats_summary.csv -> ev_reward_kernel_stats_summary.csv,28,0.0,True,
+leftovers/impulse_events/kernels_mean.csv -> ev_kernels_mean.csv,21,0.0,True,"new table long (lag, h), pivoted to the old wide layout"
+leftovers/impulse_events/lick_me_kernels_mean.csv -> ev_lick_me_kernels_mean.csv,123,0.0,True,"(row by row, keys not unique)"
+leftovers/response_by_prev/counts.csv -> prev_counts.csv,16,0.0,True,step labels reworded; compared row by row on the numbers
+leftovers/response_by_prev/cells_per_mouse.csv -> prev_cells_per_mouse.csv,1500,0.0,True,
+leftovers/response_by_prev/prev_diff_per_mouse.csv -> prev_diff_per_mouse.csv,1100,0.0,True,
+leftovers/response_by_prev/prev_diff_summary.csv -> prev_diff_summary.csv,88,0.0,True,
+leftovers/response_by_prev/cells_summary.csv -> prev_cells_summary.csv,60,0.0,True,
+leftovers/response_by_prev/regress_per_mouse.csv -> prev_regress_per_mouse.csv,250,0.0,True,
+leftovers/response_by_prev/regress_summary.csv -> prev_regress_summary.csv,20,0.0,True,
+leftovers2/elapsed_time/counts.csv -> el_counts.csv,10,0.0,True,"step labels reworded; compared row by row on the numbers (row by row, keys not unique)"
+leftovers2/elapsed_time/elapsed_corr_rt_rows.csv -> el_corr_rt_rows.csv,4,0.0,True,
+leftovers2/elapsed_time/cv_r2_per_mouse.csv -> el_cv_per_mouse.csv,420,0.0,True,
+leftovers2/elapsed_time/term_curves_per_mouse.csv -> el_term_curves_per_mouse.csv,5666,0.0,True,"(row by row, keys not unique)"
+leftovers2/elapsed_time/cv_r2_summary.csv -> el_cv_summary.csv,28,0.0,True,
+leftovers2/elapsed_time/cv_comparisons.csv -> el_cv_comparisons.csv,28,0.0,True,
+leftovers2/elapsed_time/raw_cells_per_mouse.csv -> el_raw_cells_per_mouse.csv,2027,0.0,True,
+leftovers2/elapsed_time/raw_cells_summary.csv -> el_raw_cells_summary.csv,148,0.0,True,
+leftovers2/elapsed_time/raw_slopes_per_mouse.csv -> el_raw_slopes_per_mouse.csv,60,0.0,True,
+leftovers2/elapsed_time/raw_slopes_summary.csv -> el_raw_slopes_summary.csv,8,0.0,True,
+leftovers2/kick_scaling/counts.csv -> kick_counts.csv,5,0.0,True,step labels reworded; compared row by row on the numbers
+leftovers2/kick_scaling/event_weights_per_mouse.csv -> kick_event_weights.csv,270,0.0,True,
+leftovers2/kick_scaling/raw_slopes_per_mouse.csv -> kick_raw_slopes_per_mouse.csv,30,0.0,True,
+leftovers2/kick_scaling/raw_slopes_summary.csv -> kick_raw_slopes_summary.csv,20,0.0,True,
+leftovers2/kick_scaling/raw_quintiles_per_mouse.csv -> kick_raw_quintiles_per_mouse.csv,150,0.0,True,
+leftovers2/kick_scaling/cv_r2_per_mouse.csv -> kick_cv_per_mouse.csv,405,0.0,True,
+leftovers2/kick_scaling/kernels_per_mouse.csv -> kick_kernels_per_mouse.csv,13440,0.0,True,"(row by row, keys not unique)"
+leftovers2/kick_scaling/cv_r2_summary.csv -> kick_cv_summary.csv,25,0.0,True,
+leftovers2/kick_scaling/cv_vs_shuffle.csv -> kick_cv_vs_shuffle.csv,9,0.0,True,
+leftovers2/kick_scaling/kernel_bands_summary.csv -> kick_kernel_bands_summary.csv,84,0.0,True,
+leftovers2/tail_parts/counts.csv -> parts_counts.csv,3,0.0,True,step labels reworded; compared row by row on the numbers
+leftovers2/tail_parts/da_model_r2_per_mouse.csv -> parts_da_r2_per_mouse.csv,15,0.0,True,
+leftovers2/tail_parts/raw_correlations.csv -> parts_raw_correlations.csv,17,0.0,True,
+leftovers2/tail_parts/fits_per_mouse.csv -> parts_fits_per_mouse.csv,195,0.0,True,
+leftovers2/tail_parts/fits_summary.csv -> parts_fits_summary.csv,13,0.0,True,old coefficient strings rebuilt from the new columns (exact string match)
+leftovers2/tail_parts/cv_increments.csv -> parts_cv_increments.csv,12,0.0,True,
+"stage 4 consistency: pre-cue slopes, no covariate, all stage 4 rows vs outcome_coding window_summary (convention pre)",18,1.1102230246251565e-16,True,

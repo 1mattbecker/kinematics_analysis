@@ -1,0 +1,5 @@
+what,n_a,n_b,n_both,max_abs_diff,note
+trials: bout_licks - licks_full_0_2,111805,111805,111805,79.0,"equal on 89008 of 111805 trials; mean bout_licks 6.63, licks_full_0_2 6.06, r = 0.913"
+old bout_licks vs new licks_full_0_2 (the pair the equivalence drops),120,120,120,0.30679348277093776,
+old code licks_full_0_2 vs new licks_full_0_2 (same measure),120,120,120,0.0,
+old bout_licks vs new code bout_licks (same measure),120,120,120,0.0,

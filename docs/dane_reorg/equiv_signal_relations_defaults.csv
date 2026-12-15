@@ -1,0 +1,31 @@
+headline,old_mean,old_p,old_mice,old_n,new_mean,new_p,new_mice,new_n,note
+DA–NE r0,0.2092062180465681,0.001953125,10.0,127.0,0.2092062180465681,0.001953125,10.0,127.0,"old: M-4 (pair rule, ME gaps filled, serial RNG); new: site rule, ME cropped"
+DA–NE peak_r,0.2171434860859376,0.001953125,10.0,127.0,0.2171434860859376,0.001953125,10.0,127.0,"old: M-4 (pair rule, ME gaps filled, serial RNG); new: site rule, ME cropped"
+DA–NE coh_effect,0.0482127795315817,0.001953125,10.0,127.0,0.0482109555190648,0.001953125,10.0,127.0,"old: M-4 (pair rule, ME gaps filled, serial RNG); new: site rule, ME cropped"
+DA–ME r0,0.3059124897808661,0.001953125,10.0,106.0,0.2971130977293226,6.103515625e-05,15.0,392.0,"old: M-4 (pair rule, ME gaps filled, serial RNG); new: site rule, ME cropped"
+DA–ME peak_r,0.3172380626716332,0.001953125,10.0,106.0,0.3076916480951284,6.103515625e-05,15.0,392.0,"old: M-4 (pair rule, ME gaps filled, serial RNG); new: site rule, ME cropped"
+DA–ME coh_effect,0.1134262425745038,0.001953125,10.0,106.0,0.1146390936137283,6.103515625e-05,15.0,392.0,"old: M-4 (pair rule, ME gaps filled, serial RNG); new: site rule, ME cropped"
+"DA–ME r0, in lick bouts",,,,,0.1122021077843971,0.0001220703125,15.0,392.0,new only (M-4 had no bout masks; M-14 has them per site)
+"DA–ME r0, out lick bouts",,,,,0.031355323944959,0.10699462890625,15.0,392.0,new only (M-4 had no bout masks; M-14 has them per site)
+NE–ME r0,0.5280965862610096,0.001953125,10.0,106.0,0.528601038102358,0.00390625,9.0,111.0,"old: M-4 (pair rule, ME gaps filled, serial RNG); new: site rule, ME cropped"
+NE–ME peak_r,0.5748255230043225,0.001953125,10.0,106.0,0.5748285392088652,0.00390625,9.0,111.0,"old: M-4 (pair rule, ME gaps filled, serial RNG); new: site rule, ME cropped"
+NE–ME coh_effect,0.2764365198551007,0.001953125,10.0,106.0,0.2735217689819622,0.00390625,9.0,111.0,"old: M-4 (pair rule, ME gaps filled, serial RNG); new: site rule, ME cropped"
+"NE–ME r0, in lick bouts",,,,,0.2857679376020726,0.00390625,9.0,111.0,new only (M-4 had no bout masks; M-14 has them per site)
+"NE–ME r0, out lick bouts",,,,,0.4588439610078695,0.00390625,9.0,111.0,new only (M-4 had no bout masks; M-14 has them per site)
+"DA (latNAcc) × lick r0, all",0.5100945303830813,0.000244140625,13.0,340.0,0.510094530200959,0.000244140625,13.0,340.0,M-14 effector set; old traces float32
+"DA (latNAcc) × lick r0, in",0.3154932504772105,0.000244140625,13.0,340.0,0.3154932494135672,0.000244140625,13.0,340.0,M-14 effector set; old traces float32
+"DA (latNAcc) × bottom r0, all",0.2969066595344797,0.000244140625,13.0,340.0,0.2969066595192119,0.000244140625,13.0,340.0,M-14 effector set; old traces float32
+"DA (latNAcc) × bottom r0, in",0.1068177335609163,0.00048828125,13.0,340.0,0.1068177334234655,0.00048828125,13.0,340.0,M-14 effector set; old traces float32
+"DA (latNAcc) × bottom r0, out",0.0301398352664188,0.19091796875,13.0,340.0,0.0301398352514859,0.19091796875,13.0,340.0,M-14 effector set; old traces float32
+"NE (PL) × lick r0, all",0.314910961482192,0.015625,7.0,77.0,0.3149109617574092,0.015625,7.0,77.0,M-14 effector set; old traces float32
+"NE (PL) × lick r0, in",0.0740434104571885,0.03125,7.0,77.0,0.0740434105390409,0.03125,7.0,77.0,M-14 effector set; old traces float32
+"NE (PL) × bottom r0, all",0.5143284503110582,0.015625,7.0,77.0,0.5143284503091691,0.015625,7.0,77.0,M-14 effector set; old traces float32
+"NE (PL) × bottom r0, in",0.2735538720256481,0.015625,7.0,77.0,0.2735538719847661,0.015625,7.0,77.0,M-14 effector set; old traces float32
+"NE (PL) × bottom r0, out",0.4450912863339614,0.015625,7.0,77.0,0.4450912863448812,0.015625,7.0,77.0,M-14 effector set; old traces float32
+M-17 same − opposite: DA×NE zero-lag r,-0.0164223537217895,0.4375,,,-0.0164223537217895,0.4375,,,M-17; RNG per session in new
+M-17 same − opposite: DA×NE coherence 0.02–2 Hz − null,0.0025542044166452,1.0,,,0.0025403748792124,1.0,,,M-17; RNG per session in new
+M-5 DA solo fraction,0.1470715000952571,0.001953125,,,0.1470715000952571,0.001953125,,,"M-5; grid of all channels, RNG per session in new"
+M-5 NE solo fraction,0.5883528758526811,0.001953125,,,0.5883528758526811,0.001953125,,,"M-5; grid of all channels, RNG per session in new"
+M-5 DA chance solo fraction,0.2884161251962255,0.001953125,,,0.2881952080191187,0.001953125,,,"M-5; grid of all channels, RNG per session in new"
+M-5 NE chance solo fraction,0.704265311051785,0.001953125,,,0.7044243718272488,0.001953125,,,"M-5; grid of all channels, RNG per session in new"
+"M-5 transient lag, centre of excess (s, + = NE later)",0.0961518156343109,0.001953125,,,0.0927361837647449,0.001953125,,,"M-5; grid of all channels, RNG per session in new"

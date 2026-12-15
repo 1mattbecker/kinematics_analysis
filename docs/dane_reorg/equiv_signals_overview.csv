@@ -1,0 +1,101 @@
+what,column,n_old,n_new,n_matched,nan_mismatch,max_abs_diff,passed
+me_task: inventory,BottomCamera_used,294,294,294,0,0.0,True
+me_task: inventory,SideCameraRight_used,294,294,294,0,0.0,True
+me_task: clock by session,n_licks,489,489,489,0,0.0,True
+me_task: clock by session,peak_lag_s,489,489,489,0,0.0,True
+me_task: clock by session,peak,489,489,489,0,0.0,True
+me_task: clock traces (session),lag_s,98289,98289,98289,0,0.0,True
+me_task: clock traces (session),value,98289,98289,98289,0,0.0,True
+me_task: go_cue traces by outcome (session),n,685578,685578,685578,0,0.0,True
+me_task: go_cue traces by outcome (session),lag_s,685578,685578,685578,0,0.0,True
+me_task: go_cue traces by outcome (session),value,685578,685578,685578,0,0.0,True
+me_task: choice traces by outcome (session),n,489978,489978,489978,0,0.0,True
+me_task: choice traces by outcome (session),lag_s,489978,489978,489978,0,0.0,True
+me_task: choice traces by outcome (session),value,489978,489978,489978,0,0.0,True
+me_task: outcome window by session (any trials),n,978,978,978,0,0.0,True
+me_task: outcome window by session (any trials),me,978,978,978,0,0.0,True
+me_task: outcome window by session (>= 3 trials),n,978,978,978,0,0.0,True
+me_task: outcome window by session (>= 3 trials),me,978,978,978,0,0.0,True
+me_task: Q_chosen correlations by session,n_trials,1904,1904,1904,0,0.0,True
+me_task: Q_chosen correlations by session,n_partners,1904,1904,1904,0,0.0,True
+me_task: Q_chosen correlations by session,r,1904,1904,1904,0,0.0,True
+me_task: Q_chosen correlations by session,r_null,1904,1904,1904,0,0.0,True
+me_task: Q_chosen correlations by session,r_excess,1904,1904,1904,0,0.0,True
+me_task: Q_chosen CV R2 by session,n_trials,2856,2856,2856,0,0.0,True
+me_task: Q_chosen CV R2 by session,n_partners,2856,2856,2856,0,0.0,True
+me_task: Q_chosen CV R2 by session,r2,2856,2856,2856,0,0.0,True
+me_task: Q_chosen CV R2 by session,r2_null,2856,2856,2856,0,0.0,True
+me_task: Q_chosen CV R2 by session,r2_excess,2856,2856,2856,0,0.0,True
+me_task: Q trial table,Q_chosen,217200,217200,217200,0,0.0,True
+me_task: Q trial table,cue,217200,217200,217200,0,0.0,True
+me_task: Q trial table,choice,217200,217200,217200,0,0.0,True
+me_task: Q trial table,log_rt,217200,217200,217200,0,0.0,True
+me_task: Q trial table,me_early,217200,217200,217200,0,0.0,True
+me_task: Q trial table,me_late,217200,217200,217200,0,0.0,True
+me_task: Q trial table,me_lick,217200,217200,217200,0,0.0,True
+me_task: numbers,mean,76,76,76,0,0.0,True
+me_task: numbers,sem,76,76,76,0,0.0,True
+me_task: numbers,p,76,76,76,0,0.0,True
+movement (pairs): numbers,mean,17,17,17,0,0.0,True
+movement (pairs): numbers,p,17,17,17,0,0.0,True
+"movement (pairs): values (session, animal)",value,2009,2009,2009,0,0.0,True
+movement (pairs): traces (animal),lag_s,15150,15150,15150,0,0.0,True
+movement (pairs): traces (animal),value,15150,15150,15150,0,0.0,True
+movement (pairs): summary,mean,17,17,17,0,0.0,True
+movement (pairs): summary,sem,17,17,17,0,0.0,True
+movement (pairs): summary,p,17,17,17,0,0.0,True
+movement (pairs): summary,n,17,17,17,0,0.0,True
+movement (sites): numbers,mean (animals),25,25,25,0,0.0,True
+movement (sites): numbers,p (animals),25,25,25,0,0.0,True
+movement (sites): numbers,mean (sites),25,25,25,0,0.0,True
+movement (sites): numbers,p (sites),25,25,25,0,0.0,True
+"movement (sites): values (session, site, animal)",value,8326,8326,8326,0,0.0,True
+"movement (sites): traces (site, animal; by row position)",value,46460,46460,46460,0,0.0,True
+movement (sites): summary,mean,50,50,50,0,0.0,True
+movement (sites): summary,sem,50,50,50,0,0.0,True
+movement (sites): summary,p,50,50,50,0,0.0,True
+movement (sites): summary,n,50,50,50,0,0.0,True
+task_responses: outcome traces by outcome (animal),lag_s,4374,4374,4374,0,0.0,True
+task_responses: outcome traces by outcome (animal),value,4374,4374,4374,0,0.0,True
+task_responses: outcome traces by RPE group (animal),lag_s,13122,13122,13122,0,0.0,True
+task_responses: outcome traces by RPE group (animal),value,13122,13122,13122,0,0.0,True
+task_responses: trials per session x site x group,n_trials,1316,1316,1316,0,0.0,True
+task_responses: RPE-group trials per session x site,n_trials,3810,3810,3810,0,0.0,True
+task_responses: RPE-group sessions excluded,(rows only),10,10,10,0,0.0,True
+"rachel_check: outcome traces by outcome (notebook path, animal)",lag_s,972,972,972,0,0.0,True
+"rachel_check: outcome traces by outcome (notebook path, animal)",value,972,972,972,0,0.0,True
+rachel_check: our ETR vs alignment.event_triggered_response (trial x lag),data_z_norm,2549696,2549696,2549696,0,0.0,True
+M-16: trial scalars,kept,125439,125439,125439,0,0.0,True
+M-16: trial scalars,responded,125439,125439,125439,0,0.0,True
+M-16: trial scalars,noresp,125439,125439,125439,0,0.0,True
+M-16: trial scalars,rt,125439,125439,125439,0,0.0,True
+M-16: trial scalars,me_pre,125439,125439,125439,0,0.0,True
+M-16: trial scalars,me_post,125439,125439,125439,0,0.0,True
+M-16: trial scalars,step,125439,125439,125439,0,0.0,True
+M-16: trial scalars,ratio,125439,125439,125439,0,0.0,True
+M-16: trial scalars,me_lat,125439,125439,125439,0,0.0,True
+M-16: trial scalars,fip_phase,125439,125439,125439,0,0.0,True
+M-16: latencies (old CSV; float32 peak written to 7 digits),half_max,536,536,536,0,9.8879238130678e-17,True
+M-16: latencies (old CSV; float32 peak written to 7 digits),peak_t,536,536,536,0,8.326672684688674e-17,True
+M-16: latencies (old CSV; float32 peak written to 7 digits),peak,536,536,536,0,2.1337890654393732e-07,False
+M-16: latencies (old main()'s loop in memory),half_max,536,536,536,0,0.0,True
+M-16: latencies (old main()'s loop in memory),peak_t,536,536,536,0,0.0,True
+M-16: latencies (old main()'s loop in memory),peak,536,536,536,0,0.0,True
+M-16: step vs response rho,sessions,288,288,288,0,0.0,True
+M-16: step vs response rho,sites,288,288,288,0,0.0,True
+M-16: step vs response rho,mice,288,288,288,0,0.0,True
+M-16: step vs response rho,trials,288,288,288,0,0.0,True
+M-16: step vs response rho,rho_ses_median,288,288,288,0,9.71445146547012e-17,True
+M-16: step vs response rho,rho_animal_mean,288,288,288,0,9.80118763926896e-17,True
+M-16: step vs response rho,rho_animal_median,288,288,288,0,9.80118763926896e-17,True
+M-16: step vs response rho,p,288,288,288,0,0.0,True
+M-16: pre-cue ME vs baseline rho,sessions,24,24,24,0,0.0,True
+M-16: pre-cue ME vs baseline rho,mice,24,24,24,0,0.0,True
+M-16: pre-cue ME vs baseline rho,rho_animal_mean,24,24,24,0,9.71445146547012e-17,True
+M-16: pre-cue ME vs baseline rho,p,24,24,24,0,0.0,True
+M-16: response by step group,size,72,72,72,0,0.0,True
+M-16: response by step group,mean,72,72,72,0,2.220446049250313e-16,True
+M-16: response by step group,sem,72,72,72,0,8.326672684688674e-17,True
+M-16: response by step group,p_vs0,72,72,72,0,0.0,True
+M-16: response by step group,trials,72,72,72,0,0.0,True
+M-16: cue-aligned traces (animal),value,853979,853979,853979,0,0.0,True

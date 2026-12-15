@@ -1,0 +1,211 @@
+what,column,n_old,n_new,n_matched,nan_mismatch,max_abs_diff,passed
+M-7: response trials (pair rule),x,54998,54998,54998,0,0.0,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),total_early_0_0.5,123,123,123,0,3.885780586188048e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),rewarded_early_0_0.5,123,123,123,0,2.7755575615628914e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),unrewarded_early_0_0.5,123,123,123,0,4.440892098500626e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),residual_early_0_0.5,123,123,123,0,3.3306690738754696e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),total_late_0.5_2,123,123,123,0,3.885780586188048e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),rewarded_late_0.5_2,123,123,123,0,4.440892098500626e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),unrewarded_late_0.5_2,123,123,123,0,3.885780586188048e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),residual_late_0.5_2,123,123,123,0,2.7755575615628914e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),total_full_0_2,123,123,123,0,3.3306690738754696e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),rewarded_full_0_2,123,123,123,0,4.440892098500626e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),unrewarded_full_0_2,123,123,123,0,6.661338147750939e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),residual_full_0_2,123,123,123,0,3.885780586188048e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),total_rachel_0.33_1,123,123,123,0,4.996003610813204e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),rewarded_rachel_0.33_1,123,123,123,0,6.661338147750939e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),unrewarded_rachel_0.33_1,123,123,123,0,4.440892098500626e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),residual_rachel_0.33_1,123,123,123,0,4.440892098500626e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),total_rachel_0.33_1.5,123,123,123,0,4.440892098500626e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),rewarded_rachel_0.33_1.5,123,123,123,0,3.885780586188048e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),unrewarded_rachel_0.33_1.5,123,123,123,0,4.440892098500626e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),residual_rachel_0.33_1.5,123,123,123,0,2.7755575615628914e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),total_data_A,123,123,123,0,4.440892098500626e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),rewarded_data_A,123,123,123,0,3.885780586188048e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),unrewarded_data_A,123,123,123,0,4.440892098500626e-16,True
+M-7 §4: DA-NE r per session (total / within outcome / residual),residual_data_A,123,123,123,0,3.885780586188048e-16,True
+M-7 §4: per mouse,total_early_0_0.5,10,10,10,0,8.326672684688674e-17,True
+M-7 §4: per mouse,rewarded_early_0_0.5,10,10,10,0,5.551115123125783e-17,True
+M-7 §4: per mouse,unrewarded_early_0_0.5,10,10,10,0,5.551115123125783e-17,True
+M-7 §4: per mouse,residual_early_0_0.5,10,10,10,0,8.326672684688674e-17,True
+M-7 §4: per mouse,total_late_0.5_2,10,10,10,0,8.326672684688674e-17,True
+M-7 §4: per mouse,rewarded_late_0.5_2,10,10,10,0,8.326672684688674e-17,True
+M-7 §4: per mouse,unrewarded_late_0.5_2,10,10,10,0,1.1102230246251565e-16,True
+M-7 §4: per mouse,residual_late_0.5_2,10,10,10,0,5.551115123125783e-17,True
+M-7 §4: per mouse,total_full_0_2,10,10,10,0,8.326672684688674e-17,True
+M-7 §4: per mouse,rewarded_full_0_2,10,10,10,0,5.551115123125783e-17,True
+M-7 §4: per mouse,unrewarded_full_0_2,10,10,10,0,5.551115123125783e-17,True
+M-7 §4: per mouse,residual_full_0_2,10,10,10,0,8.326672684688674e-17,True
+M-7 §4: per mouse,total_rachel_0.33_1,10,10,10,0,8.326672684688674e-17,True
+M-7 §4: per mouse,rewarded_rachel_0.33_1,10,10,10,0,2.7755575615628914e-16,True
+M-7 §4: per mouse,unrewarded_rachel_0.33_1,10,10,10,0,8.326672684688674e-17,True
+M-7 §4: per mouse,residual_rachel_0.33_1,10,10,10,0,1.3877787807814457e-16,True
+M-7 §4: per mouse,total_rachel_0.33_1.5,10,10,10,0,1.6653345369377348e-16,True
+M-7 §4: per mouse,rewarded_rachel_0.33_1.5,10,10,10,0,5.551115123125783e-17,True
+M-7 §4: per mouse,unrewarded_rachel_0.33_1.5,10,10,10,0,1.3877787807814457e-16,True
+M-7 §4: per mouse,residual_rachel_0.33_1.5,10,10,10,0,8.326672684688674e-17,True
+M-7 §4: per mouse,total_data_A,10,10,10,0,1.6653345369377348e-16,True
+M-7 §4: per mouse,rewarded_data_A,10,10,10,0,5.551115123125783e-17,True
+M-7 §4: per mouse,unrewarded_data_A,10,10,10,0,5.551115123125783e-17,True
+M-7 §4: per mouse,residual_data_A,10,10,10,0,2.7755575615628914e-17,True
+"M-7 §4: summary (mean r, p, n, mice > 0)",mean_r,24,24,24,0,1.1102230246251565e-16,True
+"M-7 §4: summary (mean r, p, n, mice > 0)",p,24,24,24,0,0.0,True
+"M-7 §4: summary (mean r, p, n, mice > 0)",n,24,24,24,0,0.0,True
+"M-7 §4: summary (mean r, p, n, mice > 0)",n_positive,24,24,24,0,0.0,True
+"M-7 §4b: residual r with each control, per session",outcome + RPE|early_0_0.5,123,123,123,0,3.3306690738754696e-16,True
+"M-7 §4b: residual r with each control, per session",outcome + RPE|late_0.5_2,123,123,123,0,2.7755575615628914e-16,True
+"M-7 §4b: residual r with each control, per session",outcome + RPE|full_0_2,123,123,123,0,3.885780586188048e-16,True
+"M-7 §4b: residual r with each control, per session",outcome + RPE|rachel_0.33_1,123,123,123,0,4.440892098500626e-16,True
+"M-7 §4b: residual r with each control, per session",outcome + RPE|rachel_0.33_1.5,123,123,123,0,2.7755575615628914e-16,True
+"M-7 §4b: residual r with each control, per session",outcome + RPE|data_A,123,123,123,0,3.885780586188048e-16,True
+"M-7 §4b: residual r with each control, per session",+ response time|early_0_0.5,123,123,123,0,3.608224830031759e-16,True
+"M-7 §4b: residual r with each control, per session",+ response time|late_0.5_2,123,123,123,0,2.7755575615628914e-16,True
+"M-7 §4b: residual r with each control, per session",+ response time|full_0_2,123,123,123,0,2.7755575615628914e-16,True
+"M-7 §4b: residual r with each control, per session",+ response time|rachel_0.33_1,123,123,123,0,2.7755575615628914e-16,True
+"M-7 §4b: residual r with each control, per session",+ response time|rachel_0.33_1.5,123,123,123,0,3.885780586188048e-16,True
+"M-7 §4b: residual r with each control, per session",+ response time|data_A,123,123,123,0,2.7755575615628914e-16,True
+"M-7 §4b: residual r with each control, per session",+ trial position|early_0_0.5,123,123,123,0,2.7755575615628914e-16,True
+"M-7 §4b: residual r with each control, per session",+ trial position|late_0.5_2,123,123,123,0,2.220446049250313e-16,True
+"M-7 §4b: residual r with each control, per session",+ trial position|full_0_2,123,123,123,0,3.0531133177191805e-16,True
+"M-7 §4b: residual r with each control, per session",+ trial position|rachel_0.33_1,123,123,123,0,3.3306690738754696e-16,True
+"M-7 §4b: residual r with each control, per session",+ trial position|rachel_0.33_1.5,123,123,123,0,3.885780586188048e-16,True
+"M-7 §4b: residual r with each control, per session",+ trial position|data_A,123,123,123,0,2.220446049250313e-16,True
+"M-7 §4b: residual r with each control, per session",+ both baselines|early_0_0.5,123,123,123,0,3.3306690738754696e-16,True
+"M-7 §4b: residual r with each control, per session",+ both baselines|late_0.5_2,123,123,123,0,3.885780586188048e-16,True
+"M-7 §4b: residual r with each control, per session",+ both baselines|full_0_2,123,123,123,0,3.885780586188048e-16,True
+"M-7 §4b: residual r with each control, per session",+ both baselines|rachel_0.33_1,123,123,123,0,2.7755575615628914e-16,True
+"M-7 §4b: residual r with each control, per session",+ both baselines|rachel_0.33_1.5,123,123,123,0,2.220446049250313e-16,True
+"M-7 §4b: residual r with each control, per session",+ both baselines|data_A,123,123,123,0,3.0531133177191805e-16,True
+"M-7 §4b: summary (mean r, p, change vs outcome + RPE)",mean_r,24,24,24,0,2.7755575615628914e-17,True
+"M-7 §4b: summary (mean r, p, change vs outcome + RPE)",p,24,24,24,0,0.0,True
+"M-7 §4b: summary (mean r, p, change vs outcome + RPE)",n,24,24,24,0,0.0,True
+"M-7 §4b: summary (mean r, p, change vs outcome + RPE)",change_vs_outcome_rpe,24,24,24,0,4.0766001685454967e-17,True
+"M-7 §4b: summary (mean r, p, change vs outcome + RPE)",p_change,24,24,24,0,0.0,True
+"M-7 §3: trial-level r of the outcome + RPE predictions, per session",early_0_0.5,123,123,123,0,0.0,True
+"M-7 §3: trial-level r of the outcome + RPE predictions, per session",late_0.5_2,123,123,123,0,0.0,True
+"M-7 §3: trial-level r of the outcome + RPE predictions, per session",full_0_2,123,123,123,0,0.0,True
+"M-7 §3: trial-level r of the outcome + RPE predictions, per session",rachel_0.33_1,123,123,123,0,0.0,True
+"M-7 §3: trial-level r of the outcome + RPE predictions, per session",rachel_0.33_1.5,123,123,123,0,0.0,True
+"M-7 §3: trial-level r of the outcome + RPE predictions, per session",data_A,123,123,123,0,0.0,True
+M-7 §3: per mouse,early_0_0.5,10,10,10,0,0.0,True
+M-7 §3: per mouse,late_0.5_2,10,10,10,0,0.0,True
+M-7 §3: per mouse,full_0_2,10,10,10,0,0.0,True
+M-7 §3: per mouse,rachel_0.33_1,10,10,10,0,0.0,True
+M-7 §3: per mouse,rachel_0.33_1.5,10,10,10,0,0.0,True
+M-7 §3: per mouse,data_A,10,10,10,0,0.0,True
+M-7 §3: coefficients per session (wide),reward_da,738,738,738,0,0.0,True
+M-7 §3: coefficients per session (wide),reward_ne,738,738,738,0,0.0,True
+M-7 §3: coefficients per session (wide),rpe_rew_da,738,738,738,0,0.0,True
+M-7 §3: coefficients per session (wide),rpe_rew_ne,738,738,738,0,0.0,True
+M-7 §3: coefficients per session (wide),rpe_unrew_da,738,738,738,0,0.0,True
+M-7 §3: coefficients per session (wide),rpe_unrew_ne,738,738,738,0,0.0,True
+"M-7 §3: summary (trial, session, animal level)",r,42,42,42,0,0.0,True
+"M-7 §3: summary (trial, session, animal level)",p,42,42,42,0,0.0,True
+"M-7 §3: summary (trial, session, animal level)",n,42,42,42,0,0.0,True
+"M-7 §5: pre-cue level coupling and value, per session",da_value,123,123,123,0,0.0,True
+"M-7 §5: pre-cue level coupling and value, per session",ne_value,123,123,123,0,0.0,True
+"M-7 §5: pre-cue level coupling and value, per session",r_raw,123,123,123,0,0.0,True
+"M-7 §5: pre-cue level coupling and value, per session",r_resid,123,123,123,0,0.0,True
+"M-7 §5: pre-cue level coupling and value, per session",r_slow,123,123,123,0,0.0,True
+M-7 §5: per mouse,da_value,10,10,10,0,0.0,True
+M-7 §5: per mouse,ne_value,10,10,10,0,0.0,True
+M-7 §5: per mouse,r_raw,10,10,10,0,0.0,True
+M-7 §5: per mouse,r_resid,10,10,10,0,0.0,True
+M-7 §5: per mouse,r_slow,10,10,10,0,0.0,True
+M-7 §5: summary,mean,5,5,5,0,0.0,True
+M-7 §5: summary,p,5,5,5,0,0.0,True
+M-7 §5: summary,n_positive,5,5,5,0,0.0,True
+M-7 §5: summary,n,5,5,5,0,0.0,True
+M-7 §5: pre-cue level by Q_sum quintile,da_pre,50,50,50,0,0.0,True
+M-7 §5: pre-cue level by Q_sum quintile,ne_pre,50,50,50,0,0.0,True
+"fip_15 step 1: coupling per session (size and latency; raw, partial, n)",raw,16002,16002,16002,0,0.0,True
+"fip_15 step 1: coupling per session (size and latency; raw, partial, n)",partial,16002,16002,16002,0,3.0531133177191805e-16,True
+"fip_15 step 1: coupling per session (size and latency; raw, partial, n)",n,16002,16002,16002,0,0.0,True
+fip_15 step 1: per mouse,raw,1260,1260,1260,0,0.0,True
+fip_15 step 1: per mouse,partial,1260,1260,1260,0,1.1102230246251565e-16,True
+fip_15 step 1: per mouse,n,1260,1260,1260,0,0.0,True
+fip_15 step 1: summary,n_animals,126,126,126,0,0.0,True
+fip_15 step 1: summary,n_sessions,126,126,126,0,0.0,True
+fip_15 step 1: summary,n_trials,126,126,126,0,0.0,True
+fip_15 step 1: summary,raw,126,126,126,0,0.0,True
+fip_15 step 1: summary,raw_p,126,126,126,0,0.0,True
+fip_15 step 1: summary,partial,126,126,126,0,2.7755575615628914e-17,True
+fip_15 step 1: summary,partial_p,126,126,126,0,0.0,True
+fip_15 step 1: summary,remaining,126,126,126,0,3.3306690738754696e-16,True
+fip_15 step 1: summary,p_change,126,126,126,0,0.0,True
+fip_15 step 1: latency vs RT per session,n_trials,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,n_cue,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,n_slope,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,n_choice,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,slope,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,rho,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,before_choice,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,cue_mode,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,med_lat_cue,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,med_rt,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,med_lat_from_choice,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT per session,med_lat_choice,508,508,508,0,0.0,True
+fip_15 step 1: latency vs RT summary,n_animals,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,n_sessions,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,slope,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,slope_sem,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,rho,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,rho_sem,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,before_choice,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,before_choice_sem,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,cue_mode,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,cue_mode_sem,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,med_lat_cue,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,med_lat_cue_sem,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,med_rt,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,med_rt_sem,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,med_lat_from_choice,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,med_lat_from_choice_sem,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,med_lat_choice,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,med_lat_choice_sem,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,slope_p_vs0,4,4,4,0,0.0,True
+fip_15 step 1: latency vs RT summary,slope_p_vs1,4,4,4,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_rew_peak_t,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_rew_peak_v,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_dip_t,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_dip_v,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_dip_depth,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_dip_below_pre,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_fall_t,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_lat_out,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,ne_lat_out,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_lat_cue,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,ne_lat_cue,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_lat_choice,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,ne_lat_choice,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_ok_rew,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_ok_dip,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_ok_fall,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_ok_out,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,ne_ok_out,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,da_ok_cue,57173,57173,57173,0,0.0,True
+fip_15 step 2: per-trial timing measures,ne_ok_cue,57173,57173,57173,0,0.0,True
+"fip_15 step 2: coupling per session (raw, partial, n; detrend 0/50/20)",raw,30734,30734,30734,0,0.0,True
+"fip_15 step 2: coupling per session (raw, partial, n; detrend 0/50/20)",partial,30734,30734,30734,0,2.7755575615628914e-16,True
+"fip_15 step 2: coupling per session (raw, partial, n; detrend 0/50/20)",n,30734,30734,30734,0,0.0,True
+fip_15 step 2: per mouse,raw,2420,2420,2420,0,0.0,True
+fip_15 step 2: per mouse,partial,2420,2420,2420,0,1.1102230246251565e-16,True
+fip_15 step 2: per mouse,n,2420,2420,2420,0,0.0,True
+fip_15 step 2: per mouse,n_sessions,2420,2420,2420,0,0.0,True
+fip_15 step 2: summary,n_mice,242,242,242,0,0.0,True
+fip_15 step 2: summary,n_sessions,242,242,242,0,0.0,True
+fip_15 step 2: summary,n_trials,242,242,242,0,0.0,True
+fip_15 step 2: summary,raw,242,242,242,0,0.0,True
+fip_15 step 2: summary,raw_p,242,242,242,0,0.0,True
+fip_15 step 2: summary,partial,242,242,242,0,2.7755575615628914e-17,True
+fip_15 step 2: summary,partial_p,242,242,242,0,0.0,True
+fip_15 step 2: summary,remaining,242,242,242,0,4.440892098500626e-15,True
+fip_15 step 2: summary,p_change,242,242,242,0,0.0,True
+fip_15 step 2: movement-shared fraction (bootstrap over mice),n_mice,209,209,209,0,0.0,True
+fip_15 step 2: movement-shared fraction (bootstrap over mice),raw,209,209,209,0,0.0,True
+fip_15 step 2: movement-shared fraction (bootstrap over mice),partial,209,209,209,0,2.7755575615628914e-17,True
+fip_15 step 2: movement-shared fraction (bootstrap over mice),fraction,209,209,209,0,5.329070518200751e-15,True
+fip_15 step 2: movement-shared fraction (bootstrap over mice),ci_lo,209,209,209,0,1.2434497875801753e-14,True
+fip_15 step 2: movement-shared fraction (bootstrap over mice),ci_hi,209,209,209,0,2.1316282072803006e-14,True
+fip_15 step 2: covariate correlations,median_r,48,48,48,0,0.0,True
+fip_15 step 2: covariate correlations,n_sessions,48,48,48,0,0.0,True
