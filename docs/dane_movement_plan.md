@@ -21,6 +21,37 @@ Rules: `code/dane/README.md`, "Layout after the 2026-12 reorganization". One bra
 | R-6 `precue_state` | stage 6, its own result; adds the previous-trial carry-over check | merged 2026-12-11 (104/104; carry-over: the outcome tail in seconds takes DA's pre-cue RPE slope from −0.52 to −0.08, ME's from −0.21 to −0.04; NE has no tail; check passed; fix round merged 2026-12-12; main file 3,305 lines, split not mechanical) |
 | R-7 retirement | old modules to `analysis/legacy/`, step reports to `docs/dane_ports/archive/` | deferred 2026-12-12 at Matt's request (focus on results); old modules stay in place. Script ready: scratchpad `retire.py` |
 
+## After consolidation (started 2026-12-15)
+
+Base: `remote/dane-movement`. On 2026-12-15 (Matt's approval) it took, each with `--no-ff`:
+`remote/dane-consolidation` (the six stages), `remote/dane-r-iti-reel` (which contains the deck figures, the WIP
+tail/RPE figures, the figure plan and paper panels, and the ITI reel) and `remote/dane-r-reward-time`.
+New work: one branch per item from this base (`remote/dane-r-<name>`), built and checked by agents, science
+reviewed in the main session, merged here with `--no-ff`. Decks and the offline copy are **not** regenerated
+until the figure organization is decided (Matt 2026-12-15); the stop point is the rerun of the six stages (I-5).
+
+### Additions (Matt 2026-12-15)
+
+| ID | What | Where | Decisions | Status |
+|---|---|---|---|---|
+| A-1 `iso_control` | Iso channel and the uncorrected sensor trace through the movement views, the stage 3 model and the stage 6 tail | new `shared/iso.py`, `analysis/iso_control.py` (control analyses live here; correction-method work stays in `fip-controls`) | location agreed | to do |
+| A-2 no-movement events | random between-trial times with no ME onset and no lick, as a fourth between-trial event type in the DA, NE and ME panels | stage 1 `signals_overview` (`movement_contexts`) | exclusion window = the window the other event types use; matched to ME onsets without licking on time since the last outcome and time in session | to do |
+| A-3 reverse model | ME predicted from task events, licks and lagged DA vs NE | stage 3 `encoding_model`, new section | licks in the base model | to do |
+| A-4 opposite fit window | movement kernels fit inside trials, tested between trials (2 x 2 with the existing fit) for the forward and the reverse model | stage 3 `encoding_model`, `kernel` section | | to do |
+
+### Integration of the work since consolidation
+
+| ID | Item | Disposition | Status |
+|---|---|---|---|
+| I-1 | branches and merges (above); two local-only branches pushed | done 2026-12-15 | done |
+| I-2 | WIP tail figures (`fig/wip_2026_12_14`: value slope with movement covariates, go-cue traces by Q, variance table, post-outcome licking and ME, "what the tail is") | into stage 6 (`precue_state_supp`) per `REFACTOR_PLAN.md`, with `Settings`, counts, equivalence with the WIP numbers | to do |
+| I-3 | WIP RPE figures (Rachel's PSTH recipe, PSTHs by RPE third), the RPE regrouping `fe60110`, paper panels 3d / 4b / 6c / 6d / 7c | analysis into stage 4 (`outcome_coding_supp`); panels stay in `fig/paper_2026_12` and read stored tables | to do |
+| I-4 | omission floor test (`fig/paper_2026_12/panel_floor.py`) and the outcome response by time since the last reward (`docs/dane_ports/m12l3_*`): one finding, the DA omission dip reaches the same level from any baseline | one supporting section in stage 4 | to do |
+| I-5 | rerun the six stages from the integrated base; results documents regenerated; the inconsistencies of `figure_plan_draft.md` section 8 resolved | after A-1..A-4 and I-2..I-4 | to do |
+| I-6 | figure organization, decks, offline copy | waits for Matt after I-5 | on hold |
+| I-7 | ITI transient reel (`analysis/iti_transient_events.py`, `make_transient_reel.py`) | stays as is (exploratory; not a stage) | kept |
+| I-8 | R-7 retirement, deleting merged `remote/dane-c-*` branches and agent worktrees, new handoff note | after I-5, with Matt's review | deferred |
+
 ## Where this work lives
 
 - **Here first, then migrate.** Modules are built on this branch under `code/dane/`, which mirrors
