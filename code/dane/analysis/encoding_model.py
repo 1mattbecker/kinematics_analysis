@@ -43,6 +43,17 @@ Sections (``SECTIONS``; status in brackets)
                                (M-9 step 1 and 3, raw), side / whisker-pad lick-free kernels (M-9 step 2).
 ``effectors``    [supporting]  M-14 section 3: cross-validated R² of DA / NE on lagged lick rate, whisker
                                pad, side and bottom ME, alone, together and unique.
+``kernel_window`` [primary]    A-4: the between-trial kernel's movement design (ME + lick rate, raised
+                               cosines) fit between trials (``window_between_set``), in trial (its complement
+                               from the first go cue - 0.5 s on) and in trial with task-event kernels; each
+                               scored on its own set (held out, the kernel's block rule) and on the other
+                               (transfer; with events only the movement part predicts). Leaves ``kernel``'s
+                               tables untouched.
+``reverse``      [primary]     A-3: ME (and sqrt / log(1+ME)) predicted from task events ``E``, licks ``L``
+                               and lagged DA ``D`` / NE ``N`` (signal at t - 1 ... t + 4 s,
+                               ``rev_sig_lags_s``), the variance section's design, solver and folds; pair rule
+                               (D vs N on the same sessions) and each signal on its own site rule; shifted-signal
+                               nulls; the 2 x 2 fit / test window table on the pair rule.
 
 Data and selection
 ------------------
@@ -2876,7 +2887,8 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str 
 #   fig = em.plot_variance(res)
 #   res = em.main("/root/capsule/scratch/dane/reorg", em.LEGACY_M6, sections=["covariance"])
 # Arguments:
-#   --sections   any of variance, covariance, kernel, sensitivity, supporting, effectors (default all);
+#   --sections   any of variance, covariance, kernel, sensitivity, supporting, effectors, kernel_window,
+#                reverse (default all);
 #                sensitivity and supporting need the site, pair and kernel fits, so they run those too
 #   --legacy     M-3, M-6, M-9 or M-14 (the old module's choices; default: the agreed defaults)
 #   --n-jobs     worker processes (<= 4 on the shared machine), --sessions ses_idx values to restrict to
