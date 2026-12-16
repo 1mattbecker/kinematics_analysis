@@ -2,6 +2,33 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-16 — branch `remote/dane-r-stage6-wording`: stage 6 RPE-slope wording after the omission floor (I-4)
+
+- `code/dane/analysis/precue_state_supp.py`: section `tail_gain` (T7, `--part tail --sections tail_gain`). It reads
+  stage 6's stored `s5_rows` and `impulse_preds` and gives:
+  - the RPE slope of the post level at fixed tail gains 0–1, with the tail (or the pre-cue level) as a covariate, by
+    outcome for DA, NE and ME (`t7_gain*`);
+  - the gain at which DA's slope crosses 0;
+  - the split-half reliability of the held-out tail and the slope corrected for it (`t7_reliability*`,
+    `t7_disattenuated_mouse`), ported from `docs/dane_reorg/check_stage4_supp_c4a*.py`.
+  New tables only. `analysis/precue_state.py` is unchanged.
+- `docs/dane_reorg/equiv_stage6_gain.py` → `.csv`:
+  - T7 equals stage 4's `floor_gain`, `floor_gain_mouse` and `floor_gain_k0` (difference 0);
+  - the reliability and the corrected slope equal the check's (≤ 1e-11);
+  - the rebuilt tail equals the stored `tail_win` (3e-14);
+  - stage 6's stored tables are reproduced by a rerun on this branch.
+- `docs/dane_results/stage6_precue_state.md`:
+  - answer 3, section 5(c) (fitted-gain columns, gain table, reliability, reading with the alternative), "What this
+    means" and the advice are rewritten. DA's unrewarded slope after the tail lies between −0.13 and +0.09, with +0.18
+    (gain 1) the upper bound;
+  - new T7 subsection;
+  - the three "pending I-4" notes are removed.
+- `docs/dane_results/README.md`: the stage 6 bullet now leads with the range, not +0.17.
+- `docs/dane_results/figure_plan_draft.md`:
+  - Fig 4b now runs to 10 s, with a 15 s long-ITI panel;
+  - Fig 7's claims, section 3 gap 3, section 8 item 1, section 9 rows and the choices line are brought in line with
+    the range statement.
+
 ## 2026-12-16 — branch `remote/dane-r-stage4-supp`: I-3 and I-4, stage 4 supporting sections
 
 - `code/dane/shared/stage4_trials.py`: stage 4's trial set, long frame and record loader, moved out of
