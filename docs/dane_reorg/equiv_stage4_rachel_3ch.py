@@ -73,7 +73,7 @@ if __name__ == "__main__":
                          mean_diff=d.mean(), sessions_rachel=int(a["sessions"].max())))
     C = pd.DataFrame(rows)
     C.to_csv(os.path.join(OUT, "compare.csv"), index=False)
-    S = C.groupby("region").agg(sites=("channel", "size"), r_median=("r", "median"), r_min=("r", "min"),
+    S = C.groupby("region").agg(site_group_cells=("channel", "size"), r_median=("r", "median"), r_min=("r", "min"),
                                 max_abs_diff_median=("max_abs_diff", "median"),
                                 max_abs_diff_max=("max_abs_diff", "max")).reset_index()
     S.to_csv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "equiv_stage4_rachel_3ch.csv"), index=False)
