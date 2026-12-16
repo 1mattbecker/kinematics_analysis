@@ -1,51 +1,51 @@
-what,old,new,max_abs_diff,n,kind,note
-"shared: tent (400 x 30 lags, 10 % NaN)",,,0.0,192000,same,
-shared: demean,,,0.0,3500,same,
-shared: lsq,,,0.0,7,same,
-shared: folds,,,0.0,500,same,
-shared: event_tent_sums vs events() + fir_block() (400 trials),,,1.7763568394002505e-15,19200,same,
-"T1 per mouse q (4 WIP sets x DA, NE)",,,0.0,96,same,96 mouse x set rows
-"T1 per mouse tail (4 WIP sets x DA, NE)",,,0.0,96,same,96 mouse x set rows
-"T1 per mouse r2 (4 WIP sets x DA, NE)",,,0.0,96,same,96 mouse x set rows
-T1 summary mean,,,0.0,20,same,
-T1 summary sem,,,0.0,20,same,
-T1 summary mice_pos,,,0.0,20,same,
-T1 summary p,,,0.0,20,same,
-"T1 DA value slope, no covariate",0.5359555557235195,0.5359555557235195,0.0,1,same,
-"T1 DA value slope, held-out tail (stored tail_cue)",0.09455617335935108,0.094556173359351,8.326672684688674e-17,1,same,
-"T1 DA value slope, 'reward tail' of the comparison: stored (WIP) vs refitted on ME sessions",0.094556173359351,0.0956748666084834,0.0011186932491323992,1,deliberate,Settings.reward_tail='refit': the reward tail refitted on the same rows and folds as the movement tail
-T1 rebuild: tail_cue rebuilt vs stored (T1 rows),0.0,6.23945339839338e-14,6.23945339839338e-14,1,check,205914 rows
-"T1 rebuild: pred_fir rebuilt vs stored (impulse rows, DA and NE)",0.0,1.556810236280626e-13,1.556810236280626e-13,1,check,287144 rows
-T1 rows: s5_ok,325208.0,325208.0,0.0,1,same,
-"T1 rows: with previous trial and covariates (WIP 311,928)",311928.0,311928.0,0.0,1,same,
-T2 latNAcc Q bin 0: mouse traces,,,4.440892098500626e-16,1515,same,15 mice x 101 lags
-T2 latNAcc Q bin 1: mouse traces,,,4.440892098500626e-16,1515,same,15 mice x 101 lags
-T2 latNAcc Q bin 2: mouse traces,,,8.881784197001252e-16,1515,same,15 mice x 101 lags
-T2 PL Q bin 0: mouse traces,,,2.220446049250313e-16,909,same,9 mice x 101 lags
-T2 PL Q bin 1: mouse traces,,,4.440892098500626e-16,909,same,9 mice x 101 lags
-T2 PL Q bin 2: mouse traces,,,2.220446049250313e-16,909,same,9 mice x 101 lags
-T3 in sample per mouse Q,,,9.80118763926896e-17,39,same,39 mouse rows
-T3 in sample per mouse tail,,,9.454242944073599e-17,39,same,39 mouse rows
-T3 in sample per mouse both,,,8.326672684688674e-17,39,same,39 mouse rows
-T3 in sample per mouse Q_after_tail,,,9.367506770274758e-17,39,same,39 mouse rows
-T3 in sample per mouse tail_after_Q,,,9.020562075079397e-17,39,same,39 mouse rows
-T3 in sample per mouse r_q_tail,,,9.75781955236954e-17,39,same,39 mouse rows
-"T3 DA Q after tail: WIP in sample (free gains) vs in sample, one gain per mouse",0.007131799793618204,0.0016945119803074,0.005437287813310803,1,deliberate,cross-validation (5 folds by session) needs one gain per mouse
-"T3 DA Q after tail: WIP in sample (free gains) vs cross-validated, one gain per mouse",0.007131799793618204,0.0009528361393404,0.006178963654277804,1,deliberate,cross-validation (5 folds by session) needs one gain per mouse
-T5 lick rewarded: mouse-mean trace,,,1.7763568394002505e-15,441,same,441 lags
-T5 lick rewarded: trials,54025.0,54025.0,0.0,1,same,
-T5 lick unrewarded: mouse-mean trace,,,4.440892098500626e-16,441,same,441 lags
-T5 lick unrewarded: trials,61098.0,61098.0,0.0,1,same,
-T5 me rewarded: mouse-mean trace,,,8.881784197001252e-16,441,same,441 lags
-T5 me rewarded: trials,54025.0,54025.0,0.0,1,same,
-T5 me unrewarded: mouse-mean trace,,,4.440892098500626e-16,441,same,441 lags
-T5 me unrewarded: trials,61098.0,61098.0,0.0,1,same,
-"T4 two-exponential fit to the mean kernel (a1, tau1, a2, tau2)",,,2.220446049250313e-16,4,same,
-T4 tail percentiles 5/25/50/75/95,,,6.938893903907228e-17,5,same,
-T4 tail trials,165767.0,165767.0,0.0,1,same,
-"T4 cue peak: hard-coded CUE_PEAK vs T2 (mid-Q DA, max 0-1 s)",2.45,2.4465651087209443,0.0034348912790558295,1,deliberate,read from T2; the constant was rounded
-"T4 reward peak: hard-coded REWARD_PEAK vs rpe_rachel traces (bin 4, raw, max)",2.91,2.891529103319965,0.01847089668003532,1,check,where the constant came from
-"T4 reward peak: hard-coded REWARD_PEAK vs T5 (rewarded kept trials, outcome-aligned, max 0-2 s)",2.91,2.831427180505572,0.07857281949442818,1,deliberate,"all rewarded kept trials from this module, not Rachel's middle rewarded RPE bin (stage 4's I-3 output)"
-"T6 example session r(pre, tail)",0.5080186564884902,0.5080186564884902,0.0,1,same,800886_2025-08-25 latNAcc(L)-DA (WIP) vs 800886_2025-08-25 latNAcc(L)-DA (new)
-T6 example session trials,516.0,516.0,0.0,1,same,
-"stage 6 tables before vs after the move to shared/impulse_basis (135 tables, 54,501,032 cells)",0.0,0.0,0.0,135,same,main + fip_19 supp
+what,old,new,max_abs_diff,nan_mismatch,n,kind,note
+"shared: tent (400 x 30 lags, 10 % NaN)",,,0.0,0,192000,same,
+shared: demean,,,0.0,0,3500,same,
+shared: lsq,,,0.0,0,7,same,
+shared: folds,,,0.0,0,500,same,
+shared: event_tent_sums vs events() + fir_block() (400 trials),,,1.7763568394002505e-15,0,19200,same,
+"T1 per mouse q (4 WIP sets x DA, NE)",,,0.0,0,96,same,96 mouse x set rows
+"T1 per mouse tail (4 WIP sets x DA, NE)",,,0.0,0,96,same,96 mouse x set rows
+"T1 per mouse r2 (4 WIP sets x DA, NE)",,,0.0,0,96,same,96 mouse x set rows
+T1 summary mean,,,0.0,0,20,same,
+T1 summary sem,,,0.0,0,20,same,
+T1 summary mice_pos,,,0.0,0,20,same,
+T1 summary p,,,0.0,0,20,same,
+"T1 DA value slope, no covariate",0.5359555557235195,0.5359555557235195,0.0,0,1,same,
+"T1 DA value slope, held-out tail (stored tail_cue)",0.09455617335935108,0.094556173359351,8.326672684688674e-17,0,1,same,
+"T1 DA value slope, 'reward tail' of the comparison: stored (WIP) vs refitted on ME sessions",0.094556173359351,0.0956748666084832,0.001118693249132205,0,1,deliberate,Settings.reward_tail='refit': the reward tail refitted on the same rows and folds as the movement tail
+T1 rebuild: tail_cue rebuilt vs stored (T1 rows),0.0,2.570166302007237e-14,2.570166302007237e-14,0,1,check,205914 rows
+"T1 rebuild: pred_fir rebuilt vs stored (impulse rows, DA and NE)",0.0,1.66644475996236e-13,1.66644475996236e-13,0,1,check,287144 rows
+T1 rows: s5_ok,325208.0,325208.0,0.0,0,1,same,
+"T1 rows: with previous trial and covariates (WIP 311,928)",311928.0,311928.0,0.0,0,1,same,
+T2 latNAcc Q bin 0: mouse traces,,,4.440892098500626e-16,0,1515,same,15 mice x 101 lags
+T2 latNAcc Q bin 1: mouse traces,,,4.440892098500626e-16,0,1515,same,15 mice x 101 lags
+T2 latNAcc Q bin 2: mouse traces,,,8.881784197001252e-16,0,1515,same,15 mice x 101 lags
+T2 PL Q bin 0: mouse traces,,,2.220446049250313e-16,0,909,same,9 mice x 101 lags
+T2 PL Q bin 1: mouse traces,,,4.440892098500626e-16,0,909,same,9 mice x 101 lags
+T2 PL Q bin 2: mouse traces,,,2.220446049250313e-16,0,909,same,9 mice x 101 lags
+T3 in sample per mouse Q,,,9.80118763926896e-17,0,39,same,39 mouse rows
+T3 in sample per mouse tail,,,9.454242944073599e-17,0,39,same,39 mouse rows
+T3 in sample per mouse both,,,8.326672684688674e-17,0,39,same,39 mouse rows
+T3 in sample per mouse Q_after_tail,,,9.367506770274758e-17,0,39,same,39 mouse rows
+T3 in sample per mouse tail_after_Q,,,9.020562075079397e-17,0,39,same,39 mouse rows
+T3 in sample per mouse r_q_tail,,,9.75781955236954e-17,0,39,same,39 mouse rows
+"T3 DA Q after tail: WIP in sample (free gains) vs in sample, one gain per mouse",0.007131799793618204,0.0016945119803074,0.005437287813310803,0,1,deliberate,cross-validation (5 folds by session) needs one gain per mouse
+"T3 DA Q after tail: WIP in sample (free gains) vs cross-validated, one gain per mouse",0.007131799793618204,0.0009528361393404,0.006178963654277804,0,1,deliberate,cross-validation (5 folds by session) needs one gain per mouse
+"T5 lick rewarded: mouse-mean trace, common lags",,,1.7763568394002505e-15,0,341,same,341 of the WIP's 441 lags (-2 to 15 s)
+T5 lick rewarded: trials,54025.0,54025.0,0.0,0,1,same,
+"T5 lick unrewarded: mouse-mean trace, common lags",,,4.440892098500626e-16,0,341,same,341 of the WIP's 441 lags (-2 to 15 s)
+T5 lick unrewarded: trials,61098.0,61098.0,0.0,0,1,same,
+"T5 me rewarded: mouse-mean trace, common lags",,,8.881784197001252e-16,0,341,same,341 of the WIP's 441 lags (-2 to 15 s)
+T5 me rewarded: trials,54025.0,54025.0,0.0,0,1,same,
+"T5 me unrewarded: mouse-mean trace, common lags",,,4.440892098500626e-16,0,341,same,341 of the WIP's 441 lags (-2 to 15 s)
+T5 me unrewarded: trials,61098.0,61098.0,0.0,0,1,same,
+"T4 two-exponential fit to the mean kernel (a1, tau1, a2, tau2)",,,2.220446049250313e-16,0,4,same,
+T4 tail percentiles 5/25/50/75/95,,,6.938893903907228e-17,0,5,same,
+T4 tail trials,165767.0,165767.0,0.0,0,1,same,
+"T4 cue peak: hard-coded CUE_PEAK vs T2 (mid-Q DA, max 0-1 s)",2.45,2.4465651087209443,0.0034348912790558295,0,1,deliberate,read from T2; the constant was rounded
+"T4 reward peak: hard-coded REWARD_PEAK vs rpe_rachel traces (bin 4, raw, max)",2.91,2.891529103319965,0.01847089668003532,0,1,check,where the constant came from
+"T4 reward peak: hard-coded REWARD_PEAK vs T5 (rewarded kept trials, outcome-aligned, max 0-2 s)",2.91,2.831427180505572,0.07857281949442818,0,1,deliberate,"all rewarded kept trials from this module, not Rachel's middle rewarded RPE bin (stage 4's I-3 output)"
+"T6 example session r(pre, tail)",0.5080186564884902,0.5080186564884902,0.0,0,1,same,800886_2025-08-25 latNAcc(L)-DA (WIP) vs 800886_2025-08-25 latNAcc(L)-DA (new)
+T6 example session trials,516.0,516.0,0.0,0,1,same,
+"stage 6 tables before vs after the move to shared/impulse_basis (135 tables, 54,501,032 cells)",0.0,0.0,0.0,0,135,same,main + fip_19 supp; NaN / inf pattern compared cell by cell
