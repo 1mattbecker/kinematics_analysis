@@ -2,6 +2,14 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-17 — `remote/dane-movement`: Fig 4b to 12 s, Fig 5d with movement given the reward model's form
+
+- Fig 4b (`fig4.py`, `B_XMAX = 12`): post-outcome traces drawn to 12 s in the original four-panel style (Matt). Stored
+  traces still run to 20 s (stage 6 T5).
+- Fig 5d (`fig5.py`): two columns added from stage 6 T1 (`t1_variant_mouse.csv`): "past licks" (every lick and ME onset,
+  slope 0.24) and "past licks, unrewarded trials" (0.48), next to "movement measures" (0.44) and "past rewards" (0.10).
+  Stars from the mouse slopes against 0; a mean bar per column.
+
 ## 2026-12-17 — `remote/dane-movement`: I-9 merged and rerun into the stored outputs
 
 - Merged `remote/dane-r-figplan-analyses` (`c32e77a`). `outcome_coding_supp` and `precue_state_supp --part all` rerun into

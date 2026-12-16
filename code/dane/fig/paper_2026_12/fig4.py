@@ -4,7 +4,7 @@ a  Go-cue-aligned DA and NE, trials split in three by expected reward within the
    ``fig.wip_2026_12_14.fig_tail_deck.psth_by_q`` computes the session traces from ``precue_state/s5_rows`` and the
    session records (``m9/cache/records.pkl``); it is imported and called here, and its site -> mouse averaging
    (``fig_psth_by_q``) repeated.
-b  Outcome-aligned DA, NE, lick rate (per 50 ms bin, not smoothed) and motion energy to 20 s. New panel: ``paper_panels/fig4b/traces.parquet``
+b  Outcome-aligned DA, NE, lick rate (per 50 ms bin, not smoothed) and motion energy to 12 s. New panel: ``paper_panels/fig4b/traces.parquet``
    (written by ``panel_4b.py``). Drawn as an empty axes while that table is not downloaded.
 c  Level before the go cue against time since the previous outcome: ``precue_state/tail_raw_bins`` (stored mean
    and SEM over mice per bin), each bin drawn at the median time of its trials (``bin_medians``; the last bin,
@@ -174,11 +174,14 @@ B_SIGNALS = (("DA", "DA", "z", ps.DA), ("NE", "NE", "z", ps.NE),
 
 #: y range of the DA, NE and lick axes of panel b; the peak after the outcome (shown in Fig 1) is cut off. The lick
 #: rate is counted per 50 ms bin without smoothing, so the choice lick alone makes 20 licks/s in the bin at 0.
+#: drawn to 12 s (Matt, 2026-12-17): NE and motion energy have converged by then, DA has not; 60 % of rewarded
+#: trials have had their next go cue by 12 s, and the stored traces still run to 20 s (stage 6 T5)
+B_XMAX = 12
 B_YLIM = {"DA": (-0.7, 1.0), "NE": (-0.5, 0.6), "lick rate": (0, 12)}
 
 
 def panel_b(sf, path=None):
-    """Outcome-aligned DA, NE, lick rate and motion energy to 20 s, rewarded against unrewarded; each trial ends
+    """Outcome-aligned DA, NE, lick rate and motion energy to 12 s (``B_XMAX``), rewarded against unrewarded; each trial ends
     at its next go cue. Columns of ``traces.parquet``: time_s, signal, outcome, mouse, value."""
     path = path or PANEL_4B
     if not os.path.exists(path):
@@ -192,8 +195,8 @@ def panel_b(sf, path=None):
         ps.event_line(ax)
         ax.set_title(f"{title}, {d.mouse.nunique()} mice", color=col)
         ax.set_ylabel(ylab)
-        ax.set_xlim(-2, 20)
-        ax.set_xticks([0, 5, 10, 15, 20])
+        ax.set_xlim(-2, B_XMAX)
+        ax.set_xticks([0, 4, 8, 12])
         if sig in B_YLIM:                                    # the first peak is cut off to show the slow part
             ax.set_ylim(*B_YLIM[sig])
     for ax in axes[1]:

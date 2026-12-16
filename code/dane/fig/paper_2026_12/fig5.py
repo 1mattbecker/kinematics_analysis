@@ -10,11 +10,12 @@ b  DA before the go cue against time since the last reward, trials split in thre
    differ at 5 to 8 s (0.15 z between high and low, 15 of 15 mice) and not from 8 s on.
 c  The trace a reward leaves in DA with outcomes only in the model, with motion-energy onsets added and with
    licks added: ``precue_state/ev_kernels_per_mouse`` (sessions with usable motion energy, reward term).
-d  Slope of DA before the go cue on expected reward, one dot per mouse, with four sets of covariates:
-   ``tail_deck/movement_control_mouse.csv`` (written by ``tail_movement_control.py``); stars from
-   ``movement_control_summary.csv`` (Wilcoxon of the mouse slopes against 0). The asterisk on the two movement
-   columns marks the open to-do: the movement covariates are three in-sample trial summaries, a weaker control
-   than the prediction from past rewards they are set against.
+d  Slope of DA before the go cue on expected reward, one dot per mouse, with six sets of covariates. Trial
+   summaries of movement and the prediction from past rewards: ``tail_deck/movement_control_mouse.csv`` (written by
+   ``tail_movement_control.py``). The two "past licks" columns (2026-12-17) give movement the model form
+   of the past-reward prediction (free-shape trace after each event, held out by session): stage 6 supporting T1,
+   ``precue_state/supp_tail/t1_variant_mouse.csv``, built from every lick and motion-energy onset, and from those
+   after unrewarded or no-response outcomes only (no reward consumed). Stars: Wilcoxon of the mouse slopes against 0.
 
 DA is lateral NAc. No model is fitted here. Helpers shared with ``fig4.py`` are imported from it.
 
@@ -31,6 +32,7 @@ import pandas as pd
 from fig.paper_2026_12 import fig4 as f4
 from fig.paper_2026_12 import paper_style as ps
 from fig.wip_2026_12_14 import fig_tail_deck as td
+from shared import stats as st
 
 STAGE = "precue_state"
 TAIL_DECK = os.path.join(ps.SCRATCH, "tail_deck")
@@ -38,8 +40,14 @@ MIN_TRIALS, MIN_MICE = 20, 5                              # panel b, as in fig_t
 TIME_BINS = ["5–8", "8–12", "12–20", "20–40", ">40"]      # fig_tail_deck.T_EDGES
 MODELS = (("base", "outcomes only", ps.DA, "-"), ("+me", "+ motion-energy onsets", ps.ME, "--"),
           ("+lick", "+ licks", ps.LICK, "-"))
-COVARIATES = (("none", "none"), ("movement", "movement*"), ("tail", "past rewards"),
-              ("tail + movement", "past rewards + movement*"))
+#: panel d columns: (source, set in the table, label). "deck" = tail_deck/movement_control_mouse.csv, "t1" = stage 6 T1
+COVARIATES = (("deck", "none", "none"),
+              ("deck", "movement", "movement measures"),
+              ("t1", "every lick + ME onset (the movement tail)", "past licks"),
+              ("t1", "licks + ME onsets after an unrewarded / no-response outcome",
+               "past licks,\nunrewarded trials"),
+              ("deck", "tail", "past rewards"),
+              ("deck", "tail + movement", "past rewards +\nmovement measures"))
 
 
 def by_mouse(d, by, col):
@@ -126,19 +134,22 @@ def panel_c(sf):
 
 def panel_d(sf):
     """Slope of DA before the go cue on expected reward per mouse, by covariates."""
-    m = pd.read_csv(os.path.join(TAIL_DECK, "movement_control_mouse.csv"))
-    s = pd.read_csv(os.path.join(TAIL_DECK, "movement_control_summary.csv"))
-    m, s = m[m.region == "latNAcc"], s[(s.region == "latNAcc") & (s.what == "q")]
+    src = {"deck": pd.read_csv(os.path.join(TAIL_DECK, "movement_control_mouse.csv")),
+           "t1": ps.table(os.path.join(STAGE, "supp_tail"), "t1_variant_mouse")}
+    src = {k: v[v.region == "latNAcc"] for k, v in src.items()}
     ax = sf.subplots()
-    for i, (name, _) in enumerate(COVARIATES):
-        ps.dots(ax, i, m[m.set == name].q, ps.DA, seed=i)
-        ax.text(i, 1.0, ps.stars(s[s.set == name].p.iloc[0]), transform=ax.get_xaxis_transform(), ha="center",
-                va="bottom", fontsize=ps.PT - 1)
+    for i, (where, name, _) in enumerate(COVARIATES):
+        q = src[where][src[where].set == name].q
+        assert len(q) == 15, (name, len(q))
+        ps.dots(ax, i, q, ps.DA, seed=i)
+        ax.plot([i - 0.28, i + 0.28], [q.mean()] * 2, color="k", lw=1.0, zorder=3)
+        ax.text(i, 1.0, ps.stars(st.wilcoxon_animals(q.to_numpy(float))[1]), transform=ax.get_xaxis_transform(),
+                ha="center", va="bottom", fontsize=ps.PT - 1)
     ps.zero_line(ax)
-    ax.set_xticks(range(len(COVARIATES)), [c[1] for c in COVARIATES], rotation=35, ha="right", rotation_mode="anchor")
+    ax.set_xticks(range(len(COVARIATES)), [c[2] for c in COVARIATES], rotation=40, ha="right", rotation_mode="anchor",
+                  fontsize=ps.PT - 1.5)
     ax.set_xlim(-0.6, len(COVARIATES) - 0.4)
-    ax.set_title(f"DA, {m.subject.nunique()} mice", color=ps.DA, pad=12)
-    ax.set_xlabel("covariates")
+    ax.set_title(f"DA, {src['deck'].subject.nunique()} mice", color=ps.DA, pad=12)
     ax.set_ylabel("slope of DA before go cue\non expected reward (z)")
 
 
