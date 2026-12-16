@@ -1,0 +1,13 @@
+fit,target,measure,n_shifts,mouse_mean,mouse_sem,mice_positive,smallest_possible_p,n_sessions,n_mice,sessions_above_every_shift,sessions_p_lt_05,sessions_p_lt_01,median_session_p,max_session_p,median_observed,median_null_p95
+whole session,ME,DA added last,50,0.006636,0.001302,10,0.019608,106,10,94,99,0,0.019608,0.352941,0.006251,-8e-05
+whole session,sqrt(ME),DA added last,50,0.006531,0.00138,10,0.019608,106,10,90,93,0,0.019608,0.372549,0.00559,4.8e-05
+whole session,log(1+ME),DA added last,50,0.006889,0.001443,10,0.019608,106,10,92,95,0,0.019608,0.313725,0.006022,-1.6e-05
+whole session,ME,NE added last,50,0.18271,0.01867,10,0.019608,106,10,106,106,0,0.019608,0.019608,0.170447,-0.000374
+whole session,sqrt(ME),NE added last,50,0.190966,0.019006,10,0.019608,106,10,106,106,0,0.019608,0.019608,0.180395,-0.000356
+whole session,log(1+ME),NE added last,50,0.188827,0.018586,10,0.019608,106,10,106,106,0,0.019608,0.019608,0.180655,-0.000348
+between trials,ME,DA added last,50,0.01602,0.002968,10,0.019608,106,10,101,102,0,0.019608,0.313725,0.015374,-0.000173
+between trials,sqrt(ME),DA added last,50,0.016522,0.003123,10,0.019608,106,10,102,104,0,0.019608,0.137255,0.014319,-0.000131
+between trials,log(1+ME),DA added last,50,0.017395,0.003343,10,0.019608,106,10,102,104,0,0.019608,0.156863,0.015738,-0.00013
+between trials,ME,NE added last,50,0.25918,0.028141,10,0.019608,106,10,106,106,0,0.019608,0.019608,0.253094,-0.00075
+between trials,sqrt(ME),NE added last,50,0.270281,0.029713,10,0.019608,106,10,106,106,0,0.019608,0.019608,0.26874,-0.000916
+between trials,log(1+ME),NE added last,50,0.271468,0.029804,10,0.019608,106,10,106,106,0,0.019608,0.019608,0.2721,-0.000839

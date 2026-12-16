@@ -59,7 +59,17 @@ choice and its parts). **ME onsets** follow stage 1's rule (z > 2.5 on the z-sco
    predicts (transfer R²) depends on the fit set (section 5).
 
 What else could explain it: a common driver of the signals and of movement (arousal) looks the same as movement;
-a fibre motion artefact that follows body movement would too (no isosbestic channel here).
+a fibre motion artefact that follows body movement would too (for NE excluded down to about 5–11 % of its
+movement responses by A-1, `docs/dane_results/iso_control.md`; for DA the 415 nm channel is not a clean control).
+
+5. **Reverse model (A-3, section 10).** Fit between trials (the main fit; 106 sessions, 10 mice, pair rule), NE
+   predicts ME beyond task, licks and DA (added last 0.259 ± 0.028, 10/10 mice) and DA beyond task, licks and NE
+   0.016 ± 0.003 (10/10); over the whole session 0.183 and 0.007. This compares two recordings (GCaMP in LC axons in
+   PL, dLight in lateral NAc), not the two systems; within what can be tested the gap is not a signal-quality
+   effect (section 10).
+
+Supporting, not part of the answer: sections 9 and 10 also fit the models in the trial and test them across windows
+("Supporting: other fit windows"), to test that a movement kernel fitted between trials can be used inside trials.
 
 ## Inputs and n at every filter
 
@@ -505,6 +515,244 @@ bottom frame, each with lags −1…+2 s):
 *Else:* the three camera traces are highly correlated with each other, so their unique shares are small by
 construction; the whisker pad is a small ROI with more noise.
 
+## 9. Fit window for the movement kernel (A-4)
+
+_Added 2026-12-16 on `remote/dane-r-reverse-model` (section `kernel_window`); fix round 2026-12-16 after the check
+`docs/dane_reorg/check_reverse_model.md`. Standard run
+`python -m analysis.encoding_model --sections kernel kernel_window reverse --out-dir /root/capsule/scratch/dane/r_reverse_model --n-jobs 12 --overwrite`:
+617 s in all (kernel 170 s, kernel_window 20 s, reverse 418 s), 12 workers, records from the cache. Tables:
+`/root/capsule/scratch/dane/r_reverse_model/encoding_model/kernel_window*.csv`._
+
+**Main analysis: the kernel fitted between trials.** The movement kernel the project uses is fitted between trials
+(section 5's default variant `me_lick_iti`: ME and lick rate on 12 raised cosines, lags −1.35 … +3.35 s, ridge 1e-3,
+one fit per site × session). Held out between trials (5 contiguous blocks): **NE 0.342 ± 0.034 (9/9 mice), DA
+0.109 ± 0.010 (15/15)** (`kernel_window.csv`, fit `between`, test `between`, measure `r2`; equal to section 5's stored
+`r2_fit_cv` to 3e-14).
+
+### Supporting: other fit windows
+
+Why it is here: stage 3 (section 5) and stage 4's movement controls apply a kernel fitted between trials inside the
+trial; fitting it in the trial as well and testing across windows checks that assumption. What it contributes: NE's
+offset-removed transfer is about as large as the held-out R² of the window it is tested in, and the kernels have the
+same shape; DA's movement part in the trial is too small next to its task responses to say either way.
+
+![kernel window](figures/stage3/kernel_window.png)
+![kernel window shapes](figures/stage3/kernel_window_shapes.png)
+
+**Fits.** between (above); **in trial (a)** the same design fit on the in-trial set; **in trial (b)** the same plus
+FIR kernels of go cue, rewarded and unrewarded outcome (−1 … +4 s); between trials only its movement part and
+intercept predict. "In trial" is the complement of the between-trial set among lag-valid samples, from the first go
+cue − 0.5 s on. Samples over the 258 sessions (22,712,175 at 20 Hz):
+
+| set | samples | h | per session, mean (min–max), min |
+|---|---|---|---|
+| between trials | 13,495,805 | 187.5 | 43.6 (17.3–61.5) |
+| in trial | 9,192,118 | 127.7 | 29.7 (12.2–34.3) |
+| of which go cue → outcome + 3 s (responded; = section 5's task period) | 7,459,882 | 103.6 | 24.1 |
+| of which 0.5 s before each go cue | 1,246,440 | 17.3 | 4.0 |
+| of which no-response trials, go cue → + 3 s | 485,796 | 6.7 | 1.6 |
+| neither (lag edges, first 3.35 s and last 1.35 s) | 24,252 | 0.3 | |
+
+557 site × session fits in every cell (NE: 106 sessions, 10 sites, 9 mice, 111 fits; DA: 258 sessions, 24 sites,
+15 mice, 392 fits); none lost.
+
+**Scoring.** Same window: held-out R² (5 contiguous blocks of that set's samples, SST around the pooled held-out mean).
+Other window: transfer R² (around the test set's mean) and the **offset-removed R²**, defined once here and used with
+this meaning throughout sections 9 and 10: R² on the test set after removing the mean prediction error, i.e. one
+constant fitted on the test set and no slopes, 1 − Σ(e − ē)² / Σ(y − ȳ)² with e = observed − predicted (column
+`r2_offset_free`). For fit (b) only the offset-removed number can be read: in the trial every sample lies under an
+event kernel, so the intercept is not identified (ridge splits it with the event kernels' level) and the constant
+carried to the between-trial samples is arbitrary. Those raw cells are marked "n.i." (not interpretable) below.
+
+Mouse mean ± SEM (mice > 0) (`kernel_window.csv`):
+
+| NE (PL), 9 mice | test between trials | test in trial |
+|---|---|---|
+| fit between trials | **0.342 ± 0.034**, 9/9 (held out) | 0.395 ± 0.041; offset removed 0.407 ± 0.040, 9/9 |
+| fit in trial (a), movement only | 0.316 ± 0.037; offset removed 0.332 ± 0.034, 9/9 | 0.444 ± 0.041 (held out) |
+| fit in trial (b), movement + events | raw 0.150 (n.i.); offset removed 0.332 ± 0.034, 9/9 | 0.458 ± 0.042 (held out) |
+
+| DA (latNAcc), 15 mice | test between trials | test in trial |
+|---|---|---|
+| fit between trials | **0.109 ± 0.010**, 15/15 (held out) | 0.139 ± 0.022; offset removed 0.189 ± 0.020, 15/15 |
+| fit in trial (a), movement only | −0.263 ± 0.053; offset removed −0.194 ± 0.047, 1/15 | 0.443 ± 0.016 (held out) |
+| fit in trial (b), movement + events | raw −0.283 (n.i.); offset removed 0.036 ± 0.012, 11/15 (p 0.010) | 0.556 ± 0.025 (held out; events only 0.504, movement added last 0.053) |
+
+What was measured, with its source (Wilcoxon over mice):
+
+- NE, between trials: an in-trial kernel transferred (offset removed) 0.332 against the between-trial kernel's
+  held-out 0.342; (b) 0/9 mice higher, p 0.004; (a) 2/9, p 0.13; (b) vs (a) p 0.36 (`kernel_window_contrasts.csv`,
+  rows "between trials: …", `r2_offset_free`, column `p`). In trial: the between-trial kernel transferred 0.407 against
+  the in-trial kernels' held-out 0.444 (a) / 0.458 (b) (0/9 higher, p 0.004 each).
+- NE kernel shapes (`kernel_window_shape_compare.csv`): per-mouse correlation of the in-trial ME kernel with the
+  between-trial one 0.99 for (a) and (b) (lowest mouse 0.975); largest difference of the mouse-mean kernels 0.006 (a)
+  and 0.009 (b) z per SD, at +0.1 s, against a peak of 0.100 at +0.1 s. The lick kernels are near zero in all three
+  fits (|weight| ≤ 0.008), so their correlations (0.65, 0.83) compare noise.
+- DA: the (b) transfer 0.036 against the between-trial held-out 0.109 (0/15 higher, p < 0.001,
+  `kernel_window_contrasts.csv`); (b) alone 0.036 > 0 in 11/15, p 0.010 (`kernel_window.csv`, `r2_offset_free`).
+  Shapes: the (a) ME kernel correlates 0.14 with the between-trial one (−0.36 to 0.84 over mice); weight at lag 0
+  +0.030 against −0.010, lick kernel at lag 0 +0.032 against +0.013 (`weight_at_0`); with events (b) 0.84 and the
+  lag-0 weights −0.005 and +0.016.
+
+**Sensitivity: clean between-trial set** (outcome + 6.4 s → next go cue − 1.4 s; no lag reaches a trial; the in-trial
+fits are unchanged, only the between-trial set is replaced; `kernel_window_clean_vs_default.csv`). Cells that change
+by more than 0.02:
+
+| cell | NE default → clean | DA default → clean |
+|---|---|---|
+| between → between (held out) | 0.342 → 0.312 (−0.030) | 0.109 → 0.053 (−0.056) |
+| between → in trial, offset removed | 0.407 → 0.283 (−0.124) | 0.189 → 0.119 (−0.070) |
+| in trial (a) → between, offset removed | 0.332 → 0.313 (−0.019) | −0.194 → −0.291 (−0.097) |
+| in trial (b) → between, offset removed | 0.332 → 0.313 (−0.019) | 0.036 → 0.036 (0.000) |
+
+The between-trial rows are section 5's known fit-set dependence (the clean set has a third of the data; section 5,
+"Choices": about half of DA's fall is data amount). NE's in-trial → between transfer stays within 0.02 of the
+held-out R² of the clean set.
+
+*Else:* in-trial movements are larger and more cue-locked than between-trial ones, so an in-trial kernel is set
+mostly by large movements; a nonlinear (saturating) movement response would look like failed transfer.
+
+## 10. Reverse model: ME predicted from task, licks and lagged DA or NE (A-3)
+
+_Section `reverse`, same standard run as section 9 (reverse 418 s of 617 s, 12 workers). Tables in
+`/root/capsule/scratch/dane/r_reverse_model/encoding_model/`: `reverse_sessions.csv`, `reverse_summary.csv`,
+`reverse_null_sessions.csv`, `reverse_fairness*.csv`, `reverse_window*.csv`. One-off control (on request):
+`docs/dane_reorg/stage3_reverse_rigorous_null.csv`._
+
+**Model.** Target ME (bottom camera, `floor_sd`); one model per session on the 20 Hz grid; the variance section's
+design and solver (ridge 1e-3, 5 contiguous-block folds, SST around each training fold's mean; in-sample beside it).
+Blocks: **E** task events (go cue, rewarded, unrewarded outcome; FIR −1 … +4 s), **L** licks (FIR −1 … +4 s, same
+lick rule), **D** lagged DA, **N** lagged NE. D and N use the signal at t − 1 … t + 4 s (`Settings.rev_sig_lags_s =
+(−4, 1)`, 101 lags each), the mirror of the forward ME span. The span includes signal up to 4 s *after* the movement,
+so "the signal predicts ME" does not mean "the signal precedes ME". Licks are in the base model, so the question is
+movement beyond licking.
+
+**n.** DA vs NE on the same sessions (pair rule, usable bottom-camera ME): **106 sessions, 10 mice** (the covariance
+section's set). Each signal on its own site rule: DA 258 sessions, 24 sites, 15 mice (392 fits); NE 106 sessions, 10
+sites, 9 mice (111 fits). medNAcc left out. No session lost. Between trials (the main fit) uses the lag-valid default
+between-trial set for this span: 5,312,095 samples, 50,114 per session on average (42 min).
+
+**Raw first.**
+
+![reverse example](figures/stage3/reverse_example.png)
+
+`reverse_example.png`: 60 s of `820691_2026-01-09` (the pair session whose full cross-validated R² is closest to the
+median, 0.62). The lick part follows the cue-locked ME peaks and lick bouts, the NE part much of the slower
+between-trial ME; the DA part is near zero except small deflections at outcomes.
+
+![reverse R2](figures/stage3/reverse_r2.png)
+
+`reverse_r2.png`, left: per-session cross-validated R² (whole session, pair rule): base E+L median 0.48 (0.19–0.61);
+DA alone 0.12 (0.03–0.27); NE alone 0.43 (0.28–0.68); full E+L+DA+NE 0.62 (0.42–0.76).
+
+**Main result: the fit between trials** (pair rule, 106 sessions, 10 mice; E+L+D+N fit and scored on the
+between-trial samples; cross-validated R² of ME, mouse mean ± SEM (median), mice > 0, Wilcoxon over mice (n = 10
+gives p ≥ 0.002); `reverse_fairness.csv`, row "between trials"), with the whole-session fit beside it
+(`reverse_summary.csv`, in-sample in brackets):
+
+| | between trials: DA | between trials: NE | whole session: DA | whole session: NE |
+|---|---|---|---|---|
+| base E+L (shared) | 0.214 ± 0.030 | | 0.432 ± 0.032 [0.446] | |
+| signal alone | 0.054 ± 0.010, 10/10 | 0.379 ± 0.026, 10/10 | 0.132 ± 0.017, 10/10 [0.145] | 0.449 ± 0.033, 10/10 [0.459] |
+| added to E+L | 0.027 ± 0.005, 10/10 | 0.270 ± 0.028, 10/10 | 0.011 ± 0.003, 10/10 [0.015] | 0.187 ± 0.019, 10/10 [0.187] |
+| **added last** (on E+L + the other) | **0.016 ± 0.003 (0.014), 10/10, p 0.002** | **0.259 ± 0.028 (0.244), 10/10, p 0.002** | **0.007 ± 0.001 (0.006), 10/10, p 0.002** [0.009] | **0.183 ± 0.019 (0.19), 10/10, p 0.002** [0.181] |
+| full E+L+DA+NE | 0.500 ± 0.022 | | 0.625 ± 0.025 | |
+
+Chance level (whole session; `reverse_null_sessions.csv`, `reverse_summary.csv`): 10 circular shifts (≥ 60 s) of
+the tested signal per session, the other signal, E and L kept (`default_rng([0, crc32(session), 200 / 201])`); null
+medians −0.001 to −0.002 in every row; added last vs null +0.008 (DA) and +0.184 (NE), 10/10 mice, p 0.002. With 10
+shifts a session's p cannot go below 1/11 = 0.091, so the per-session numbers are counts, not tests: DA added last
+exceeds all 10 of its shifts in 100/106 sessions, NE in 106/106. The test is the Wilcoxon over mice.
+One-off control, run on request, not part of the standard run (2026-12-16; section `reverse_rigorous`,
+`--rigorous-null 50`, 843 s, 12 workers; `docs/dane_reorg/stage3_reverse_rigorous_null.csv` and `_sessions.csv`):
+the four main rows (DA and NE added last, whole session and between trials) against **50** shifts per session (200
+were asked for; projected at about 70 min, so dropped to 50 as agreed; smallest possible p 1/51 = 0.020). ME target:
+NE added last exceeds all 50 shifts in 106/106 sessions in both fits; DA added last in 94/106 (whole session; p < 0.05
+in 99/106) and 101/106 (between trials; p < 0.05 in 102/106), the exceptions mostly in one mouse (818586). The
+shift-null 95th percentiles are about 0 (median −0.0001 to −0.0008).
+
+| site rule (each signal on its own sessions; whole session) | DA (latNAcc), 15 mice, 392 fits | NE (PL), 9 mice, 111 fits |
+|---|---|---|
+| base E+L | 0.390 ± 0.027 | 0.426 ± 0.035 |
+| signal alone | 0.120 ± 0.010, 15/15 | 0.448 ± 0.028, 9/9 |
+| added to E+L | 0.013 ± 0.002, 15/15, p 1e-4 | 0.188 ± 0.018, 9/9, p 0.004 |
+| added to E+L, fits above all 10 shifts (count) | 376/392 | 111/111 |
+
+ME scale (whole session, pair rule): NE added last 0.183 (ME), 0.191 (sqrt ME), 0.189 (log(1+ME)); DA 0.0066,
+0.0065, 0.0069. Base 0.432 / 0.429 / 0.441. No conclusion depends on the scale.
+
+- NE carries movement information beyond licking, task and DA (0.26 of ME's between-trial variance, 0.18 over the
+  whole session; 10/10 mice); DA carries a little (0.016 between trials, 0.007 over the session; 10/10). The forward
+  model (section 2) shows the same asymmetry from the other side (ME added last: NE 0.24, DA 0.015).
+
+**Is the DA–NE gap a fairness artefact?** Rows rerunnable in the module (`Settings.rev_fairness`,
+`rev_noise_ratios`, `rev_uncorrected_ne`; `reverse_fairness.csv`, `reverse_fairness_counts.csv`; cross-validated,
+subsets scored by contiguous blocks of the subset with the SST around the training mean). Pair rule, 10 mice:
+
+| row | samples per session (mean) | DA added last | NE added last | sessions NE > DA |
+|---|---|---|---|---|
+| (a) all samples | 86,584 | 0.0066 ± 0.0013 | 0.183 ± 0.019 | 106/106 |
+| (b) between trials | 50,114 | 0.016 ± 0.003 | 0.259 ± 0.028 | 106/106 |
+| (c) lick-free (no lick in t − 4 … t + 1 s, i.e. outside every lick's FIR span) | 22,702 | 0.021 ± 0.006 | 0.300 ± 0.023 | 104/106 |
+| (d) between trials and lick-free | 20,340 | 0.023 ± 0.007 | 0.302 ± 0.026 | 105/106 |
+| (e) both signals residualised on E + L first | 86,584 | 0.0070 ± 0.0013 | 0.183 ± 0.019 | 106/106 |
+| NE + low-passed noise, reliability 0.5 | 86,584 | 0.0079 | 0.105 ± 0.010 | 106/106 |
+| NE + noise, reliability 0.2 | 86,584 | 0.0087 | 0.038 ± 0.007 | 83/106 |
+| NE + noise, reliability 0.1 | 86,584 | 0.0086 | 0.007 ± 0.005 (5/10 > 0) | 54/106 |
+| NE uncorrected (bleach-only, 3 Hz; A-1's iso cache) | 86,584 | 0.0061 ± 0.0011 | 0.201 ± 0.022 | 106/106 |
+
+| signal (pair sessions) | lag-1 autocorrelation | share of variance at 1–3 Hz | roughness (var of 2nd difference / 6 var) | r with ME (lag 0) |
+|---|---|---|---|---|
+| DA | 0.983 | 0.098 | 0.0014 | 0.31 |
+| NE (iso-corrected) | 0.943 | 0.261 | 0.0098 | 0.53 |
+| NE uncorrected | 0.964 | 0.175 | 0.0058 | 0.59 |
+
+Noise: independent Gaussian noise low-passed like the signals (2nd-order Butterworth 3 Hz, zero-phase), power =
+ratio × NE power (reliability = 1 / (1 + ratio)), one draw per session (`default_rng([0, crc32(session), 300])`).
+No uncorrected-DA row: dLight's 415 nm channel carries inverted dopamine signal, so it is not a control (stage 2,
+A-1).
+
+**Caveats.**
+1. *Signal quality and kinetics.* Within what can be tested the gap is not a signal-quality effect: after the 3 Hz
+   filter NE is the rougher trace of the two (more variance at 1–3 Hz, lower lag-1 autocorrelation), and NE's added-
+   last R² falls to DA's level only when about 90 % of its variance is replaced by noise (reliability 0.1). In-band
+   noise (noise with the signal's own spectrum) and sensor kinetics are bounded by these rows, not measured. The claim
+   is about these two recordings, GCaMP in LC axons in PL and dLight in lateral NAc: the NE recording carries more
+   movement information than the DA recording; it does not compare the LC and dopamine systems.
+   *Artefact:* for NE a shared motion artefact is excluded down to about 5–11 % of its movement responses by A-1's
+   isosbestic control (4.8 % of the rewarded-cue and 8.4 % of the ME-onset response, 6.3 % and 11 % with the sensor
+   gain; `docs/dane_results/iso_control.md`), and the uncorrected NE trace gives the same answer (0.201). For DA the
+   415 nm channel is not a clean control (it carries inverted dopamine signal), so an artefact is not bounded there.
+2. Both signals are low-passed at 3 Hz zero-phase by the pipeline, which spreads each change over about ±0.15 s; and
+   the lag span reaches t + 4 s. Neither the reverse model nor its lags say which comes first.
+3. ME is floor-clipped (≥ 0) and right-skewed; the sqrt and log(1 + ME) rows give the same answer.
+4. The shift null keeps each signal's autocorrelation and breaks its relation to everything; it shows the increment
+   is not an artefact of 101 extra columns, not where the shared variance comes from.
+
+### Supporting: other fit windows
+
+Why it is here, and its one contribution, as in section 9: it tests that a mapping fitted between trials holds inside
+the trial. NE's offset-removed transfer supports it; DA's cells (0.005–0.027) are too small to compare across
+windows. Same sets as section 9 with the reverse lags (4 s cut at each session end; between 5,312,095 samples, in
+trial 3,848,867); between trials the model is L + signal, in trial (a) L + signal, (b) E + L + signal (only L, signal
+and intercept predict between trials). Each cell is the offset-removed R² of ME gained by adding the signal; raw
+transfer cells of (b), and of any base below −1, are not interpretable (`reverse_window.csv`):
+
+| R² of ME gained, mouse mean ± SEM (mice > 0) | DA: test between | DA: test in trial | NE: test between | NE: test in trial |
+|---|---|---|---|---|
+| fit between trials (L + signal) | **0.027 ± 0.005** (10/10) held out | −0.018 ± 0.020 (2/10) | **0.274 ± 0.028** (10/10) held out | 0.334 ± 0.061 (10/10) |
+| fit in trial (a) (L + signal) | −0.007 ± 0.006 (3/10) | 0.022 ± 0.003 (10/10) held out | 0.288 ± 0.028 (10/10) | 0.207 ± 0.020 (10/10) held out |
+| fit in trial (b) (E + L + signal) | 0.012 ± 0.004 (10/10) | 0.005 ± 0.001 (9/10) held out | 0.301 ± 0.030 (10/10) | 0.148 ± 0.016 (10/10) held out |
+
+NE's in-trial held-out increments are 0.15–0.21, its transfers between trials 0.29–0.30.
+
+Clean between-trial set (outcome + 7.0 s → next go cue − 4.5 s, so no reverse lag reaches a trial;
+`reverse_window_clean_vs_default.csv`). Cells changing by more than 0.02: NE between → between 0.274 → 0.308
+(+0.035); NE in trial (a) → between 0.288 → 0.252 (−0.037), (b) → between 0.301 → 0.279 (−0.022); DA between →
+in trial −0.018 → +0.028 and NE between → in trial 0.334 → 0.996, both n.i.: the clean set has almost no licks, so
+its lick kernel fails in the trial (base, offset removed, 0.177 → −1.75). DA between → between 0.027 → 0.015
+(−0.012) and the other DA cells move by < 0.01.
+
 ## Equivalence with the old code
 
 `docs/dane_reorg/equiv_encoding_model.csv` (92 comparisons, 92 pass at 1e-10; largest difference 6.9e-12). With the old modules' choices (`LEGACY_M3`, `LEGACY_M6`,
@@ -530,6 +778,15 @@ M-9 step-3 "run now" rows that the committed csv lacked are now in it (92 rows i
 running B9 and B14 twice were dropped, their values identical). Parts A for M-3, M-6 and M-14 were not rerun: their
 code paths did not change, and the default run's variance, covariance and effector tables equal the check's rerun
 to 0.
+
+A-3 / A-4 fix round (2026-12-16, `remote/dane-r-reverse-model`): rerun `kernel`, `kernel_window`, `reverse` (the
+sections whose code changed or that A-4 compares against). `docs/dane_reorg/stage3_kernel_window_verify.py` (output
+`verify_kernel_vs_stored.csv` in the run folder): every `kernel` table equals the stored stage output
+(`/root/capsule/scratch/dane/reorg/encoding_model/`) to 0, A-4's between → between cell equals the stored `r2_fit_cv`
+to 3e-14, and the default-set rows of `kernel_window*`, `reverse_window*` and every non-null column of `reverse_sessions`
+and `reverse_summary` equal the first A-3 / A-4 run of this branch to 0 (null columns to 8e-10: the shift nulls now
+update only the shifted block's Gram products, the same draws). `variance`, `covariance`, `sensitivity`, `supporting`
+and `effectors` were not rerun: their code paths did not change, so their stored tables hold by construction.
 
 ## Old default vs new default (headline numbers)
 
@@ -618,3 +875,39 @@ extra regressors); the refractory lick rule raises DA's unique lick share slight
   or NE vermillion. `sensitivity.png` draws mean ± SEM over mice of each difference, with mice higher and p at
   the right of each row.
 - **CLI**: `--kernel-fit-set` picks the between-trial fit set (`default`, `gap_4.5`, `less_data`, `clean`).
+- **A-4 "in trial"** (section 9) = the complement of the default between-trial set among lag-valid samples from the
+  first go cue − 0.5 s on (so it includes the 0.5 s before each go cue and no-response trials, 1.7 M of 9.2 M
+  samples). Alternative: section 5's task period only (go cue → outcome + 3 s); 81 % of the set, and the complement
+  makes the two sets partition the session. Likely small. Only the default between-trial set was mirrored; the clean
+  set was not (its complement would hold the trial-adjacent seconds).
+- **A-4 / A-3 window scoring**: same-set cells held out by 5 contiguous blocks of that set's samples (section 5's rule,
+  SST around the pooled held-out mean); cross-set cells as transfer R² **and** offset-free R². The offset-free R² is
+  read for fits with task events, whose intercept is not identified in trial. Alternative: refit only the intercept
+  on the test set (the same number up to one parameter). Matters for the (b) cells: raw R² there is meaningless.
+- **A-4 (b) transfer** uses the movement part + intercept only (events have no meaning between trials; their −1 s
+  lead and +4 s tail do reach 0.5 s / 1 s into the between-trial set). Alternative: the full prediction; small.
+- **A-3 lags** −4 … +1 s (signal at t − 1 … t + 4 s), the mirror of the forward ME span, in `Settings.rev_sig_lags_s`.
+  Alternative: a symmetric span (−4 … +4 s) would also let the signal lead ME by up to 4 s; not run.
+- **A-3 targets**: ME on `floor_sd` (headline), sqrt and log(1+ME) as sensitivity rows. Did not change the answer.
+- **A-3 nulls**: 10 circular shifts (≥ 60 s) of the tested signal only, the other signal kept; one-sided session p
+  (`null ≥ observed`). The variance section's ME null uses the same shift rule. 10 shifts limit a session's p to
+  ≥ 0.091, so per-session results are counts; the mouse-level Wilcoxon is the test. Alternative: 200 shifts for the
+  headline rows; kept out of the standard run (Matt, 2026-12-16) and run once on request with 50 shifts for run time (section
+  `reverse_rigorous`, `--rigorous-null 50`; 843 s on 12 workers; 200 projected at about 70 min).
+- **A-3 main fit = between trials** (Matt, 2026-12-16): E+L+D+N fit and scored on the lag-valid default between-trial
+  set (the forward kernel's set); whole session beside it; the in-trial 2 × 2 is supporting.
+- **A-3 fairness rows**: lick-free = no lick in t − 4 … t + 1 s (outside every lick's FIR span); residualisation on
+  E + L in sample with the intercept; noise low-passed like the signals at reliability 0.5 / 0.2 / 0.1, one draw per
+  session; uncorrected NE = A-1's bleach-only trace (`shared/iso.on_grid`, `g_unc`), z-scored. No uncorrected DA (its
+  415 nm channel carries inverted dopamine signal). Subset rows use the training-mean SST, the whole-session rows the
+  variance section's rule; the checker's independent rows agree (`docs/dane_reorg/check_reverse_model.md` §6).
+- **A-3 site rule**: medNAcc left out; a session with two latNAcc fibres gives two fits (site → mouse averaging).
+- **A-3 window lags**: the reverse 2 × 2 cuts 4 s at each session end (`rev_window_span`); on the default set the
+  between-trial set's first seconds still read signal and licks from the trial (the leakage section 5 describes). The
+  clean set (outcome + 7.0 s → next go cue − 4.5 s, `rev_clean_gaps_s`) removes it and is reported beside it; for
+  the forward kernel the clean set is section 5's (`window_clean_set`).
+- **A-4 shape comparison**: per-mouse Pearson correlation of each in-trial kernel with the same mouse's between-trial
+  kernel (site → mouse means first), and the largest difference of the mouse-mean kernels
+  (`kernel_window_shape_compare.csv`). Alternative: an R²-based distance; it would not change the reading.
+- **Overwrite guard**: `main()` refuses to write into a folder that already holds stage outputs unless
+  `overwrite=True` (`--overwrite`); the default out-dir is still the stage's stored folder.
