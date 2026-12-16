@@ -38,12 +38,25 @@ OUT_CSV = os.path.join(HERE, "equiv_stage6_wip.csv")
 ROWS = []
 
 
+def _diff(o, n):
+    """Largest |o - n| over the cells where both are finite, and the number of cells whose NaN / inf
+    pattern differs (a NaN against a number counts as a difference instead of being skipped)."""
+    o, n = np.asarray(o, float), np.asarray(n, float)
+    if not (o.size and n.size and o.shape == n.shape):
+        return np.nan, -1
+    fo, fn = np.isfinite(o), np.isfinite(n)
+    both_nan = np.isnan(o) & np.isnan(n)
+    mism = int(((fo != fn) | (~fo & ~fn & ~both_nan & (o != n))).sum())
+    both = fo & fn
+    return (float(np.abs(o[both] - n[both]).max()) if both.any() else 0.0), mism
+
+
 def add(what, old, new, kind="same", note=""):
     o, n = np.asarray(old, float), np.asarray(new, float)
-    diff = float(np.nanmax(np.abs(o - n))) if o.size and n.size and o.shape == n.shape else np.nan
+    diff, mism = _diff(o, n)
     ROWS.append(dict(what=what, old=float(o.ravel()[0]) if o.size == 1 else np.nan,
                      new=float(n.ravel()[0]) if n.size == 1 else np.nan, max_abs_diff=diff,
-                     n=int(o.size), kind=kind, note=note))
+                     nan_mismatch=mism, n=int(o.size), kind=kind, note=note))
 
 
 def shared_basis():
@@ -142,7 +155,9 @@ def wip_vs_new(new_dir):
         rw = nm == "rewarded"
         n = nt[(nt["var"] == var) & (nt["rewarded"] == rw) & (nt.subject != "coverage")]
         n = n.pivot_table(index="subject", columns="lag", values="value").mean(0).to_numpy()
-        add(f"T5 {var} {nm}: mouse-mean trace", v["m"], n, note=f"{len(v['m'])} lags")
+        # the new default computes to 15 s (Settings.post_lags; the WIP to 20 s): compare the common lags
+        add(f"T5 {var} {nm}: mouse-mean trace, common lags", v["m"][:len(n)], n,
+            note=f"{len(n)} of the WIP's {len(v['m'])} lags (-2 to {(len(n) - 1) * 0.05 - 2:.0f} s)")
         cn = N("t5_counts")
         add(f"T5 {var} {nm}: trials", v["trials"], cn[cn.step == f"{var}, {nm} (kept, responded)"].trials.iloc[0])
     # ---- T4 ----
@@ -183,7 +198,7 @@ def stage6_unchanged(new_root, skip):
                         "--n-jobs", "4"], cwd=CODE, check=True)
         subprocess.run([sys.executable, "-W", "ignore", "-m", "analysis.precue_state_supp", "--part", "fip19",
                         "--out-dir", rerun], cwd=CODE, check=True)
-    worst, n_tab, n_cells = 0.0, 0, 0
+    worst, n_tab, n_cells, n_mism = 0.0, 0, 0, 0
     for sub in ("", "supp"):
         for f in sorted(glob.glob(os.path.join(REORG, sub, "*.csv")) + glob.glob(os.path.join(REORG, sub, "*.parquet"))):
             g = os.path.join(rerun, "precue_state", sub, os.path.basename(f))
@@ -197,18 +212,20 @@ def stage6_unchanged(new_root, skip):
                 add(f"stage 6 {sub or 'main'}: {os.path.basename(f)} shape", a.shape, b.shape, "check")
                 continue
             num = a.select_dtypes("number").columns
-            d = np.nanmax(np.abs(a[num].to_numpy(float) - b[num].to_numpy(float))) if len(num) and len(a) else 0.0
+            d, mism = _diff(a[num].to_numpy(float), b[num].to_numpy(float)) if len(num) and len(a) else (0.0, 0)
             oth = [c for c in a.columns if c not in num]
             same = bool((a[oth].astype(str).to_numpy() == b[oth].astype(str).to_numpy()).all()) if oth else True
             worst = max(worst, float(d) if np.isfinite(d) else 0.0)
+            n_mism += max(mism, 0)
             n_tab += 1
             n_cells += a.size
-            if d > 1e-10 or not same:
-                add(f"stage 6 {sub or 'main'}: {os.path.basename(f)}", 0.0, d, "check",
-                    "non-numeric columns differ" if not same else "")
+            if d > 1e-10 or mism or not same:
+                ROWS.append(dict(what=f"stage 6 {sub or 'main'}: {os.path.basename(f)}", old=0.0, new=d,
+                                 max_abs_diff=d, nan_mismatch=mism, n=a.size, kind="check",
+                                 note="non-numeric columns differ" if not same else ""))
     ROWS.append(dict(what=f"stage 6 tables before vs after the move to shared/impulse_basis ({n_tab} tables, "
-                          f"{n_cells:,} cells)", old=0.0, new=worst, max_abs_diff=worst, n=n_tab, kind="same",
-                     note="main + fip_19 supp"))
+                          f"{n_cells:,} cells)", old=0.0, new=worst, max_abs_diff=worst, nan_mismatch=n_mism,
+                     n=n_tab, kind="same", note="main + fip_19 supp; NaN / inf pattern compared cell by cell"))
 
 
 if __name__ == "__main__":

@@ -38,6 +38,7 @@ import dataclasses
 import os
 import time
 import warnings
+import zlib
 from typing import Dict, Optional, Sequence, Tuple
 
 import matplotlib
@@ -803,14 +804,30 @@ TABLES = ["readiness", "readiness_animals", "pre_rt", "pre_rt_summary", "pre_rt_
 INDEXED = ("readiness", "readiness_animals", "pre_rt_sign_counts", "best_tau", "since_outcome_quantiles")
 
 
-def main(out_dir: str = OUT_DIR, seed: int = SEED, verbose: bool = True) -> dict:
+#: stored stage outputs: an existing folder under here is not overwritten unless asked (``overwrite=True``)
+PROTECTED_ROOT = "/root/capsule/scratch/dane/reorg"
+
+
+def _refuse_overwrite(folder: str, overwrite: bool) -> None:
+    """Stop before writing into an existing stage folder under :data:`PROTECTED_ROOT` (the stored outputs
+    other stages and checks read), unless ``overwrite``."""
+    root = os.path.realpath(PROTECTED_ROOT)
+    f = os.path.realpath(folder)
+    if not overwrite and (f == root or f.startswith(root + os.sep)) and os.path.isdir(f) and os.listdir(f):
+        raise SystemExit(f"{folder} exists under {PROTECTED_ROOT}: refusing to overwrite the stored outputs. "
+                         "Write elsewhere with --out-dir, or pass --overwrite (overwrite=True).")
+
+
+def main(out_dir: str = OUT_DIR, seed: int = SEED, verbose: bool = True, overwrite: bool = False) -> dict:
     """Read ``<out_dir>/precue_state/`` (written by ``precue_state.main``), run, and write the
-    tables and figures to ``<out_dir>/precue_state/supp/``."""
+    tables and figures to ``<out_dir>/precue_state/supp/`` (an existing folder under
+    ``scratch/dane/reorg`` only with ``overwrite``)."""
     matplotlib.use("Agg")
     warnings.filterwarnings("ignore", message="Mean of empty slice")
     t0 = time.time()
     src = os.path.join(out_dir, NAME)
     out = os.path.join(src, "supp")
+    _refuse_overwrite(out, overwrite)
     os.makedirs(out, exist_ok=True)
     table = pd.read_parquet(os.path.join(src, "trials.parquet"))
     site = pd.read_parquet(os.path.join(src, "site_trials.parquet"))
@@ -887,6 +904,19 @@ class Settings:
     #: and folds as the movement tail (new default); "stored" = stage 6's ``tail_cue`` (all sessions; the WIP's)
     reward_tail: str = "refit"
     late_lag_s: float = 15.0                 # "late" part of a tail: events more than this many s back
+    # ---- T1 movement-tail variants (added after the check of I-2, 2026-12-16): which events carry the
+    # movement tail. Each is fitted like the reward tail (same rows, folds, guard), alone and next to it ----
+    move_variants: Tuple[str, ...] = ("bouts", "me", "licks", "after_no_reward", "far_from_reward")
+    bout_gap_s: float = 0.7                  # lick-bout onsets: first lick after a gap > this (bu.lick_bouts' gap)
+    far_from_reward_s: float = 15.0          # "far from reward": no reward event within this many s before
+    #: random control: keep each lick / ME onset with this probability (the share "after_no_reward" keeps,
+    #: 269,026 / 1,108,611 events in the check); one draw per seed, seeded by (seed, session)
+    random_frac: float = 0.2427
+    random_seeds: Tuple[int, ...] = (0, 1)
+    #: shuffle control: all licks and ME onsets of a session shifted together, circularly within the session's
+    #: span, by one uniform draw in ``shuffle_range_s``; draws from ``default_rng(seed)`` over the sorted sessions
+    shuffle_seeds: Tuple[int, ...] = (100, 101, 102, 103, 104)
+    shuffle_range_s: Tuple[float, float] = (60.0, 600.0)
     # ---- T2 go-cue traces by Q tercile ----
     psth_lags: Tuple[float, float, float] = (-3.0, 2.0, 0.05)
     psth_guard_s: float = 3.0                # samples before the previous outcome + guard are dropped
@@ -894,10 +924,16 @@ class Settings:
     min_bin_trials: int = 5
     # ---- T3 variance ----
     var_regions: Tuple[str, ...] = ("latNAcc", "PL", "ME")
+    var_time_blocks: Tuple[int, ...] = (5, 10)   # held-out contiguous blocks within a session (check of I-2)
     # ---- T4 tail summary ----
     exp2_p0: Tuple[float, ...] = (0.8, 6.0, 0.1, 30.0)
     exp2_lower: Tuple[float, ...] = (0.0, 0.5, 0.0, 10.0)
     exp2_upper: Tuple[float, ...] = (10.0, 15.0, 2.0, 300.0)
+    #: one exponential on the mouse-mean kernel: start (None = twice the kernel's first knot, 8 s), bounds
+    exp1_p0: Optional[Tuple[float, float]] = None
+    exp1_tau_p0: float = 8.0
+    exp1_lower: Tuple[float, float] = (-20.0, 0.5)
+    exp1_upper: Tuple[float, float] = (20.0, 1000.0)
     stack_iti_s: float = 7.75                # outcome spacing in the "rewards in a row" read-out
     stack_cue_to_outcome_s: float = 0.15
     stack_n_rewards: Tuple[int, ...] = (1, 3, 5)
@@ -906,9 +942,19 @@ class Settings:
     cue_peak_win: Tuple[float, float] = (0.0, 1.0)      # s after the go cue (mid-Q tercile, T2)
     reward_peak_win: Tuple[float, float] = (0.0, 2.0)   # s after the outcome (rewarded, T5)
     # ---- T5 post-outcome ----
-    post_lags: Tuple[float, float, float] = (-2.0, 20.0, 0.05)
+    #: traces are computed to the long-ITI horizon and drawn to ``post_draw_s``; beyond 10 s only long
+    #: inter-trial intervals remain (28 % of rewarded trials uncut at 10 s, 8.5 % at 15 s, 3.2 % at 20 s)
+    post_lags: Tuple[float, float, float] = (-2.0, 15.0, 0.05)
+    post_draw_s: float = 10.0                # main panels end here
+    post_long_iti_s: float = 15.0            # the labelled long-ITI panel ends here (never 20 s)
     lick_smooth_samples: int = 10            # running mean of the lick rate, samples (0.5 s)
-    post_bins: Tuple[float, ...] = (0.0, 2.0, 5.0, 10.0, 15.0, 20.0)
+    post_bins: Tuple[float, ...] = (0.0, 2.0, 5.0, 10.0, 15.0)
+    post_cover_at: Tuple[float, ...] = (5.0, 10.0, 15.0, 20.0)   # coverage by trial and session mean
+    #: survivor bias: the first windows after the outcome in trials whose next cue comes after
+    #: ``survivor_long_gap_s`` against all trials with those windows uncut (gap > ``survivor_base_gap_s``)
+    survivor_windows: Tuple[Tuple[float, float], ...] = ((0.0, 2.0), (2.0, 5.0))
+    survivor_base_gap_s: float = 5.0
+    survivor_long_gap_s: float = 15.0
     # ---- T6 example session ----
     example_min_trials: int = 250
     example_min_q_sd: float = 0.25
@@ -921,8 +967,9 @@ class Settings:
         return np.round(np.arange(a, b + 1e-9, step), 3)
 
 
-#: the WIP scripts' choices (identical to the default except the reward tail of the comparison)
-LEGACY_WIP = Settings(reward_tail="stored")
+#: the WIP scripts' choices: the default except the reward tail of the comparison and T5 drawn to 20 s
+LEGACY_WIP = Settings(reward_tail="stored", post_lags=(-2.0, 20.0, 0.05), post_bins=(0.0, 2.0, 5.0, 10.0, 15.0, 20.0),
+                      post_draw_s=20.0, post_long_iti_s=20.0)
 
 
 def _counts_row(rows, section, step, df, trial_cols=("session", "trial")):
@@ -996,8 +1043,55 @@ def movement_events(rec: dict, s: Settings):
     return np.r_[lk, on], np.r_[np.zeros(len(lk), int), np.ones(len(on), int)], len(lk), len(on)
 
 
+#: T1 movement-tail variants: design key -> label (``Settings.move_variants`` picks; random and shuffled
+#: controls are added per seed)
+VARIANT_LABEL = {"bouts": "lick-bout onsets + ME onsets", "me": "ME onsets only", "licks": "licks only",
+                 "after_no_reward": "licks + ME onsets after an unrewarded / no-response outcome",
+                 "far_from_reward": "licks + ME onsets more than {far:g} s after the last reward"}
+
+
+def variant_events(kind: str, mt, mc, ev_t, ev_c, s: Settings, seed: Optional[int] = None,
+                   shift: Optional[float] = None, span: Optional[Tuple[float, float]] = None):
+    """Events of one movement-tail variant from a session's licks (``mc == 0``) and ME onsets (``mc == 1``)
+    and its outcome events (``ev_c == 0`` reward). Returns ``(t, c, n_types)``.
+
+    bouts: first lick after a gap > ``bout_gap_s`` (type 0) + ME onsets (type 1); me / licks: one kind
+    alone; after_no_reward: licks + ME onsets whose most recent outcome event is not a reward (events
+    before the first outcome dropped); far_from_reward: no reward event in the ``far_from_reward_s``
+    before; random: each event kept with probability ``random_frac`` (``default_rng(seed)``); shuffled: all
+    events moved by ``shift`` s, wrapped circularly within ``span = (start, length)``."""
+    lk, on = mt[mc == 0], mt[mc == 1]
+    if kind == "bouts":
+        lk = np.sort(lk)
+        b = lk[np.r_[True, np.diff(lk) > s.bout_gap_s]] if len(lk) else lk
+        return np.r_[b, on], np.r_[np.zeros(len(b), int), np.ones(len(on), int)], 2
+    if kind == "me":
+        return on, np.zeros(len(on), int), 1
+    if kind == "licks":
+        return lk, np.zeros(len(lk), int), 1
+    if kind in ("after_no_reward", "far_from_reward"):
+        o = np.argsort(ev_t, kind="stable")
+        ot, oc = ev_t[o], ev_c[o]
+        if kind == "after_no_reward":
+            j = np.searchsorted(ot, mt, "right") - 1
+            keep = (j >= 0) & (oc[np.clip(j, 0, None)] != 0)
+        else:
+            rt = np.sort(ot[oc == 0])
+            j = np.searchsorted(rt, mt, "right") - 1
+            last = np.where(j >= 0, rt[np.clip(j, 0, None)], -np.inf)
+            keep = (mt - last) > s.far_from_reward_s
+        return mt[keep], mc[keep], 2
+    if kind == "random":
+        keep = np.random.default_rng(seed).random(len(mt)) < s.random_frac
+        return mt[keep], mc[keep], 2
+    if kind == "shuffled":
+        t0, length = span
+        return t0 + np.mod(mt - t0 + shift, length), mc, 2
+    raise ValueError(f"movement-tail variant {kind!r}")
+
+
 def _design_job(args):
-    ses, raw_path, rec, s = args
+    ses, raw_path, rec, s, shifts = args
     raw = pd.read_parquet(raw_path)
     trial, cue, ev_t, ev_c = outcome_events(raw, s.event_rule)
     ref, cut = cue - s.ref_before_cue_s, cue - s.cutoff_before_cue_s
@@ -1008,19 +1102,35 @@ def _design_job(args):
         mt, mc, nl, no = movement_events(rec, s)
         out.update(M=ib.event_tent_sums(ref, cut, mt, mc, s.knots, s.lmax, 2),
                    M_late=ib.event_tent_sums(ref, cut, mt, mc, s.knots, s.lmax, 2, min_lag=s.late_lag_s),
-                   n_licks=nl, n_onsets=no)
+                   n_licks=nl, n_onsets=no, n_events={"M": len(mt)})
+        allt = np.r_[mt, cue]
+        span = (float(np.nanmin(allt)), float(np.nanmax(allt) - np.nanmin(allt) + 1.0))
+        jobs = [(f"V:{k}", k, None, None) for k in s.move_variants]
+        jobs += [(f"V:random{sd}", "random", [sd, zlib.crc32(ses.encode())], None) for sd in s.random_seeds]
+        jobs += [(f"V:shuffled{sd}", "shuffled", None, shifts.get(sd)) for sd in s.shuffle_seeds]
+        for key, kind, seed, shift in jobs:
+            t, c, nt = variant_events(kind, mt, mc, ev_t, ev_c, s, seed, shift, span)
+            out[key] = ib.event_tent_sums(ref, cut, t, c, s.knots, s.lmax, nt)
+            out["n_events"][key] = len(t)
     return out
 
 
-def session_designs(sessions, records: Dict[str, dict], data_dir: str, s: Settings, n_jobs: int = 4):
+def session_designs(sessions, records: Dict[str, dict], data_dir: str, s: Settings, n_jobs: int = 4,
+                    shuffle_sessions=None):
     """Per session: tent sums of past outcomes (``R``, 3 types x knots) and, where the session has ME
     onsets in the record cache, of past licks and ME onsets (``M``, 2 types x knots); ``*_late``: events
-    more than ``late_lag_s`` back only."""
+    more than ``late_lag_s`` back only; ``V:<variant>``: the movement-tail variants (:func:`variant_events`),
+    ``n_events``: events per block."""
     jobs = []
+    # shuffle shifts: one uniform draw per session (sorted ``shuffle_sessions``, default the ones given) and seed
+    order = sorted(shuffle_sessions if shuffle_sessions is not None else sessions)
+    shifts = {sd: dict(zip(order, np.random.default_rng(sd).uniform(*s.shuffle_range_s, len(order))))
+              for sd in s.shuffle_seeds}
     for ses in sorted(sessions):
         rec = records.get(ses)
         slim = None if rec is None else {k: rec.get(k) for k in ("licks", "trials", "me_onsets", "me_status")}
-        jobs.append((ses, os.path.join(data_dir, ses.split("_")[0], ses, "df_trials.parquet"), slim, s))
+        jobs.append((ses, os.path.join(data_dir, ses.split("_")[0], ses, "df_trials.parquet"), slim, s,
+                     {sd: shifts[sd].get(ses) for sd in s.shuffle_seeds}))
     if n_jobs > 1:
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(n_jobs) as ex:
@@ -1094,10 +1204,12 @@ def tail_fits(rows: pd.DataFrame, designs: dict, fold_map: dict, s: Settings, mo
     return dict(cv=pd.DataFrame(cv), kernels=ker)
 
 
-def heldout_tail(d: pd.DataFrame, designs: dict, fits: dict, model: str, blocks=None, s: Settings = None) -> np.ndarray:
+def heldout_tail(d: pd.DataFrame, designs: dict, fits: dict, model: str, blocks=None, s: Settings = None,
+                 part: Optional[slice] = None) -> np.ndarray:
     """Held-out tail of each row of ``d`` (``region, subject, session, trial``): the raw blocks (not
     demeaned) times the kernel fitted without that row's session (``precue_state.fold_tails``).
-    ``blocks`` replaces the model's blocks (e.g. the ``*_late`` versions, same kernel)."""
+    ``blocks`` replaces the model's blocks (e.g. the ``*_late`` versions, same kernel); ``part`` takes that
+    slice of the kernel (one block of a joint fit, used alone)."""
     out = np.full(len(d), np.nan)
     for (reg, subj), ix in d.groupby(["region", "subject"]).indices.items():
         f = fits["kernels"].get((model, reg, subj))
@@ -1109,7 +1221,7 @@ def heldout_tail(d: pd.DataFrame, designs: dict, fits: dict, model: str, blocks=
         v = np.full(len(ix), np.nan)
         for k, ker in f["fold_ker"].items():
             m = fo == k
-            v[m] = X[m] @ ker
+            v[m] = X[m] @ (ker if part is None else ker[part])
         out[ix] = v
     return out
 
@@ -1220,7 +1332,8 @@ def movement_control(T: dict, records: dict, data_dir: str, s: Settings, n_jobs:
         T["site_trials"][["session", "site", "trial", "pre"]], on=["session", "site", "trial"], how="left")
     _counts_row(counts, "T1 tails", "impulse rows of the tail regions (stage 6, all sessions)", rows)
     fold_map = _fold_map(T["impulse_preds"], s.nfold)
-    designs = session_designs(rows.session.unique(), records, data_dir, s, n_jobs)
+    designs = session_designs(rows.session.unique(), records, data_dir, s, n_jobs,
+                              shuffle_sessions=T["impulse_preds"].session.unique())
     me_ses = {k for k, v in designs.items() if "M" in v}
     rows_me = rows[rows.session.isin(me_ses)]
     _counts_row(counts, "T1 tails", "  sessions with ME onsets in the record cache (fit rows of every tail)", rows_me)
@@ -1228,12 +1341,19 @@ def movement_control(T: dict, records: dict, data_dir: str, s: Settings, n_jobs:
         _counts_row(counts, "T1 tails", f"    {SIGNAME[reg]}", rows_me[rows_me.region == reg])
     # stage 6's reward tail rebuilt on all sessions (equivalence with the stored tail_cue / pred_fir)
     fit_all = tail_fits(rows, designs, fold_map, s, {"reward tail": ("R",)}, label="all sessions")
-    fit_me = tail_fits(rows_me, designs, fold_map, s, label="ME sessions")
+    vkeys = [k for k in next(v for v in designs.values() if "M" in v) if k.startswith("V:")]
+    fit_me = tail_fits(rows_me, designs, fold_map, s, {**TAIL_MODELS, **{k: (k,) for k in vkeys}},
+                       label="ME sessions")
     d["tail_cue_rebuilt"] = heldout_tail(d, designs, fit_all, "reward tail")
     d["rtail"] = heldout_tail(d, designs, fit_me, "reward tail")
     d["mtail"] = heldout_tail(d, designs, fit_me, "movement tail")
     d["rtail_late"] = heldout_tail(d, designs, fit_me, "reward tail", blocks=("R_late",))
     d["mtail_late"] = heldout_tail(d, designs, fit_me, "movement tail", blocks=("M_late",))
+    nR = 3 * len(s.knots)
+    d["mtail_joint"] = heldout_tail(d, designs, fit_me, "both tails", blocks=("M",), part=slice(nR, None))
+    d["rtail_joint"] = heldout_tail(d, designs, fit_me, "both tails", blocks=("R",), part=slice(0, nR))
+    for k in vkeys:
+        d[k] = heldout_tail(d, designs, fit_me, k)
     if s.reward_tail == "stored":
         d["rtail"] = d["tail_cue"]
     need = ["rtail", "mtail", "rtail_late", "mtail_late"]
@@ -1313,11 +1433,78 @@ def movement_control(T: dict, records: dict, data_dir: str, s: Settings, n_jobs:
             v = (g[a] - g[b]).dropna()
             cmp_.append(dict(region=reg, a=a, b=b, a_minus_b=v.mean(), mice=len(v), mice_pos=int((v > 0).sum()),
                              p=_wilc(v), max_abs=float(v.abs().max())))
-    return dict(t1_counts=pd.DataFrame(counts), t1_rows=d2, t1_fits=fits, t1_mouse=m, t1_summary=slope_summary(m),
+    var = movement_variants(d2, designs, fit_me, vkeys, s)
+    return dict(**var, t1_counts=pd.DataFrame(counts), t1_rows=d2, t1_fits=fits, t1_mouse=m,
+                t1_summary=slope_summary(m),
                 t1_compare=pd.DataFrame(cmp_),
                 t1_tail_cv_per_mouse=fit_me["cv"], t1_tail_cv_summary=pd.DataFrame(r2rows),
                 t1_overlap_per_mouse=ov, t1_overlap_summary=ovs, t1_late_share=sh, t1_equivalence=eq,
                 t1_kernels=_kernel_table(fit_me, s), t1_event_counts=ev)
+
+
+def _variant_label(key: str, s: Settings) -> str:
+    k = key[2:] if key.startswith("V:") else key
+    if k.startswith("random"):
+        return f"control: random {s.random_frac:.0%} of licks + ME onsets (seed {k[6:]})"
+    if k.startswith("shuffled"):
+        return (f"control: licks + ME onsets shifted together by {s.shuffle_range_s[0]:g}-{s.shuffle_range_s[1]:g} s "
+                f"(seed {k[8:]})")
+    return VARIANT_LABEL[k].format(far=s.far_from_reward_s)
+
+
+def movement_variants(d2: pd.DataFrame, designs: dict, fit_me: dict, vkeys: Sequence[str], s: Settings) -> dict:
+    """T1 variants of the movement tail: which events carry its removal of the value slope. Each variant's
+    held-out tail (same rows, folds and guard as the reward tail) as the covariate of the value slope, alone
+    and next to the reward tail; the parts of the joint (reward + movement) fit used alone; held-out R2
+    of the pre-cue level; within-session r with the reward tail; events. One row per region x variant."""
+    tails = {"reward tail (refit on these rows)": "rtail", "every lick + ME onset (the movement tail)": "mtail",
+             "movement part of the joint fit with the reward tail, used alone": "mtail_joint",
+             "reward part of the joint fit, used alone": "rtail_joint"}
+    tails.update({_variant_label(k, s): k for k in vkeys})
+    sets = {"none": []}
+    for lab, col in tails.items():
+        sets[lab] = [col]
+        if col != "rtail":
+            sets["reward tail + " + lab] = ["rtail", col]
+    f = slope_fits(d2, sets, s)
+    m = slope_mouse(f)
+    sm = slope_summary(m)
+    sm = sm[sm.what == "q"].set_index(["region", "set"])
+    pw = m.pivot_table(index=["region", "subject"], columns="set", values="q")
+    cv = fit_me["cv"].pivot_table(index=["region", "subject"], columns="model", values="cv_r2")
+    model_of = {"rtail": "reward tail", "mtail": "movement tail", "mtail_joint": "both tails"}
+    ev = {}
+    for v in designs.values():
+        for k, n in v.get("n_events", {}).items():
+            ev[k] = ev.get(k, 0) + n
+    rows = []
+    for reg in s.slope_regions:
+        sub = d2[d2.region == reg]
+        for lab, col in tails.items():
+            r = dict(region=reg, variant=lab, column=col, events=ev.get(col if col.startswith("V:") else
+                                                                         ("M" if col in ("mtail", "mtail_joint") else ""), np.nan))
+            r["events_share"] = r["events"] / ev["M"] if np.isfinite(r["events"]) else np.nan
+            a = sm.loc[(reg, lab)]
+            r.update(slope=a["mean"], removed=a["frac_removed"], mice=int(a["mice"]), mice_lower=int(a["mice_lower"]),
+                     p_change=a["p_change"])
+            if col != "rtail":
+                dd = (pw.loc[reg, lab] - pw.loc[reg, "reward tail (refit on these rows)"]).dropna()
+                r.update(minus_reward_tail=dd.mean(), mice_above_reward_tail=int((dd > 0).sum()),
+                         p_vs_reward_tail=_wilc(dd))
+                b = sm.loc[(reg, "reward tail + " + lab)]
+                r.update(slope_with_reward_tail=b["mean"], removed_with_reward_tail=b["frac_removed"])
+            mod = model_of.get(col, col)
+            if mod in cv.columns and col != "rtail_joint":
+                g = cv.loc[reg]
+                inc = (g[mod] - g["trend only"]).dropna()
+                r.update(cv_r2=g[mod].mean(), cv_r2_trend=g["trend only"].mean(), cv_r2_gain=inc.mean(),
+                         cv_r2_gain_mice_pos=int((inc > 0).sum()), p_cv_r2_gain=_wilc(inc),
+                         cv_r2_is_joint=col == "mtail_joint")
+            if col != "rtail":
+                w = _within_r(sub, "rtail", col, min_rows=s.min_rows)
+                r["r_with_reward_tail"] = w.r.mean()
+            rows.append(r)
+    return dict(t1_variants=pd.DataFrame(rows), t1_variant_mouse=m)
 
 
 def _kernel_table(fit: dict, s: Settings) -> pd.DataFrame:
@@ -1326,7 +1513,7 @@ def _kernel_table(fit: dict, s: Settings) -> pd.DataFrame:
     rows = []
     nk = len(s.knots)
     for (mod, reg, subj), f in fit["kernels"].items():
-        if not f["blocks"]:
+        if not f["blocks"] or any(b not in names for b in f["blocks"]):   # variants: no kernel table
             continue
         kern = np.mean(np.vstack(list(f["fold_ker"].values())), 0)
         types = [t for b in f["blocks"] for t in names[b]]
@@ -1455,6 +1642,7 @@ def variance_pooled(d: pd.DataFrame, s: Settings) -> pd.DataFrame:
         y = ib.demean(g["pre"].to_numpy(float), codes, ng)[:, 0]
         Z = {c: ib.demean(g[c].to_numpy(float), codes, ng)[:, 0] for c in ("trial_frac", "Q_chosen", "tail_cue")}
         fold = ib.folds(g["session"].to_numpy(), s.nfold)
+        ses = g["session"].to_numpy()
         ss = (y ** 2).sum()
         res = {}
         for name, cols in (("base", ["trial_frac"]), ("Q", ["trial_frac", "Q_chosen"]),
@@ -1467,8 +1655,14 @@ def variance_pooled(d: pd.DataFrame, s: Settings) -> pd.DataFrame:
                 tr, te = fold != f, fold == f
                 if te.sum() and tr.sum():
                     p[te] = A[te] @ np.linalg.lstsq(A[tr], y[tr], rcond=None)[0]
-            res[name] = (r_in, 1 - ((y - p) ** 2).sum() / ss)
-        for k, kind in enumerate(("in sample, one gain per mouse", "cross-validated, one gain per mouse")):
+            p1 = np.full(len(y), np.nan)          # leave one session out
+            for u in np.unique(ses):
+                te = ses == u
+                if (~te).sum():
+                    p1[te] = A[te] @ np.linalg.lstsq(A[~te], y[~te], rcond=None)[0]
+            res[name] = (r_in, 1 - ((y - p) ** 2).sum() / ss, 1 - ((y - p1) ** 2).sum() / ss)
+        for k, kind in enumerate(("in sample, one gain per mouse", "cross-validated, one gain per mouse",
+                                  "leave one session out, one gain per mouse")):
             b0 = res["base"][k]
             q, t, bo = res["Q"][k] - b0, res["tail"][k] - b0, res["both"][k] - b0
             out.append(dict(kind=kind, region=reg, subject=subj, Q=q, tail=t, both=bo, Q_after_tail=bo - t,
@@ -1476,12 +1670,43 @@ def variance_pooled(d: pd.DataFrame, s: Settings) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
+def variance_time_blocks(d: pd.DataFrame, s: Settings, n_blocks: int) -> pd.DataFrame:
+    """Per site x session, ``n_blocks`` contiguous blocks of trials held out in turn, free gains (and
+    intercept) per session fitted on the other blocks; R2 against the session's variance; gains over
+    ``trial_frac`` alone; session -> site -> mouse. Tests whether Q adds to the tail within a session."""
+    rows_ = []
+    for (reg, site, ses, subj), g in d[d["region"].isin(s.var_regions)].groupby(["region", "site", "session", "subject"]):
+        if len(g) < s.min_rows:
+            continue
+        g = g.sort_values("trial")
+        y = g["pre"].to_numpy(float)
+        n = len(g)
+        blk = np.minimum((np.arange(n) * n_blocks) // n, n_blocks - 1)
+        sst = ((y - y.mean()) ** 2).sum()
+        r = {}
+        for name, cols in (("base", ["trial_frac"]), ("Q", ["trial_frac", "Q_chosen"]),
+                           ("tail", ["trial_frac", "tail_cue"]), ("both", ["trial_frac", "Q_chosen", "tail_cue"])):
+            X = np.column_stack([np.ones(n)] + [g[c].to_numpy(float) for c in cols])
+            p = np.full(n, np.nan)
+            for f in range(n_blocks):
+                tr, te = blk != f, blk == f
+                p[te] = X[te] @ np.linalg.lstsq(X[tr], y[tr], rcond=None)[0]
+            r[name] = 1 - ((y - p) ** 2).sum() / sst
+        q, t, bo = r["Q"] - r["base"], r["tail"] - r["base"], r["both"] - r["base"]
+        rows_.append(dict(region=reg, site=site, session=ses, subject=subj, Q=q, tail=t, both=bo,
+                          Q_after_tail=bo - t, tail_after_Q=bo - q))
+    v = pd.DataFrame(rows_)
+    m = v.groupby(["region", "subject", "site"])[VAR_COLS].mean().groupby(["region", "subject"]).mean().reset_index()
+    return m.assign(kind=f"held out in {n_blocks} contiguous time blocks within session, free gains per session")
+
+
 def variance(d: pd.DataFrame, s: Settings) -> dict:
     """T3: the WIP's in-sample table (free gains per site x session) and the pooled-gain versions in sample
     and cross-validated, per mouse and summarised (mean over mice, mice positive, Wilcoxon)."""
     a = variance_insample(d, s).assign(kind="in sample, free gains per site x session (WIP)")
     b = variance_pooled(d, s)
-    m = pd.concat([a, b], ignore_index=True)
+    c = [variance_time_blocks(d, s, nb) for nb in s.var_time_blocks]
+    m = pd.concat([a, b] + c, ignore_index=True)
     rows = []
     for (kind, reg), g in m.groupby(["kind", "region"], sort=False):
         for c in VAR_COLS:
@@ -1510,10 +1735,13 @@ def post_outcome(records: dict, s: Settings) -> dict:
     yet cut) per lag; rewarded - unrewarded per mouse in lag bins."""
     from shared import movement_kernel as mk
     lags = s.lags("post_lags")
-    rows_, counts = [], []
+    rows_, counts, gaps, wins = [], [], [], []
     for ses, rec in records.items():
         f = s4.trial_flags(rec["trials"])
         f = f[f["kept"] & f["responded"]]
+        gap = (f["next_cue"] - f["outcome"]).to_numpy(float)       # inf for a session's last trial (not cut)
+        gaps.append(pd.DataFrame(dict(subject=str(rec["subject"]), session=ses, rewarded=f["rewarded"].to_numpy(bool),
+                                      gap=gap)))
         sigs = [("lick", f"{rec['subject']}|lick",
                  pd.Series(mk.lick_rate(rec, s.lick_refractory_s, keep_choice=True)[0])
                  .rolling(s.lick_smooth_samples, center=True, min_periods=1).mean().to_numpy())]
@@ -1528,6 +1756,15 @@ def post_outcome(records: dict, s: Settings) -> dict:
                 M = s4.peri(x, rec["t0"], rec["fs"], gg["outcome"].to_numpy(float), gg["next_cue"].to_numpy(float), lags)
                 rows_.append(dict(subject=str(rec["subject"]), session=ses, site=site, var=var, rewarded=bool(rw),
                                   n=len(gg), mean=np.nanmean(M, 0), cover=np.mean(np.isfinite(M), 0)))
+                # survivor bias: early-window means of each trial with its gap to the next go cue
+                gg_gap = (gg["next_cue"] - gg["outcome"]).to_numpy(float)
+                for a, b in s.survivor_windows:
+                    sel = (lags >= a) & (lags < b)
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", RuntimeWarning)
+                        wm = np.nanmean(M[:, sel], 1)
+                    wins.append(pd.DataFrame(dict(subject=str(rec["subject"]), site=site, var=var, rewarded=bool(rw),
+                                                  win=f"{a:g}-{b:g} s", gap=gg_gap, value=wm)))
     r = pd.DataFrame(rows_)
     long, summ = [], []
     for (var, rw), g in r.groupby(["var", "rewarded"]):
@@ -1547,17 +1784,46 @@ def post_outcome(records: dict, s: Settings) -> dict:
     w["diff"] = w[True] - w[False]
     edges = list(s.post_bins)
     edges[-1] += 1e-6                        # the last bin includes its end
-    w["bin"] = pd.cut(w["lag"], edges, right=False).astype(str).str.replace("20.000001", "20.0")
+    w["bin"] = pd.cut(w["lag"], edges, right=False).astype(str).str.replace(
+        f"{edges[-1]:.6f}".rstrip("0"), f"{s.post_bins[-1]:.1f}", regex=False)
     w = w[w["lag"] >= edges[0]]
     bm = w.groupby(["var", "subject", "bin"])[["diff", True, False]].mean().reset_index()
     for (var, b), g in bm.groupby(["var", "bin"]):
         v = g["diff"].dropna()
+        lo = float(b.strip("[)").split(",")[0])
         summ.append(dict(var=var, bin=b, rewarded=g[True].mean(), unrewarded=g[False].mean(),
-                         rew_minus_unrew=v.mean(), mice=len(v), mice_pos=int((v > 0).sum()), p=_wilc(v)))
+                         rew_minus_unrew=v.mean(), mice=len(v), mice_pos=int((v > 0).sum()), p=_wilc(v),
+                         long_iti_only=lo >= s.post_draw_s))
     cov = L[L.subject == "coverage"]
     cvs = cov[cov.lag.isin([5.0, 10.0, 15.0, 20.0])].pivot_table(index=["var", "rewarded"], columns="lag",
                                                                   values="value").reset_index()
-    return dict(t5_traces=L, t5_bins=pd.DataFrame(summ), t5_coverage=cvs, t5_counts=pd.DataFrame(counts))
+    # coverage by trial (gap from the outcome to the next go cue) and as the mean of session shares; per mouse
+    G = pd.concat(gaps, ignore_index=True)
+    ct = []
+    for rw, g in G.groupby("rewarded"):
+        for h in s.post_cover_at:
+            ses_share = g.groupby("session").gap.apply(lambda v: np.mean(v > h)).mean()
+            pm = g.assign(u=g.gap > h).groupby("subject").u.sum()
+            ct.append(dict(rewarded=bool(rw), horizon_s=h, trials=len(g), uncut=int((g.gap > h).sum()),
+                           share_of_trials=float(np.mean(g.gap > h)), session_mean_share=float(ses_share),
+                           mice=len(pm), uncut_per_mouse_min=int(pm.min()), uncut_per_mouse_median=float(pm.median()),
+                           uncut_per_mouse_max=int(pm.max()),
+                           drawn="main panel" if h <= s.post_draw_s else
+                           ("long-ITI panel" if h <= s.post_long_iti_s else "not drawn")))
+    W = pd.concat(wins, ignore_index=True)
+    sv = []
+    for (var, rw, win), g in W.groupby(["var", "rewarded", "win"]):
+        base = g[g.gap > s.survivor_base_gap_s].groupby("subject").value.mean()
+        surv = g[g.gap > s.survivor_long_gap_s].groupby("subject").value.mean()
+        j = pd.concat([base, surv], axis=1, keys=["all", "long"]).dropna()
+        dd = j["long"] - j["all"]
+        sv.append(dict(var=var, rewarded=bool(rw), window=win,
+                       all_trials=j["all"].mean(), long_iti_trials=j["long"].mean(), long_minus_all=dd.mean(),
+                       mice=len(dd), mice_higher=int((dd > 0).sum()), p=_wilc(dd),
+                       trials_all=int((g.gap > s.survivor_base_gap_s).sum()),
+                       trials_long=int((g.gap > s.survivor_long_gap_s).sum())))
+    return dict(t5_traces=L, t5_bins=pd.DataFrame(summ), t5_coverage=cvs, t5_coverage_trials=pd.DataFrame(ct),
+                t5_survivor=pd.DataFrame(sv), t5_counts=pd.DataFrame(counts))
 
 
 # --------------------------------------------------------------------------------------
@@ -1586,7 +1852,8 @@ def tail_summary(T: dict, d: pd.DataFrame, s: Settings, cue_peak: float = np.nan
     mR, seR, nR = st.mean_sem(H["R"].to_numpy(float))
     mU = np.nanmean(H["U"].to_numpy(float), 0)
     p, _ = curve_fit(_exp2, lagk, mR, p0=s.exp2_p0, bounds=(list(s.exp2_lower), list(s.exp2_upper)))
-    p1, _ = curve_fit(_exp1, lagk, mR, p0=[mR[0] * 2, 8], bounds=([-20, 0.5], [20, 1000]))
+    p0_1 = list(s.exp1_p0) if s.exp1_p0 is not None else [mR[0] * 2, s.exp1_tau_p0]
+    p1, _ = curve_fit(_exp1, lagk, mR, p0=p0_1, bounds=(list(s.exp1_lower), list(s.exp1_upper)))
     ta = T["impulse_taus"]
     ta = ta[ta.region == region]
     fit_rows = [dict(fit="two exponentials, mouse-mean kernel (WIP)", a_fast=p[0], tau_fast=p[1], a_slow=p[2],
@@ -1695,14 +1962,17 @@ def run_tail(settings: Settings = Settings(), stage_dir: str = os.path.join(OUT_
 
 
 def main_tail(out_dir: str = OUT_DIR, settings: Settings = Settings(), stage_dir: Optional[str] = None,
-              records_path: str = RECORDS_PATH, data_dir: str = DATA_DIR, sections=None, n_jobs: int = 4) -> dict:
+              records_path: str = RECORDS_PATH, data_dir: str = DATA_DIR, sections=None, n_jobs: int = 4,
+              overwrite: bool = False) -> dict:
     """Run the tail sections and write ``<out_dir>/precue_state/supp_tail/`` (CSV tables, PNGs,
-    settings.json). ``stage_dir`` defaults to ``<out_dir>/precue_state``."""
+    settings.json; an existing folder under ``scratch/dane/reorg`` only with ``overwrite``).
+    ``stage_dir`` defaults to ``<out_dir>/precue_state``."""
     import json
     matplotlib.use("Agg")
     warnings.filterwarnings("ignore", message="Mean of empty slice")
     stage_dir = stage_dir or os.path.join(out_dir, NAME)
     out = os.path.join(out_dir, NAME, "supp_tail")
+    _refuse_overwrite(out, overwrite)
     os.makedirs(out, exist_ok=True)
     R = run_tail(settings, stage_dir, records_path, data_dir, sections, n_jobs)
     for k, v in R.items():
@@ -1838,12 +2108,51 @@ def plot_tail_kernels(tables, ax=None, region="latNAcc"):
     return fig
 
 
+def plot_movement_variants(tables, ax=None, region="latNAcc"):
+    """T1 variants: share of the value slope each held-out tail removes (bars: mean over mice; dots: mice),
+    with the tail's held-out R2 of the pre-cue level and its events beside each bar."""
+    ax, fig = _ax(ax, (6.5, 5.2))
+    v = tables["t1_variants"]
+    v = v[v.region == region].reset_index(drop=True)
+    pm = tables["t1_variant_mouse"]
+    pw = pm[pm.region == region].pivot_table(index="subject", columns="set", values="q")
+    base = pw["none"]
+    y = np.arange(len(v))[::-1]
+    for yi, (_, r) in zip(y, v.iterrows()):
+        col = (TCOLOR["R"] if r.column in ("rtail", "rtail_joint") else
+               "0.75" if str(r.variant).startswith("control") else SIGCOL[region])
+        ax.barh(yi, r.removed * 100, color=col, alpha=0.7, height=0.7)
+        rm = (1 - pw[r.variant] / base.mean()) * 100        # per mouse, against the mean slope without a tail
+        ax.scatter(np.clip(rm, -10, 100), np.full(len(rm), yi), s=4, color="k", zorder=3)   # clipped to the axis
+        lab = f"R² {r.cv_r2:.3f}" if np.isfinite(r.get("cv_r2", np.nan)) else ""
+        if np.isfinite(r.events):
+            lab += f"  {r.events / 1e6:.2f} M ev"
+        ax.text(104, yi, lab, va="center", fontsize=5.5, color="0.3")
+    ax.set_yticks(y, [str(x).replace("licks + ME onsets", "licks+ME") for x in v.variant], fontsize=5.5)
+    ax.axvline(0, color="k", lw=0.5)
+    ax.set_xlim(-11, 140)
+    ax.set_xlabel(f"% of the {SIGNAME[region]} value slope removed ({base.mean():.3f} without a tail; "
+                  "mice clipped to -10..100)")
+    ax.set_title(f"{SIGNAME[region]}: which events carry the movement tail ({len(pw)} mice)", loc="left",
+                 fontsize=8, color=SIGCOL[region])
+    _style_ax(ax)
+    return fig
+
+
 def fig_movement_control(tables, settings=None, records_path=None):
     fig, axs = plt.subplots(2, 3, figsize=(16, 7.6), gridspec_kw=dict(width_ratios=[1.7, 1, 1]))
     for j, reg in enumerate(("latNAcc", "PL")):
         plot_movement_control(tables, axs[j, 0], reg)
         plot_tail_r2(tables, axs[j, 1], reg)
         plot_tail_kernels(tables, axs[j, 2], reg)
+    fig.tight_layout()
+    return fig
+
+
+def fig_movement_variants(tables, settings=None, records_path=None):
+    fig, axs = plt.subplots(1, 2, figsize=(15, 6.0))
+    for a, reg in zip(axs, ("latNAcc", "PL")):
+        plot_movement_variants(tables, a, reg)
     fig.tight_layout()
     return fig
 
@@ -1890,14 +2199,14 @@ def plot_variance(tables, ax=None, region="latNAcc"):
     kinds = list(dict.fromkeys(m["kind"]))
     cols = ["Q", "tail", "both", "Q_after_tail"]
     w = 0.8 / len(kinds)
-    shade = ["0.25", "0.55", SIGCOL[region]]
+    shade = ["0.2", "0.45", "0.7", SIGCOL[region], "#009E73", "#CC79A7"]
     for i, kind in enumerate(kinds):
         g = m[(m.kind == kind) & (m.region == region)]
         for j, c in enumerate(cols):
             v = g[c].to_numpy(float) * 100
             x = j + (i - (len(kinds) - 1) / 2) * w
-            ax.bar(x, v.mean(), w * 0.9, color=shade[i % 3], alpha=0.55, label=kind if j == 0 else None)
-            ax.scatter(np.full(len(v), x), v, s=5, color=shade[i % 3], zorder=3)
+            ax.bar(x, v.mean(), w * 0.9, color=shade[i % 6], alpha=0.55, label=kind if j == 0 else None)
+            ax.scatter(np.full(len(v), x), v, s=5, color=shade[i % 6], zorder=3)
     ax.set_xticks(range(len(cols)), ["Q alone", "tail alone", "Q + tail", "Q added\nto tail"], fontsize=7)
     ax.axhline(0, color="k", lw=0.5)
     ax.set_ylabel("% of within-session variance")
@@ -1991,11 +2300,13 @@ def fig_tail_summary(tables, settings: Settings = Settings(), records_path=None)
     return fig
 
 
-def plot_post_outcome(tables, ax=None, var="lick", cover_ax=None):
+def plot_post_outcome(tables, ax=None, var="lick", cover_ax=None, xmax: float = 10.0, long_from: Optional[float] = None):
     """T5: one variable after rewarded and unrewarded outcomes (mouse mean ± SEM), trials cut at the next go
-    cue; ``cover_ax``: the share of trials not yet cut."""
+    cue, drawn to ``xmax`` s; ``cover_ax``: the share of trials not yet cut and the trials per mouse at
+    ``xmax``. ``long_from``: shade lags beyond it as long-ITI trials only (with their share of trials)."""
     ax, fig = _ax(ax, (5.4, 3.6))
     L = tables["t5_traces"]
+    L = L[L.lag <= xmax + 1e-9]
     lab = {"lick": "lick rate (licks/s)", "me": "ME (SD above floor)", "latNAcc": "DA (z)", "PL": "NE (z)"}
     n_m = 0
     for rw, col, nm in ((True, TCOLOR["R"], "rewarded"), (False, TCOLOR["U"], "unrewarded")):
@@ -2011,31 +2322,62 @@ def plot_post_outcome(tables, ax=None, var="lick", cover_ax=None):
             cover_ax.plot(c.lag, c.value * 100, color=col, lw=1.5)
     ax.axvline(0, color="k", lw=0.7)
     for k in (5, 10, 15):
-        ax.axvline(k, color="0.7", lw=0.5, ls=":")
+        if k < xmax:
+            ax.axvline(k, color="0.7", lw=0.5, ls=":")
+    ct = tables.get("t5_coverage_trials")
+    if long_from is not None and long_from < xmax:
+        ax.axvspan(long_from, xmax, color="0.9", zorder=0, lw=0)
+        txt = "long-ITI trials only"
+        if ct is not None:
+            r = ct[ct.rewarded & np.isclose(ct.horizon_s, xmax)]
+            if len(r):
+                txt += f"\n({r.share_of_trials.iloc[0]:.1%} of rewarded\ntrials reach {xmax:g} s)"
+        ax.text(long_from + 0.2, 0.97, txt, transform=ax.get_xaxis_transform(), va="top", fontsize=6, color="0.3")
     ax.set_ylabel(lab.get(var, var))
     cn = tables["t5_counts"]
     c = cn[cn.step.str.startswith(f"{var},")]
     ax.set_title(f"{SIGNAME.get(var, var)}: {n_m} mice, {c.sessions.max()} sessions, "
                  f"{c.trials.iloc[0]:,} / {c.trials.iloc[-1]:,} trials", loc="left", fontsize=8)
-    ax.set_xlim(-2, 20)
+    ax.set_xlim(-2, xmax)
     if cover_ax is not None:
         cover_ax.set_ylim(0, 105)
+        cover_ax.set_xlim(-2, xmax)
         cover_ax.set_ylabel("% trials\nbefore next cue", fontsize=7)
         cover_ax.set_xlabel("time from the outcome (s)")
+        if ct is not None:
+            at = max(h for h in ct.horizon_s.unique() if h <= xmax)
+            r = ct[np.isclose(ct.horizon_s, at)].set_index("rewarded")
+            cover_ax.text(0.02, 0.05, "\n".join(
+                f"{'rewarded' if rw else 'unrewarded'} uncut at {at:g} s: {r.loc[rw, 'share_of_trials']:.1%} of trials; "
+                f"per mouse {r.loc[rw, 'uncut_per_mouse_min']}-{r.loc[rw, 'uncut_per_mouse_max']} "
+                f"(median {r.loc[rw, 'uncut_per_mouse_median']:.0f})" for rw in (True, False) if rw in r.index),
+                transform=cover_ax.transAxes, ha="left", va="bottom", fontsize=5.5, color="0.25")
         _style_ax(cover_ax)
     _style_ax(ax)
     return fig
 
 
-def fig_post_outcome(tables, settings=None, records_path=None):
+def fig_post_outcome(tables, settings: Settings = Settings(), records_path=None, long_iti: bool = False):
+    """T5 to ``post_draw_s`` (default 10 s); ``long_iti``: to ``post_long_iti_s`` (15 s) with the part beyond
+    ``post_draw_s`` shaded and labelled as long-ITI trials only."""
+    s = settings or Settings()
+    xmax = s.post_long_iti_s if long_iti else s.post_draw_s
     vs = [v for v in ("lick", "me", "latNAcc", "PL") if v in set(tables["t5_traces"]["var"])]
     fig, axs = plt.subplots(2, len(vs), figsize=(4.4 * len(vs), 4.8), sharex=True,
                             gridspec_kw=dict(height_ratios=[3, 1]))
     for j, v in enumerate(vs):
-        plot_post_outcome(tables, axs[0, j], v, axs[1, j])
+        plot_post_outcome(tables, axs[0, j], v, axs[1, j], xmax=xmax, long_from=s.post_draw_s if long_iti else None)
     axs[0, 0].legend(frameon=False)
+    if long_iti:
+        fig.suptitle(f"Long-ITI panel: beyond {s.post_draw_s:g} s only trials whose next go cue came later "
+                     "(a selected subset: larger DA outcome response, more licking at 2-5 s; t5_survivor)",
+                     fontsize=8, x=0.01, ha="left")
     fig.tight_layout()
     return fig
+
+
+def fig_post_outcome_long_iti(tables, settings: Settings = Settings(), records_path=None):
+    return fig_post_outcome(tables, settings, records_path, long_iti=True)
 
 
 # ---- the example session (record cache) ----
@@ -2327,9 +2669,11 @@ def fig_howto(tables, settings: Settings = Settings(), records_path: str = RECOR
     return fig
 
 
-TAIL_FIGURES = (("t1_movement_control", fig_movement_control), ("t2_psth_by_q", fig_psth_by_q),
+TAIL_FIGURES = (("t1_movement_control", fig_movement_control), ("t1_movement_variants", fig_movement_variants),
+                ("t2_psth_by_q", fig_psth_by_q),
                 ("t3_variance", fig_variance), ("t4_tail_summary", fig_tail_summary),
-                ("t5_post_outcome", fig_post_outcome), ("t6_example", fig_example), ("t6_howto", fig_howto))
+                ("t5_post_outcome", fig_post_outcome), ("t5_post_outcome_long_iti", fig_post_outcome_long_iti),
+                ("t6_example", fig_example), ("t6_howto", fig_howto))
 
 
 # --------------------------------------------------------------------------------------
@@ -2361,9 +2705,11 @@ if __name__ == "__main__":
     ap.add_argument("--sections", nargs="*", default=None, choices=list(TAIL_SECTIONS))
     ap.add_argument("--legacy-wip", action="store_true")
     ap.add_argument("--n-jobs", type=int, default=4)
+    ap.add_argument("--overwrite", action="store_true",
+                    help="allow writing into an existing stage folder under scratch/dane/reorg")
     a = ap.parse_args()
     if a.part in ("fip19", "all"):
-        main(a.out_dir)
+        main(a.out_dir, overwrite=a.overwrite)
     if a.part in ("tail", "all"):
         main_tail(a.out_dir, LEGACY_WIP if a.legacy_wip else Settings(), a.stage_dir, a.records, a.data_dir,
-                  a.sections, a.n_jobs)
+                  a.sections, a.n_jobs, overwrite=a.overwrite)
