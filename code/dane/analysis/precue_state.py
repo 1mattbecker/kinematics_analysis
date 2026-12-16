@@ -69,6 +69,7 @@ from scipy.stats import spearmanr, wilcoxon  # noqa: E402
 
 from shared import config as cfg  # noqa: E402
 from shared import fip_sessions as fsn  # noqa: E402
+from shared.impulse_basis import demean, folds, lsq, tent  # noqa: E402,F401  (moved to shared 2026-12-16)
 from shared import signal as su  # noqa: E402
 from shared import style as sty  # noqa: E402
 from shared import task_model as tm  # noqa: E402
@@ -605,27 +606,6 @@ def events(inp: dict, s: Settings, ref_times=None):
     return inp["trial"], Ls, Ln, C, P
 
 
-def tent(lag, knots):
-    """... x knots piecewise-linear weights; lags below the first knot count at it, beyond the last: 0."""
-    knots = np.asarray(knots, float)
-    lag = np.where(np.isfinite(lag), np.maximum(lag, knots[0]), np.nan)
-    W = np.zeros(lag.shape + (len(knots),))
-    for k in range(len(knots)):
-        w = np.zeros(lag.shape)
-        if k > 0:
-            lo = knots[k - 1]
-            m = (lag >= lo) & (lag <= knots[k])
-            w[m] = (lag[m] - lo) / (knots[k] - lo)
-        if k < len(knots) - 1:
-            hi = knots[k + 1]
-            m = (lag >= knots[k]) & (lag < hi)
-            w[m] = (hi - lag[m]) / (hi - knots[k])
-        if k == 0:
-            w[lag == knots[0]] = 1.0
-        W[..., k] = np.nan_to_num(w)
-    return W
-
-
 def fir_block(lag, C, knots, lmax):
     """Types x knots columns: sum over past events of a tent basis in ``lag`` (events with lag <= lmax)."""
     W = tent(np.where(lag <= lmax, lag, np.nan), knots)
@@ -635,33 +615,6 @@ def fir_block(lag, C, knots, lmax):
 def exp_block(lag, C, tau, lmax=np.inf):
     e = np.nan_to_num(np.exp(-np.where(lag <= lmax, lag, np.nan) / tau))
     return np.column_stack([(e * (C == c)).sum(1) for c in range(3)])
-
-
-def demean(A, codes, ng):
-    """Columns of ``A`` minus their mean within group ``codes``."""
-    A = np.asarray(A, float).reshape(len(A), -1)
-    cnt = np.bincount(codes, minlength=ng).astype(float)
-    out = np.empty_like(A)
-    for k in range(A.shape[1]):
-        out[:, k] = A[:, k] - (np.bincount(codes, A[:, k], minlength=ng) / cnt)[codes]
-    return out
-
-
-def lsq(A, b):
-    """Least squares with a tiny per-column ridge (1e-4 of each column's sum of squares), so a nearly
-    empty knot in a training fold cannot blow up."""
-    G = A.T @ A
-    d = np.diag(G).copy()
-    d[d <= 0] = 1e-12
-    return np.linalg.solve(G + 1e-4 * np.diag(d) + 1e-12 * np.eye(len(d)), A.T @ b)
-
-
-def folds(session_col, nfold=5):
-    """Fold per row: ``nfold`` folds by session (``default_rng(0)`` permutation of the sorted sessions)."""
-    sessions = pd.unique(np.sort(np.asarray(session_col)))
-    rng = np.random.default_rng(0)
-    fold_of = dict(zip(sessions, rng.permutation(len(sessions)) % nfold))
-    return pd.Series(session_col).map(fold_of).to_numpy()
 
 
 def cv_r2(X, y, fold, trend=None, nfold=5):
