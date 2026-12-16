@@ -33,7 +33,7 @@ expected value (a negative pre-cue RPE slope). Is that the outcome history in se
    the gain fitted the slope is −0.01 (7/15, n.s.); +0.02 corrected for the tail's noise; with the pre-cue level as
    the covariate −0.13 (2/15). DA's unrewarded slope after tail removal lies between −0.13 and +0.09 and is not
    distinguishable from 0; +0.18 (gain 1) is the upper bound. A positive slope is not established, and neither is a
-   negative one. NE and ME stay positive at every gain (section 5(c), T7; stage 4, omission floor).
+   negative one. NE and ME stay positive at every gain above 0 (ME +0.001 at gain 0) (section 5(c), T7; stage 4, omission floor).
 4. **DA's pre-cue level predicts the next RT** (r −0.126, 0/15 mice positive); the tail alone takes it to −0.042
    (2/15 positive), and tail + response size + reward two back to −0.008 (n.s.) (section 4).
 
