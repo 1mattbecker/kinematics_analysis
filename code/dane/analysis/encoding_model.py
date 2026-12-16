@@ -106,6 +106,7 @@ from scipy import sparse as spm
 
 from shared import config as cfg
 from shared import fip_sessions as fsn
+from shared import iso
 from shared import motion_energy as mem
 from shared import movement_kernel as mk
 from shared import movement_traces as mtr
@@ -254,12 +255,30 @@ class Settings:
     #: ME targets: "me" (floor_sd scale, the default), "sqrt" (sqrt ME) and "log1p" (log(1 + ME)) as
     #: sensitivity rows for the floor-clipped, skewed ME
     rev_targets: Tuple[str, ...] = ("me", "sqrt", "log1p")
-    rev_n_shift: int = 10                     #: circular shifts of the signal per session (signal nulls)
+    #: circular shifts of the tested signal per session (signal nulls; the other signal, E and L kept). 200 so a
+    #: session's p can reach 1/201; the inference is still the Wilcoxon over mice
+    rev_n_shift: int = 200
     rev_min_shift_s: float = 60.0
     rev_window: bool = True                   #: the 2 x 2 fit / test window table for the reverse model
     #: lag-valid samples of the reverse window fits: the signal lags (-4 ... +1 s) and the lick FIR
     #: (-1 ... +4 s) both reach 4 s, so 4 s are cut at each end of the session
     rev_window_span: Tuple[float, float] = (-4.0, 4.0)
+    # --- sensitivity of the 2 x 2 windows: a between-trial set with no lag of any target in a trial ---
+    #: forward: KERNEL_FIT_SETS name ("clean": outcome + 6.4 s to next go cue - 1.4 s, the cosine span)
+    window_clean_set: str = "clean"
+    #: reverse: (s after the outcome, s before the next go cue) so that no signal lag (t - 1 ... t + 4 s), lick or
+    #: event lag (t - 4 ... t + 1 s) reaches the in-trial set (go cue - 0.5 s ... outcome + 3 s): 3 + 4, 0.5 + 4
+    rev_clean_gaps_s: Tuple[float, float] = (7.0, 4.5)
+    # --- reverse-model fairness (DA vs NE; sensitivity rows on the pair rule) ---
+    rev_fairness: bool = True
+    #: lick-free samples: no lick in [t + a, t + b] s (the lick FIR -1 ... +4 s reaches t from licks at t - 4 ... t + 1)
+    rev_lickfree_s: Tuple[float, float] = (-4.0, 1.0)
+    #: NE degraded with independent 3 Hz low-passed noise: noise power = ratio x NE power (reliability 1 / (1 + ratio))
+    rev_noise_ratios: Tuple[float, ...] = (1.0, 4.0, 9.0)
+    #: NE before the pipeline's iso correction (bleach-only stage, 3 Hz zero-phase, from the A-1 cache via
+    #: shared.iso); no uncorrected DA: dLight's 415 nm channel carries inverted dopamine signal
+    rev_uncorrected_ne: bool = True
+    iso_cache_dir: str = iso.CACHE_DIR
 
     def to_json(self) -> str:
         return json.dumps(dataclasses.asdict(self), indent=1)
@@ -1584,7 +1603,10 @@ class MaskedFit:
     blocks around their pooled mean (the between-trial kernel's rule, :func:`shared.movement_kernel.cv_r2`);
     the full fit predicts any other samples (the transfer R²)."""
 
-    def __init__(self, S, M, Y, rows, n_folds: int, ridge: float):
+    def __init__(self, S, M, Y, rows, n_folds: int, ridge: float, sst: str = "pooled"):
+        """``sst``: "pooled" (around the pooled held-out mean; the kernel rule) or "train" (around each training
+        fold's mean; the variance section's rule, used by the reverse-model fairness rows)."""
+        self.sst = sst
         self.S = spm.csr_matrix(S)
         self.M = np.asarray(M, float)
         self.Y = np.asarray(Y, float).reshape(len(Y), -1)
@@ -1597,7 +1619,7 @@ class MaskedFit:
             SM = np.asarray(Sp.T @ Mp)
             G = np.block([[(Sp.T @ Sp).toarray(), SM], [SM.T, Mp.T @ Mp]])
             b = np.r_[np.asarray(Sp.T @ Yp), Mp.T @ Yp]
-            self.parts.append((G, b, np.einsum("ij,ij->j", Yp, Yp)))
+            self.parts.append((G, b, np.einsum("ij,ij->j", Yp, Yp), Yp.sum(0), len(p)))
         self.G = sum(p[0] for p in self.parts)
         self.b = sum(p[1] for p in self.parts)
         yr = self.Y[self.idx]
@@ -1611,10 +1633,14 @@ class MaskedFit:
 
     def r2_cv(self, cols):
         sse = np.zeros(self.Y.shape[1])
-        for G, b, yy in self.parts:
+        sst = np.zeros(self.Y.shape[1])
+        ysum, n = sum(p[3] for p in self.parts), len(self.idx)
+        for G, b, yy, sf, nf in self.parts:
             beta = self.beta(cols, self.G - G, self.b - b)
             sse += yy - 2 * np.einsum("ij,ij->j", beta, b[cols]) + np.einsum("ij,ij->j", beta, G[np.ix_(cols, cols)] @ beta)
-        return 1.0 - sse / self.tss
+            ybar = (ysum - sf) / (n - nf)
+            sst += yy - 2 * ybar * sf + nf * ybar ** 2
+        return 1.0 - sse / (self.tss if self.sst == "pooled" else sst)
 
     def r2_in(self, cols):
         beta = self.beta(cols)
@@ -1651,14 +1677,17 @@ def _transfer(y: np.ndarray, yhat: np.ndarray) -> dict:
     return dict(r2=r2, r2_offset_free=r2_free, r2_shape=shape, offset=e.mean(0))
 
 
-def window_sets(rec: dict, span, settings: Settings) -> Tuple[pd.DataFrame, dict, dict]:
+def window_sets(rec: dict, span, settings: Settings, between_gaps: Optional[Tuple[float, float]] = None
+                ) -> Tuple[pd.DataFrame, dict, dict]:
     """Between-trial and in-trial fit sets of one session for a lag span.
 
     ``between``: the between-trial fit set ``settings.window_between_set`` (:data:`KERNEL_FIT_SETS`; default
     outcome + 3 s (go cue + 3 s without a response) to the next go cue - 0.5 s, licks kept, lag-valid).
     ``in_trial``: its complement among the lag-valid samples from the first go cue - 0.5 s on, i.e. the
     next go cue - 0.5 s to the outcome + 3 s of every trial (go cue + 3 s without a response). Samples
-    before the first go cue - 0.5 s are in neither. Returns ``(flags, masks, seconds)``; ``seconds``
+    before the first go cue - 0.5 s are in neither. ``between_gaps`` = (s after the outcome, s before the next
+    go cue) replaces the between-trial set by a narrower one (the clean sensitivity); ``in_trial`` stays the default
+    set's complement, so the samples in the gaps are then in neither. Returns ``(flags, masks, seconds)``; ``seconds``
     splits ``in_trial`` into the task period (go cue to outcome + 3 s, responded trials), the 0.5 s before
     each go cue, the no-response trials (go cue to + 3 s) and the rest (overlaps resolved in that order).
     """
@@ -1671,6 +1700,9 @@ def window_sets(rec: dict, span, settings: Settings) -> Tuple[pd.DataFrame, dict
     cues = fl["go_cue"].to_numpy(float)
     between = base["iti_span"]
     in_trial = base["valid"] & ~between & (t >= np.nanmin(cues) - before)
+    if between_gaps is not None:
+        between = mk.session_masks(rec, span=span, iti_after_s=between_gaps[0],
+                                   iti_before_cue_s=between_gaps[1])[1]["iti_span"]
     resp = fl["responded"].to_numpy() & np.isfinite(fl["outcome"].to_numpy())
     task = in_trial & base["task"]
     pre = in_trial & ~task & mk.ranges_mask(n, t0, fs, cues - before, cues)
@@ -1701,7 +1733,10 @@ def window_job(i: int) -> dict:
     rows, kern = [], []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        fl, sets, sec = window_sets(rec, span, settings)
+        cl = KERNEL_FIT_SETS[settings.window_clean_set]
+        bsets = {"default": window_sets(rec, span, settings),
+                 "clean": window_sets(rec, span, settings, between_gaps=(cl[0], cl[1]))}
+        sec = dict(bsets["default"][2], between_clean_s=bsets["clean"][2]["between_s"])
         me = side_trace(rec, source, settings)
         tr = [me, mk.lick_rate(rec, keep_choice=True)[0]] if with_lick else [me]
         Mv = mk.design(tr, form, basis=basis)[:, 1:]           # intercept dropped: it is in S
@@ -1710,7 +1745,8 @@ def window_job(i: int) -> dict:
         icpt = Se.shape[1] - 1
         S1 = Se[:, [icpt]]
         Y = np.column_stack([np.nan_to_num(rec["z"][c]) for c in chans])
-        for fit, (fset, events) in WINDOW_FITS.items():
+        for bset, fit, (fset, events) in [(b, f, v) for b in bsets for f, v in WINDOW_FITS.items()]:
+            sets = bsets[bset][1]
             S = Se if events else S1
             F = MaskedFit(S, Mv, Y, sets[fset], settings.n_folds, settings.ridge)
             nS = S.shape[1]
@@ -1733,11 +1769,11 @@ def window_job(i: int) -> dict:
                     how = "transfer"
                 for j, ch in enumerate(chans):
                     rows.append(dict(subject=rec["subject"], session=rec["ses_idx"], channel=ch,
-                                     site=cfg.site_id(rec["subject"], ch), region=cfg.region_of(ch), fit=fit,
-                                     test=test, how=how, n_fit=int(sets[fset].sum()), n_test=int(sets[test].sum()),
+                                     site=cfg.site_id(rec["subject"], ch), region=cfg.region_of(ch),
+                                     between_set=bset, fit=fit, test=test, how=how, n_fit=int(sets[fset].sum()), n_test=int(sets[test].sum()),
                                      **{k: float(v[j]) for k, v in res.items()}))
             k = beta[nS:]
-            for j, ch in enumerate(chans):
+            for j, ch in enumerate(chans if bset == "default" else []):
                 kk = mk.kernel_of(np.r_[0.0, k[:, j]], form, len(tr), basis=basis)
                 kern.append(dict(subject=rec["subject"], session=rec["ses_idx"], channel=ch,
                                  site=cfg.site_id(rec["subject"], ch), region=cfg.region_of(ch), fit=fit,
@@ -1753,7 +1789,21 @@ def window_tables(out: List[dict]) -> dict:
     cols = ["r2", "r2_offset_free", "r2_in", "r2_shape", "offset", "r2_events_only", "r2_move_added_last", "r2_move_part_in",
             "n_fit", "n_test"]
     cols = [c for c in cols if c in rows]
-    _, mouse = site_mouse(rows, cols, ("fit", "test", "region"))
+    # the clean between-trial set (sensitivity): every cell on both sets, and clean - default over mice
+    _, mouse_all = site_mouse(rows, cols, ("between_set", "fit", "test", "region"))
+    summ_all = summarise(mouse_all, cols, ("between_set", "fit", "test", "region"))
+    clean_rows = []
+    for (fit, test, region), g in mouse_all.xs("default", level="between_set").groupby(level=["fit", "test", "region"]):
+        try:
+            c = mouse_all.xs(("clean", fit, test, region), level=("between_set", "fit", "test", "region"))
+        except KeyError:
+            continue
+        d = g.droplevel(["fit", "test", "region"])
+        for m in ("r2", "r2_offset_free"):
+            clean_rows.append(_paired_row("between-trial set", region, f"{fit} -> {test}: {m}",
+                                          pd.DataFrame({"d": d[m], "a": c[m]}), "d", "a", "default", "clean"))
+    rows_default = rows[rows["between_set"] == "default"]
+    _, mouse = site_mouse(rows_default, cols, ("fit", "test", "region"))
     summ = summarise(mouse, cols, ("fit", "test", "region"))
     sets = pd.DataFrame([o["sets"] for o in out])
     kern = pd.DataFrame([k for o in out for k in o["kernels"]])
@@ -1792,9 +1842,41 @@ def window_tables(out: List[dict]) -> dict:
                 df = pd.DataFrame({"d": col(*b, c), "a": col(*a, c)})
                 pairs.append(_paired_row(f"fit window ({c})", region, lab, df, "d", "a", f"{b[0]} -> {b[1]}",
                                          f"{a[0]} -> {a[1]}"))
+    shapes = pd.concat(shapes, ignore_index=True) if shapes else pd.DataFrame()
     return dict(kernel_window_sessions=rows, kernel_window=summ, kernel_window_sets=sets,
-                kernel_window_shapes=pd.concat(shapes, ignore_index=True) if shapes else pd.DataFrame(),
-                kernel_window_contrasts=pd.DataFrame(pairs), _window_mouse=mouse)
+                kernel_window_shapes=shapes, kernel_window_shape_compare=shape_compare(shapes),
+                kernel_window_contrasts=pd.DataFrame(pairs), kernel_window_by_set=summ_all,
+                kernel_window_clean_vs_default=pd.DataFrame(clean_rows), _window_mouse=mouse)
+
+
+def shape_compare(shapes: pd.DataFrame, ref: str = "between") -> pd.DataFrame:
+    """Kernel shapes of each in-trial fit against the between-trial fit: per mouse the correlation over lags and the
+    largest |difference| in weight; over mice the mean and range of r, the largest |difference| of the mouse-mean
+    kernels and the mouse-mean weight of each fit at lag 0 (nearest lag) and at its largest |weight|."""
+    if shapes.empty:
+        return pd.DataFrame()
+    out = []
+    for (region, trace), g in shapes.groupby(["region", "trace"]):
+        piv = {f: gg.pivot_table(index="subject", columns="lag", values="weight") for f, gg in g.groupby("fit")}
+        if ref not in piv:
+            continue
+        R = piv[ref]
+        lags = R.columns.to_numpy(float)
+        i0 = int(np.argmin(np.abs(lags)))
+        for fit, P in piv.items():
+            P = P.loc[R.index.intersection(P.index)]
+            Rr = R.loc[P.index]
+            r = np.array([np.corrcoef(P.loc[m], Rr.loc[m])[0, 1] for m in P.index])
+            dm = np.abs(P.mean() - Rr.mean())
+            mm = P.mean().to_numpy(float)
+            k = int(np.argmax(np.abs(mm)))
+            out.append(dict(region=region, trace=trace, fit=fit, against=ref, n_mice=len(P),
+                            r_mean=float(np.mean(r)), r_min=float(np.min(r)), r_max=float(np.max(r)),
+                            max_abs_diff_mouse_mean=float(dm.max()), lag_of_max_diff=float(lags[int(np.argmax(dm.to_numpy()))]),
+                            max_abs_diff_per_mouse_median=float(np.median(np.abs(P.to_numpy() - Rr.to_numpy()).max(1))),
+                            weight_at_0=float(mm[i0]), lag_0=float(lags[i0]),
+                            peak_weight=float(mm[k]), peak_lag=float(lags[k])))
+    return pd.DataFrame(out)
 
 
 # ---- the reverse model ----
@@ -1866,6 +1948,151 @@ def _rev_null_measures(t: str, tokens) -> List[str]:
     return [f"{s} alone", f"{s} added to E+L"] + ([f"{s} added last"] if len(tokens) == 2 else [])
 
 
+def _cv_r2_grams(G, b, folds, ysum, n, cols, ridge):
+    """:meth:`Fitter.r2_cv` from given Gram matrices (whole session ``G``, ``b``; ``folds`` = (Gf, bf, yyf, sf, nf))."""
+    sse = np.zeros(b.shape[1])
+    sst = np.zeros(b.shape[1])
+    I = ridge * np.eye(len(cols))
+    for Gf, bf, yyf, sf, nf in folds:
+        beta = np.linalg.solve((G - Gf)[np.ix_(cols, cols)] + I, (b - bf)[cols])
+        sse += yyf - 2 * np.einsum("ij,ij->j", beta, bf[cols]) + np.einsum("ij,ij->j", beta, Gf[np.ix_(cols, cols)] @ beta)
+        ybar = (ysum - sf) / (n - nf)
+        sst += yyf - 2 * ybar * sf + nf * ybar ** 2
+    return 1.0 - sse / sst
+
+
+class ShiftNull:
+    """Circular-shift null of one signal block of a reverse-model :class:`Fitter`: per shift only the products of
+    the shifted block are recomputed (fold by fold; the whole-session Gram is their sum), so the same cross-validated
+    R² as a new :class:`Fitter` on the shifted design costs a fraction of it."""
+
+    def __init__(self, F: "Fitter", S, M, block: np.ndarray, settings: Settings):
+        self.F, self.ridge = F, settings.ridge
+        self.nS = S.shape[1]
+        self.block = np.asarray(block)                     # columns of M that are shifted
+        self.other = np.setdiff1d(np.arange(M.shape[1]), self.block)
+        self.spans = F.spans[1:]
+        self.Sf = [S[a:z] for a, z in self.spans]
+        self.Yf = [F.Y[a:z] for a, z in self.spans]
+        self.Of = [M[a:z][:, self.other] for a, z in self.spans]
+        self.base = [(Gf.copy(), bf.copy()) for Gf, bf, *_ in F.folds]
+
+    def r2(self, x_shifted_lags: np.ndarray, models_cols: Dict[str, np.ndarray], how: str = "cv"):
+        nS, bl, ot = self.nS, self.nS + self.block, self.nS + self.other
+        folds = []
+        for (Gf0, bf0), Sf, Yf, Of, (a, z), fold in zip(self.base, self.Sf, self.Yf, self.Of, self.spans, self.F.folds):
+            Df = x_shifted_lags[a:z]
+            Gf, bf = Gf0.copy(), bf0.copy()
+            SD = np.asarray(Sf.T @ Df)
+            DD, DO = Df.T @ Df, Df.T @ Of
+            Gf[np.ix_(np.arange(nS), bl)] = SD
+            Gf[np.ix_(bl, np.arange(nS))] = SD.T
+            Gf[np.ix_(bl, bl)] = DD
+            Gf[np.ix_(bl, ot)] = DO
+            Gf[np.ix_(ot, bl)] = DO.T
+            bf[bl] = Df.T @ Yf
+            folds.append((Gf, bf, fold[2], fold[3], fold[4]))
+        G = sum(f[0] for f in folds)
+        b = sum(f[1] for f in folds)
+        if how == "in":
+            out = {}
+            for m, cols in models_cols.items():
+                beta = solve(G, b, cols, self.ridge)
+                out[m] = _r2_in(G, b, self.F.yy, self.F.ysum, self.F.n, cols, beta)
+            return out
+        return {m: _cv_r2_grams(G, b, folds, self.F.ysum, self.F.n, cols, self.ridge) for m, cols in models_cols.items()}
+
+
+def _lp_noise(rng, n, fs, cutoff_hz=iso.NOISE_LOWPASS_HZ):
+    """Unit-SD Gaussian noise low-passed like the signals (2nd-order Butterworth, zero-phase)."""
+    sos = sps.butter(2, cutoff_hz, btype="low", fs=fs, output="sos")
+    x = sps.sosfiltfilt(sos, rng.standard_normal(n))
+    return x / x.std()
+
+
+def signal_reliability(x: np.ndarray, fs: float) -> dict:
+    """Lag-1 autocorrelation, share of variance (Welch, 1024 samples) at 1-3 Hz, and roughness (variance of the second
+    difference / (6 x variance), 1 for white noise) of a grid signal (the checker's measures)."""
+    x = np.nan_to_num(np.asarray(x, float))
+    x = x - x.mean()
+    f, P = sps.welch(x, fs=fs, nperseg=1024)
+    band = (f >= 1) & (f <= 3)
+    return dict(lag1_ac=float((x[1:] * x[:-1]).mean() / x.var()),
+                frac_var_1_3hz=float(np.trapezoid(P[band], f[band]) / np.trapezoid(P, f)),
+                roughness=float(np.var(np.diff(x, 2)) / (6 * x.var())))
+
+
+def rev_fairness(rec, u, S, D: "RevDesign", M, Y, settings: Settings) -> List[dict]:
+    """DA vs NE on a pair unit (ME target): each signal added last (a) on all samples, (b) between trials, (c) on
+    lick-free samples, (d) both, (e) with both signals residualised on E+L first; NE degraded with low-passed noise;
+    NE before the iso correction (A-1 cache); reliability measures of each signal. Fits on a subset of samples
+    use contiguous blocks of that subset with the SST around the training mean (the variance section's rule)."""
+    fs, n = settings.fs, rec["n"]
+    y = Y[:, :1]
+    c = {m: D.cols(m) for m in ("E+L", "E+L+D", "E+L+N", "E+L+D+N", "N", "D")}
+
+    def measures(r2):
+        return {"base E+L": r2["E+L"], "DA added to E+L": r2["E+L+D"] - r2["E+L"],
+                "NE added to E+L": r2["E+L+N"] - r2["E+L"], "DA added last": r2["E+L+D+N"] - r2["E+L+N"],
+                "NE added last": r2["E+L+D+N"] - r2["E+L+D"], "full": r2["E+L+D+N"],
+                "DA alone": r2["D"], "NE alone": r2["N"]}
+
+    rows = []
+    base = dict(subject=rec["subject"], session=rec["ses_idx"])
+    _, sets, _ = window_sets(rec, settings.rev_window_span, settings)
+    licks = filtered_licks(rec, settings)
+    a, b_ = settings.rev_lickfree_s
+    near = mk.ranges_mask(n, rec["t0"], fs, licks - b_, licks - a + 1e-9)   # a lick in [t + a, t + b]
+    valid = sets["valid"]
+    configs = {"all samples": np.ones(n, bool), "between trials": sets["between"], "lick-free": valid & ~near,
+               "between trials, lick-free": sets["between"] & ~near}
+    for name, rows_m in configs.items():
+        F = MaskedFit(S, M, y, rows_m, settings.n_folds, settings.ridge, sst="train")
+        r2 = {m: float(F.r2_cv(cc)[0]) for m, cc in c.items()}
+        rows.append(dict(base, row=name, n_samples=int(rows_m.sum()), **measures(r2)))
+    # (e) both signals residualised on E + L (+ intercept), in sample, then lagged
+    SS = (S.T @ S).toarray() + settings.ridge * np.eye(S.shape[1])
+    Mr = []
+    for t in ("D", "N"):
+        x = np.nan_to_num(rec["z"][u[t]])
+        r = x - np.asarray(S @ np.linalg.solve(SS, np.asarray(S.T @ x)))
+        Mr.append(tm.lagged_columns(r, fs, settings.rev_sig_lags_s))
+    Fr = Fitter(S, np.hstack(Mr), y, settings, D.icpt, cv=True)
+    rows.append(dict(base, row="signals residualised on E+L", n_samples=n,
+                     **measures({m: float(Fr.r2_cv(cc)[0]) for m, cc in c.items()})))
+    # NE degraded with independent low-passed noise (noise power = ratio x NE power)
+    ne = np.nan_to_num(rec["z"][u["N"]])
+    rng = _rng(settings, rec["ses_idx"], 300)
+    nl = len(D.sig_i)
+    for ratio in settings.rev_noise_ratios:
+        Md = M.copy()
+        Md[:, nl:2 * nl] = tm.lagged_columns(ne + np.sqrt(ratio) * ne.std() * _lp_noise(rng, n, fs), fs,
+                                             settings.rev_sig_lags_s)
+        Fd = Fitter(S, Md, y, settings, D.icpt, cv=True)
+        rows.append(dict(base, row=f"NE + noise, reliability {1 / (1 + ratio):.2g}", n_samples=n,
+                         **measures({m: float(Fd.r2_cv(cc)[0]) for m, cc in c.items()})))
+    # NE before the iso correction
+    rel = {"DA": signal_reliability(rec["z"][u["D"]], fs), "NE": signal_reliability(ne, fs)}
+    corr_me = {"DA": float(np.corrcoef(np.nan_to_num(rec["z"][u["D"]]), rec["me"])[0, 1]),
+               "NE": float(np.corrcoef(ne, rec["me"])[0, 1])}
+    if settings.rev_uncorrected_ne:
+        g = iso.on_grid(rec, settings.iso_cache_dir, channels=[u["N"]]).get(u["N"])
+        if g is not None:
+            unc = su.zscore(g["g_unc"])
+            Mu = M.copy()
+            Mu[:, nl:2 * nl] = tm.lagged_columns(unc, fs, settings.rev_sig_lags_s)
+            Fu = Fitter(S, Mu, y, settings, D.icpt, cv=True)
+            rows.append(dict(base, row="NE uncorrected (bleach-only, 3 Hz)", n_samples=n,
+                             **measures({m: float(Fu.r2_cv(cc)[0]) for m, cc in c.items()})))
+            rel["NE uncorrected"] = signal_reliability(unc, fs)
+            corr_me["NE uncorrected"] = float(np.corrcoef(unc, rec["me"])[0, 1])
+        else:
+            rows.append(dict(base, row="NE uncorrected (bleach-only, 3 Hz)", n_samples=0, missing=True))
+    for sig, r in rel.items():
+        rows.append(dict(base, row=f"reliability: {sig}", r_with_me=corr_me.get(sig, np.nan), **r))
+    return rows
+
+
 def reverse_job(i: int) -> dict:
     """A-3 for one session: ME (and its sqrt / log(1+ME)) from task events, licks and lagged DA / NE, on
     every unit of the session (the pair rule's DA + NE, and each site-rule channel alone); circular-shift
@@ -1874,7 +2101,7 @@ def reverse_job(i: int) -> dict:
     settings: Settings = _G["settings"]
     units = _G["rev_units"][rec["ses_idx"]]
     fs, how = settings.fs, settings.r2
-    rows, win_rows = [], []
+    rows, win_rows, fair_rows = [], [], []
     lo = int(settings.rev_min_shift_s * fs)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -1901,16 +2128,15 @@ def reverse_job(i: int) -> dict:
             r_cv = {m: F.r2_cv(D.cols(m)) for m in models}
             r_use = r_in if how == "in" else r_cv
             nulls = {}
+            nl = len(D.sig_i)
             for k, t in enumerate(tokens):
-                need = [m for m in models if t in m.split("+")]
+                need = {m: D.cols(m) for m in models if t in m.split("+")}
+                sn = ShiftNull(F, S, M, np.arange(k * nl, (k + 1) * nl), settings)
                 vals = []
                 for sh in shifts[t]:
-                    Ms = M.copy()
-                    Ms[:, k * len(D.sig_i):(k + 1) * len(D.sig_i)] = tm.lagged_columns(
-                        np.roll(rec["z"][u[t]], sh), fs, settings.rev_sig_lags_s)
-                    Fs = Fitter(S, Ms, Y, settings, D.icpt, cv=how == "cv", base=F)
                     d = dict(r_use)
-                    d.update({m: (Fs.r2_in(m, D.cols(m)) if how == "in" else Fs.r2_cv(D.cols(m))) for m in need})
+                    d.update(sn.r2(tm.lagged_columns(np.roll(rec["z"][u[t]], sh), fs, settings.rev_sig_lags_s),
+                                   need, how))
                     vals.append(rev_measures(d, tokens))
                 nulls[t] = vals
             m_cv, m_in = rev_measures(r_cv, tokens), rev_measures(r_in, tokens)
@@ -1930,16 +2156,20 @@ def reverse_job(i: int) -> dict:
                 rows.append(row)
             if u["unit"] == "pair" and settings.rev_window:
                 win_rows += rev_window_fits(rec, S, D, M, Y, tokens, settings)
-    return dict(rows=rows, window=win_rows)
+            if u["unit"] == "pair" and settings.rev_fairness:
+                fair_rows += rev_fairness(rec, u, S, D, M, Y, settings)
+    return dict(rows=rows, window=win_rows, fairness=fair_rows)
 
 
 def rev_window_fits(rec, S, D: RevDesign, M, Y, tokens, settings: Settings) -> List[dict]:
     """The reverse model's 2 x 2: fit between trials (L + signal), in trial (L + signal) and in trial with the
     task events (E + L + signal); each scored on its own set (held out) and the other (transfer; with events,
     only the lick, signal and intercept terms predict)."""
-    fl, sets, sec = window_sets(rec, settings.rev_window_span, settings)
+    bsets = {"default": window_sets(rec, settings.rev_window_span, settings)[1],
+             "clean": window_sets(rec, settings.rev_window_span, settings, between_gaps=settings.rev_clean_gaps_s)[1]}
     out = []
-    for fit, (fset, events) in WINDOW_FITS.items():
+    for bset, fit, (fset, events) in [(b, f, v) for b in bsets for f, v in WINDOW_FITS.items()]:
+        sets = bsets[bset]
         F = MaskedFit(S, M, Y, sets[fset], settings.n_folds, settings.ridge)
         pre = "E+L" if events else "L"
         for label, model in [("base", pre)] + [(f"+{REV_SIG[t]}", f"{pre}+{t}") for t in tokens]:
@@ -1956,7 +2186,7 @@ def rev_window_fits(rec, S, D: RevDesign, M, Y, tokens, settings: Settings) -> L
                     how = "transfer"
                 for j, target in enumerate(settings.rev_targets):
                     out.append(dict(subject=rec["subject"], session=rec["ses_idx"], target=REV_TARGET_LABEL[target],
-                                    fit=fit, test=test, how=how, model=label, n_fit=int(sets[fset].sum()),
+                                    between_set=bset, fit=fit, test=test, how=how, model=label, n_fit=int(sets[fset].sum()),
                                     n_test=int(sets[test].sum()), **{k: float(v[j]) for k, v in res.items()}))
     return out
 
@@ -1970,21 +2200,38 @@ def reverse_tables(out: List[dict], settings: Settings) -> dict:
     _, mouse = site_mouse(sess, meas, ("unit", "region", "target"))
     summ = summarise(mouse, meas, ("unit", "region", "target"))
     res = dict(reverse_sessions=sess, reverse_summary=summ, _reverse_mouse=mouse)
-    # sessions beyond every shift (the null's smallest p) per measure
+    # per measure: how many sessions exceed every shift and how many have a shift p < 0.05 (counts, not a test;
+    # the test is the Wilcoxon over mice)
     nb = []
     p_min = 1.0 / (1 + settings.rev_n_shift)
     for (unit, region, target), g in sess.groupby(["unit", "region", "target"]):
         for c in [c for c in g if c.endswith(" p")]:
             v = g[c].dropna()
             if len(v):
-                nb.append(dict(unit=unit, region=region, target=target, measure=c[:-2],
-                               sessions_beyond_every_shift=int((v <= p_min + 1e-12).sum()), n_sessions=len(v)))
+                nb.append(dict(unit=unit, region=region, target=target, measure=c[:-2], n_shifts=settings.rev_n_shift,
+                               smallest_possible_p=p_min, sessions_above_every_shift=int((v <= p_min + 1e-12).sum()),
+                               sessions_p_lt_05=int((v < 0.05).sum()), median_session_p=float(v.median()),
+                               n_sessions=len(v)))
     res["reverse_null_sessions"] = pd.DataFrame(nb)
+    fr = [r for o in out for r in o.get("fairness", [])]
+    if fr:
+        fd = pd.DataFrame(fr)
+        fd["site"] = fd["subject"] + "|pair"
+        fcols = [c for c in ("base E+L", "DA added to E+L", "NE added to E+L", "DA added last", "NE added last", "full",
+                             "DA alone", "NE alone", "n_samples", "lag1_ac", "frac_var_1_3hz", "roughness", "r_with_me")
+                 if c in fd]
+        _, fmouse = site_mouse(fd, fcols, ("row",))
+        fsum = summarise(fmouse, fcols, ("row",))
+        cnt = fd.groupby("row").apply(lambda g: pd.Series(dict(
+            sessions=int(g["n_samples"].gt(0).sum()) if "n_samples" in g else len(g),
+            sessions_ne_gt_da=int((g["NE added last"] > g["DA added last"]).sum()) if "NE added last" in g else np.nan)))
+        res.update(reverse_fairness_sessions=fd, reverse_fairness=fsum, reverse_fairness_counts=cnt.reset_index(),
+                   _reverse_fairness_mouse=fmouse)
     w = [r for o in out for r in o.get("window", [])]
     if w:
         wd = pd.DataFrame(w)
-        wide = wd.pivot_table(index=["subject", "session", "target", "fit", "test", "how"], columns="model",
-                              values=["r2", "r2_offset_free"])
+        wide = wd.pivot_table(index=["subject", "session", "target", "between_set", "fit", "test", "how"],
+                              columns="model", values=["r2", "r2_offset_free"])
         wide.columns = [m if v == "r2" else f"{m} (offset-free)" for v, m in wide.columns]
         wide = wide.reset_index()
         for suf in ("", " (offset-free)"):
@@ -1993,9 +2240,24 @@ def reverse_tables(out: List[dict], settings: Settings) -> dict:
                     wide[f"{s} increment{suf}"] = wide[f"+{s}{suf}"] - wide[f"base{suf}"]
         wide["site"] = wide["subject"] + "|pair"
         wcols = [c for c in wide.columns if c.split(" (")[0] in ("base", "+DA", "+NE", "DA increment", "NE increment")]
-        _, wmouse = site_mouse(wide, wcols, ("target", "fit", "test"))
+        _, wall = site_mouse(wide, wcols, ("between_set", "target", "fit", "test"))
+        wmouse = wall.xs("default", level="between_set")
+        crow = []
+        for (target, fit, test), g in wmouse.groupby(level=["target", "fit", "test"]):
+            try:
+                c = wall.xs(("clean", target, fit, test), level=("between_set", "target", "fit", "test"))
+            except KeyError:
+                continue
+            d = g.droplevel(["target", "fit", "test"])
+            for m in ("DA increment", "NE increment", "DA increment (offset-free)", "NE increment (offset-free)",
+                      "base", "base (offset-free)"):
+                if m in d:
+                    r = _paired_row("between-trial set", target, f"{fit} -> {test}: {m}",
+                                    pd.DataFrame({"d": d[m], "a": c[m]}), "d", "a", "default", "clean")
+                    crow.append(r)
         res.update(reverse_window_sessions=wd, reverse_window=summarise(wmouse, wcols, ("target", "fit", "test")),
-                   _reverse_window_mouse=wmouse)
+                   reverse_window_by_set=summarise(wall, wcols, ("between_set", "target", "fit", "test")),
+                   reverse_window_clean_vs_default=pd.DataFrame(crow), _reverse_window_mouse=wmouse)
     return res
 
 
@@ -2203,11 +2465,11 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
         _log_row(log, f"kernel_window: between-trial set = {settings.window_between_set} (outcome + {after:g} s to next "
                       f"go cue - {before:g} s, lag-valid); in trial = its complement from the first go cue - {before:g} s")
         ks = res["kernel_window_sessions"]
-        for (fit, test), g in ks.groupby(["fit", "test"], sort=False):
-            _log_row(log, f"kernel_window {fit} -> {test}: site x session fits", sessions=g["session"].nunique(),
-                     mice=g["subject"].nunique(), sites=g["site"].nunique(), rows=len(g))
+        for (bset, fit, test), g in ks.groupby(["between_set", "fit", "test"], sort=False):
+            _log_row(log, f"kernel_window ({bset} between set) {fit} -> {test}: site x session fits",
+                     sessions=g["session"].nunique(), mice=g["subject"].nunique(), sites=g["site"].nunique(), rows=len(g))
         sw = res["kernel_window_sets"]
-        for c in ("between_s", "in_trial_s", "in_task_s", "in_precue_s", "in_noresponse_s", "in_other_s",
+        for c in ("between_s", "between_clean_s", "in_trial_s", "in_task_s", "in_precue_s", "in_noresponse_s", "in_other_s",
                   "neither_s", "invalid_s", "grid_s"):
             _log_row(log, f"kernel_window samples: {c[:-2]} (rows = samples at 20 Hz, all sessions)",
                      sessions=len(sw), mice=sw["subject"].nunique(), rows=int(round(sw[c].sum() * settings.fs)))
@@ -2228,9 +2490,16 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
         if "reverse_window_sessions" in res:
             w = res["reverse_window_sessions"]
             w = w[(w["target"] == REV_TARGET_LABEL[settings.rev_targets[0]]) & (w["model"] == "base")]
-            for (fit, test), g in w.groupby(["fit", "test"], sort=False):
-                _log_row(log, f"reverse window {fit} -> {test} (pair rule): sessions", sessions=g["session"].nunique(),
-                         mice=g["subject"].nunique(), rows=int(g["n_test"].sum()))
+            for (bset, fit, test), g in w.groupby(["between_set", "fit", "test"], sort=False):
+                _log_row(log, f"reverse window ({bset} between set) {fit} -> {test} (pair rule): sessions; rows = test "
+                              f"samples", sessions=g["session"].nunique(), mice=g["subject"].nunique(),
+                         rows=int(g["n_test"].sum()))
+        if "reverse_fairness_sessions" in res:
+            fd = res["reverse_fairness_sessions"]
+            for row, g in fd.groupby("row", sort=False):
+                ok = g[g["n_samples"].fillna(0) > 0] if "n_samples" in g else g
+                _log_row(log, f"reverse fairness: {row} (pair rule); rows = samples", sessions=ok["session"].nunique(),
+                         mice=ok["subject"].nunique(), rows=int(ok["n_samples"].sum()) if "n_samples" in ok else np.nan)
         # example: the pair session whose full cross-validated R² (ME) is closest to the median
         pr = rs1[rs1["unit"] == "pair"]
         if len(pr):
@@ -2836,11 +3105,15 @@ def _to_disk(v):
 def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str = DATA_DIR,
          me_root: str = ME_ROOT, table_dir: str = TABLE_DIR, sections: Optional[Sequence[str]] = None,
          n_jobs: int = 4, sessions: Optional[Sequence[str]] = None, name: str = NAME,
-         figures: bool = True) -> dict:
+         figures: bool = True, overwrite: bool = False) -> dict:
     """Run, then write ``<out_dir>/<name>/``: one CSV per table (array columns as JSON lists in
-    ``.parquet`` instead), the PNGs and ``settings.json``."""
+    ``.parquet`` instead), the PNGs and ``settings.json``. Refuses to write into a folder that already holds a
+    stage output (``settings.json`` or a CSV) unless ``overwrite`` is True; the read-record cache is not an output."""
     matplotlib.use("Agg")
     out = os.path.join(out_dir, name)
+    if not overwrite and os.path.isdir(out) and any(
+            f == "settings.json" or f.endswith((".csv", ".parquet", ".png")) for f in os.listdir(out)):
+        raise FileExistsError(f"{out} already holds stage outputs; pass overwrite=True (--overwrite) to replace them")
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "settings.json"), "w") as fh:
         fh.write(settings.to_json())
@@ -2855,7 +3128,7 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str 
         else:
             v.to_csv(os.path.join(out, f"{k}.csv"), index=isinstance(v.index, pd.MultiIndex))
     for k in ("_variance_mouse", "_kernel_mouse", "_fitset_mouse", "_window_mouse", "_reverse_mouse",
-              "_reverse_window_mouse"):
+              "_reverse_window_mouse", "_reverse_fairness_mouse"):
         if k in res:
             res[k].to_csv(os.path.join(out, f"{k[1:]}.csv"))
     if figures:
@@ -2894,6 +3167,9 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str 
 #   --n-jobs     worker processes (<= 4 on the shared machine), --sessions ses_idx values to restrict to
 #   --kernel-fit-set  default, clean, gap_4.5 or less_data: the between-trial fit set (KERNEL_FIT_SETS)
 #   --data-dir / --me-root / --out-dir as the constants above; --name the output folder name
+#   --overwrite  needed to write into an existing <out-dir>/<name>/ with outputs (the default out-dir is the stage's
+#                stored folder, /root/capsule/scratch/dane/reorg/encoding_model/: a run without --out-dir and
+#                without --overwrite stops before computing anything)
 # Output: <out-dir>/<name>/ (default /root/capsule/scratch/dane/reorg/encoding_model/): one CSV (or parquet
 # for tables with array columns) per table of run(), counts.csv, the PNGs of FIGURES, settings.json,
 # and cache/ with the read session records.
@@ -2908,8 +3184,10 @@ if __name__ == "__main__":
     p.add_argument("--sessions", nargs="*", default=None)
     p.add_argument("--name", default=NAME)
     p.add_argument("--kernel-fit-set", default=None, choices=list(KERNEL_FIT_SETS))
+    p.add_argument("--overwrite", action="store_true", help="replace the outputs in an existing <out-dir>/<name>/")
     a = p.parse_args()
     st_ = LEGACY[a.legacy] if a.legacy else Settings()
     if a.kernel_fit_set:
         st_ = dataclasses.replace(st_, kernel_fit_set=a.kernel_fit_set)
-    main(a.out_dir, st_, a.data_dir, a.me_root, TABLE_DIR, a.sections, a.n_jobs, a.sessions, a.name)
+    main(a.out_dir, st_, a.data_dir, a.me_root, TABLE_DIR, a.sections, a.n_jobs, a.sessions, a.name,
+         overwrite=a.overwrite)
