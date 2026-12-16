@@ -16,6 +16,15 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 - Equivalence and checks: `docs/dane_reorg/equiv_stage4_wip.{py,csv}`, `equiv_stage4_m12l3_gap.py`,
   `equiv_stage4_rachel_3ch.{py,csv}`, `check_stage4_floor_tail_covariate.{py,csv}`. Results: stage 4 document, sections
   "traces by RPE group" and "omission floor".
+- Fix round after the independent check (`docs/dane_reorg/check_stage4_supp.md`): `omission_floor` adds the slope three
+  ways (trial level beside bin means), the simulated additive dip and hard floor, dF/F and session percentiles, the gain
+  table (fixed k, fitted gain, zero crossing) for DA/NE/ME, RPE in the dip with the tail held, and the gap cell-rule
+  sensitivity; all reproduce the check (`docs/dane_reorg/equiv_stage4_check.{py,csv}`). Wording: the floor result is
+  graded (minimum follows the tail at 0.07–0.16, "sub-additive, floor-like"); DA's unrewarded RPE slope after the tail
+  is not established either way. `Settings.floor_half_depth`, `floor_level_window`, `gap_tail_col`; `panel_floor.py`
+  reads the stored `pfloor_*` tables (output identical); `main` of both stage 4 files refuses to overwrite a stored
+  stage folder under `scratch/dane/reorg` without `--overwrite`. Proposed stage 6 wording:
+  `docs/dane_reorg/stage6_wording_after_floor.md`.
 
 ## 2026-12-15/16 — branch `remote/dane-r-iso-control`: A-1, isosbestic control
 

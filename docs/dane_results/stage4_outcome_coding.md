@@ -32,12 +32,17 @@ is movement: the mouse moves (camera motion energy, ME) and licks differently af
    0.18–0.26, 9/9 (9 mice, 105 sessions, 47,233 trials) (sections 3 and 4).
 2. **NE on unrewarded trials depends on the convention.** With movement terms `post` stays positive (0.06–0.17,
    8–9/9 mice) and `change` is not detected (0.02–0.09, n = 9): the part that goes is the pre-cue level (section 4).
-3. **DA's sign depends on the convention.** Its pre-cue level falls with RPE (−0.51, 0/15 mice positive); its post
-   level falls less (unrewarded −0.21, 1/15), so `change` is positive (+0.30, 15/15). Subtracting stage 6's outcome
-   tail makes the unrewarded slope positive (+0.17, 13/15). But the omission dip does not follow the tail (slope 0.07,
-   not the additive 0.79; section "omission floor"). With the tail as a covariate with a fitted slope, the unrewarded
-   slope is −0.006 (7/15, n.s., n = 15). DA's outcome response is not a movement response: the between-trial kernel
-   under-predicts it by +0.44 z (15/15) (sections 3 and 4).
+3. **DA's sign depends on the convention; on unrewarded trials after the tail it is not established either way.**
+   Its pre-cue level falls with RPE (−0.51, 0/15 mice positive); its post level falls less (unrewarded −0.21, 1/15), so
+   `change` is positive (+0.30, 15/15). Subtracting stage 6's outcome tail at gain 1 makes the unrewarded slope +0.17
+   (13/15), but the post level follows the tail with a fitted gain of 0.52–0.56 (vs 1, p 1e-4). After an omission the
+   response is sub-additive, floor-like: the dip's minimum follows the tail at 0.07–0.16 of a unit (about an eighth of
+   the additive 0.79; trial-level p 0.035), the 0–2 s mean at 0.52, the rewarded response at about 1 (section
+   "omission floor"). With the tail as a covariate the unrewarded slope is −0.006 (7/15, n.s., n = 15), +0.02 corrected
+   for the tail's noise; plausible range −0.13 to +0.09, hard bounds −0.24 (no tail removed) and +0.18 (gain 1, which
+   the data reject). A positive DA RPE slope on unrewarded trials is not established, and neither is a negative one.
+   DA's outcome response is not a movement response: the between-trial kernel under-predicts it by +0.44 z (15/15)
+   (sections 3 and 4).
 4. **The slope does not start before the outcome** for DA (not detected on RT > 0.3 s trials, n = 15) or for NE on
    rewarded trials (+0.39 on all trials, +0.01 on RT > 0.3 s). ME's partly does. ME's post-outcome slope is not
    detected (n = 15). Stage 6's tail subtraction makes it +0.16, but with the tail fitted it is +0.06 (n.s.) (sections
@@ -118,10 +123,11 @@ Full window, nuisance `trial_frac`:
 - **The tail explains the negative `post` slope, not a positive one.** DA's post-outcome level carries the tail
   of earlier rewards, which is larger when Q is high and RPE low. Subtracting the held-out tail (stage 6, section
   5(c)) gives a positive unrewarded slope (+0.172, 13/15, p 0.001; change +0.201, 13/15). That assumes the post level
-  follows the tail with slope 1. After an omission it does not: the dip's minimum stays at one level whatever the
-  tail (slope 0.07; section "omission floor"), and the post level follows the tail with slope 0.56. With the tail as
-  a covariate with a fitted slope, the unrewarded RPE slope is −0.006 (7/15, p 0.68) and the rewarded one −0.198
-  (5/15, p 0.018). So the tail removes the negative slope; it does not leave a positive one. Stage 6 fits on its
+  follows the tail with slope 1. It follows with 0.52–0.56 (vs 1 p 1e-4), and after an omission the dip's minimum
+  follows it at 0.07–0.16 of a unit, sub-additive and floor-like (section "omission floor"). With the tail as a
+  covariate with a fitted slope, the unrewarded RPE slope is −0.006 (7/15, p 0.68) and the rewarded one −0.198
+  (5/15, p 0.018). So the tail removes the negative slope; whether a positive one is left depends on the gain
+  (−0.13 to +0.09 over plausible gains; +0.18 only at gain 1). Not established either way. Stage 6 fits on its
   110,461 covariate rows, so its values differ from this table by up to 0.033.
 - What else: high RPE follows low Q; lower pre-cue DA on low-Q trials could be a value or arousal state.
 
@@ -452,7 +458,8 @@ session × group cells with ≥ 5 trials, drops 68 DA, 10 NE and 39 ME site-tria
 | Rachel's upstream `RPE-binned3` (`psth_by_subject_and_group`, `shared/selection`) | the old cut | Not changed here (upstream-owned) |
 
 The new rule moves 1,565 DA, 518 NE and 1,124 ME site-trial rows from group 3 to group 2 (DA group 2: 47,131 →
-48,696; group 3: 22,524 → 20,979). The legacy cut also drops 20 DA site-trial rows (RPE exactly −1). The WIP outputs
+48,696; group 3: 22,524 → 20,979). Group 3 falls by 1,545, not 1,565: Rachel's ≥ 5-trial cell rule drops 88 DA
+site-trial rows under the legacy cut and 68 under the new one. No row has RPE exactly −1. The WIP outputs
 (`scratch/dane/rpe_rachel/`, 18:46 UTC) and panels 6c, 6d, 7c (18:47) were made after fe60110, so they already used
 the new rule. `new_panels_report.md` therefore needs no change. The old rule is behind the RPE mock 3 numbers of
 `figure_plan_draft.md`, Fig 7a; see the table below.
@@ -523,9 +530,13 @@ stage 4 output is unchanged: 43 of 43 files identical on a rerun (`equiv_stage4_
 
 ## Supporting: omission floor (I-4)
 
-Section `omission_floor` of `analysis/outcome_coding_supp.py`. It replaces `fig/paper_2026_12/panel_floor.py` and
-`docs/dane_ports/m12l3_*`. The question is whether DA after an omission is a fixed response added to the starting
-level (slope 1 on that level) or a common floor (slope 0).
+Section `omission_floor` of `analysis/outcome_coding_supp.py`. It replaces `fig/paper_2026_12/panel_floor.py` (which
+now reads the section's `pfloor_*` tables; output identical) and `docs/dane_ports/m12l3_*`. The question is whether DA
+after an omission is a fixed response added to the starting level (slope 1 on that level, or the level's own slope on
+the start) or a common floor (slope 0). The answer is graded: **sub-additive, floor-like**. The omission minimum follows
+the held-out tail at 0.07–0.16 of a unit (about an eighth of the additive prediction 0.79; trial-level p 0.035), the
+0–2 s mean at 0.52, the rewarded response at about 1. The independent check is `docs/dane_reorg/check_stage4_supp.md`;
+every number below is a table of this section (rerunnable) and reproduces the check's.
 
 **Rows.** Stage 4's long frame, merged with stage 6 section 5's columns (`reorg/precue_state/s5_rows.parquet`: the
 held-out tail at the outcome `tail_win`, the pre-cue level, `s5_ok`). Pre-cue levels agree to the row. Keeping
@@ -533,14 +544,15 @@ held-out tail at the outcome `tail_win`, the pre-cue level, `s5_ok`). Pre-cue le
 unrewarded 87,282), NE 48,980 (9 mice, 10 sites, 105 sessions; unrewarded 25,716) and ME 110,461. All of them have the
 post-outcome trace, the level before, the tail and the pre-cue level (0 dropped).
 
-**Measures** (0–2 s after the outcome): minimum, maximum, mean, mean in the dip window 0.7–1.2 s, time of the minimum
-and maximum, time below 0 z and below half depth, and within-session SDs.
+**Measures** (0–2 s after the outcome, cut at the next go cue): minimum, maximum, mean, mean in the dip window
+0.7–1.2 s, time of the minimum and maximum, time below 0 z and below half depth (`Settings.floor_half_depth` 0.5),
+the minimum's percentile in its session, and within-session SDs.
 
-**Starting levels:** the level just before the outcome (−0.2 to 0 s), the held-out tail, and the pre-cue level.
-Five bins of each within mouse × outcome; per mouse an OLS slope over the bin means; session → site → mouse; Wilcoxon
-against 0, against 1 and against the slope of the level before on the same start. The last test is needed because the
-tail and the pre-cue level predict the level before with a slope below 1 (DA 0.79 and 0.64). A fixed added response
-would then have that slope, not 1.
+**Starting levels:** the level just before the outcome (`Settings.floor_level_window`, −0.2 to 0 s), the held-out
+tail, and the pre-cue level. Five bins of each within mouse × outcome; per mouse an OLS slope over the bin means;
+session → site → mouse; Wilcoxon against 0, against 1 and against the slope of the level before on the same start.
+The last test is needed because the tail and the pre-cue level predict the level before with a slope below 1 (DA 0.79
+and 0.64). A fixed added response would then have that slope, not 1.
 
 | Signal, outcome | Measure | on level before | on held-out tail (additive prediction) | on pre-cue level (additive prediction) |
 |---|---|---|---|---|
@@ -553,54 +565,104 @@ would then have that slope, not 1.
 | NE, rewarded (control) | maximum / mean 0–2 s | +0.15 / +0.14 (9/9) | +0.14 / +0.12 (4/9, 6/9; n.s., n = 9) | +0.19 / +0.19 (9/9) |
 | ME, unrewarded | mean 0–2 s | +0.12 (15/15) | +0.27 (12/15, p 0.01) | +0.13 (14/15) |
 
-(Mice above 0; p against 0 unless stated; every slope differs from 1 at p ≤ 0.004 except the bold rewarded DA
-cells, the DA rewarded mean on the tail and the DA rewarded peak on the pre-cue level. Full table:
-`floor_tests.csv`. Per-mouse slopes: `floor_slopes.csv`.)
+(Mice above 0; p against 0 unless stated. Against 1: every DA unrewarded slope p < 0.001 except the maximum on the
+pre-cue level (p 0.0043); every NE slope p 0.0039 (the smallest p with 9 mice); DA rewarded not different from 1 for
+the maximum, the 0–2 s mean and the dip-window mean on the tail (p 0.23, 0.93, 0.72) and the maximum on the pre-cue
+level (0.19), while its dip-window mean on the pre-cue level is (p 0.0054). Full table: `floor_tests.csv`. Per-mouse
+slopes: `floor_slopes.csv`.)
 
 ![floor bins](figures/stage4/supp_floor_bins.png)
 ![floor slopes](figures/stage4/supp_floor_slopes.png)
 
-- **The DA omission minimum does not follow the starting level; the rewarded peak does.** On the held-out tail
-  (DA quintile means −0.22 to +0.22 z), the level before the outcome rises from 0.62 to 0.96 z. Over the same
-  quintiles the omission minimum stays at −0.88, −0.89, −0.90, −0.88, −0.84 z: slope +0.07, against the additive
-  0.79 (p 3e-4). Over the same bins the rewarded peak rises with slope 1.24, not different from 1. The rewarded peak
-  is the positive control, and it passes.
+- **The DA omission minimum follows the starting level sub-additively; the rewarded peak follows it about fully.** On
+  the held-out tail (DA quintile means −0.22 to +0.22 z), the level before the outcome rises from 0.62 to 0.96 z.
+  Over the same quintiles the omission minimum is −0.88, −0.89, −0.90, −0.88, −0.84 z: slope +0.07 over bin means,
+  against the additive 0.79 (p 3e-4). Over the same bins the rewarded peak rises with slope 1.24, not different from
+  1. The rewarded peak is the positive control, and it passes.
+  What else: the tail is a kernel fitted on pre-cue levels and evaluated at outcome + 1 s, not a measured carry-over.
+  If the carry-over decays faster within a trial than the kernel says, a gain below 1 follows without any floor. The
+  fitted gain is below 1 for NE (0.55 unrewarded, 0.38 rewarded) and ME (0.29, 0.09) too, which favours this reading
+  over a DA-specific floor. What argues for an outcome-specific sub-additivity is DA's rewarded gain near 1 (0.79 as a
+  covariate, 1.0 over bins) on the same tail.
 - **The measured level before is not a usable start for the slope-1 test.** Even the controls fall far below 1 on it
   (DA rewarded peak +0.31, NE +0.15). On this start shared trial noise and regression to the mean pull every slope
   toward 0. The tail (fitted on other sessions) and the pre-cue level are the usable starts.
-- **The mean over 0–2 s follows the tail half way** (+0.52; not different from the additive 0.79 at p 0.073). The
-  floor holds for the bottom of the dip; the recovery after 1.2 s carries part of the starting level.
-- NE follows its tail at its additive slope (+0.34 and +0.44 against 0.32; p 0.82 and 0.91), unrewarded. No floor is
-  seen for NE.
+- **The mean over 0–2 s follows the tail about half way** (+0.52; not different from the additive 0.79 at p 0.073).
+  The bottom of the dip follows least; the recovery after 1.2 s carries part of the starting level.
+- NE follows its tail at its additive slope (+0.34 and +0.44 against 0.32; p 0.82 and 0.91), unrewarded. No floor-like
+  pattern for NE.
+
+**The slope three ways** (`floor_method_tests.csv`; DA, on the held-out tail; mean over 15 mice, mice above 0, p
+against 0). Bin means pooled over a mouse's trials; bin means session → site → mouse (the table above); trial-level
+OLS within site × session (measure ~ 1 + tail + `trial_frac`, ≥ 20 trials, 380 fits), session → site → mouse:
+
+| | bins, trials pooled | bins, session → site → mouse | trial level |
+|---|---|---|---|
+| unrewarded: minimum | −0.007 (p 0.76) | +0.071 (9/15, p 0.12) | **+0.104 (11/15, p 0.035)** |
+| unrewarded: dip-window mean | −0.000 (p 0.80) | +0.106 (11/15, p 0.19) | +0.161 (11/15, p 0.022) |
+| unrewarded: mean 0–2 s | +0.39 | +0.52 | +0.56 |
+| unrewarded: level before | +0.82 | +0.79 | +0.79 |
+| rewarded: maximum (positive control) | +0.70 (vs 1 p 0.36) | +1.24 (vs 1 p 0.23) | +1.20 (vs 1 p 0.45) |
+
+So the minimum's slope is 0.07–0.16 of a unit depending on pooling and measure, and different from 0 at the trial
+level (p 0.035). The control's slope is 0.70–1.24 depending on pooling, never different from 1.
+
+**The method's positive control: an additive dip, simulated** (`floor_sim.csv`, `floor_sim_lag.csv`; DA). SIM A
+adds each mouse's mean (unrewarded − rewarded) trace to its rewarded trials, i.e. a dip that rides fully on the
+rewarded trials' start. The same pipeline recovers a minimum slope of 0.78 (bins) / 0.74 (trial level), against the
+additive reference 0.82 (SIM A's own tail slope in the dip window). SIM B (the real omission traces translated by
+0.79 × tail) gives 0.86 / 0.89. SIM C, SIM A clipped at −0.90 (a hard floor at the mean real minimum), gives 0.21 /
+0.21. The real minimum (0.07 / 0.10) sits between a hard floor and an additive dip, nearer the floor. The method
+can see an additive dip; its small slope on the real data is not attenuation by the pipeline.
+
+**The minimum in dF/F and as a percentile of its session** (`floor_dff_*`, `floor_pct_*`; DA unrewarded). dF/F is
+z × the session SD + the session mean of the asset's `data` (`floor_dff_stats.csv`, per session and channel).
+- In dF/F the trial-level slopes on the tail are 0.0133 for the minimum (11/15, p 0.035) and 0.114 for the level
+  before (15/15): ratio 0.12 (per-session median 0.10; 0.13 in z). z-scoring does not make the pattern.
+- The omission minimum sits at the session's 8.1, 7.5, 7.4, 8.3 and 11.0th percentile over the tail quintiles
+  (session → site → mouse; per mouse 2.6–28). Per trial the median is the 3.9th percentile; 20 % of minima are below
+  the session's 1st percentile, 57 % below its 5th. The rewarded trials' minimum: median 33.7th.
+- Across sessions (380 site-sessions) the mean z minimum rises with the session's dF/F SD within mouse (Spearman
+  +0.26, p < 0.001): a larger SD gives a shallower z minimum, so the depth is more nearly fixed in dF/F than in z
+  (dF/F minimum vs SD within mouse +0.10). No dependence on brightness (mean dF/F; within mouse +0.03 in z, −0.01 in
+  dF/F).
 
 **Floor or no effect: two checks** (`supp_floor_checks.png`; DA unrewarded; expectation as Q_chosen tercile within tail
 tercile; `floor_q_tests.csv`):
 
-1. *Does the minimum's trial-to-trial variance shrink?* Yes. The within-session SD of the minimum is 0.16–0.20 z in
-   every tail quintile. The SD of the level just before is 0.84–1.02 z, and the rewarded peak's is 1.48–1.71 z. The
-   minimum is about 5 times less variable than its starting level. Its SD does not change with expectation (high −
-   low Q +0.000, 8/15, p 0.89) and rises a little with the tail (slope +0.08, 13/15, p 0.003; the level-before SD
-   rises +0.38).
+1. *Does the minimum's trial-to-trial variance shrink?* Yes, partly. The within-session SD of the minimum is
+   0.16–0.20 z in every tail quintile (0.18 overall, `floor_trace_sd.csv`). The same trace at fixed lags 0.75–1.9 s
+   has SD 0.37–0.44: the minimum is about 2 times less variable than the trace it is taken from (a minimum over 40
+   samples is less variable than one sample, so part of this is the statistic). The level just before (0.84–1.02 z)
+   and the rewarded peak (1.48–1.71 z) are not the right reference: they are other parts of the trace. The minimum's
+   SD does not change with expectation (high − low Q +0.000, 8/15, p 0.89) and rises a little with the tail (slope
+   +0.08, 13/15, p 0.003; the level-before SD rises +0.38). SIM A's minimum has SD 0.73.
 2. *Does the time of the minimum or the dip's duration scale with expectation?* The time of the minimum does not:
    1.21 s in every tail quintile and Q tercile (high − low Q +0.006 s, 9/15, p 0.60). Width below half depth does not
    either (+0.016 s, 12/15, p 0.083). Time below 0 z is shorter with higher Q (−0.032 s, 3/15, p 0.010) and much
    shorter with a higher tail (1.54 → 1.37 s over the quintiles, 0/15 > 0, p 6e-5). That is the recovery starting
    from a higher level, not a longer dip. The minimum itself is slightly deeper with higher Q (−0.022 z, 2/15 above
-   0, p 0.003; dip mean −0.032, p 0.018), 0.02–0.03 z against a 0.48 difference in Q_chosen.
+   0, p 0.003; dip mean −0.032, p 0.018).
 
-So expectation does not appear in the dip's depth (beyond 0.02 z), variance, time of minimum or width. A floor that
-hides an expectation signal would have to hide it in all four.
+**RPE in the dip with the tail held** (`floor_rpe.csv`; per site × session measure ~ 1 + RPE + `trial_frac` (+ tail),
+380 fits, session → site → mouse; RPE = −Q_chosen after an omission). With the tail as a covariate the minimum rises
++0.081 per unit RPE (13/15, p 0.001) and the dip-window mean +0.142 (13/15, p 0.002): over the 0.48 difference in
+Q_chosen between the low and high tercile, about 0.04 and 0.07 z, deeper after higher Q, the RPE direction. With the pre-cue
+level instead +0.040 (13/15, p 0.030) and +0.059 (p 0.048). Without either (raw) the minimum and dip mean have no RPE
+slope (−0.016, −0.016; p 0.93, 0.98). Time of the minimum and width below half depth stay flat in every form
+(|slope| ≤ 0.01 s with the tail, p ≥ 0.85). So expectation appears in the dip's depth by 0.04–0.07 z (13/15 mice),
+small against the dip (about −0.9 z), and not in its variance, time of minimum or width.
 
 **Floor caveat.** These data cannot tell a biological floor (DA release that cannot fall further, or a common
-target level) from a measurement floor: dLight's response near zero DA, the dF/F baseline, or z-scoring. Either
-gives a fixed minimum with small variance. A sensor-free check (voltammetry, or a second sensor with a different
-affinity) would separate them. Under Matt's premise the isosbestic channel cannot serve as that check for dLight: the
-415 nm signal is not isosbestic and carries inverted DA.
+target level) from a measurement floor: dLight's response near zero DA, the dF/F baseline, or z-scoring (the dF/F
+check above rules out only the last). Either gives a sub-additive minimum with small variance. A sensor-free check
+(voltammetry, or a second sensor with a different affinity) would separate them. Under Matt's premise the isosbestic
+channel cannot serve as that check for dLight: the 415 nm signal is not isosbestic and carries inverted DA.
 
 **Time since the last reward** (`gap_*`; `supp_floor_gap_traces_raw.png`, `_tail_removed.png`). Groups 4.5–8.5,
 8.5–21, 21–44 and 44–600 s from the last earned reward's outcome to this go cue; auto water is not a reward. 156 DA
 and 31 NE site-trial rows have no earlier earned reward (or a longer gap) and drop out. Unit: session → site →
-mouse, cells ≥ 30 trials.
+mouse; a mouse × group is kept with ≥ 30 trials summed over its sites and sessions (`Settings.gap_min_trials`).
 
 ![gap raw](figures/stage4/supp_floor_gap_traces_raw.png)
 
@@ -611,15 +673,18 @@ mouse, cells ≥ 30 trials.
 | rewarded: dip window 0.7–1.2 s | 1.194 | 0.948 | 0.844 | 0.825 | −0.370 (4/15, p 0.018) |
 | unrewarded, minus tail: dip window | | | | | +0.326 (15/15, p 6e-5) |
 
+Sensitivity to the cell rule (`gap_cells.csv`): with ≥ 30 trials per site × session × group cell instead, the
+unrewarded dip is −0.554 / −0.608 / −0.622 / −0.541 and the level before 0.937 / 0.748 / 0.707 / 0.539.
+
 The level before the outcome falls by 0.33 z from the shortest to the longest gap. The omission dip stays at −0.52 to
-−0.62 z. Removing the tail makes the dip "rise" with the gap (+0.33, 15/15), only because a falling tail is subtracted
-from a flat dip.
+−0.62 z. Removing the tail makes the dip "rise" with the gap (+0.33, 15/15), because a falling tail is subtracted
+at gain 1 from a dip that follows it at a small fraction of that.
 
 - **Withdrawn: "the DA omission response rises with time since reward".** m12l3's slope of the response on
   log(s_lastR) was +0.083 minus the model tail (14/15, p 1e-4) and +0.101 minus the pre-cue level (14/15). The raw
   window gives −0.077 (3/15) and the pre-cue level −0.178 (0/15). Both positive slopes come from subtracting a
-  starting level that falls with the gap from a dip that does not move. That is the floor. They are not evidence that
-  value decays with elapsed time. The rewarded test of the same idea also fails: minus the tail the rewarded slope is
+  starting level that falls with the gap from a dip that follows it sub-additively. They are not evidence that value
+  decays with elapsed time. The rewarded test of the same idea also fails: minus the tail the rewarded slope is
   +0.009 (8/15, p 0.80).
 - m12l3 reproduced: on m12l3's own rows and pooling (`docs/dane_reorg/equiv_stage4_m12l3_gap.py`), the section's
   trace code gives m12l3's mouse traces to 3.1e-15 (48,400 rows; DA unrewarded dip −0.550 / −0.618 / −0.627 /
@@ -627,28 +692,37 @@ from a flat dip.
 - What else: long gaps are disengaged stretches (low Q, low lick rate). The flat dip could be a mix of a deeper
   response and a weaker one. The Q terciles at a fixed tail (check 2) argue against that.
 
-**Consequence for the tail-removed RPE slopes** (`docs/dane_reorg/check_stage4_floor_tail_covariate.py`, on stage 6's
-own rows; per site × session OLS with trial fraction; session → site → mouse). Subtracting the tail assumes the post
-level follows it with slope 1. With the tail as a covariate with a fitted slope instead:
+**Consequence for the tail-removed RPE slopes** (`floor_gain.csv`, `floor_gain_k0.csv`; also
+`docs/dane_reorg/check_stage4_floor_tail_covariate.py`; on stage 6's own rows; per site × session OLS of
+post − k × start on 1 + RPE + `trial_frac`, 380 DA fits, session → site → mouse). Stage 6 subtracts the tail at
+k = 1. The table gives the RPE slope at fixed gains and with the start as a covariate (fitted gain):
 
-| | raw post | post − tail (stage 6) | post with the tail as covariate | fitted tail slope |
-|---|---|---|---|---|
-| DA unrewarded | −0.240 (1/15) | +0.177 (13/15, p 4e-4) | **−0.006 (7/15, p 0.68)** | 0.56 (vs 1 p 1e-4) |
-| DA rewarded | −0.533 (1/15) | −0.135 (5/15, p 0.33) | −0.198 (5/15, p 0.018) | 0.79 (vs 1 p 0.23) |
-| ME unrewarded | +0.001 | +0.156 (13/15, p 0.003) | +0.061 (10/15, p 0.15) | 0.29 |
-| ME rewarded | +0.047 | +0.195 (13/15, p 0.002) | +0.056 (11/15, p 0.064) | 0.09 |
-| NE unrewarded | +0.098 (8/9) | +0.170 (8/9) | +0.127 (8/9, p 0.020) | 0.55 |
-| NE rewarded | +0.277 (9/9) | +0.342 (9/9) | +0.290 (9/9, p 0.004) | 0.38 |
+| unrewarded RPE slope of `post` (0–2 s) | k = 0 (raw) | 0.25 | 0.5 | 0.56 | 0.79 | 1 (stage 6) | tail as covariate | fitted gain |
+|---|---|---|---|---|---|---|---|---|
+| DA, minus tail | −0.240 (1/15) | −0.136 (4/15) | −0.032 (6/15, p 0.42) | −0.007 (7/15, p 0.72) | +0.089 (12/15, p 0.018) | +0.177 (13/15, p 4e-4) | **−0.006 (7/15, p 0.68)** | 0.56 (vs 1 p 1e-4) |
+| DA, minus pre-cue level | −0.240 | −0.111 | +0.019 | +0.050 | +0.169 | +0.278 (15/15) | −0.130 (2/15, p 0.002) | 0.18 |
+| DA rewarded, minus tail | −0.533 (1/15) | −0.433 | −0.334 | −0.310 | −0.218 | −0.135 (5/15, p 0.33) | −0.198 (5/15, p 0.018) | 0.79 (vs 1 p 0.23) |
+| NE unrewarded, minus tail | +0.098 (8/9) | +0.116 | +0.134 | +0.138 | +0.154 | +0.170 (8/9) | +0.127 (8/9, p 0.020) | 0.55 |
+| NE rewarded, minus tail | +0.277 (9/9) | +0.293 | +0.309 | +0.313 | +0.328 | +0.342 (9/9) | +0.290 (9/9, p 0.004) | 0.38 |
+| ME unrewarded, minus tail | +0.001 | +0.039 | +0.078 | +0.087 | +0.123 | +0.156 (13/15, p 0.003) | +0.061 (10/15, p 0.15) | 0.29 |
+| ME rewarded, minus tail | +0.047 | +0.084 | +0.121 | +0.130 | +0.164 | +0.195 (13/15, p 0.002) | +0.056 (11/15, p 0.064) | 0.09 |
 
-With the tail fitted, the positive DA unrewarded RPE slope is gone, and ME's falls to +0.06 (n.s., n = 15). Both came
-from subtracting more tail than the post level carries. NE's slopes stay. What else: the tail is a model prediction.
-If it measures the true carry-over with error, its fitted slope is too small, and some carry-over stays in the RPE
-term (pushing the fitted RPE slope toward the raw one). The two columns bracket the answer. DA's rewarded tail slope
-(0.79, not different from 1) suggests that error is small.
+- DA's unrewarded slope is linear in k and crosses 0 at k = 0.60 (median over mice; 13/15 mice below 1). The fitted
+  gain is 0.52–0.56 (0.52 over bin means, 0.56 as a covariate; vs 1 p 1e-4), so subtraction at k = 1 removes more
+  tail than the post level carries.
+- The tail is a model prediction with noise. Its split-half reliability (held-out tails from two halves of the other
+  sessions) is 0.877 (Spearman-Brown 0.932); corrected for that, the fitted-tail slope is +0.022
+  (`docs/dane_reorg/check_stage4_supp_c4a.py`, `_c4a2.py`; stage 6's model, not ported here).
+- **DA's unrewarded RPE slope after the tail: best estimate about 0** (−0.006 fitted, +0.022 corrected for the tail's
+  noise); plausible range −0.13 (the pre-cue level as covariate; k = 0.25) to +0.09 (k = 0.79, the additive slope);
+  hard bounds −0.24 (no tail removed) and +0.18 (k = 1, which the fitted gain rejects). A positive DA RPE slope on
+  unrewarded trials is not established, and neither is a negative one.
+- NE and ME stay positive at every k; ME's falls to +0.06 (n.s., n = 15) with the tail fitted.
 
-Equivalence for this section and the one above: `docs/dane_reorg/equiv_stage4_wip.csv` (158 comparisons against
-`rpe_rachel/`, `rpe_psth/`, `paper_panels/` (6c, 6d, 7c, floor), m12l3's traces and the stage 4 rerun; largest
-difference 3.1e-15, no row on one side only). The rows marked `DELIBERATE` list the grouping change.
+Equivalence for this section and the one above: `docs/dane_reorg/equiv_stage4_wip.csv` (comparisons against
+`rpe_rachel/`, `rpe_psth/`, `paper_panels/` (6c, 6d, 7c, floor), m12l3's traces, the stage 4 rerun and the check's
+tables in `scratch/dane/r_check_stage4_supp/`; no row on one side only). The rows marked `DELIBERATE` list the
+grouping change.
 
 ## Summary per signal and outcome
 
@@ -658,7 +732,7 @@ difference 3.1e-15, no row on one side only). The rows marked `DELIBERATE` list 
 | NE, unrewarded | positive without movement terms | with movement: `post` positive (9/9), `change` not detected (0.02–0.09, n = 9) |
 | DA, rewarded | pre-cue level lower before high RPE | sign: `post` negative, `change` near zero (0.01, n.s., n = 15; positive with licks) |
 | DA, unrewarded | pre-cue level lower before high RPE | sign: `change` positive (15/15), `post` negative |
-| DA, unrewarded, tail (stage 6, omission floor) | the negative `post` slope is the tail of earlier rewards; with the tail fitted the slope is −0.006 (n.s., n = 15) | post − tail +0.172 (13/15) only if the post level followed the tail with slope 1; the omission dip does not (floor) |
+| DA, unrewarded, tail (stage 6, omission floor) | the negative `post` slope is the tail of earlier rewards; with the tail fitted the slope is −0.006 (n.s., n = 15) | sign not established: −0.13 to +0.09 over plausible gains; post − tail +0.172 (13/15) only at gain 1, which the fitted gain (0.56) rejects; the omission minimum follows the tail at 0.07–0.16 (sub-additive, floor-like) |
 | ME | pre-cue level lower before high RPE | post-outcome slope not detected (n = 15); `change` positive only through pre-cue |
 | ME, tail (stage 6) | post slope not detected with the tail fitted (+0.06, +0.06; n = 15) | post − tail +0.158 / +0.192 (13/15) only with slope-1 subtraction |
 
@@ -739,14 +813,21 @@ down (0.13 → 0.01 rewarded) because DA's pre-outcome rise goes with RT (sectio
 - Rachel's recipe on stage 4's trial set and sites, not her NWB selection. That makes it comparable with the rest of
   stage 4; against her pipeline on the 3-channel mice the traces are close but not identical.
 - Omission floor: starting levels binned in quintiles within mouse × outcome with per-mouse OLS over the bin means
-  (as `panel_floor.py`). The alternative is trial-level regressions per site × session, which give larger noise-driven
-  attenuation on the measured level. The tail and pre-cue starts are used for the verdict because the measured level
-  before fails its own positive control.
+  (as `panel_floor.py`), with trial-pooled bins and a trial-level regression within site × session beside it
+  (`floor_method_tests.csv`). The minimum's slope is 0.07–0.16 across these; I report the range, not one. The tail
+  and pre-cue starts are used for the verdict because the measured level before fails its own positive control.
 - Additive prediction for the tail and pre-cue starts: the slope of the level before on that start (0.79, 0.64 for
   DA), not 1. This makes the floor test easier to pass than against 1. The minimum still fails it.
 - Dip window 0.7–1.2 s, level before −0.2…0 s, tail at the outcome (`tail_win`), from `panel_floor` and m12l3
   unchanged. Other windows would move the dip mean, not the minimum.
-- Time-since-reward groups 4.5/8.5/21/44/600 s and ≥ 30 trials per cell, from m12l3; session → site → mouse instead
-  of m12l3's pooled site-trials (`gap_pooling`; the pooled form is kept and reproduces m12l3 exactly).
+- Time-since-reward groups 4.5/8.5/21/44/600 s and ≥ 30 trials per mouse × group (summed over sites and sessions),
+  from m12l3; session → site → mouse instead of m12l3's pooled site-trials (`gap_pooling`; the pooled form is kept and
+  reproduces m12l3 exactly). Per site × session cells ≥ 30 trials moves the dip by ≤ 0.03 z (`gap_cells.csv`).
+- Positive control by simulation (SIM A: each mouse's mean unrewarded − rewarded trace added to rewarded trials;
+  SIM C clipped at the mean real minimum). Another choice would be a parametric dip shape; the empirical difference
+  trace keeps the real dip's timing per mouse.
+- Gain table at k = 0, 0.25, 0.5, 0.56, 0.79, 1 (raw, quarter, half, the fitted gain, the additive slope, stage 6).
+  The tail's split-half reliability and the disattenuated slope are the check's scripts (stage 6's model), cited, not
+  ported.
 - The tail-as-covariate check is a per site × session OLS with trial fraction only (no RT, no movement). It is a check
   of stage 6's statement, not a stage 4 model. With RT or movement terms the numbers would move a little, not the sign.
