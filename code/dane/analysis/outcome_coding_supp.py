@@ -216,7 +216,10 @@ class Settings:
     thirds_lags: Tuple[float, float] = (-2.0, 3.0)       # stage 4's cue and choice lags
     panel_region: str = "PL"                 # rows of 6c and 6d (the NE traces of Fig 6b)
     panel_window: Tuple[float, float] = (0.0, 2.0)
-    lick_smooth: int = 10                    # samples of the lick-rate running mean (0.5 s at 20 Hz)
+    #: lick rate of 6c: samples of a centred running mean; 0 (default since 2026-12-17, I-9) = licks per 50 ms bin, not
+    #: smoothed (one rule with stage 6's T5); ``LEGACY_LICK_SMOOTH``: 10 (0.5 s), which shows licks up to 0.25 s before
+    #: the choice lick when averaged around it
+    lick_smooth: int = 0
     #: omission floor
     floor_window: Tuple[float, float] = (0.0, 2.0)       # s from the outcome, cut at the next go cue
     dip_window: Tuple[float, float] = (0.7, 1.2)         # m12l3's dip window
@@ -261,6 +264,8 @@ class Settings:
 LEGACY = Settings(trial_set="m11", conventions=("change",), score="pooled_r2")
 #: the RPE grouping before fe60110 (Rachel's edges cut on RPE alone)
 LEGACY_RPE_GROUPING = Settings(rpe_grouping="legacy_rpe_cut")
+#: the lick rate of 6c before 2026-12-17 (I-9): a 0.5 s centred running mean
+LEGACY_LICK_SMOOTH = Settings(lick_smooth=10)
 
 
 def _count(log, step, sessions, mice, trials=np.nan, rewarded=np.nan):
@@ -818,7 +823,11 @@ def _thirds_session(rec, g, sd, kp) -> list:
 
 
 def _lick_rate_smoothed(rec, k: int) -> np.ndarray:
-    return pd.Series(mk.lick_rate(rec, keep_choice=True)[0]).rolling(k, center=True, min_periods=1).mean().to_numpy()
+    """Licks/s per 50 ms bin (S-4 v2 licks, choice lick kept); a centred running mean of ``k`` samples when k > 1."""
+    x = mk.lick_rate(rec, keep_choice=True)[0]
+    if k > 1:
+        x = pd.Series(x).rolling(k, center=True, min_periods=1).mean().to_numpy()
+    return x
 
 
 def _p6c_session(rec, g, sd) -> Tuple[list, list]:
@@ -1734,10 +1743,10 @@ def switch_outcome_summary(f: pd.DataFrame) -> pd.DataFrame:
     return x[x["n_mice"] > 0]
 
 
-def switch_traces(d: pd.DataFrame, recs: Dict[str, dict], s) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def switch_traces(d: pd.DataFrame, recs: Dict[str, dict], s) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Outcome-aligned DA and NE (cut at the next go cue) after a stay and after a switch, by outcome; site x session
     cells need both choice types in an outcome (``panel_switch.traces``). Also per mouse the window means, expected
-    reward and RPE of the same trials, session -> site -> mouse (``raw``)."""
+    reward and RPE of the same trials, session -> site -> mouse (``raw``), and those rows (for the counts)."""
     lg = _grid(s.switch_trace_lags)
     cells = []
     for (reg, ses, sig), g in d.groupby(["region", "ses_idx", "signal"]):
@@ -1763,7 +1772,7 @@ def switch_traces(d: pd.DataFrame, recs: Dict[str, dict], s) -> Tuple[pd.DataFra
     site = y.groupby(["region", "outcome", "choice", "subject", "site", "ses_idx"])[cols].mean()
     raw = site.groupby(level=["region", "outcome", "choice", "subject", "site"]).mean() \
               .groupby(level=["region", "outcome", "choice", "subject"]).mean().reset_index()
-    return tr, raw
+    return tr, raw, y
 
 
 def switch_raw(d: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
@@ -1886,10 +1895,24 @@ def run_switch(s, say) -> Dict[str, pd.DataFrame]:
     T["switch_control_fits"] = switch_outcome_fits(d_ctl, s, SWITCH_CONTROL_SETS)
     T["switch_control_summary"] = switch_outcome_summary(T["switch_control_fits"])
     say("switch part 1")
-    T["switch_traces"], T["switch_trace_raw"] = switch_traces(d, {r["ses_idx"]: r for r in recs}, s)
+    T["switch_traces"], T["switch_trace_raw"], y = switch_traces(d, {r["ses_idx"]: r for r in recs}, s)
     say("switch traces")
     T["switch_next_mouse"] = switch_next_fits(d, s)
     T["switch_next_summary"] = switch_next_summary(T["switch_next_mouse"])
+    w0 = s.switch_windows[0]
+    t = _switch_next_table(d, w0, s)
+    nm = T["switch_next_mouse"]
+    nm = nm[(nm["window"] == w0) & (nm["model"] == "task")]
+    extra = [swr.count_rows(f"traces: site x session cells with both choice types in an outcome "
+                            f"(>= {s.switch_min_trace_trials} trials each)", y),
+             swr.count_rows(f"next switch: rows with the next responded trial's switch, R1, R2 and movement "
+                            f"({w0}; one row per mouse x trial)", t)]
+    for oc, flag in (("rewarded", True), ("unrewarded", False)):
+        keep = set(nm.loc[nm["outcome"] == oc, "mouse"])
+        tt = t[(t["rewarded"] == flag) & t["subject"].isin(keep)]
+        extra.append(swr.count_rows(f"next switch: after {'a reward' if flag else 'no reward'}, mice with >= "
+                                    f"{s.switch_min_next} switches next", tt))
+    T["switch_counts"] = pd.concat([T["switch_counts"]] + extra, ignore_index=True)
     say("switch part 2")
     return T
 
@@ -2780,6 +2803,7 @@ if __name__ == "__main__":
     p.add_argument("--sections", nargs="+", choices=list(SECTIONS))
     p.add_argument("--legacy", action="store_true")
     p.add_argument("--legacy-rpe-groups", action="store_true")
+    p.add_argument("--legacy-lick-smooth", action="store_true", help="6c's lick rate as before 2026-12-17")
     p.add_argument("--n-jobs", type=int, default=4)
     p.add_argument("--name", default=None)
     p.add_argument("--overwrite", action="store_true", help="replace an existing folder of stored outputs")
@@ -2787,6 +2811,9 @@ if __name__ == "__main__":
     st_ = LEGACY if a.legacy else Settings()
     if a.legacy_rpe_groups:
         st_ = dataclasses.replace(st_, rpe_grouping=LEGACY_RPE_GROUPING.rpe_grouping)
+    if a.legacy_lick_smooth:
+        st_ = dataclasses.replace(st_, lick_smooth=LEGACY_LICK_SMOOTH.lick_smooth)
     main(a.out_dir, st_, a.sections, min(a.n_jobs, 6), a.data_dir, a.me_root, a.table_dir, a.subjects,
-         a.name or (NAME + ("_legacy" if a.legacy else "") + ("_legacy_groups" if a.legacy_rpe_groups else "")),
+         a.name or (NAME + ("_legacy" if a.legacy else "") + ("_legacy_groups" if a.legacy_rpe_groups else "")
+                    + ("_legacy_licks" if a.legacy_lick_smooth else "")),
          overwrite=a.overwrite)

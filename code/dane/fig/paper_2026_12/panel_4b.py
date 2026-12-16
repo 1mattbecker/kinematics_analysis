@@ -1,5 +1,10 @@
 """Fig 4b. Outcome-aligned DA and NE out to 20 s, rewarded against unrewarded, with lick rate and ME.
 
+Since 2026-12-17 (I-9) this script only reads stored tables: the computation described below moved unchanged into
+stage 6's supporting tail section T5 ``post_outcome`` (``analysis.precue_state_supp.panel_4b_tables``; tables
+``t5_p4b_*`` in ``common.STAGE6_SUPP_TAIL`` / ``DANE_STAGE6_SUPP_TAIL``), whose lick rate follows
+``Settings.lick_smooth_samples`` (0 = per 50 ms bin, the default; T5 and this view use one rule).
+
 Inputs
     M-9's session records (``scratch/dane/m9/cache/records.pkl``).
 Rows used
@@ -28,61 +33,16 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
 
 from fig.paper_2026_12 import common as cm  # noqa: E402
 from shared import stats as st  # noqa: E402
-from shared import trial_table as s4  # noqa: E402
 
 PANEL = "fig4b"
-LAGS = cm.lags(-2.0, 20.0)
-REGIONS = {"PL": "NE", "latNAcc": "DA"}
-WINDOWS = ((-2, 0), (0, 2), (2, 5), (5, 10), (10, 20))
 
 
 def compute():
-    rows, counts = [], []
-    for rec in cm.records():
-        fl = s4.trial_flags(rec["trials"])
-        f = fl[fl["kept"] & fl["responded"] & np.isfinite(fl["outcome"])]
-        subj, ses = str(rec["subject"]), rec["ses_idx"]
-        series = [("lick rate", f"{subj}|lick", cm.lick_rate(rec)),
-                  ("ME", f"{subj}|ME_bottom", np.asarray(rec["me"], float))]
-        series += [(REGIONS[cm.region_of(c)], f"{subj}|{c}", rec["z"][c]) for c in rec["z"]
-                   if cm.region_of(c) in REGIONS]
-        for sig, site, x in series:
-            counts.append(dict(signal=sig, mouse=subj, site=site, session=ses, trials_all=len(fl), trials_kept=len(f),
-                               rewarded=int(f["rewarded"].sum()), unrewarded=int((~f["rewarded"]).sum())))
-            for rw, g in f.groupby("rewarded"):
-                M = cm.peri(x, rec, g["outcome"], g["next_cue"], LAGS)
-                rows.append(dict(signal=sig, outcome="rewarded" if rw else "unrewarded", mouse=subj, site=site,
-                                 session=ses, trials=len(g), trace=cm.nanmean0(M), n_at=np.isfinite(M).sum(0)))
-    tr, _ = cm.trace_rows(rows, ["signal", "outcome"], LAGS)
-    return tr, pd.DataFrame(counts)
-
-
-def summarise(tr):
-    w = pd.concat([cm.window_mean(tr, a, b, ["signal", "outcome"]).assign(window=f"{a:g}-{b:g} s")
-                   for a, b in WINDOWS])
-    tests = []
-    for (sig, win), g in w.groupby(["signal", "window"]):
-        tests += cm.paired_test(g.assign(signal=sig, window=win), "outcome", "rewarded", "unrewarded",
-                                ["signal", "window"], label="window mean")
-    return w.rename(columns={"value": "mean"}), pd.DataFrame(tests)
-
-
-def counts_table(c):
-    out = []
-    for sig, g in c.groupby("signal"):
-        u = g.drop_duplicates("session")
-        out.append(dict(signal=sig, mice=g.mouse.nunique(), sites=g.site.nunique(), sessions=g.session.nunique(),
-                        site_sessions=len(g), trials_all=int(u.trials_all.sum()), trials_kept=int(u.trials_kept.sum()),
-                        rewarded=int(u.rewarded.sum()), unrewarded=int(u.unrewarded.sum()),
-                        site_trials_kept=int(g.trials_kept.sum()),
-                        excluded="no response, auto water and the trial after it; medNAcc; samples at or after the "
-                                 "next go cue"))
-    return pd.DataFrame(out)
+    """The stored tables (``precue_state_supp`` T5, panel 4b's view: ``t5_p4b_*``)."""
+    return {k: cm.supp6_table(f"t5_p4b_{k}") for k in ("traces", "trials_at_time", "summary", "tests", "counts")}
 
 
 def quicklook(tr, path):
@@ -104,17 +64,13 @@ def quicklook(tr, path):
 
 def main():
     out = cm.out_dir(PANEL)
-    tr, c = compute()
-    tr.to_parquet(os.path.join(out, "traces.parquet"), index=False)
-    tr.groupby(["signal", "outcome", "time_s"])["trials_at_time"].sum().reset_index().to_parquet(
-        os.path.join(out, "trials_at_time.parquet"), index=False)
-    w, tests = summarise(tr)
-    w.to_csv(os.path.join(out, "summary.csv"), index=False)
-    tests.to_csv(os.path.join(out, "tests.csv"), index=False)
-    ct = counts_table(c)
-    ct.to_csv(os.path.join(out, "counts.csv"), index=False)
-    quicklook(tr, os.path.join(out, "quicklook.png"))
-    print(ct.to_string()); print(tests.to_string())
+    T = compute()
+    T["traces"].to_parquet(os.path.join(out, "traces.parquet"), index=False)
+    T["trials_at_time"].to_parquet(os.path.join(out, "trials_at_time.parquet"), index=False)
+    for k in ("summary", "tests", "counts"):
+        T[k].to_csv(os.path.join(out, f"{k}.csv"), index=False)
+    quicklook(T["traces"], os.path.join(out, "quicklook.png"))
+    print(T["counts"].to_string()); print(T["tests"].to_string())
 
 
 if __name__ == "__main__":
