@@ -663,7 +663,13 @@ the tested signal per session, the other signal, E and L kept (`default_rng([0, 
 medians −0.001 to −0.002 in every row; added last vs null +0.008 (DA) and +0.184 (NE), 10/10 mice, p 0.002. With 10
 shifts a session's p cannot go below 1/11 = 0.091, so the per-session numbers are counts, not tests: DA added last
 exceeds all 10 of its shifts in 100/106 sessions, NE in 106/106. The test is the Wilcoxon over mice.
-RIGOROUS_SENTENCE
+One-off control, run on request, not part of the standard run (2026-12-16; section `reverse_rigorous`,
+`--rigorous-null 50`, 843 s, 12 workers; `docs/dane_reorg/stage3_reverse_rigorous_null.csv` and `_sessions.csv`):
+the four main rows (DA and NE added last, whole session and between trials) against **50** shifts per session (200
+were asked for; projected at about 70 min, so dropped to 50 as agreed; smallest possible p 1/51 = 0.020). ME target:
+NE added last exceeds all 50 shifts in 106/106 sessions in both fits; DA added last in 94/106 (whole session; p < 0.05
+in 99/106) and 101/106 (between trials; p < 0.05 in 102/106), the exceptions mostly in one mouse (818586). The
+shift-null 95th percentiles are about 0 (median −0.0001 to −0.0008).
 
 | site rule (each signal on its own sessions; whole session) | DA (latNAcc), 15 mice, 392 fits | NE (PL), 9 mice, 111 fits |
 |---|---|---|
@@ -886,8 +892,8 @@ extra regressors); the refractory lick rule raises DA's unique lick share slight
 - **A-3 nulls**: 10 circular shifts (≥ 60 s) of the tested signal only, the other signal kept; one-sided session p
   (`null ≥ observed`). The variance section's ME null uses the same shift rule. 10 shifts limit a session's p to
   ≥ 0.091, so per-session results are counts; the mouse-level Wilcoxon is the test. Alternative: 200 shifts for the
-  headline rows; kept out of the standard run (Matt, 2026-12-16) and run once on request (section `reverse_rigorous`,
-  `--rigorous-null`).
+  headline rows; kept out of the standard run (Matt, 2026-12-16) and run once on request with 50 shifts for run time (section
+  `reverse_rigorous`, `--rigorous-null 50`; 843 s on 12 workers; 200 projected at about 70 min).
 - **A-3 main fit = between trials** (Matt, 2026-12-16): E+L+D+N fit and scored on the lag-valid default between-trial
   set (the forward kernel's set); whole session beside it; the in-trial 2 × 2 is supporting.
 - **A-3 fairness rows**: lick-free = no lick in t − 4 … t + 1 s (outside every lick's FIR span); residualisation on
