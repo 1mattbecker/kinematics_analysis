@@ -4,6 +4,14 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
 ## 2026-12-17 — branch `remote/dane-r-figplan-analyses`: figure-plan analyses into the stages (I-9)
 
+- Fix round after the independent check (`docs/dane_reorg/check_figplan_analyses.md`, merged): new rows in stage 4's
+  `switch` section (`switch_check_*` movement / licks / tail sets and the four rewarded-slope models, `switch_matched_*`,
+  `switch_history_*` trials since the switch and switch back, `switch_licks`, `switch_next_pooled_*`), stage 6 T8 with
+  pre-cue ME (`t8_switch_precue_me_*`, `t8_me_*`) and T9 spout against contra (`t9_spout_*`); `shared.switch.switch_history`.
+  NE's pre-cue switch term does not survive pre-cue ME; DA's switch × reward is "relative to the model's RPE", first trial
+  only, about 60 % with licks; DA's rewarded RPE slope given per model. Earlier tables identical (equivalence group
+  `fix round`). Figure plan sections 15 and 16 and the plan row I-9 updated.
+
 - Reran `panel_ne_partition`, `panel_joint`, `panel_laterality`, `panel_switch`, `panel_su_compare` on the capsule's
   tables (`scratch/dane/r_figplan/panels_capsule/`): the laptop numbers reproduce except Su comparison part 3 and the
   raw switch percentages of figure plan section 15 (details in the plan, I-9).

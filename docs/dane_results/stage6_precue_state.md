@@ -1,7 +1,7 @@
 # Stage 6: what sets the level of DA, NE and movement before the go cue?
 
-> **I-9 (2026-12-17, branch `remote/dane-r-figplan-analyses`):** new supporting tail sections T8 (switch before the go cue)
-> and T9 (laterality); T5's lick rate per 50 ms bin (numbers marked in T5); panel 4b's view added to T5. All other tail
+> **I-9 (2026-12-17, branch `remote/dane-r-figplan-analyses`):** new supporting tail sections T8 (switch before the go cue;
+> with pre-cue ME after the check, NE's switch term does not survive) and T9 (laterality; spout against contra added); T5's lick rate per 50 ms bin (numbers marked in T5); panel 4b's view added to T5. All other tail
 > tables identical to the stored ones (`docs/dane_reorg/equiv_figplan_analyses.csv`).
 >
 > **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: main 1,026 s + supporting (`--part all`) 692 s. All 135 stored tables identical; the 43 tail tables (T1–T7) equal the builders' runs (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
@@ -491,6 +491,8 @@ only the licking that follows rewards removes much of the value slope, and that 
 For NE there is little to remove (value slope 0.107, p 0.16). NE's pre-cue level has a small held-out R² with the movement
 tail (0.029) and less with the reward tail (0.005); the movement tail's R² exceeds the reward tail's in 10/10 mice, but
 against the trend alone the movement tail is higher in 8/10 (p 0.037) and the reward tail in 7/10 (p 0.38). Neither fits well.
+T8 (switch rows, 9 mice) supports "NE's pre-cue level is movement": the same window's pre-cue ME is NE's strongest pre-cue
+term (+0.77, 9/9; trial-level r 0.62 against 0.03 for DA), and with it NE's pre-cue Q slope goes from +0.07 to −0.08 (2/9).
 
 What else could explain it: the movement tail is limited to what the bottom camera's ME onsets (≈ 280 per session) and the
 lickometer see; movement they miss (posture, whisking, the side camera) is not in it, so "movement does less" is a
@@ -698,15 +700,36 @@ mice; `t8_switch_precue_summary.csv`, `t8_switch_precue_control_summary.csv`):
 | NE, + switch + previous outcome | 0.08 (8/9) | +0.072 (8/9, p 0.008) |
 | NE, + tail + switch (+ previous outcome) | 0.071 (9/9) | +0.075 (8/9, p 0.012) |
 
-DA is higher before a switch at equal expected reward, but that is mostly the reward history: the chosen side's low value
-on a switch understates the reward rate the past rewards carry (0.093 → 0.020 with the tail). The value slope does not
-depend on the switch term (DA 0.53 → 0.57; with the tail 0.093 → 0.105). NE is 0.07–0.08 z higher before a switch with
-every control (8/9); it is not the previous outcome or the tail. Movement before the cue is not in this model.
+**With pre-cue ME** (added after the check, `t8_switch_precue_me_summary.csv`, `t8_me_checks.csv`, `t8_me_counts.csv`;
+`me_pre` = bottom-camera ME in the pre-cue window, floor-SD scale; every row of the T8 set has it, no loss):
 
-What else could explain it: NE before a switch may reflect movement or arousal preceding a change of side (the mouse may
-already orient to the other spout); this model has no pre-cue ME term. Choices: the panel's cells and model; the control
-uses the previous responded trial's earned reward. Alternative: pre-cue ME as a covariate (not done); it could reduce NE's
-switch term.
+| | Q_chosen slope | switch term | pre-cue ME |
+|---|---|---|---|
+| NE, + switch | +0.13 (8/9) | +0.082 (8/9, p 0.008) | — |
+| NE, + switch + pre-cue ME | −0.06 (2/9, n.s.) | **−0.029 (1/9, p 0.04)** | +0.77 (9/9) |
+| NE, + tail + switch | +0.071 (9/9) | +0.075 (8/9, p 0.012) | — |
+| NE, + tail + switch + pre-cue ME | **−0.080 (2/9, p 0.10)** | −0.031 (1/9, p 0.03) | +0.77 (9/9) |
+| NE, same, ME clipped at the 99th percentile / log(1 + ME) | −0.09 / −0.12 (2/9) | −0.027 / −0.030 (1/9, p 0.03) | +0.81 / +1.46 (9/9) |
+| NE, same, ME rank within session / ME > 0.5 | −0.15 / −0.08 (2/9) | −0.013 (4/9, p 0.25) / +0.016 (5/9, p 0.36) | 9/9 |
+| NE, + tail + switch + previous outcome + pre-cue ME | −0.01 (4/9) | −0.018 (1/9, p 0.13) | +0.77 (9/9) |
+| DA, + switch + pre-cue ME | 0.57 (15/15) | +0.093 (15/15) | +0.005 (8/15, n.s.) |
+| DA, + tail + switch + pre-cue ME | 0.107 (13/15) | **+0.023 (14/15, p 0.007)** | −0.04 (4/15, p 0.03) |
+
+Pre-cue ME is a very strong term for NE (+0.77 to +0.81 z per unit, 9/9) and none for DA: trial-level r(pre-cue level,
+pre-cue ME) 0.62 for NE against 0.03 for DA. Switch trials do not have more pre-cue ME (NE 0.66 against 0.63; share > 0.5
+0.46 against 0.49), so it is not a simple confound, but with ME in the model NE's pre-cue switch term is gone under every
+form of ME, and so is NE's pre-cue Q slope (+0.07 → −0.08, 2/9).
+
+**Answer.** DA is higher before a switch at equal expected reward, but that is mostly the reward history: the chosen
+side's low value on a switch understates the reward rate the past rewards carry (0.093 → 0.020 with the tail, 13/15;
++0.023, 14/15, with the tail and pre-cue ME). The value slope does not depend on the switch term (DA 0.53 → 0.57; with the
+tail 0.093 → 0.105). NE's pre-cue switch term (+0.07–0.08, 8/9) survives the previous outcome and the tail but not
+pre-cue movement: with pre-cue ME it is −0.03 (1/9, p 0.04).
+
+What else could explain it: pre-cue ME is a coarse movement measure; the NE term that ME removes could be arousal that
+moves with movement rather than movement itself, and the ME-free NE switch term could still differ in a finer measure.
+Choices: the panel's cells and model; the control uses the previous responded trial's earned reward; ME enters linearly on
+its stored scale (four other forms give the same answer).
 
 ![T8](figures/stage6/supp_t8_switch_precue.png)
 
@@ -744,8 +767,15 @@ the left and right site (left − right −0.04 to +0.06, all p ≥ 0.43, 9 mice
 choices (all p ≥ 0.19, 15 DA mice; p ≥ 0.65, 9 NE mice); the only side effect, +0.17 z in the late reward response after
 contra choices, is carried by the 6 one-site mice and is not a slope.
 
+**Spout against contra** (added after the check, `t9_spout_summary.csv`, `t9_spout_mouse.csv`; 9 DA mice with both sides,
+site means): the late (0.5–2 s) reward response's right-spout minus left-spout difference has the same sign at the left and
+the right site (r +0.90 across mice, same sign in 7/9; a contra effect predicts −1). Per mouse the spout term (mean of the
+two sites) has SD 0.40 across mice (−0.62 to +0.83) against a contra term (half the site difference) of +0.058 (SD 0.09,
+6/9 positive). In a one-site mouse contra − ipsi equals ± its spout preference, so under a pure spout preference the
+one-site mean of +0.35 has an SE of about 0.16 (0.40 / √6); 6 mice cannot separate the two.
+
 What else could explain it: in a one-site mouse contra is also one spout and one lick direction, so the late reward
-response difference cannot be told from an individual spout preference with 6 mice. Choices: the panel's gates; the
+response difference cannot be told from an individual spout preference with 6 mice (above). Choices: the panel's gates; the
 per-mouse mean over the two sites removes a spout effect in the 9 both-sided mice. Alternative: a per-trial model with a
 side × choice interaction; with 9 mice it would not change the answer.
 
