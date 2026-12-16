@@ -53,7 +53,13 @@ Sections (``SECTIONS``; status in brackets)
                                and lagged DA ``D`` / NE ``N`` (signal at t - 1 ... t + 4 s,
                                ``rev_sig_lags_s``), the variance section's design, solver and folds; pair rule
                                (D vs N on the same sessions) and each signal on its own site rule; shifted-signal
-                               nulls; the 2 x 2 fit / test window table on the pair rule.
+                               nulls (``rev_n_shift`` = 10 shifts; the test is the Wilcoxon over mice); the
+                               2 x 2 fit / test window table on the pair rule (default and clean between-trial
+                               sets); DA vs NE fairness rows (subsets, residualised, NE + noise, NE before the
+                               iso correction, reliability measures).
+``reverse_rigorous`` [on request] not part of a standard run (only when named, with ``rev_n_shift_last`` > 0;
+                               CLI ``--rigorous-null``): DA added last and NE added last on the pair rule against
+                               200 shifts per session, so a session's p can reach 1/201.
 
 Data and selection
 ------------------
@@ -141,7 +147,11 @@ SECTIONS = {
     "effectors": "supporting",
     "kernel_window": "primary",
     "reverse": "primary",
+    "reverse_rigorous": "on request",   # not part of a standard run: only when named (or --rigorous-null)
 }
+
+#: sections a run without ``sections`` computes
+DEFAULT_SECTIONS = [k for k, v in SECTIONS.items() if v != "on request"]
 
 BANDS = ((1 / 600, 1 / 120), (1 / 120, 1 / 30), (1 / 30, 1 / 8), (1 / 8, 0.5), (0.5, 2.0))
 BAND_NAMES = ["2–10 min", "30 s–2 min", "8–30 s", "2–8 s", "0.5–2 s"]
@@ -255,9 +265,13 @@ class Settings:
     #: ME targets: "me" (floor_sd scale, the default), "sqrt" (sqrt ME) and "log1p" (log(1 + ME)) as
     #: sensitivity rows for the floor-clipped, skewed ME
     rev_targets: Tuple[str, ...] = ("me", "sqrt", "log1p")
-    #: circular shifts of the tested signal per session (signal nulls; the other signal, E and L kept). 200 so a
-    #: session's p can reach 1/201; the inference is still the Wilcoxon over mice
-    rev_n_shift: int = 200
+    #: circular shifts of the tested signal per session (signal nulls; the other signal, E and L kept) for every
+    #: null measure except the two below; the inference is the Wilcoxon over mice, the per-session count descriptive
+    rev_n_shift: int = 10
+    #: on request only (section ``reverse_rigorous``, CLI ``--rigorous-null``, which sets 200): shifts for the two
+    #: headline terms, DA added last and NE added last (pair rule, whole-session fit), so a session's shift p can reach
+    #: 1 / (1 + shifts). 0 = off; the standard run neither computes nor expects it
+    rev_n_shift_last: int = 0
     rev_min_shift_s: float = 60.0
     rev_window: bool = True                   #: the 2 x 2 fit / test window table for the reverse model
     #: lag-valid samples of the reverse window fits: the signal lags (-4 ... +1 s) and the lick FIR
@@ -2093,6 +2107,60 @@ def rev_fairness(rec, u, S, D: "RevDesign", M, Y, settings: Settings) -> List[di
     return rows
 
 
+def reverse_rigorous_job(i: int) -> List[dict]:
+    """On request only: the pair unit's DA added last and NE added last (whole-session fit) against
+    ``settings.rev_n_shift_last`` circular shifts of the tested signal (the other signal, E and L kept); per shift only
+    the full model is refitted, through :class:`ShiftNull`."""
+    rec = _G["rrecs"][i]
+    settings: Settings = _G["settings"]
+    fs, how = settings.fs, settings.r2
+    lo = int(settings.rev_min_shift_s * fs)
+    out = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        u = next((x for x in _G["rev_units"][rec["ses_idx"]] if x["unit"] == "pair"), None)
+        if u is None:
+            return out
+        pair = session_pair(rec, settings)
+        S = tm.event_design(pair, settings.kernel_s, tm.task_events(pair, PAIR_EVENTS))
+        Y = rev_targets(rec["me"], settings)
+        tokens = ["D", "N"]
+        D = RevDesign(settings, tokens)
+        M = np.hstack([tm.lagged_columns(rec["z"][u[t]], fs, settings.rev_sig_lags_s) for t in tokens])
+        F = Fitter(S, M, Y, settings, D.icpt, cv=True)
+        full = "E+L+D+N"
+        r = {m: (F.r2_in(m, D.cols(m)) if how == "in" else F.r2_cv(D.cols(m))) for m in (full, "E+L+D", "E+L+N")}
+        nl = len(D.sig_i)
+        for k, t in enumerate(tokens):
+            other = tokens[1 - k]
+            obs = r[full] - r[f"E+L+{other}"]
+            sn = ShiftNull(F, S, M, np.arange(k * nl, (k + 1) * nl), settings)
+            shifts = _rng(settings, rec["ses_idx"], 210 + k).integers(lo, rec["n"] - lo, settings.rev_n_shift_last)
+            nul = np.array([sn.r2(tm.lagged_columns(np.roll(rec["z"][u[t]], sh), fs, settings.rev_sig_lags_s),
+                                  {full: D.cols(full)}, how)[full] - r[f"E+L+{other}"] for sh in shifts])
+            for j, target in enumerate(settings.rev_targets):
+                out.append(dict(subject=rec["subject"], session=rec["ses_idx"], target=REV_TARGET_LABEL[target],
+                                measure=f"{REV_SIG[t]} added last", observed=float(obs[j]),
+                                null_median=float(np.median(nul[:, j])), null_p95=float(np.quantile(nul[:, j], 0.95)),
+                                null_max=float(nul[:, j].max()),
+                                p=(1 + int(np.sum(nul[:, j] >= obs[j]))) / (1.0 + len(nul)), n_shifts=len(nul)))
+    return out
+
+
+def reverse_rigorous_tables(rows: pd.DataFrame, settings: Settings) -> Dict[str, pd.DataFrame]:
+    """Per target and measure: sessions above every shift and with p < 0.05 (counts), the smallest possible p."""
+    summ = []
+    for (target, measure), g in rows.groupby(["target", "measure"], sort=False):
+        ns = int(g["n_shifts"].iloc[0])
+        summ.append(dict(target=target, measure=measure, n_shifts=ns, smallest_possible_p=1 / (1 + ns),
+                         n_sessions=len(g), n_mice=g["subject"].nunique(),
+                         sessions_above_every_shift=int((g["p"] <= 1 / (1 + ns) + 1e-12).sum()),
+                         sessions_p_lt_05=int((g["p"] < 0.05).sum()), sessions_p_lt_01=int((g["p"] < 0.01).sum()),
+                         median_session_p=float(g["p"].median()), max_session_p=float(g["p"].max()),
+                         median_observed=float(g["observed"].median()), median_null_p95=float(g["null_p95"].median())))
+    return dict(reverse_rigorous_sessions=rows, reverse_rigorous=pd.DataFrame(summ))
+
+
 def reverse_job(i: int) -> dict:
     """A-3 for one session: ME (and its sqrt / log(1+ME)) from task events, licks and lagged DA / NE, on
     every unit of the session (the pair rule's DA + NE, and each site-rule channel alone); circular-shift
@@ -2203,12 +2271,13 @@ def reverse_tables(out: List[dict], settings: Settings) -> dict:
     # per measure: how many sessions exceed every shift and how many have a shift p < 0.05 (counts, not a test;
     # the test is the Wilcoxon over mice)
     nb = []
-    p_min = 1.0 / (1 + settings.rev_n_shift)
     for (unit, region, target), g in sess.groupby(["unit", "region", "target"]):
         for c in [c for c in g if c.endswith(" p")]:
             v = g[c].dropna()
+            ns = settings.rev_n_shift
+            p_min = 1.0 / (1 + ns)
             if len(v):
-                nb.append(dict(unit=unit, region=region, target=target, measure=c[:-2], n_shifts=settings.rev_n_shift,
+                nb.append(dict(unit=unit, region=region, target=target, measure=c[:-2], n_shifts=ns,
                                smallest_possible_p=p_min, sessions_above_every_shift=int((v <= p_min + 1e-12).sum()),
                                sessions_p_lt_05=int((v < 0.05).sum()), median_session_p=float(v.median()),
                                n_sessions=len(v)))
@@ -2314,11 +2383,22 @@ def reverse_example(rec: dict, roles: dict, settings: Settings, win_s: float = 6
 # --------------------------------------------------------------------------------------
 # run
 # --------------------------------------------------------------------------------------
-def _pool(fn, n, n_jobs):
-    if n_jobs > 1 and n > 1:
-        with mp.get_context("fork").Pool(min(n_jobs, n)) as pool:
-            return pool.map(fn, range(n), chunksize=1)
-    return [fn(i) for i in range(n)]
+def _pool(fn, n, n_jobs, progress: int = 20):
+    """``[fn(i) for i in range(n)]`` in forked workers (order kept), printing a progress line every ``progress``
+    sessions."""
+    t0, out = time.time(), []
+    it = (mp.get_context("fork").Pool(min(n_jobs, n)) if n_jobs > 1 and n > 1 else None)
+    try:
+        gen = it.imap(fn, range(n), chunksize=1) if it is not None else (fn(i) for i in range(n))
+        for k, r in enumerate(gen, 1):
+            out.append(r)
+            if progress and (k % progress == 0 or k == n):
+                print(f"    {fn.__name__}: {k}/{n} sessions, {time.time() - t0:.0f} s", flush=True)
+    finally:
+        if it is not None:
+            it.close()
+            it.join()
+    return out
 
 
 def _limit_threads():
@@ -2335,13 +2415,14 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
         verbose: bool = True) -> dict:
     """Every section's tables (tidy DataFrames) and a ``counts`` table.
 
-    ``sections``: names of :data:`SECTIONS` (default all). ``sessions``: restrict to these
+    ``sections``: names of :data:`SECTIONS` (default :data:`DEFAULT_SECTIONS`, i.e. all but ``reverse_rigorous``,
+    which runs only when named and with ``settings.rev_n_shift_last`` > 0). ``sessions``: restrict to these
     ``ses_idx`` (selection is still made on the whole asset). ``cache_dir``: where the read records
     are cached. ``table_dir`` is unused here (the trial table is stage 4's) and kept for the common
     entry-point signature.
     """
     t_start = time.time()
-    secs = list(SECTIONS) if sections is None else list(sections)
+    secs = list(DEFAULT_SECTIONS) if sections is None else list(sections)
     bad = set(secs) - set(SECTIONS)
     if bad:
         raise ValueError(f"unknown sections {sorted(bad)}; valid: {list(SECTIONS)}")
@@ -2510,6 +2591,21 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
             res["reverse_example"] = reverse_example(rec, {"da": u["D"], "ne": u["N"]}, settings)
         if verbose:
             print(f"  reverse: {len(rrecs)} sessions in {time.time() - t:.0f} s", flush=True)
+    if "reverse_rigorous" in secs:
+        if not settings.rev_n_shift_last:
+            raise ValueError("section reverse_rigorous needs settings.rev_n_shift_last > 0 (CLI: --rigorous-null)")
+        t = time.time()
+        units = rev_units(sel, recs)
+        rrecs = [r for r in recs if r["ses_idx"] in units and any(x["unit"] == "pair" for x in units[r["ses_idx"]])]
+        _G.update(rrecs=rrecs, rev_units=units)
+        out = _pool(reverse_rigorous_job, len(rrecs), n_jobs)
+        res.update(reverse_rigorous_tables(pd.DataFrame([r for o in out for r in o]), settings))
+        g = res["reverse_rigorous_sessions"]
+        _log_row(log, f"reverse_rigorous (on request): pair sessions, {settings.rev_n_shift_last} shifts per signal",
+                 sessions=g["session"].nunique(), mice=g["subject"].nunique())
+        _log_row(log, f"reverse_rigorous run time {time.time() - t:.0f} s")
+        if verbose:
+            print(f"  reverse_rigorous: {len(rrecs)} sessions in {time.time() - t:.0f} s", flush=True)
     if "sensitivity" in secs:
         res["sensitivity"] = sensitivity_table(res.get("_variance_mouse"), res.get("_kernel_mouse"),
                                                res.get("covariance_mice"), settings, res.get("_fitset_mouse"))
@@ -3132,7 +3228,7 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str 
         if k in res:
             res[k].to_csv(os.path.join(out, f"{k[1:]}.csv"))
     if figures:
-        secs = list(SECTIONS) if sections is None else list(sections)
+        secs = list(DEFAULT_SECTIONS) if sections is None else list(sections)
         for fname, (sec, fn) in FIGURES.items():
             if sec not in secs:
                 continue
@@ -3161,10 +3257,15 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str 
 #   res = em.main("/root/capsule/scratch/dane/reorg", em.LEGACY_M6, sections=["covariance"])
 # Arguments:
 #   --sections   any of variance, covariance, kernel, sensitivity, supporting, effectors, kernel_window,
-#                reverse (default all);
+#                reverse (default all of these), reverse_rigorous (on request only, needs --rigorous-null);
 #                sensitivity and supporting need the site, pair and kernel fits, so they run those too
 #   --legacy     M-3, M-6, M-9 or M-14 (the old module's choices; default: the agreed defaults)
 #   --n-jobs     worker processes (<= 4 on the shared machine), --sessions ses_idx values to restrict to
+#   --rigorous-null [N]  on request only, not part of a standard run: adds section reverse_rigorous, DA added last
+#                and NE added last (pair rule, whole-session fit) against N circular shifts per session (default
+#                200; the standard reverse section uses rev_n_shift = 10 for every null). Tables reverse_rigorous,
+#                reverse_rigorous_sessions. E.g.
+#                python -m analysis.encoding_model --sections reverse_rigorous --rigorous-null --out-dir ... --n-jobs 12
 #   --kernel-fit-set  default, clean, gap_4.5 or less_data: the between-trial fit set (KERNEL_FIT_SETS)
 #   --data-dir / --me-root / --out-dir as the constants above; --name the output folder name
 #   --overwrite  needed to write into an existing <out-dir>/<name>/ with outputs (the default out-dir is the stage's
@@ -3185,9 +3286,17 @@ if __name__ == "__main__":
     p.add_argument("--name", default=NAME)
     p.add_argument("--kernel-fit-set", default=None, choices=list(KERNEL_FIT_SETS))
     p.add_argument("--overwrite", action="store_true", help="replace the outputs in an existing <out-dir>/<name>/")
+    p.add_argument("--rigorous-null", nargs="?", type=int, const=200, default=0, metavar="N_SHIFTS",
+                   help="on request only: add section reverse_rigorous (DA / NE added last against N_SHIFTS shifts, "
+                        "default 200)")
     a = p.parse_args()
     st_ = LEGACY[a.legacy] if a.legacy else Settings()
     if a.kernel_fit_set:
         st_ = dataclasses.replace(st_, kernel_fit_set=a.kernel_fit_set)
+    if a.rigorous_null:
+        st_ = dataclasses.replace(st_, rev_n_shift_last=a.rigorous_null)
+        a.sections = list(a.sections or DEFAULT_SECTIONS)
+        if "reverse_rigorous" not in a.sections:
+            a.sections.append("reverse_rigorous")
     main(a.out_dir, st_, a.data_dir, a.me_root, TABLE_DIR, a.sections, a.n_jobs, a.sessions, a.name,
          overwrite=a.overwrite)
