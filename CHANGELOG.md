@@ -2,6 +2,17 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-16 — branch `remote/dane-r-stage6-supp`: I-2, the WIP tail analyses into stage 6
+
+- `code/dane/shared/impulse_basis.py`: the impulse model's `tent`, `demean`, `lsq`, `folds` (moved unchanged from
+  `analysis/precue_state.py`, which imports them) and `event_tent_sums`. Stage 6's 135 tables rerun identical.
+- `code/dane/analysis/precue_state_supp.py`: sections T1–T6 (`Settings`, `run_tail`, `main_tail`, `plot_*`,
+  `--part tail`): value slope with movement covariates and a held-out movement tail of equal form (licks + ME onsets),
+  go-cue traces by Q tercile, variance in sample and cross-validated, what the tail is, post-outcome licking / ME / DA /
+  NE to 20 s, the example session. DA: movement tail removes 56 % of the Q slope against 82 % for the reward tail, at
+  equal held-out R². Results: `docs/dane_results/stage6_precue_state.md` section 8; equivalence with the WIP scripts:
+  `docs/dane_reorg/equiv_stage6_wip.csv`. `fig/wip_2026_12_14/` left in place.
+
 ## 2026-12-15/16 — branch `remote/dane-r-iso-control`: A-1, isosbestic control
 
 - `code/dane/shared/iso.py`: Iso and the uncorrected sensor (bleach-only stage, 3 Hz) of every fibre from the processed

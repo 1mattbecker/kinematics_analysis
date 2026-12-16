@@ -32,6 +32,11 @@ expected value (a negative pre-cue RPE slope). Is that the outcome history in se
 4. **DA's pre-cue level predicts the next RT** (r −0.126, 0/15 mice positive); the tail alone takes it to −0.042
    (2/15 positive), and tail + response size + reward two back to −0.008 (n.s.) (section 4).
 
+5. **Movement does not carry the value dependence the way the reward tail does** (section 8, T1). A held-out tail of
+   equal form built from licks and ME onsets predicts pre-cue DA as well as the reward tail (R² 0.184 against 0.190)
+   but takes the Q_chosen slope from 0.54 to 0.24, against 0.10 for the reward tail (15/15 mice); with both, 0.10. The
+   two tails share much (r 0.76; licking follows rewards). Held out, Q adds nothing to the tail (R² +0.001, 8/15).
+
 What else could explain it: a slow drift in DA that follows reward rate over minutes acts like the tail's slow part;
 part of the tail is DA after licking bouts that follow rewards (licks as events halve the 5–10 s reward kernel).
 
@@ -105,7 +110,7 @@ The impulse model with free kernels.
 - DA: a reward adds +0.43 z at 5 s, decaying with τ ≈ 6.6 s (one exponential fitted to the kernel; median over
   mice, IQR 5.4–9.2), plus a slower part that is still +0.04 at 36 s; two exponentials give 6.0 s and a long
   τ (median 94 s, IQR 20–128 s, poorly bounded). No reward and no response add < 0.1. Held-out R² 0.16
-  (median over mice).
+  (median over mice; mean 0.19, all 296 sessions, free kernels: this is the 0.16 elsewhere; the 0.17 of the tail deck is two exponentials, 0.183 of section 3 one exponential in seconds, mean; its median is 0.163).
 - NE: **no reliable tail** (kernels within ±0.05 after 7 s; held-out R² 0.010; the fitted τ, 9.3 s, is
   noise). This is a null at 10 mice with noisy per-mouse kernels, not shown absence. It is kept.
 - ME: a reward adds +0.27 at 5 s, τ ≈ 4.0 s; held-out R² 0.058.
@@ -288,6 +293,239 @@ Everything else from M-12, with its finding:
   the pre-cue difference; raw minus the held-out tail removes the previous-outcome difference for ME
   unrewarded (−0.02, n.s.) but not rewarded (−0.13).
 - **Seconds vs trials, kick scaling, tail parts, tail vs Q**: sections 3–4.
+
+## 8. Tail sections: movement, value and what the tail is (`precue_state_supp.py` T1–T6; supporting, new 2026-12-16)
+
+The analyses that were written inside the figure scripts of `fig/wip_2026_12_14/` (I-2), moved into
+`analysis/precue_state_supp.py` as sections T1–T6 with a frozen `Settings`, a counts table (`tail_counts.csv`) and
+`plot_*` functions. They read stage 6's stored tables (section 5's rows, the impulse rows and kernels), M-9's record
+cache (z, ME, licks, ME onsets per session) and the asset's `df_trials.parquet`. Run:
+`python -m analysis.precue_state_supp --part tail` (about 140 s with 6 workers); outputs in
+`<out>/precue_state/supp_tail/`. Every number the WIP scripts produced is reproduced (`docs/dane_reorg/equiv_stage6_wip.csv`,
+below). The tail model's primitives (`tent`, `demean`, `lsq`, `folds`) moved to `shared/impulse_basis.py`; stage 6
+reran with every one of its 135 tables (main and fip_19 supp) identical to the stored ones (largest difference 0).
+
+**One model for the pre-cue value slope (figure plan, section 2 gap 6).** For a quantity measured before the cue the
+outcome split has no meaning, so the pre-cue value slope quoted from here on is **the Q_chosen model**: per site × session
+OLS of the pre-cue level on Q_chosen + `trial_frac` (+ covariates), session → site → mouse, Wilcoxon over mice, on all
+trials. It gives DA **0.54 → 0.09** with the held-out tail. Section 5's RPE model (unrewarded RPE slope −0.52 → −0.08,
+sign reversed) stays where section 5 needs it: the carry-over check against stage 4's model. The two differ in model and
+rows (Q_chosen on all trials of 311,928 site-trials with the previous trial's lick history; RPE within outcome on
+325,208), not in what they say. NE's value slope is +0.107 (5/9 mice positive, p 0.16) in the Q model; section 5's
+−0.110 (3/9) is the RPE model's (figure plan section 8, item 9).
+
+### n at every filter (T1, `t1_counts.csv`)
+
+| Step | Site-trials | Trials | Sessions | Sites | Mice |
+|---|---|---|---|---|---|
+| section 5 rows (stage 4's trial set, DA, NE, ME) | 329,162 | 111,805 | 251 | 49 | 15 |
+| with every section 5 covariate (`s5_ok`) | 325,208 | 110,461 | 251 | 49 | 15 |
+| previous trial in the table (its lick history) | 311,928 | 106,014 | 251 | 49 | 15 |
+| movement covariates, pre, Q_chosen, tail finite (= the WIP rows) | 311,928 | 106,014 | 251 | 49 | 15 |
+| DA and NE rows; with both new held-out tails (comparison rows) | 205,914 | 106,014 | 251 | 34 | 15 |
+|   DA / NE | 159,071 / 46,843 | 106,014 / 44,653 | 251 / 105 | 24 / 10 | 15 / 9 |
+| site × sessions with ≥ 50 rows (all fitted) | 205,914 | | 251 | 34 | 15 |
+| Tail fits: impulse rows of DA and NE (stage 6, all sessions) | 287,144 | 142,968 | 296 | 36 | 15 |
+|   sessions with ME onsets in the record cache (fit rows of every T1 tail): DA / NE | 187,680 / 58,547 | | 258 / 111 | 24 / 12 | 15 / 10 |
+| events in those sessions: licks (S-4 v2) / ME onsets | 1,036,232 / 72,379 | | 258 | | |
+
+The WIP's drop from 325,208 to 311,928 (−4.1 %) is the first trial of each site × session and trials whose previous
+trial is not in stage 4's set (it has no lick history); no row is lost by adding the new tails.
+
+### T1. Value slope with movement covariates, and a movement tail of equal flexibility (`supp_t1_movement_control.png`)
+
+![T1](figures/stage6/supp_t1_movement_control.png)
+
+**The WIP comparison, reproduced.** Movement covariates (pre-cue ME, log time since the last lick, licks between the
+previous choice and this cue) take DA's value slope from 0.54 to 0.44 (14/15 mice lower, p 0.0002); the held-out tail to
+0.09; tail + movement 0.07. The tail's gain is 0.89, 0.83 with movement added. These covariates are three in-sample
+summaries set against a tail with 48 kernel values, so the comparison was unequal.
+
+**The comparison of equal flexibility (new).** A *movement tail*: the same free-shape impulse model as the reward tail
+(tent basis, knots 5–300 s, events before the go cue − 1 s, lags to the go cue − 0.5 s, per mouse, demeaned within site ×
+session with a trial trend, ridge-stabilised least squares, held out over stage 6's 5 folds by session) but built from
+**lick times and ME-onset times only** (2 event types × 16 knots = 32 kernel values; the reward tail has 3 × 16 = 48). For
+equal rows and folds the reward tail was refitted on the same sessions (those with ME onsets, 258); it differs from stage
+6's stored tail by at most 0.02 in any mouse's slope (0.096 against 0.095). Both tails are then free-gain covariates in
+the per site × session OLS.
+
+| Q_chosen slope of the pre-cue level | DA (15 mice) | NE (9 mice) |
+|---|---|---|
+| none | 0.536 (15/15 positive, p 0.0001) | 0.107 (5/9, p 0.16) |
+| movement covariates (WIP) | 0.441 (15/15; 14/15 lower than none, p 0.0002) | −0.051 (1/9, p 0.07) |
+| reward tail (held out) | **0.096** (14/15, p 0.0001; 82 % of the slope removed) | 0.050 (9/9, p 0.004) |
+| movement tail (held out) | **0.235** (15/15, p 0.0001; 56 % removed) | 0.052 (8/9, p 0.012) |
+| both tails | 0.097 (14/15, p 0.0002) | 0.035 (8/9, p 0.008) |
+| both tails + movement covariates | 0.104 (13/15) | −0.041 (1/9, p 0.07) |
+| reward tail, events > 15 s back only | 0.475 (11 % removed) | 0.103 |
+| movement tail, events > 15 s back only | 0.496 (7 % removed) | 0.105 |
+
+Paired per mouse (`t1_compare.csv`), DA: movement tail − reward tail +0.139 (15/15 mice, p 0.0001); both tails −
+reward tail +0.001 (8/15, p 0.72); both tails − movement tail −0.138 (0/15, p 0.0001). NE: no pair of tails differs (p ≥ 0.13),
+except that the movement *covariates* (which hold the pre-cue ME of the same window) reverse its slope.
+
+Held-out R² of the pre-cue level, same rows and folds (`t1_tail_cv_summary.csv`; mean over mice, median in brackets):
+
+| | trend only | reward tail | movement tail | both tails | reward − movement |
+|---|---|---|---|---|---|
+| DA (15 mice) | 0.024 | 0.190 (0.161) | 0.184 (0.179) | 0.207 (0.193) | +0.007 (7/15 mice, p 0.36) |
+| NE (10 mice) | 0.000 | 0.005 (0.007) | 0.029 (0.020) | 0.015 | −0.024 (0/10, p 0.002) |
+
+Each DA tail adds to the other held out (movement to reward +0.017, 14/15; reward to movement +0.024, 15/15).
+
+How much the two tails share (within site × session Pearson r of the held-out tails on the comparison rows, mouse mean):
+DA **0.76** (median 0.77) for the full tails, **0.60** for the parts from events more than 15 s back; NE 0.49 and 0.39.
+Each tail against Q_chosen: reward tail 0.63, movement tail 0.49 (DA). Events more than 15 s back carry 22 % of the
+reward tail's within-session sum of squares and 12 % of the movement tail's (DA, mouse means).
+
+**Answer.** No: **the movement tail does not remove as much of the value slope as the reward tail** (56 % against 82 %,
+15/15 mice), although it predicts pre-cue DA held out as well (R² 0.184 against 0.190, n.s.). With both, the slope is
+what the reward tail alone leaves (0.097); the movement tail adds nothing to that, the reward tail removes a further 0.14
+from the movement tail's. So the part of pre-cue DA that moves with Q is carried by the outcome history, not by the
+history of licks and ME onsets as such. **The two tails are confounded:** licking follows rewards (lick rate after a
+reward 4.5 against 1.1 licks/s in the first 2 s, still +0.11 licks/s at 10–15 s, T5), so a tail built from licks is in
+part a reward tail weighted by lick count; the two predicted tails correlate 0.76 overall and 0.60 for events more than
+15 s back. Neither tail's late part alone removes much of the slope (11 % and 7 %), so the slope lives in the first
+~15 s, where the two are most confounded. For NE there was little slope to remove (0.107, p 0.16), and its pre-cue level
+follows the movement tail, not the reward tail (held-out R² 0.029 against 0.005, 10/10 mice).
+
+What else could explain it: the movement tail is limited to what the bottom camera's ME onsets (≈ 280 per session) and the
+lickometer see; movement they miss (posture, whisking, the side camera) is not in it, so "movement does less" is a
+statement about these two measures. Conversely the outcome tail also carries consumption itself. Lick counts weight a
+reward by how long the mouse licks, which tracks the reward and perhaps value; that the movement tail removes 56 % may be
+that reward information, not movement.
+
+### T2. Go-cue DA and NE by Q tercile (`supp_t2_psth_by_q.png`)
+
+![T2](figures/stage6/supp_t2_psth_by_q.png)
+
+`s5_ok` rows (DA 24 sites, 251 sessions, 15 mice, 165,767 trials over three terciles; NE 10 sites, 105 sessions, 9 mice,
+48,980); Q_chosen terciles within site × session (rank first, equal counts); z as recorded, no baseline subtraction; samples
+earlier than the previous outcome + 3 s dropped; site × session means per tercile with ≥ 5 trials (no trace dropped),
+site → mouse. DA's pre-cue level (−1–0 s) is −0.34, −0.23, −0.03 z from low to high Q (high − low +0.31, 15/15, p 0.0001)
+and the offset rides through the cue response (peaks 2.16, 2.45, 2.80); NE −0.20, −0.21, −0.15 (high − low +0.05, 4/9,
+p 0.43). What else: high-Q trials follow recent rewards, so the offset is the tail (T1, T3) as much as value; the cue-peak
+difference may be the offset plus a response that scales with value.
+
+### T3. Variance: Q against the tail, in sample and held out (`supp_t3_variance.png`)
+
+![T3](figures/stage6/supp_t3_variance.png)
+
+`s5_ok` rows, every site × session ≥ 50 rows (none dropped): DA 165,767 site-trials (24 sites, 15 mice), NE 48,980 (10, 9),
+ME 110,461 (15, 15). R² gains over `trial_frac` alone, mouse means:
+
+| DA | Q alone | tail alone | Q + tail | Q after the tail |
+|---|---|---|---|---|
+| in sample, free gains per site × session (WIP) | 0.101 | 0.183 | 0.190 | 0.0071 (15/15) |
+| in sample, one gain per mouse | 0.091 | 0.177 | 0.179 | 0.0017 (15/15) |
+| **held out (5 folds by session), one gain per mouse** | 0.089 | 0.175 | 0.176 | **0.0010 (8/15, p 0.30)** |
+
+NE held out: Q 0.003 (4/9), tail 0.021, Q after the tail −0.0007 (1/9). ME: Q 0.016, tail 0.057, Q after −0.0005 (5/15).
+The WIP's in-sample "Q adds 0.7 % after the tail" is mostly the free per-session gains; held out, Q adds nothing to the
+tail for any signal. Cross-validation needs one gain per mouse (a gain per session cannot be held out by session), so two
+things change between the first and last row; the middle row separates them (the gain pooling takes 0.0054 of the
+0.0061 drop). What else: the tail is built from rewards, so "Q adds nothing to the tail" says the reward history in
+seconds holds everything Q has for this level, not that DA ignores value.
+
+### T4. What the DA tail is (`supp_t4_tail_summary.png`)
+
+![T4](figures/stage6/supp_t4_tail_summary.png)
+
+Free reward kernel (stage 6's `fir`, DA, 15 mice). Time constants, now side by side (figure plan section 8, item 7):
+
+| Fit | fast τ | slow τ |
+|---|---|---|
+| two exponentials on the mouse-mean kernel (the tail deck's) | 2.6 s | 18 s |
+| two exponentials on each mouse's kernel, median [IQR] | 2.9 s [1.9–4.0] | 22 s [18–26] |
+| two-exponential impulse model fitted to the data (stage 6 exp2), median [IQR] | 6.0 s [2.5–10.0] | 94 s [20–128]; 20 s is the grid's lower bound |
+| **one exponential on each mouse's kernel (stage 6), median [IQR]** | **6.6 s [5.4–9.2]** | |
+| one exponential on the mouse-mean kernel | 7.2 s | |
+| one-exponential impulse model fitted to the data (stage 6 exp1), median [IQR] | 9.9 s [8.4–13.8] | |
+
+Two exponentials split the kernel differently depending on what they are fitted to; no kernel value exists below 5 s, so
+every fast τ below 5 s is an extrapolation. The number to quote is the single exponential on each mouse's kernel, 6.6 s.
+Rewards in a row (mean kernels summed, outcomes every 7.75 s): the predicted pre-cue tail is +0.28 z after one reward,
++0.46 after three, +0.55 after five, back below 0 six to seven trials after the last reward. Scale: the held-out tail at the go cue
+spans −0.27 to +0.53 z (5–95 %, median +0.06; 165,767 DA site-trials), about a third of the cue response (2.45 z, T2's mid-Q
+tercile, max 0–1 s) and of the reward response (2.83 z, T5's rewarded trials, max 0–2 s). The two peaks are now read from
+T2 and T5, not hard-coded (`CUE_PEAK` 2.45, `REWARD_PEAK` 2.91; the latter was Rachel's middle rewarded RPE bin, 2.89 recomputed,
+a stage 4 output).
+
+### T5. Licking, ME, DA and NE after the outcome (`supp_t5_post_outcome.png`)
+
+![T5](figures/stage6/supp_t5_post_outcome.png)
+
+M-9's record cache (258 sessions with usable ME, 15 mice); `kept` responded trials (no auto water, not after it):
+54,025 rewarded / 61,098 unrewarded (DA 24 sites; NE 10 sites, 106 sessions, 9 mice: 22,803 / 25,084). Each trial is cut
+at the next go cue; the share still uncut is 100 % to 5 s, 30 % / 24 % at 10 s, 10 % / 6 % at 15 s, 4 % / 2 % at 20 s
+(rewarded / unrewarded). Lick rate is S-4 v2 licks (40 ms refractory, choice lick kept) in a 0.5 s running mean. Session →
+(site →) mouse. Rewarded − unrewarded, mouse means (`t5_bins.csv`):
+
+| | 0–2 s | 2–5 s | 5–10 s | 10–15 s | 15–20 s |
+|---|---|---|---|---|---|
+| licks/s | +3.37 (15/15) | +0.71 (15/15) | +0.24 (14/15) | +0.11 (14/15) | +0.05 (12/15, p 0.007) |
+| ME (SD above floor) | +0.93 (15/15) | +0.46 (15/15) | +0.18 (14/15) | +0.04 (11/15, p 0.15) | −0.02 (n.s.) |
+| DA (z) | +1.28 (15/15) | +0.45 (15/15) | +0.28 (15/15) | +0.15 (15/15) | +0.09 (14/15) |
+| NE (z) | +0.44 (9/9) | +0.24 (7/9, p 0.04) | +0.08 (n.s.) | −0.02 (n.s.) | −0.07 (n.s.) |
+
+How long the mouse moves after a reward (figure plan section 8, item 4): whole-face/body ME is higher for about 10 s
+and licking for 15–20 s, on the trials whose next cue comes that late. DA stays higher through 20 s; NE for about 5 s.
+Stage 1 has no equivalent table: its outcome-aligned traces stop at 3 s (`task_traces`, ME and FIP) and it has no lick-rate
+trace; this section is the movement side of the tail and stays in stage 6 (the open question of `REFACTOR_PLAN.md`).
+What else: beyond 10 s the traces are an ever smaller and later-cue subset of trials (long inter-trial intervals,
+possibly disengaged), so the late bins describe those trials, not the average one.
+
+### T6. The example session and how the model works (`supp_t6_example.png`, `supp_t6_howto.png`)
+
+The example session is chosen by a rule in `Settings`: DA site × sessions with ≥ 250 section 5 trials and Q_chosen SD ≥ 0.25
+(247 candidates), the one at the 75th percentile of the within-session r between the pre-cue level and the held-out
+tail: **800886_2025-08-25, latNAcc(L), r 0.51, 516 trials** (the tail deck's). `plot_example_session` (the continuous
+trace with the summed kernels, the mouse's all-session kernels plus a display offset of the session mean of pre − tail),
+`plot_example_trials` (trial by trial: held-out tail r 0.51, best in-sample line on Q r 0.35) and `plot_howto_*` (h1–h4: one
+trial's history, the tent basis and kernels, the summed contributions, the design matrix) read the record cache. No new
+numbers.
+
+![T6](figures/stage6/supp_t6_example.png)
+![T6 how-to](figures/stage6/supp_t6_howto.png)
+
+### Equivalence with the WIP scripts (`docs/dane_reorg/equiv_stage6_wip.py` → `equiv_stage6_wip.csv`)
+
+The WIP functions were rerun in process (reading only) and `movement_control_mouse.csv` read as stored. Same code path,
+max |difference|: T1 per mouse slope, tail gain and R² (96 mouse × set rows) 0; T1 summary (mean, SEM, mice positive, p) 0;
+rows 325,208 → 311,928, equal; T2 mouse traces (6 × mice × 101 lags) ≤ 9e-16; T3 in-sample per mouse ≤ 1e-16; T4 two-exponential
+parameters 2e-16, tail percentiles 7e-17, 165,767 trials; T5 mouse traces (4 × 441 lags) ≤ 2e-15, trial counts equal;
+T6 example session equal. The rebuilt reward tail equals stage 6's stored `tail_cue` to 6e-14 (205,914 rows) and its
+`pred_fir` to 2e-13 (287,144 impulse rows); `event_tent_sums` equals `events()` + `fir_block()` to 2e-15; the moved
+`tent`, `demean`, `lsq`, `folds` are bit-identical; stage 6's 135 tables after the move equal the stored ones (0).
+
+Deliberate changes, old → new:
+
+| Quantity | WIP | New | Why |
+|---|---|---|---|
+| DA slope with "the reward tail" in the comparison | 0.0946 (stored tail, all 296 sessions) | 0.0957 (refitted on the 258 ME sessions) | same rows and folds as the movement tail; `Settings.reward_tail="stored"` (`LEGACY_WIP`) gives the old |
+| DA Q after the tail (R²) | 0.0071 (in sample, free gains) | 0.0010 (held out, one gain per mouse) | the stage's fold rule; the in-sample row is kept, labelled |
+| cue peak | 2.45 (hard-coded) | 2.4466 (T2) | read from the output |
+| reward peak | 2.91 (hard-coded; Rachel's bin, 2.89 recomputed) | 2.83 (T5, all rewarded kept trials) | read from this module's output, not from a stage 4 WIP file |
+
+### Choices I made (T1–T6)
+
+- **Movement tail events**: every S-4 v2 lick and every ME onset, each one event. Alternative: lick-bout onsets only (one
+  event per bout, less weight on long consumption bouts, so less reward in it). Likely matters for how much slope it removes;
+  not tried.
+- **Two movement event types (32 kernel values) against three outcome types (48).** Alternative: split licks into a third type
+  to match the count; any split would bring outcome information in. Small for flexibility.
+- **Reward tail refitted on the ME sessions** for the comparison (stage 6's stored tail beside it). Changes DA's slope by 0.001.
+- **Folds**: stage 6's fold of each session (per mouse × region, all its sessions), so the refits are held out exactly like the
+  stored tail. Alternative: folds over the ME sessions only. Small.
+- **"Late" part** = the same fold kernels applied to events more than 15 s back. Alternative: trials whose last outcome was
+  more than 15 s back (a different, smaller row set). Changes the late numbers, not the answer.
+- **Cross-validated variance** pools one gain per term per mouse (rows demeaned within site × session), folds by session
+  (`impulse_basis.folds`). Alternative: within-session blocks with per-session gains; held out in time, not across sessions,
+  so less strict. Could raise "Q after the tail" a little.
+- **Q terciles, guard and example rule** are the WIP's (within site × session, 3 s after the previous outcome, 75th percentile);
+  now `Settings` fields.
+- **Post-outcome DA and NE** added to T5 (the figure plan's gap 3 asks for them); same trials and cut as licking and ME.
+- **Reward peak** for the scale panel from T5 (all rewarded kept trials), not Rachel's middle rewarded RPE bin. 0.08 z lower.
 
 ## Equivalence with the old code
 
