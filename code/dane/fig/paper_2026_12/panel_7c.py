@@ -1,7 +1,10 @@
 """Fig 7c. Reward tail by RPE bin: pre-cue level and the held-out tail prediction at the go cue, per RPE bin.
 
 Inputs
-    Stage 4's trial frame (``analysis.outcome_coding.load_inputs``); stage 6 section 5 rows
+    Since 2026-12-16 only the stored tables of stage 4's supporting file (``analysis.outcome_coding_supp``, section
+    ``rpe_panels``, tables ``p7c_*``; directory ``common.STAGE4_SUPP``), which hold the computation described below
+    (moved there unchanged; outputs compared in ``docs/dane_reorg/equiv_stage4_wip.csv``). Computed from
+    stage 4's trial frame and stage 6 section 5 rows
     (``scratch/dane/reorg/precue_state/s5_rows.parquet``, column ``tail_cue``: the held-out tail, kernels fitted
     without the row's session, evaluated at the pre-cue window from outcomes before it).
 Rows used
@@ -29,50 +32,17 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
 
 from fig.paper_2026_12 import common as cm  # noqa: E402
 from shared import stats as st  # noqa: E402
 
 PANEL = "fig7c"
-REGIONS = {"latNAcc": "DA", "PL": "NE"}
 VALUES = ["mean_rpe", "rewarded_share", "precue", "tail", "precue_session_mean_removed", "tail_session_mean_removed"]
 
 
 def compute():
-    d, counts = cm.rachel_rows(list(REGIONS))
-    s5 = pd.read_parquet(os.path.join(cm.S6, "s5_rows.parquet"), columns=["ses_idx", "trial", "site", "tail_cue",
-                                                                          "pre", "s5_ok"])
-    d = d.merge(s5.rename(columns={"pre": "pre_s6"}), on=["ses_idx", "trial", "site"], how="left", validate="1:1")
-    assert np.allclose(d["pre"], d["pre_s6"], equal_nan=True)
-    lost = d[~np.isfinite(d["tail_cue"])]
-    d = d[np.isfinite(d["tail_cue"])].copy()
-    counts.append(cm._count("with a held-out tail at the cue (stage 6 tail_cue)", d,
-                            excluded=f"{len(lost)} site-trial rows without tail_cue"))
-    for c, src in (("precue_session_mean_removed", "pre"), ("tail_session_mean_removed", "tail_cue")):
-        d[c] = d[src] - d.groupby(["site", "ses_idx"])[src].transform("mean")
-    d["signal_name"] = d["region"].map(REGIONS)
-    ses = (d.groupby(["signal_name", "bin", "subject", "site", "ses_idx"])
-           .agg(mean_rpe=("RPE_earned", "mean"), rewarded_share=("rewarded", "mean"), precue=("pre", "mean"),
-                tail=("tail_cue", "mean"), precue_session_mean_removed=("precue_session_mean_removed", "mean"),
-                tail_session_mean_removed=("tail_session_mean_removed", "mean"), trials=("trial", "size"))
-           .reset_index().rename(columns={"signal_name": "signal", "bin": "rpe_bin", "subject": "mouse",
-                                          "ses_idx": "session"}))
-    m = cm.to_mouse(ses, ["signal", "rpe_bin"], VALUES)
-    m["bin_label"] = [cm.BIN_LABELS[b] for b in m["rpe_bin"]]
-    m["outcome"] = np.where(m["rpe_bin"] >= 3, "rewarded", "unrewarded")
-    return m, pd.concat(counts, ignore_index=True)
-
-
-def tests(m):
-    out = []
-    for (sig, oc), g in m.groupby(["signal", "outcome"]):
-        hi, lo = (5, 3) if oc == "rewarded" else (2, 0)
-        for v in ("precue", "tail", "precue_session_mean_removed", "tail_session_mean_removed"):
-            out += cm.paired_test(g.assign(signal_=sig, outcome_=oc), "rpe_bin", hi, lo, ["signal_", "outcome_"],
-                                  value=v)
-    return pd.DataFrame(out).rename(columns={"signal_": "signal", "outcome_": "outcome"})
+    """The stored tables (``outcome_coding_supp``, section ``rpe_panels``: ``p7c_*``)."""
+    return {k: cm.supp_table(f"p7c_{k}") for k in ("summary", "tests", "counts")}
 
 
 def quicklook(m, path):
@@ -94,18 +64,12 @@ def quicklook(m, path):
 
 def main():
     out = cm.out_dir(PANEL)
-    m, counts = compute()
-    m.to_csv(os.path.join(out, "summary.csv"), index=False)
-    t = tests(m)
-    t.to_csv(os.path.join(out, "tests.csv"), index=False)
-    per = m.groupby(["signal", "rpe_bin", "bin_label"]).agg(mice=("mouse", "nunique"), trials=("trials", "sum"),
-                                                            sessions=("sessions", "sum"),
-                                                            rewarded_share_mean=("rewarded_share", "mean")).reset_index()
-    counts = pd.concat([counts, per.assign(step="per bin (site x trial rows)")], ignore_index=True)
-    counts.to_csv(os.path.join(out, "counts.csv"), index=False)
-    quicklook(m, os.path.join(out, "quicklook.png"))
-    print(counts.to_string()); print(t.to_string())
-    print(m.groupby(["signal", "rpe_bin"])[VALUES].mean().round(3).to_string())
+    T = compute()
+    for k in ("summary", "tests", "counts"):
+        T[k].to_csv(os.path.join(out, f"{k}.csv"), index=False)
+    quicklook(T["summary"], os.path.join(out, "quicklook.png"))
+    print(T["counts"].to_string()); print(T["tests"].to_string())
+    print(T["summary"].groupby(["signal", "rpe_bin"])[VALUES].mean().round(3).to_string())
 
 
 if __name__ == "__main__":

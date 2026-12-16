@@ -1,0 +1,30 @@
+comparison,n,n_finite_both,nan_pattern_equal,max_abs_diff,note
+c1 bins_trial_pooled: mean slope,10,10,True,1.2171834606888865e-07,
+c1 bins_trial_pooled: mice above 0,10,10,True,0.0,
+c1 bins_trial_pooled: p vs 0,10,10,True,0.0,
+c1 bins_trial_pooled: p vs 1,10,10,True,0.0,
+c1 bins_session_site_mouse: mean slope,10,10,True,1.9042714005657047e-07,
+c1 bins_session_site_mouse: mice above 0,10,10,True,0.0,
+c1 bins_session_site_mouse: p vs 0,10,10,True,0.0,
+c1 bins_session_site_mouse: p vs 1,10,10,True,0.0,
+c1 trial_level: mean slope,10,10,True,9.941989231876391e-09,
+c1 trial_level: mice above 0,10,10,True,0.0,
+c1 trial_level: p vs 0,10,10,True,0.0,
+c1 trial_level: p vs 1,10,10,True,0.0,
+c2 simulation: bins_mean,15,15,True,0.0,
+c2 simulation: trial_mean,15,15,True,0.0,
+c2 simulation: bins_mice_above_0,15,15,True,0.0,
+c2 simulation: trial_mice_above_0,15,15,True,0.0,
+c2 simulation: bins_p_vs_0,15,15,True,0.0,
+c2 simulation: trial_p_vs_0,15,15,True,0.0,
+"c3 percentile of the minimum, per mouse x tail quintile",75,75,True,0.1177802724939383,"the check pools session -> mouse, the section session -> site -> mouse; per-trial percentiles agree to 0.0014 points"
+"c3 percentile of the minimum, per trial (sorted within site x session)",87282,87282,True,0.0014447735317482113,
+"c3 percentile, mean of mice per quintile (doc: 8.1 / 7.5 / 7.4 / 8.3 / 11.0)",5,5,True,0.01696191929361035,session -> mouse vs session -> site -> mouse
+c4b gain table: mean,96,96,True,0.0,
+c4b gain table: mice above,96,96,True,0.0,
+c4b gain table: p (k and covariate rows),84,84,True,0.0,
+c5 RPE slope of the dip measures,84,84,True,3.742000098672094e-09,
+c5 mice above 0,84,84,True,0.0,
+c5 p,84,84,True,0.0,
+c7 gap (no cell rule): dip window mean per mouse,120,120,True,1.1466862748221729e-07,the stored c7_gap_mouse.csv was written with MINCELL=0 (no cell rule); compared with cell_min_trials 0. With 30 the section gives the check's printed -0.554 / -0.608 / -0.622 / -0.541
+c7 gap (no cell rule): level before per mouse,120,120,True,0.0,the stored c7_gap_mouse.csv was written with MINCELL=0 (no cell rule); compared with cell_min_trials 0. With 30 the section gives the check's printed -0.554 / -0.608 / -0.622 / -0.541

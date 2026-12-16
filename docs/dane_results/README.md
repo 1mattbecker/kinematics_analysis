@@ -68,8 +68,8 @@ Cross-validated R², mean over mice:
 |---|---|---|
 | NE, rewarded | positive RPE slope, 9/9 mice, with every movement method (0.18–0.26) | size |
 | NE, unrewarded | positive without movement terms | with movement: `post` positive (8–9/9), `change` not detected (n = 9) |
-| DA, rewarded and unrewarded | pre-cue level lower before high RPE (−0.51, 0/15 positive) | sign of the slope on unrewarded trials: `change` positive, `post` negative, `post` minus the reward tail (stage 6) positive (+0.17, 13/15); on rewarded trials `change` and `post` − tail not detected (n = 15) |
-| ME | pre-cue level lower before high RPE | post-outcome slope not detected (n = 15); minus the tail positive (stage 6: +0.16 unrewarded, +0.19 rewarded, 13/15 each) |
+| DA, rewarded and unrewarded | pre-cue level lower before high RPE (−0.51, 0/15 positive) | sign of the slope on unrewarded trials: `change` positive, `post` negative; `post` minus the reward tail (stage 6, gain 1) +0.17 (13/15), but the fitted gain is 0.56 (vs 1 p 1e-4) and with the tail as a covariate the slope is −0.006 (n.s., n = 15): not established either way (−0.13 to +0.09 over plausible gains; stage 4 supporting, omission floor); on rewarded trials `change` not detected (n = 15) |
+| ME | pre-cue level lower before high RPE | post-outcome slope not detected (n = 15); minus the tail +0.16 / +0.19 (stage 6, 13/15), with the tail fitted +0.06 / +0.06 (n.s., n = 15) |
 
 - **The slope does not start before the outcome** for DA (not detected on RT > 0.3 s trials, n = 15) or for NE on
   rewarded trials (+0.39 on all trials falls to +0.01: the outcome response reaching back through fast trials
@@ -78,6 +78,20 @@ Cross-validated R², mean over mice:
   agree for NE rewarded. DA's outcome response is not predicted by movement (offset +0.44, 15/15).
 - Supporting (RPE decoding): ME adds RPE information beyond DA and NE on unrewarded trials (+0.050) and on all
   trials (+0.046, 10/10); on rewarded trials only when its pre-cue level is subtracted.
+- Supporting (omission floor): **the DA omission dip follows the starting level sub-additively, floor-like.** Its
+  minimum follows the held-out tail at 0.07–0.16 of a unit (about an eighth of the additive 0.79; trial-level +0.10,
+  11/15, p 0.035); the 0–2 s mean at 0.52; the rewarded peak, the positive control, at about 1 (0.70–1.24 by pooling).
+  A simulated additive dip is recovered at 0.74–0.78, a hard floor at 0.21. The same holds in dF/F (ratio to the
+  level's slope 0.12); the minimum sits near the session's 8th percentile. The minimum is about 2 times less variable
+  than the trace at fixed lags. With the tail held, the dip is 0.04–0.07 z deeper after higher Q (13/15, RPE
+  direction, small); its timing does not change. This withdraws "the omission response rises with time since reward"
+  and makes stage 6's gain-1 subtraction over-correct: DA's unrewarded RPE slope is −0.006 with the tail fitted
+  (+0.02 corrected for its noise), −0.13 to +0.09 over plausible gains, +0.18 only at gain 1. What else: the tail
+  kernel may decay slower than the real carry-over within a trial (NE and ME gains are below 1 too); biological or
+  sensor floor: not separable here.
+- Supporting (traces by RPE group): Rachel's recipe groups by outcome first (fe60110; the old RPE-only cut is
+  `LEGACY`); panels 6c, 6d and 7c read their tables from it. For rewarded DA the high- minus low-expectation offset
+  is +0.35 before the cue and +0.37 at 3–4 s (15/15): the same size, not half.
 - Caveats: ME misses tongue and whisker movement; RT > 0.3 s trials are a selected 14 %.
 
 ## 5. Trial-by-trial DA–NE coupling
@@ -103,9 +117,11 @@ Cross-validated R², mean over mice:
   reward history from value (the tail and RPE overlap, R² 0.48 for DA).
 - Consequence for baseline subtraction: subtracting the pre-cue level adds a positive RPE slope and negative weights
   on past rewards to any response; about a quarter of DA's unrewarded change slope (+0.28) comes from the baseline.
-- **With the tail removed from the post-outcome level, DA's RPE slope on unrewarded trials is positive** (+0.17,
-  13/15), where the raw post-outcome slope was negative (−0.25): the negative `post` slope in stage 4 is the tail
-  of earlier rewards. On rewarded trials post − tail is not detected (−0.14, 5/15, n = 15).
+- **With the tail removed from the post-outcome level at gain 1, DA's RPE slope on unrewarded trials is +0.17**
+  (13/15), where the raw post-outcome slope was negative (−0.25): the negative `post` slope in stage 4 is the tail of
+  earlier rewards. The post level follows the tail with a fitted gain of 0.56 (vs 1 p 1e-4), and with the tail fitted
+  the slope is −0.006 (n.s.): a positive slope is not established, nor a negative one (stage 4, omission floor). On
+  rewarded trials post − tail is not detected (−0.14, 5/15, n = 15).
 - DA's pre-cue level predicts the next RT (r −0.13, 0/15 mice positive); the tail alone takes it to −0.04, and tail + response
   size + reward two back to −0.01.
 
@@ -118,7 +134,7 @@ Cross-validated R², mean over mice:
    through it, value and RPE within an outcome (stage 4); subtracting it changes RPE slopes (stage 4), decoding
    (stage 4 supporting) and coupling (stage 5). Neither the raw level nor the subtracted one isolates the response:
    the raw level still holds the tail (DA's post slope is negative), the subtraction adds the pre-cue relation.
-   Removing a held-out tail is the cleanest of the three and gives DA a positive RPE slope on unrewarded trials (not detected on rewarded). Report
+   The three conventions bracket DA's unrewarded RPE slope: −0.24 raw, −0.01 with the tail fitted, +0.18 minus the tail at gain 1. Report
    pre / post / change together.
 3. **DA and NE share little beyond task and movement.** The session correlation is found in lick bouts (stage 2),
    is shared with task and movement alike (stage 3), and trial by trial it is r ≈ 0.1 once both are accounted for

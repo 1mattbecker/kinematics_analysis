@@ -2,6 +2,30 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-16 — branch `remote/dane-r-stage4-supp`: I-3 and I-4, stage 4 supporting sections
+
+- `code/dane/shared/stage4_trials.py`: stage 4's trial set, long frame and record loader, moved out of
+  `analysis/outcome_coding.py` (identical rows) so the supporting file can build the same rows.
+- `code/dane/analysis/outcome_coding_supp.py`: sections `rachel_psth` (Rachel's recipe; site and mouse units),
+  `rpe_thirds` (PSTHs by within-outcome RPE third, also minus the movement kernel), `rpe_panels` (the computation of
+  paper panels 6c, 6d, 7c) and `omission_floor` (slope-0 vs slope-1 test on three starting levels, variance and timing
+  checks, time since reward). `rpe_group` with `Settings.rpe_grouping` (outcome first; `LEGACY_RPE_GROUPING`).
+- `code/dane/analysis/outcome_coding.py`: `methods_mouse.csv` (per-mouse values of the methods panel); the other 43
+  outputs are identical.
+- `code/dane/fig/paper_2026_12/panel_{6c,6d,7c}.py` only read stored tables (`common.STAGE4_SUPP`).
+- Equivalence and checks: `docs/dane_reorg/equiv_stage4_wip.{py,csv}`, `equiv_stage4_m12l3_gap.py`,
+  `equiv_stage4_rachel_3ch.{py,csv}`, `check_stage4_floor_tail_covariate.{py,csv}`. Results: stage 4 document, sections
+  "traces by RPE group" and "omission floor".
+- Fix round after the independent check (`docs/dane_reorg/check_stage4_supp.md`): `omission_floor` adds the slope three
+  ways (trial level beside bin means), the simulated additive dip and hard floor, dF/F and session percentiles, the gain
+  table (fixed k, fitted gain, zero crossing) for DA/NE/ME, RPE in the dip with the tail held, and the gap cell-rule
+  sensitivity; all reproduce the check (`docs/dane_reorg/equiv_stage4_check.{py,csv}`). Wording: the floor result is
+  graded (minimum follows the tail at 0.07–0.16, "sub-additive, floor-like"); DA's unrewarded RPE slope after the tail
+  is not established either way. `Settings.floor_half_depth`, `floor_level_window`, `gap_tail_col`; `panel_floor.py`
+  reads the stored `pfloor_*` tables (output identical); `main` of both stage 4 files refuses to overwrite a stored
+  stage folder under `scratch/dane/reorg` without `--overwrite`. Proposed stage 6 wording:
+  `docs/dane_reorg/stage6_wording_after_floor.md`.
+
 ## 2026-12-16 — branch `remote/dane-r-stage6-supp`: I-2, the WIP tail analyses into stage 6
 
 - Fix round after the independent check (`docs/dane_reorg/check_stage6_supp.md`): T1 movement-tail variants as
