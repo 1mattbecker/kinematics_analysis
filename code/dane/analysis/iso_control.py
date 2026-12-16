@@ -92,13 +92,14 @@ OUT_DIR = "/root/capsule/scratch/dane/r_iso_control"
 STAGE_DIR = "/root/capsule/scratch/dane/reorg"      # stored stage outputs: read only
 
 SECTIONS = {"check": "supporting", "events": "primary", "movement": "primary", "model": "primary",
-            "tail": "primary", "summary": "primary"}
+            "tail": "primary", "summary": "primary", "bands": "supporting", "injection": "supporting",
+            "uncorrected_ne": "sensitivity", "da_inversion": "primary"}
 REGIONS = ("latNAcc", "PL")
 SIG = {"latNAcc": "DA", "PL": "NE"}
-TRACES = ("corrected", "uncorrected", "iso", "iso_selfz")
+TRACES = ("corrected", "uncorrected", "iso", "iso_selfz", "uncorrected_selfz")
 MAIN_TRACES = ("corrected", "uncorrected", "iso")
 TRACE_LABEL = {"corrected": "corrected (stage trace)", "uncorrected": "uncorrected sensor", "iso": "Iso",
-               "iso_selfz": "Iso, own SD"}
+               "iso_selfz": "Iso, own SD", "uncorrected_selfz": "uncorrected sensor, own SD"}
 ISO_COLOR = "#009E73"
 CTX_TASK = ["task: rewarded", "task: unrewarded", "task: no response"]
 CTX_ITI = ["ITI: lick bout", "ITI: ME onset with licking", "ITI: ME onset without licking"]
@@ -144,6 +145,31 @@ class Settings:
     tail_min_bin: int = 20
     baseline_win: Tuple[float, float] = (-1.0, 0.0)
     tail_summary_bins: Tuple[float, float] = (5.0, 13.0)   #: the summary row averages these bins
+    # --- cache (shared/iso.py); must equal the cache index's lowpass_hz / bleach_stage ---
+    lowpass_hz: float = 3.0              #: the pipeline's noise filter, applied to the bleach-only traces
+    bleach_stage: str = "dff-bright"     #: NWB stage taken as "uncorrected" (bleach-corrected, no iso regression)
+    #: broken Iso channel: Iso SD above this (signal SDs) -> out of every Iso analysis (flags one of 596 site-sessions)
+    iso_sd_max_sig: float = 3.0
+    # --- exclusion bounds: bootstrap over mice of mean(Iso) / mean(corrected) ---
+    n_boot: int = 5000
+    seed: int = 0
+    # --- bands: r and slope of the uncorrected sensor on Iso by frequency band (zero-phase 2nd-order Butterworth) ---
+    bands: Tuple[Tuple[str, Optional[float], float], ...] = (
+        ("<0.01 Hz", None, 0.01), ("0.01–0.05 Hz", 0.01, 0.05), ("0.05–0.5 Hz", 0.05, 0.5), ("0.5–3 Hz", 0.5, 3.0))
+    beta_fit_hz: float = 0.05            #: the pipeline fits beta on traces low-passed below this
+    # --- positive control: synthetic shared artefact ---
+    inj_levels: Tuple[float, ...] = (0.1, 0.25, 0.5)   #: artefact response as a share of the target response
+    inj_event: str = "ITI: ME onset without licking"
+    #: target response per region (signal SDs): stage 1's mouse-mean corrected response at ``inj_event``
+    inj_target_sig: Tuple[Tuple[str, float], ...] = (("latNAcc", 0.092), ("PL", 0.394))
+    inj_kernel_tau_s: float = 0.1        #: artefact = ME (floor_sd) convolved with t exp(-t / tau), causal, sum 1
+    inj_kernel_len_s: float = 0.8
+    # --- DA: Iso carries inverted dopamine (Matt, 2026-12-16): sign test and inversion gain a ---
+    long_eta_lags: Tuple[float, float] = (-2.0, 10.0)   #: go-cue ETAs out to 10 s (rewarded / unrewarded)
+    fast_win: Tuple[float, float] = (0.0, 1.0)          #: stage 1's response window
+    slow_win: Tuple[float, float] = (3.0, 10.0)         #: after the reward, before most next go cues
+    inv_band_hz: float = 0.05                           #: a = −slope of Iso on corrected DA below this
+    sign_alpha: float = 0.05                            #: Wilcoxon level for "opposite" / "same"
     # --- example ---
     example_session: str = "818586_2026-01-20"
     example_span: Tuple[float, float] = (900.0, 960.0)
@@ -339,12 +365,26 @@ def _region(ch):
 def _traces(rec, ch, grid):
     sig = iso.signal_sds(grid[ch])
     return {"corrected": np.asarray(rec["z"][ch], float), "uncorrected": sig["g_unc"], "iso": sig["iso"],
-            "iso_selfz": iso.self_z(grid[ch]["iso"])}, float(np.max(np.abs(sig["g_cor"] - rec["z"][ch])))
+            "iso_selfz": iso.self_z(grid[ch]["iso"]), "uncorrected_selfz": iso.self_z(grid[ch]["g_unc"])}, \
+        float(np.max(np.abs(sig["g_cor"] - rec["z"][ch])))
+
+
+def _bandpass(x, lo, hi, fs):
+    from scipy.signal import butter, sosfiltfilt
+    sos = butter(2, hi, fs=fs, output="sos") if lo is None else butter(2, [lo, hi], btype="band", fs=fs, output="sos")
+    return sosfiltfilt(sos, x - x.mean())
+
+
+def inj_kernel(s: Settings) -> np.ndarray:
+    """Causal gamma kernel ``t exp(-t / tau)``, sum 1 (the checker's artefact shape)."""
+    t = np.arange(0, s.inj_kernel_len_s, 1 / s.fs)
+    k = t * np.exp(-t / s.inj_kernel_tau_s)
+    return k / k.sum()
 
 
 def session_job(args) -> dict:
     """Read one session, attach the Iso cache, compute every section's per-session rows."""
-    ses, subject, rows, chans_me, tail_rows, s, data_dir, me_root, cache_dir, sections = args
+    ses, subject, rows, chans_me, tail_rows, s, data_dir, me_root, cache_dir, sections, betas = args
     warnings.simplefilter("ignore")
     rec = fsn.load_sessions(rows, [data_dir], fs=s.fs, window="stored", me_root=me_root, camera=s.camera,
                             me_norm=s.me_norm, onset_fs=s.onset_fs, trial_cols=s4.TRIAL_COLS, verbose=False)[0]
@@ -353,22 +393,30 @@ def session_job(args) -> dict:
     want = sorted(set(chans_me) | (set(tail_rows["channel"]) if tail_rows is not None else set()))
     grid = iso.on_grid(rec, cache_dir, want)
     out = dict(session=ses, subject=str(subject), check=[], events=[], eta=[], movement=[], xc=[], model=[],
-               kern=[], tail=[], example=None)
+               kern=[], tail=[], example=None, bands=[], inj=[], bilateral=[], eta_long=[])
     tr = {}
+    broken = {}
     for ch in want:
         if ch not in grid:
             out["check"].append(dict(session=ses, subject=str(subject), channel=ch, cached=False))
             continue
         tr[ch], dmax = _traces(rec, ch, grid)
+        sd_iso = float(np.std(tr[ch]["iso"], ddof=1))
+        broken[ch] = sd_iso > s.iso_sd_max_sig
         out["check"].append(dict(session=ses, subject=str(subject), channel=ch, region=cfg.region_of(ch),
-                                 cached=True, max_abs_diff_z=dmax, sd_iso_sig=float(np.std(tr[ch]["iso"], ddof=1)),
+                                 cached=True, max_abs_diff_z=dmax, sd_iso_sig=sd_iso, iso_broken=broken[ch],
                                  sd_unc_sig=float(np.std(tr[ch]["uncorrected"], ddof=1)),
                                  r_iso_cor=float(np.corrcoef(tr[ch]["iso"], tr[ch]["corrected"])[0, 1]),
                                  r_iso_unc=float(np.corrcoef(tr[ch]["iso"], tr[ch]["uncorrected"])[0, 1])))
     has_me = rec["me_status"] == "ok"
     use = [c for c in chans_me if c in tr] if has_me else []
     meta = lambda ch: dict(session=ses, subject=str(subject), site=cfg.site_id(subject, ch),  # noqa: E731
-                           region=cfg.region_of(ch))
+                           region=cfg.region_of(ch), iso_broken=broken.get(ch, False),
+                           beta=float(betas.get(ch, np.nan)))
+    da = [c for c in use if cfg.region_of(c) == "latNAcc"]
+    if len(da) == 2:     # bilateral lateral NAc: how similar are the two DA fibres?
+        out["bilateral"].append(dict(session=ses, subject=str(subject),
+                                     r=float(np.corrcoef(tr[da[0]]["corrected"], tr[da[1]]["corrected"])[0, 1])))
 
     if "events" in sections and use:
         ev = context_events(rec, s)
@@ -379,6 +427,9 @@ def session_job(args) -> dict:
                     if len(t) >= s.min_events:
                         r["response"] = _response(x, rec, t, s)
                         out["eta"].append(dict(meta(ch), kind=kind, trace=trace, eta=_eta(x, rec, t, s)))
+                        if kind in ("task: rewarded", "task: unrewarded") and trace in MAIN_TRACES:
+                            out["eta_long"].append(dict(meta(ch), kind=kind, trace=trace, eta=np.nanmean(
+                                su.peri_event_grid(x, rec["t0"], s.fs, t, _lags(s.long_eta_lags, s.fs)), 0)))
                     out["events"].append(r)
 
     if "movement" in sections and use:
@@ -451,8 +502,60 @@ def session_job(args) -> dict:
                                                      region=g["region"].to_numpy(), trial=g["trial"].to_numpy(),
                                                      trace=trace, pre=pre, pre_stage=g["pre"].to_numpy(),
                                                      since_outcome=g["since_outcome"].to_numpy(),
-                                                     R=g["prev_rewarded"].to_numpy(float))))
+                                                     R=g["prev_rewarded"].to_numpy(float),
+                                                     iso_broken=broken.get(ch, False))))
         del cue
+
+    if "bands" in sections and use:
+        from scipy.signal import butter, sosfiltfilt
+        sos_lp = butter(2, s.beta_fit_hz, fs=s.fs, output="sos")
+        for ch in use:
+            g, i_ = tr[ch]["uncorrected"], tr[ch]["iso"]
+            r = dict(meta(ch), beta=betas.get(ch, np.nan), var_unc=float(g.var()), var_iso=float(i_.var()),
+                     var_cor=float(tr[ch]["corrected"].var()))
+            gl, il = sosfiltfilt(sos_lp, g - g.mean()), sosfiltfilt(sos_lp, i_ - i_.mean())
+            r[f"slope|<{s.beta_fit_hz:g} Hz (beta fit band)"] = float((gl @ il) / (il @ il))
+            c_ = tr[ch]["corrected"]
+            sos_inv = butter(2, s.inv_band_hz, fs=s.fs, output="sos")
+            cl, il2 = sosfiltfilt(sos_inv, c_ - c_.mean()), sosfiltfilt(sos_inv, i_ - i_.mean())
+            # inversion gain of this site-session: a = −slope of Iso on the corrected trace below inv_band_hz
+            r["a_slow"] = float(-(il2 @ cl) / (cl @ cl))
+            r[f"r|<{s.beta_fit_hz:g} Hz (beta fit band)"] = float(np.corrcoef(gl, il)[0, 1])
+            for name, lo, hi in s.bands:
+                gb, ib = _bandpass(g, lo, hi, s.fs), _bandpass(i_, lo, hi, s.fs)
+                cb = _bandpass(tr[ch]["corrected"], lo, hi, s.fs)
+                r[f"r|{name}"] = float(np.corrcoef(gb, ib)[0, 1])
+                r[f"slope|{name}"] = float((gb @ ib) / (ib @ ib))
+                r[f"share_unc|{name}"] = float(gb.var() / g.var())
+                r[f"share_iso|{name}"] = float(ib.var() / i_.var())
+                r[f"var_cor_over_unc|{name}"] = float(cb.var() / gb.var())
+                r[f"iso_on_cor_slope|{name}"] = float((ib @ cb) / (cb @ cb))
+                r[f"iso_on_cor_r|{name}"] = float(np.corrcoef(ib, cb)[0, 1])
+            out["bands"].append(r)
+
+    if "injection" in sections and use:
+        ev = context_events(rec, s)
+        t_ev = ev[s.inj_event]
+        t_cue = ev["task: rewarded"]
+        me = np.nan_to_num(np.asarray(rec["me"], float))
+        unit = np.convolve(me, inj_kernel(s))[: len(me)]
+        u_resp = _response(unit, rec, t_ev, s) if len(t_ev) >= s.min_events else np.nan
+        target = dict(s.inj_target_sig)
+        for ch in use:
+            if broken.get(ch) or not (np.isfinite(u_resp) and u_resp > 0):
+                continue
+            b = betas.get(ch, np.nan)
+            region = cfg.region_of(ch)
+            for level in (0.0,) + tuple(s.inj_levels):
+                a = level * target[region] / u_resp * unit
+                traces = {"iso": tr[ch]["iso"] + a, "uncorrected": tr[ch]["uncorrected"] + a,
+                          "corrected": tr[ch]["corrected"] + (1 - b) * a}
+                for trace, x in traces.items():
+                    out["inj"].append(dict(meta(ch), level=level, trace=trace, beta=b,
+                                           response=_response(x, rec, t_ev, s),
+                                           response_cue=_response(x, rec, t_cue, s) if len(t_cue) >= s.min_events
+                                           else np.nan,
+                                           r_me=float(np.corrcoef(x, me)[0, 1])))
 
     if ses == s.example_session and use:
         a, b = s.example_span
@@ -480,9 +583,65 @@ def _summ(mouse, value, keys):
     for k, g in mouse.groupby(keys, observed=True):
         v = g[value].to_numpy(float)
         m, p, n = st.wilcoxon_animals(v)
+        lo, hi = _tci(v)
         rows.append(dict(zip(keys, k if isinstance(k, tuple) else (k,)), mean=m,
-                         sem=np.nanstd(v, ddof=1) / np.sqrt(n) if n > 1 else np.nan, p=p, n_mice=n,
-                         n_positive=int((v > 0).sum())))
+                         sem=np.nanstd(v, ddof=1) / np.sqrt(n) if n > 1 else np.nan, ci_lo=lo, ci_hi=hi, p=p,
+                         n_mice=n, n_positive=int((v > 0).sum())))
+    return pd.DataFrame(rows)
+
+
+def _tci(v):
+    """95 % t-interval of the mean over mice."""
+    from scipy import stats as sps
+    v = np.asarray(v, float)
+    v = v[np.isfinite(v)]
+    if len(v) < 2:
+        return np.nan, np.nan
+    h = sps.t.ppf(0.975, len(v) - 1) * v.std(ddof=1) / np.sqrt(len(v))
+    return v.mean() - h, v.mean() + h
+
+
+def _good(df):
+    """Rows of a per-session table without Iso traces of broken Iso channels (``Settings.iso_sd_max_sig``)."""
+    if "iso_broken" not in df:
+        return df
+    return df[~(df["trace"].astype(str).str.startswith("iso") & df["iso_broken"].astype(bool))]
+
+
+def bounds_table(pairs: Dict[Tuple[str, str, str], pd.DataFrame], s: Settings, beta_med: Dict[str, float]
+                 ) -> pd.DataFrame:
+    """Exclusion bounds. ``pairs[(section, quantity, region)]``: per-mouse ``corrected`` and ``iso`` values.
+
+    Iso response: mean over mice with its 95 % t-interval. Ratio mean(Iso) / mean(corrected) with a percentile
+    bootstrap over mice (``n_boot`` resamples, ``seed``); the bound is the largest |end| of that interval, i.e. "a
+    shared artefact larger than bound x the effect is excluded" if Iso carries the artefact with the sensor's gain and
+    has no movement response of its own. ``bound x beta`` scales it by the region's median beta (for NE the sensor's
+    fitted gain on Iso). The single mouse with the largest |Iso / corrected| is listed with its corrected value."""
+    rng = np.random.default_rng(s.seed)
+    rows = []
+    for (section, quantity, region), d in pairs.items():
+        d = d.dropna()
+        n = len(d)
+        if n < 3:
+            continue
+        c, i_ = d["corrected"].to_numpy(float), d["iso"].to_numpy(float)
+        idx = rng.integers(0, n, (s.n_boot, n))
+        ratio_b = i_[idx].mean(1) / c[idx].mean(1)
+        lo, hi = np.percentile(ratio_b, [2.5, 97.5])
+        ilo, ihi = _tci(i_)
+        pm = i_ / c
+        k = int(np.nanargmax(np.abs(pm)))
+        bound = max(abs(lo), abs(hi))
+        rows.append(dict(section=section, quantity=quantity, signal=SIG[region], n_mice=n,
+                         corrected=c.mean(), iso=i_.mean(), iso_ci_lo=ilo, iso_ci_hi=ihi,
+                         iso_mice_positive=f"{int((i_ > 0).sum())}/{n}", ratio=i_.mean() / c.mean(),
+                         ratio_ci_lo=lo, ratio_ci_hi=hi, bound=bound, beta_median=beta_med.get(region, np.nan),
+                         bound_x_beta=bound * max(beta_med.get(region, 1.0), 1.0),
+                         # DA's Iso carries inverted dopamine (Matt, 2026-12-16), so "no response of its own" fails
+                         # and the bound reading holds only for NE
+                         bound_valid=region != "latNAcc",
+                         extreme_mouse=d["subject"].iloc[k], extreme_mouse_ratio=pm[k],
+                         extreme_mouse_corrected=c[k]))
     return pd.DataFrame(rows)
 
 
@@ -511,6 +670,13 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
     ok = index[index["status"] == "ok"]
     counts.add("cache", "channels (session x fibre) in the cache", sessions=ok["ses_idx"].nunique(),
                mice=ok["subject_id"].nunique(), n=len(ok))
+    for col, want in (("lowpass_hz", s.lowpass_hz), ("bleach_stage", s.bleach_stage)):
+        have = set(ok[col].unique()) if col in ok else set()
+        if have != {want}:
+            raise ValueError(f"the Iso cache was built with {col} = {have}, Settings has {want!r}: rebuild it with "
+                             f"iso.build_cache(..., {col}={want!r})")
+    counts.add("cache", f"cache filter / stage: {s.lowpass_hz:g} Hz low-pass of '{s.bleach_stage}'")
+    betas_of = {x: dict(zip(g["channel"], g["beta"])) for x, g in ok.groupby("ses_idx")}
     table, sites, chans = select(s, data_dir, me_root, counts, sessions)
 
     # stage 6's stored trial rows (read only): included site-trials, previous trial responded
@@ -539,7 +705,8 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
     for x in ses_all:
         rows = table[table["ses_idx"] == x][["ses_idx", "subject_id", "channel"]]
         jobs.append((x, rows["subject_id"].iloc[0], rows, chans.get(x, []),
-                     tail[tail["session"] == x] if tail is not None else None, s, data_dir, me_root, cache_dir, secs))
+                     tail[tail["session"] == x] if tail is not None else None, s, data_dir, me_root, cache_dir, secs,
+                     betas_of.get(x, {})))
     print(f"{len(jobs)} sessions to read")
     if n_jobs > 1:
         with ProcessPoolExecutor(n_jobs) as ex:
@@ -552,6 +719,17 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
     counts.add("check", "site channels read / not in the cache", sessions=chk["session"].nunique(),
                n=f"{int(chk['cached'].sum())} / {int((~chk['cached']).sum())}")
     counts.add("check", "largest |corrected from cache - stage z| on the grid", n=float(chk["max_abs_diff_z"].max()))
+    site_chk = chk[chk["cached"] & chk["region"].isin(s.regions)]
+    bad = site_chk[site_chk["iso_broken"].astype(bool)]
+    counts.add("check", f"Iso channels (site-sessions) before / after the broken-Iso rule (SD > {s.iso_sd_max_sig:g} "
+               f"signal SDs): out = {', '.join(bad['session'] + ' ' + bad['channel']) or 'none'}",
+               sessions=site_chk["session"].nunique(), n=f"{len(site_chk)} / {len(site_chk) - len(bad)}")
+    bil = pd.DataFrame([r for o in outs for r in o["bilateral"]])
+    res["bilateral_da"] = bil
+    if len(bil):
+        counts.add("check", "sessions with two DA site fibres: r of the corrected traces (median; n >= 0.9)",
+                   sessions=len(bil), mice=bil["subject"].nunique(),
+                   n=f"median {bil['r'].median():.2f}; {int((bil['r'] >= 0.9).sum())} at >= 0.9")
     beta = index[index["status"] == "ok"].copy()
     beta["region"] = beta["channel"].map(_region)
     res["cache_index"] = beta
@@ -561,6 +739,7 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
     if "events" in secs:
         ev = pd.DataFrame([r for o in outs for r in o["events"]])
         res["events_sessions"] = ev
+        ev = _good(ev)
         for kind in CTX_KINDS:
             g = ev[(ev["kind"] == kind) & (ev["trace"] == "corrected")]
             for region in s.regions:
@@ -572,7 +751,8 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
         mouse = _mice(ev.dropna(subset=["response"]), "response", ["region", "kind", "trace"])
         res["events_mouse"] = mouse
         res["events_summary"] = _summ(mouse, "response", ["region", "kind", "trace"])
-        eta = _stack_traces([r for o in outs for r in o["eta"]], "eta", ["region", "kind", "trace"])
+        eta = _stack_traces([r for o in outs for r in o["eta"]
+                             if not (r["trace"].startswith("iso") and r["iso_broken"])], "eta", ["region", "kind", "trace"])
         res["_eta"] = eta
         lags = _lags(s.eta_lags, s.fs)
         res["events_traces"] = pd.concat([pd.DataFrame(dict(region=r.region, kind=r.kind, trace=r.trace,
@@ -581,6 +761,7 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
     if "movement" in secs:
         mv = pd.DataFrame([r for o in outs for r in o["movement"]])
         res["movement_sessions"] = mv
+        mv = _good(mv)
         for region in s.regions:
             g = mv[(mv["region"] == region) & (mv["trace"] == "corrected") & (mv["mask"] == "all")]
             counts.add("movement", f"{SIG[region]}: site-sessions with usable ME", sessions=g["session"].nunique(),
@@ -593,7 +774,8 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
         sig_frac = mv.assign(sig=mv["p_r0"] < 0.05).groupby(["region", "trace", "mask"])["sig"].mean()
         res["movement_summary"] = res["movement_summary"].merge(
             sig_frac.rename("frac_sessions_p05").reset_index(), on=["region", "trace", "mask"])
-        xc = _stack_traces([r for o in outs for r in o["xc"]], "xc", ["region", "trace", "mask"])
+        xc = _stack_traces([r for o in outs for r in o["xc"] if not (r["trace"] == "iso" and r["iso_broken"])],
+                           "xc", ["region", "trace", "mask"])
         K = int(round(s.maxlag_s * s.fs))
         lags = np.arange(-K, K + 1) / s.fs
         res["movement_xcorr"] = pd.concat([pd.DataFrame(dict(region=r.region, trace=r.trace, mask=r.mask,
@@ -621,18 +803,22 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
             g = md[(md["region"] == region) & (md["trace"] == "corrected")]
             counts.add("model", f"{SIG[region]}: site x session fits", sessions=g["session"].nunique(),
                        sites=g["site"].nunique(), mice=g["subject"].nunique(), n=len(g))
-        long = md.melt(id_vars=["session", "subject", "site", "region", "trace"], value_vars=meas,
+        long = md.melt(id_vars=["session", "subject", "site", "region", "trace", "iso_broken"], value_vars=meas,
                        var_name="measure", value_name="value")
-        mouse = _mice(long, "value", ["region", "trace", "measure"])
+        mouse = _mice(_good(long), "value", ["region", "trace", "measure"])
         res["model_mouse"] = mouse
         res["model_summary"] = _summ(mouse, "value", ["region", "trace", "measure"])
-        kern = _stack_traces([r for o in outs for r in o["kern"]], "weight", ["region", "trace", "regressor"])
+        # the same with the broken Iso channel kept (the 2026-12-15 version)
+        res["model_summary_broken_kept"] = _summ(_mice(long, "value", ["region", "trace", "measure"]), "value",
+                                                 ["region", "trace", "measure"])
+        kern = _stack_traces([r for o in outs for r in o["kern"]
+                              if not (r["trace"] == "iso" and r["iso_broken"])], "weight", ["region", "trace", "regressor"])
         lag_of = {r["regressor"]: r["lag"] for o in outs for r in o["kern"][:6]}
         res["model_kernels"] = pd.concat([pd.DataFrame(dict(region=r.region, trace=r.trace, regressor=r.regressor,
                                                             subject=r.subject, lag_s=lag_of[r.regressor], value=r.arr))
                                           for r in kern.itertuples()], ignore_index=True)
     if "tail" in secs:
-        tl = pd.concat([d for o in outs for d in o["tail"]], ignore_index=True)
+        tl = _good(pd.concat([d for o in outs for d in o["tail"]], ignore_index=True))
         cor = tl[tl["trace"] == "corrected"]
         counts.add("tail", "rows matched to a cached trace (per trace)", sessions=tl["session"].nunique(),
                    sites=tl["site"].nunique(), mice=tl["subject"].nunique(), n=len(cor))
@@ -660,10 +846,280 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
         avg["tbin"] = f"{lo:g}-{hi:g} s (mean of bins)"
         res["tail_diff"] = pd.concat([res["tail_diff"], _summ(avg, "diff", ["region", "trace", "tbin"])],
                                      ignore_index=True)
-    res["counts"] = counts.frame()
+        res["tail_diff_mouse"] = pd.concat([dm, avg], ignore_index=True)
+    if "bands" in secs:
+        bd = pd.DataFrame([r for o in outs for r in o["bands"]])
+        res["bands_sessions"] = bd
+        cols = [c for c in bd if "|" in c]
+        long = bd.melt(id_vars=["session", "subject", "site", "region"], value_vars=cols, var_name="measure",
+                       value_name="value")
+        bm = _mice(long, "value", ["region", "measure"])
+        res["bands_mouse"] = bm
+        res["bands_summary"] = (bm.groupby(["region", "measure"])["value"]
+                                .agg(mean="mean", median="median", n_mice="size").reset_index())
+        slow = f"slope|<{s.beta_fit_hz:g} Hz (beta fit band)"
+        z = bd[bd["beta"] == 0]
+        clip = (bd.groupby("region").size().rename("site_sessions").to_frame()
+                .join(z.groupby("region").size().rename("site_sessions_beta0"))
+                .join(z.groupby("region")[slow].apply(lambda v: float((v < 0).mean()))
+                      .rename("share_negative_slow_slope")).fillna({"site_sessions_beta0": 0}))
+        res["bands_beta_clip"] = clip.reset_index()
+        for region, r in clip.iterrows():
+            counts.add("bands", f"{SIG.get(region, region)}: site-sessions with beta 0 / with a negative slope below "
+                       f"{s.beta_fit_hz:g} Hz among them", n=f"{int(r['site_sessions_beta0'])} of "
+                       f"{int(r['site_sessions'])} / {r['share_negative_slow_slope']:.0%}")
+    if "injection" in secs:
+        ij = pd.DataFrame([r for o in outs for r in o["inj"]])
+        res["injection_sessions"] = ij
+        rows = []
+        for (region, level, trace), g in ij.groupby(["region", "level", "trace"]):
+            row = dict(region=region, signal=SIG[region], level=level, trace=trace,
+                       site_sessions=g["session"].count(), mice=g["subject"].nunique())
+            for col in ("response", "response_cue", "r_me"):
+                v = _mice(g, col, [])[col].to_numpy(float)
+                m, p, n = st.wilcoxon_animals(v)
+                lo, hi = _tci(v)
+                row.update({col: m, f"{col}_ci_lo": lo, f"{col}_ci_hi": hi, f"{col}_p": p,
+                            f"{col}_mice_positive": f"{int((v > 0).sum())}/{n}"})
+            rows.append(row)
+        inj = pd.DataFrame(rows)
+        res["injection_summary"] = inj
+        det = []
+        for region, g in inj[inj["trace"] == "iso"].groupby("region"):
+            for col in ("response", "r_me"):
+                hit = g[(g["level"] > 0) & (g[f"{col}_p"] < 0.05) & (g[col] > 0)]
+                det.append(dict(region=region, signal=SIG[region], measure=f"Iso {col}",
+                                smallest_level_detected=hit["level"].min() if len(hit) else np.nan))
+        res["injection_detection"] = pd.DataFrame(det)
+        for region in s.regions:
+            g = ij[(ij["region"] == region) & (ij["level"] == 0) & (ij["trace"] == "iso")]
+            counts.add("injection", f"{SIG[region]}: site-sessions with >= {s.min_events} '{s.inj_event}' events "
+                       f"(broken Iso out)", sessions=g["session"].nunique(), sites=g["site"].nunique(),
+                       mice=g["subject"].nunique(), n=len(g))
+    if "da_inversion" in secs and {"events", "movement", "bands"} <= set(secs):
+        res.update(da_inversion(res, outs, s, counts))
     if "summary" in secs:
         res["summary"] = summary_table(res)
+        idx_sites = beta[beta["ses_idx"].isin(set(chk["session"])) & beta["region"].isin(s.regions)]
+        beta_med = idx_sites.groupby("region")["beta"].median().to_dict()
+        res["bounds"] = bounds_table(headline_pairs(res), s, beta_med)
+    if "uncorrected_ne" in secs:
+        res["uncorrected_ne"] = uncorrected_sensitivity(res)
+    res["counts"] = counts.frame()
     return res
+
+
+def _label(v, alpha):
+    """Sign-test label for per-mouse Iso x sign(corrected): negative = opposite (dopamine-like), positive = same."""
+    from scipy import stats as sps
+    v = np.asarray(v, float)
+    v = v[np.isfinite(v)]
+    if len(v) < 3 or not np.any(v != 0):
+        return np.nan, "too few mice"
+    p = sps.wilcoxon(v).pvalue
+    if p >= alpha:
+        return p, "indistinguishable from zero"
+    return p, "opposite (as dopamine would give)" if np.median(v) < 0 else "same (as an artefact would give)"
+
+
+def da_inversion(res, outs, s: Settings, counts) -> Dict[str, pd.DataFrame]:
+    """DA's Iso carries inverted dopamine (Matt, 2026-12-16): Iso = −a x dopamine + shared artefact + noise.
+
+    Tables: ``da_sign_test`` (each DA headline: per mouse Iso x sign(corrected), Wilcoxon, label), ``da_a_sites``
+    (inversion gain a per site, split halves), ``da_eta_long`` (go-cue ETAs to 10 s) with ``da_eta_windows`` (fast and
+    slow windows, Iso / corrected per mouse), ``da_combo`` (Iso + a x corrected, a from the other half of the site's
+    sessions), ``da_beta_split`` (corrected − uncorrected event response by beta = 0 vs > 0)."""
+    from scipy import stats as sps
+    out = {}
+    region = "latNAcc"
+    # ---- sign test on every DA headline (pairs: per-mouse corrected and Iso) ----
+    rows = []
+    for (section, quantity, reg), d in headline_pairs(res).items():
+        if reg != region:
+            continue
+        d = d.dropna()
+        aligned = d["iso"] * np.sign(d["corrected"])
+        p, lab = _label(aligned, s.sign_alpha)
+        rows.append(dict(section=section, quantity=quantity, n_mice=len(d), corrected=d["corrected"].mean(),
+                         corrected_mice_positive=f"{int((d['corrected'] > 0).sum())}/{len(d)}", iso=d["iso"].mean(),
+                         iso_aligned=aligned.mean(), mice_opposite=f"{int((aligned < 0).sum())}/{len(d)}",
+                         p=p, ratio=d["iso"].mean() / d["corrected"].mean(), label=lab))
+    out["da_sign_test"] = pd.DataFrame(rows)
+
+    # ---- inversion gain a per site-session (slow band), split halves per site ----
+    bd = res["bands_sessions"]
+    bd = bd[(bd["region"] == region) & ~bd["iso_broken"].astype(bool)].sort_values(["site", "session"]).copy()
+    bd["half"] = bd.groupby("site").cumcount() % 2
+    site_half = bd.groupby(["subject", "site", "half"])["a_slow"].mean().unstack("half")
+    site_half.columns = ["a_half0", "a_half1"]
+    site_half["a_site"] = bd.groupby(["subject", "site"])["a_slow"].mean()
+    site_half["a_median_ss"] = bd.groupby(["subject", "site"])["a_slow"].median()
+    site_half["n_sessions"] = bd.groupby(["subject", "site"]).size()
+    site_half["beta_zero_share"] = bd.groupby(["subject", "site"])["beta"].apply(lambda b: float((b == 0).mean()))
+    sh = site_half.reset_index()
+    out["da_a_sites"] = sh
+    ok = sh.dropna(subset=["a_half0", "a_half1"])
+    r_half = float(np.corrcoef(ok["a_half0"], ok["a_half1"])[0, 1]) if len(ok) > 2 else np.nan
+    counts.add("da_inversion", "DA sites with a in both halves; split-half r of a across sites",
+               sites=len(ok), mice=ok["subject"].nunique(), n=f"r = {r_half:.2f}")
+    # band table in the other direction: Iso on corrected
+    cols = [c for c in bd if c.startswith("iso_on_cor_") or c == "a_slow"]
+    long = bd.melt(id_vars=["session", "subject", "site", "region"], value_vars=cols, var_name="measure",
+                   value_name="value")
+    m = _mice(long, "value", ["region", "measure"])
+    out["da_iso_on_cor_bands"] = (m.groupby("measure")["value"]
+                                  .agg(mean="mean", median="median", min="min", max="max", n_mice="size")
+                                  .reset_index())
+    # ---- long ETAs and fast / slow windows ----
+    el = [r for o in outs for r in o["eta_long"] if not (r["trace"] == "iso" and r["iso_broken"])]
+    et = _stack_traces(el, "eta", ["region", "kind", "trace"])
+    lags = _lags(s.long_eta_lags, s.fs)
+    out["da_eta_long"] = pd.concat([pd.DataFrame(dict(region=r.region, kind=r.kind, trace=r.trace, subject=r.subject,
+                                                      lag_s=lags, value=r.arr)) for r in et.itertuples()],
+                                   ignore_index=True)
+    pre = (lags >= s.pre_win[0]) & (lags < s.pre_win[1])
+    wins = {"fast": s.fast_win, "slow": s.slow_win}
+    rows = []
+    for (reg, kind, subj), g in et.groupby(["region", "kind", "subject"]):
+        tr_ = {r.trace: r.arr for r in g.itertuples()}
+        if not {"corrected", "iso"} <= set(tr_):
+            continue
+        for wname, (a0, a1) in wins.items():
+            w = (lags >= a0) & (lags < a1)
+            c = np.nanmean(tr_["corrected"][w]) - np.nanmean(tr_["corrected"][pre])
+            i_ = np.nanmean(tr_["iso"][w]) - np.nanmean(tr_["iso"][pre])
+            rows.append(dict(region=reg, kind=kind, subject=subj, window=f"{wname} {a0:g}–{a1:g} s", corrected=c,
+                             iso=i_, ratio=i_ / c))
+        # trace on trace over 0..10 s: slope of Iso on corrected, and the lag of the Iso extremum
+        w = lags >= 0
+        cc, ii = tr_["corrected"][w] - np.nanmean(tr_["corrected"][pre]), tr_["iso"][w] - np.nanmean(tr_["iso"][pre])
+        rows.append(dict(region=reg, kind=kind, subject=subj, window="trace on trace 0–10 s",
+                         corrected=np.nan, iso=np.nan, ratio=float((ii @ cc) / (cc @ cc))))
+    ew = pd.DataFrame(rows)
+    out["da_eta_windows_mouse"] = ew
+    summ = []
+    for (reg, kind, wname), g in ew.groupby(["region", "kind", "window"]):
+        v = g["ratio"].to_numpy(float)
+        p = sps.wilcoxon(v).pvalue if len(v) > 2 else np.nan
+        summ.append(dict(region=reg, signal=SIG[reg], kind=kind, window=wname, n_mice=len(g),
+                         corrected=g["corrected"].mean(), iso=g["iso"].mean(),
+                         iso_ratio_mean_of_means=g["iso"].mean() / g["corrected"].mean()
+                         if g["corrected"].notna().any() else np.nan,
+                         ratio_per_mouse_median=np.median(v), mice_negative_ratio=f"{int((v < 0).sum())}/{len(v)}",
+                         p=p))
+    out["da_eta_windows"] = pd.DataFrame(summ)
+
+    # ---- combination Iso + a x corrected, a from the other half's sessions of the same site ----
+    half_of = dict(zip(zip(bd["site"], bd["session"]), bd["half"]))
+    a_other = {(r.site, h): (r.a_half1 if h == 0 else r.a_half0) for r in sh.itertuples() for h in (0, 1)}
+
+    def combo(df, value, keys):
+        d = df[(df["region"] == region) & df["trace"].isin(["corrected", "iso"])]
+        d = d[~((d["trace"] == "iso") & d["iso_broken"].astype(bool))]
+        w = d.pivot_table(index=["session", "subject", "site"] + keys, columns="trace", values=value).dropna()
+        w = w.reset_index()
+        w["a"] = [a_other.get((si, half_of.get((si, se), -1)), np.nan) for si, se in zip(w["site"], w["session"])]
+        w["combo"] = w["iso"] + w["a"] * w["corrected"]
+        return w.dropna(subset=["combo"])
+    rows = []
+    ev = combo(res["events_sessions"].dropna(subset=["response"]), "response", ["kind"])
+    for kind, g in ev.groupby("kind"):
+        mm = _mice(g.rename(columns={"combo": "v"}), "v", [])
+        mc = _mice(g, "corrected", [])
+        mi = _mice(g, "iso", [])
+        v = mm["v"].to_numpy(float)
+        lo, hi = _tci(v)
+        rows.append(dict(section="events (stage 1)", quantity=kind, n_mice=len(v), corrected=mc["corrected"].mean(),
+                         iso=mi["iso"].mean(), combo=v.mean(), combo_ci_lo=lo, combo_ci_hi=hi,
+                         combo_mice_positive=f"{int((v > 0).sum())}/{len(v)}", p=st.wilcoxon_animals(v)[1],
+                         combo_over_corrected=v.mean() / mc["corrected"].mean()))
+    mv = combo(res["movement_sessions"], "slope_sig", ["mask"])
+    for mask, g in mv.groupby("mask"):
+        mm = _mice(g.rename(columns={"combo": "v"}), "v", [])
+        mc = _mice(g, "corrected", [])
+        v = mm["v"].to_numpy(float)
+        lo, hi = _tci(v)
+        rows.append(dict(section="movement (stage 2)", quantity=f"slope on ME, {mask}", n_mice=len(v),
+                         corrected=mc["corrected"].mean(), iso=_mice(g, "iso", [])["iso"].mean(), combo=v.mean(),
+                         combo_ci_lo=lo, combo_ci_hi=hi, combo_mice_positive=f"{int((v > 0).sum())}/{len(v)}",
+                         p=st.wilcoxon_animals(v)[1], combo_over_corrected=v.mean() / mc["corrected"].mean()))
+    out["da_combo"] = pd.DataFrame(rows)
+    counts.add("da_inversion", "combination Iso + a x corrected: DA site-sessions with a from the other half",
+               sessions=ev["session"].nunique(), sites=ev["site"].nunique(), mice=ev["subject"].nunique())
+
+    # ---- beta = 0 vs beta > 0: corrected − uncorrected event response ----
+    e = res["events_sessions"]
+    e = e[(e["region"] == region) & e["trace"].isin(["corrected", "uncorrected"])].dropna(subset=["response"])
+    w = e.pivot_table(index=["session", "subject", "site", "kind", "beta"], columns="trace",
+                      values="response").dropna().reset_index()
+    w["diff"] = w["corrected"] - w["uncorrected"]
+    w["beta_group"] = np.where(w["beta"] > 0, "beta > 0", "beta = 0")
+    rows = []
+    for (kind, grp), g in w.groupby(["kind", "beta_group"]):
+        mm = _mice(g, "diff", [])
+        mc = _mice(g, "uncorrected", [])
+        v = mm["diff"].to_numpy(float)
+        rows.append(dict(kind=kind, beta_group=grp, site_sessions=len(g), n_mice=len(v), uncorrected=mc["uncorrected"].mean(),
+                         corrected_minus_uncorrected=v.mean(), relative=v.mean() / mc["uncorrected"].mean(),
+                         mice_positive=f"{int((v > 0).sum())}/{len(v)}", p=st.wilcoxon_animals(v)[1],
+                         median_beta=g["beta"].median()))
+    out["da_beta_split"] = pd.DataFrame(rows)
+    return out
+
+
+def headline_pairs(res) -> Dict[Tuple[str, str, str], pd.DataFrame]:
+    """Per-mouse corrected and Iso values of each headline quantity (events, slope on ME, tail bins)."""
+    out = {}
+
+    def put(section, quantity, region, tab, value, filt):
+        g = tab[tab["region"] == region]
+        for k, v in filt.items():
+            g = g[g[k] == v]
+        w = g.pivot_table(index="subject", columns="trace", values=value)
+        if {"corrected", "iso"} <= set(w.columns):
+            out[(section, quantity, region)] = w[["corrected", "iso"]].reset_index()
+    for region in REGIONS:
+        if "events_mouse" in res:
+            for kind in CTX_KINDS:
+                put("events (stage 1)", kind, region, res["events_mouse"], "response", {"kind": kind})
+        if "movement_mouse" in res:
+            for m in ("all", "in", "out"):
+                put("movement (stage 2)", f"slope on ME, {m}", region, res["movement_mouse"], "slope_sig", {"mask": m})
+        if "tail_diff_mouse" in res:
+            for b in res["tail_diff_mouse"]["tbin"].unique():
+                put("tail (stage 6)", f"reward − no reward, {b}", region, res["tail_diff_mouse"], "diff", {"tbin": b})
+    return out
+
+
+def uncorrected_sensitivity(res, region: str = "PL") -> pd.DataFrame:
+    """NE's headline stage numbers on the uncorrected sensor beside the corrected trace, per mouse, paired Wilcoxon.
+    Event responses use each trace z-scored by its own SD (as a stage would z-score it)."""
+    from scipy import stats as sps
+    rows = []
+
+    def row(section, quantity, w, a="corrected", b="uncorrected"):
+        w = w.dropna(subset=[a, b])
+        d = w[b] - w[a]
+        p = sps.wilcoxon(d).pvalue if len(d) > 1 and np.any(d != 0) else np.nan
+        rows.append(dict(section=section, quantity=quantity, n_mice=len(w), corrected=w[a].mean(),
+                         uncorrected=w[b].mean(), difference=d.mean(), mice_uncorrected_higher=f"{int((d > 0).sum())}/"
+                         f"{len(d)}", p_paired=p, ratio=w[b].mean() / w[a].mean()))
+    if "events_mouse" in res:
+        e = res["events_mouse"][res["events_mouse"]["region"] == region]
+        for kind in CTX_KINDS:
+            w = e[e["kind"] == kind].pivot_table(index="subject", columns="trace", values="response")
+            row("events (stage 1, each trace z-scored by its own SD)", kind, w, "corrected", "uncorrected_selfz")
+    if "movement_mouse" in res:
+        m = res["movement_mouse"][res["movement_mouse"]["region"] == region]
+        for mask in ("all", "in", "out"):
+            row("movement (stage 2)", f"r with ME, {mask}",
+                m[m["mask"] == mask].pivot_table(index="subject", columns="trace", values="r0"))
+    if "model_mouse" in res:
+        m = res["model_mouse"][res["model_mouse"]["region"] == region]
+        for q in ("ME alone", "ME added last", "licks added last", "events added last", "all three"):
+            row("model (stage 3), cv R²", q, m[m["measure"] == q].pivot_table(index="subject", columns="trace",
+                                                                              values="value"))
+    return pd.DataFrame(rows)
 
 
 def summary_table(res) -> pd.DataFrame:
@@ -701,9 +1157,8 @@ def summary_table(res) -> pd.DataFrame:
                 add("model (stage 3)", f"cv R², {q}", region, res["model_summary"], {"measure": q})
         if "tail_diff" in res:
             for b in res["tail_diff"]["tbin"].unique():
-                if b in ("(5, 6]", "(8, 10]", "(13, 20]") or "mean" in b:
-                    add("tail (stage 6)", f"pre-cue, reward − no reward, {b} s after the outcome", region,
-                        res["tail_diff"], {"tbin": b})
+                add("tail (stage 6)", f"pre-cue, reward − no reward, {b} s after the outcome", region,
+                    res["tail_diff"], {"tbin": b})
     return pd.DataFrame(rows)
 
 
@@ -949,11 +1404,89 @@ def plot_summary(tables, ax=None):
     return fig
 
 
+def plot_da_eta_long(res):
+    """DA corrected and Iso around the go cue, out to 10 s (rewarded, unrewarded); Iso on its own axis."""
+    d = res["da_eta_long"]
+    d = d[d["region"] == "latNAcc"]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), sharey=False)
+    for ax, kind in zip(axes, ("task: rewarded", "task: unrewarded")):
+        ax2 = ax.twinx()
+        for trace, a, col in (("corrected", ax, "0.2"), ("iso", ax2, ISO_COLOR)):
+            g = d[(d["kind"] == kind) & (d["trace"] == trace)]
+            piv = g.pivot_table(index="lag_s", columns="subject", values="value")
+            piv = piv - piv.loc[(piv.index >= -1.0) & (piv.index < -0.2)].mean()
+            m, se = piv.mean(1), piv.std(1, ddof=1) / np.sqrt(piv.shape[1])
+            a.plot(piv.index, m, color=col, label=TRACE_LABEL[trace])
+            a.fill_between(piv.index, m - se, m + se, color=col, alpha=0.25, lw=0)
+            a.set_ylabel(f"{TRACE_LABEL[trace]} [signal SDs]", color=col)
+        ax.axhline(0, color="k", lw=0.5)
+        ax2.axhline(0, color=ISO_COLOR, lw=0.5, ls=":")
+        ax.axvline(0, color="k", lw=0.5, ls="--")
+        ax.set_xlabel("time from go cue (s)")
+        ax.set_title(f"DA, {kind} (n = {piv.shape[1]} mice)", fontsize=9)
+    fig.suptitle("DA corrected (left axis) and Iso (right axis, own scale): mean ± SEM over mice, baseline −1 to −0.2 s",
+                 fontsize=9)
+    fig.tight_layout()
+    return fig
+
+
+def plot_injection(res):
+    """Positive control: Iso, uncorrected and corrected response at the ME onset and Iso-ME r per artefact level."""
+    inj = res["injection_summary"]
+    fig, axes = plt.subplots(2, 2, figsize=(8.5, 6), sharex=True)
+    colors = {"corrected": "0.2", "uncorrected": "0.6", "iso": ISO_COLOR}
+    for j, region in enumerate(REGIONS):
+        g = inj[inj["region"] == region]
+        for i, (col, lab) in enumerate((("response", "response at ME onset without licking\n[signal SDs]"),
+                                         ("r_me", "r with ME"))):
+            ax = axes[i, j]
+            for trace, gt in g.groupby("trace"):
+                gt = gt.sort_values("level")
+                ax.errorbar(gt["level"] * 100, gt[col], yerr=[gt[col] - gt[f"{col}_ci_lo"], gt[f"{col}_ci_hi"] - gt[col]],
+                            marker="o", color=colors[trace], label=TRACE_LABEL[trace], capsize=3)
+            ax.axhline(0, color="k", lw=0.6)
+            ax.set_ylabel(lab)
+            if i == 0:
+                ax.set_title(f"{SIG[region]} ({region}), n = {int(g['mice'].max())} mice")
+            if i == 1:
+                ax.set_xlabel("injected artefact, % of the ME-onset response")
+    axes[0, 0].legend(fontsize=7, frameon=False)
+    fig.suptitle("Positive control: artefact (ME * gamma kernel) added to sensor and Iso; mean, 95 % CI over mice",
+                 fontsize=9)
+    fig.tight_layout()
+    return fig
+
+
+def plot_bands(res):
+    """r and slope of the uncorrected sensor on Iso by frequency band, per mouse and mean over mice."""
+    bm = res["bands_mouse"]
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.6))
+    for ax, q in zip(axes, ("r", "slope")):
+        for k, region in enumerate(REGIONS):
+            g = bm[(bm["region"] == region) & bm["measure"].str.startswith(q + "|")
+                   & ~bm["measure"].str.contains("beta fit")]
+            order = [f"{q}|{name}" for name, _, _ in Settings().bands if f"{q}|{name}" in set(g["measure"])]
+            for x, m in enumerate(order):
+                v = g[g["measure"] == m]["value"].to_numpy(float)
+                xx = x + (k - 0.5) * 0.3
+                ax.plot(np.full(len(v), xx), v, "o", ms=3, alpha=0.5, color=("#D55E00", "#0072B2")[k])
+                ax.plot([xx - 0.1, xx + 0.1], [v.mean()] * 2, color=("#D55E00", "#0072B2")[k], lw=2,
+                        label=SIG[region] if x == 0 else None)
+            ax.set_xticks(range(len(order)), [m.split("|")[1] for m in order], fontsize=7)
+        ax.axhline(0, color="k", lw=0.6)
+        ax.set_ylabel({"r": "r, sensor vs Iso", "slope": "slope of sensor on Iso"}[q])
+    axes[0].legend(frameon=False, fontsize=8)
+    fig.suptitle("Uncorrected sensor on Iso by frequency band (dots: mice; bars: mean over mice)", fontsize=9)
+    fig.tight_layout()
+    return fig
+
+
 FIGURES = {"fig1_example": ("check", plot_example), "fig2_check": ("check", plot_check),
            "fig3_events": ("events", plot_events), "fig3b_events_iso_selfz": ("events", plot_events_selfz),
            "fig4_movement": ("movement", plot_movement), "fig5_model": ("model", plot_model),
            "fig5b_kernels": ("model", plot_kernels), "fig6_tail": ("tail", plot_tail),
-           "fig7_summary": ("summary", plot_summary)}
+           "fig7_summary": ("summary", plot_summary), "fig8_injection": ("injection", plot_injection),
+           "fig9_bands": ("bands", plot_bands), "fig10_da_eta_long": ("da_inversion", plot_da_eta_long)}
 
 
 def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str = ME_ROOT,

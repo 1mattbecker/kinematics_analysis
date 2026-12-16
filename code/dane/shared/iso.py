@@ -135,7 +135,7 @@ def _fill_nan(x: np.ndarray) -> (np.ndarray, int):
 
 
 def build_session(ses_idx: str, subject_id: str, path: str, s3_location: str, cache_dir: str = CACHE_DIR,
-                  tries: int = 3) -> list:
+                  tries: int = 3, lowpass_hz: float = NOISE_LOWPASS_HZ, bleach_stage: str = BLEACH) -> list:
     """Read one session's fibres from its NWB, write ``<ses_idx>.npz``; return the index rows (one per channel)."""
     import fsspec
     import zarr
@@ -148,7 +148,7 @@ def build_session(ses_idx: str, subject_id: str, path: str, s3_location: str, ca
             series = {}
             t_nwb = None
             for f in sorted(set(fib.values())):
-                for c, s in (("G", BLEACH), ("Iso", BLEACH), ("G", CORRECTED)):
+                for c, s in (("G", bleach_stage), ("Iso", bleach_stage), ("G", CORRECTED)):
                     name = f"processing/fiber_photometry/{c}_{f}_{s}"
                     if t_nwb is None:
                         t_nwb = g[f"{name}/timestamps"][:]
@@ -170,10 +170,10 @@ def build_session(ses_idx: str, subject_id: str, path: str, s3_location: str, ca
         jl = np.clip(j - 1, 0, len(t_nwb) - 1)
         j = np.where(np.abs(t_nwb[jl] - a["raw_timestamps"].to_numpy()) < np.abs(t_nwb[j] - a["raw_timestamps"].to_numpy()), jl, j)
         dt = np.abs(t_nwb[j] - a["raw_timestamps"].to_numpy())
-        gb, n_nan_g = _fill_nan(series[(f, "G", BLEACH)])
-        ib, n_nan_i = _fill_nan(series[(f, "Iso", BLEACH)])
-        g_unc = lowpass(gb, fs)
-        iso = lowpass(ib, fs)
+        gb, n_nan_g = _fill_nan(series[(f, "G", bleach_stage)])
+        ib, n_nan_i = _fill_nan(series[(f, "Iso", bleach_stage)])
+        g_unc = lowpass(gb, fs, lowpass_hz)
+        iso = lowpass(ib, fs, lowpass_hz)
         g_cor = series[(f, "G", CORRECTED)]
         data = a["data"].to_numpy(float)
         b = beta.get(f, np.nan)
@@ -190,6 +190,7 @@ def build_session(ses_idx: str, subject_id: str, path: str, s3_location: str, ca
         sd = float(np.std(data))
         rows.append(dict(
             ses_idx=ses_idx, subject_id=str(subject_id), channel=ch, fiber=f, status="ok", beta=b, fs_nwb=fs,
+            lowpass_hz=lowpass_hz, bleach_stage=bleach_stage,
             n_nwb=len(t_nwb), n_asset=len(a), max_dt_match_s=float(dt.max()),
             nan_g_bright=n_nan_g, nan_iso_bright=n_nan_i,
             sd_data=sd, sd_g_unc=float(np.std(g_unc[j])), sd_iso=float(np.std(iso[j])),
@@ -208,7 +209,8 @@ def build_session(ses_idx: str, subject_id: str, path: str, s3_location: str, ca
 
 
 def build_cache(data_dir: str, cache_dir: str = CACHE_DIR, sessions: Optional[Iterable[str]] = None,
-                n_workers: int = 10, verbose: bool = True) -> pd.DataFrame:
+                n_workers: int = 10, verbose: bool = True, lowpass_hz: float = NOISE_LOWPASS_HZ,
+                bleach_stage: str = BLEACH) -> pd.DataFrame:
     """Build (or complete) the cache for every session folder of the asset (or ``sessions``); returns the index.
 
     Sessions with no ``s3_location`` are ``missing``; sessions whose read fails twice are ``failed`` (with the
@@ -232,7 +234,8 @@ def build_cache(data_dir: str, cache_dir: str = CACHE_DIR, sessions: Optional[It
         print(f"{len(todo)} sessions: {len(todo) - len(jobs)} cached or missing, {len(jobs)} to read")
     t_start = time.time()
     with ThreadPoolExecutor(n_workers) as ex:
-        fut = {ex.submit(build_session, s, s.split("_")[0], folders[s], loc.at[s, "s3_location"], cache_dir): s
+        fut = {ex.submit(build_session, s, s.split("_")[0], folders[s], loc.at[s, "s3_location"], cache_dir, 3,
+                         lowpass_hz, bleach_stage): s
                for s in jobs}
         for k, f in enumerate(as_completed(fut)):
             s = fut[f]
@@ -243,6 +246,14 @@ def build_cache(data_dir: str, cache_dir: str = CACHE_DIR, sessions: Optional[It
             if verbose and (k + 1) % 25 == 0:
                 print(f"  {k + 1} / {len(jobs)} read, {time.time() - t_start:.0f} s")
     idx = pd.DataFrame(rows).sort_values(["ses_idx", "channel"], na_position="last").reset_index(drop=True)
+    # sessions cached before these columns existed were built with the module defaults (2026-12-15 build)
+    for col, default in (("lowpass_hz", NOISE_LOWPASS_HZ), ("bleach_stage", BLEACH)):
+        if col not in idx:
+            idx[col] = default
+        idx.loc[idx["status"].eq("ok") & idx[col].isna(), col] = default
+    mixed = idx.loc[idx["status"].eq("ok"), ["lowpass_hz", "bleach_stage"]].drop_duplicates()
+    if len(mixed) > 1:
+        raise ValueError(f"cache {cache_dir} mixes filter / stage settings: {mixed.to_dict('records')}")
     idx.to_csv(os.path.join(cache_dir, "index.csv"), index=False)
     return idx
 
