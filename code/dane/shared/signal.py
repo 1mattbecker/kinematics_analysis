@@ -348,8 +348,18 @@ def rank_corr_shift_null(a, b, n_shift: int = 500, min_shift: int = 20,
         ``(1 + #{|null| >= |r|}) / (1 + n_shift)``.
     null : numpy.ndarray
         r at each of the ``n_shift`` shifts.
+
+    Raises
+    ------
+    ValueError
+        When ``a`` or ``b`` holds a non-finite value. Drop those trials first: with a NaN the
+        ranks are NaN, r is NaN and no null value compares ``>=``, so p would come out as its
+        minimum, ``1 / (1 + n_shift)`` (review issue S-1).
     """
     from scipy.stats import rankdata
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    if not (np.isfinite(a).all() and np.isfinite(b).all()):
+        raise ValueError("rank_corr_shift_null: inputs must be finite (drop NaN trials first)")
     ra, rb = rankdata(a), rankdata(b)
     circ = circular_xcorr(ra, rb)
     null = circ[circular_shifts(len(circ), 1.0, n_shift, float(min_shift), rng)]
