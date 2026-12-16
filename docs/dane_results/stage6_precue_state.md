@@ -26,11 +26,14 @@ expected value (a negative pre-cue RPE slope). Is that the outcome history in se
    −0.52 to −0.08 (3/15 mice positive) and ME's from −0.21 to −0.04 (110,461 trials, 251 sessions). The test
    separates recency of reward in seconds from trial-indexed history, not reward history from value: the tail and
    RPE overlap (R² 0.48 for DA) (section 5).
-3. **Subtracting the pre-cue level adds a positive RPE slope.** About a quarter of DA's unrewarded change slope
-   (+0.28) comes from the baseline (+0.20 with the tails removed); DA's post level minus its tail has a positive
-   slope (+0.17, 13/15) where the raw post level has a negative one (−0.25) (section 5).
-   > **Under revision, pending I-4 (2026-12-16).** The tail-removed RPE slopes in this point (+0.20 with the tails
-   > removed, post − tail +0.17) are being rechecked; do not quote them until I-4 reports. The raw slopes stand.
+3. **Subtracting the pre-cue level adds a positive RPE slope; how much of the tail to remove after the outcome is
+   not settled.** DA's unrewarded change slope (+0.28) is positive where the raw post level's is negative (−0.25);
+   part of it comes from the baseline. Removing the tail from the post level at gain 1 gives DA's unrewarded RPE
+   slope +0.17 (13/15); but the post level follows the tail with a fitted gain of 0.56 (against 1, p 1e-4), and with
+   the gain fitted the slope is −0.01 (7/15, n.s.); +0.02 corrected for the tail's noise; with the pre-cue level as
+   the covariate −0.13 (2/15). DA's unrewarded slope after tail removal lies between −0.13 and +0.09 and is not
+   distinguishable from 0; +0.18 (gain 1) is the upper bound. A positive slope is not established, and neither is a
+   negative one. NE and ME stay positive at every gain (section 5(c), T7; stage 4, omission floor).
 4. **DA's pre-cue level predicts the next RT** (r −0.126, 0/15 mice positive); the tail alone takes it to −0.042
    (2/15 positive), and tail + response size + reward two back to −0.008 (n.s.) (section 4).
 
@@ -208,14 +211,47 @@ holds per fit to 1e-12: for DA the tail accounts for +0.44 of the 0.52.
 centre). On the 110,461 trials with every covariate, like (b), not on all of stage 4's 111,805; that is why `pre`,
 `post` and `change` here differ from stage 4's section 3 by up to 0.033 (DA post −0.245 here, −0.212 there):
 
-> **Under revision, pending I-4 (2026-12-16).** The tail-removed columns of this table (pre − tail, post − tail,
-> change − tails) are being rechecked; do not quote them until I-4 reports. The pre, post and change columns stand.
+The "− tail" columns subtract the held-out tail at gain 1. The last two columns (T7, `t7_gain.csv`) fit the gain
+instead: the tail at the window centre as a covariate of the post level (its coefficient is the fitted gain, tested
+against 1). They use stage 4's omission-floor model: per site × session × outcome OLS of post on 1 + RPE +
+`trial_frac` (+ tail), ≥ 20 rows per fit, on the same trials (DA 165,767 site-trials). Section 5's model fits both
+outcomes in one regression. That is why T7's raw unrewarded DA slope is −0.240 and its gain-1 slope +0.177, against
+−0.245 and +0.172 here.
 
-| unrewarded RPE slope | pre | pre − tail | post (0–2 s) | post − tail | change | change − tails |
-|---|---|---|---|---|---|---|
-| DA | −0.520 | −0.029 (n.s.) | −0.245 | +0.172 (13/15) | +0.275 (15/15) | +0.201 (13/15) |
-| NE | −0.110 | −0.011 | +0.094 | +0.165 | +0.204 | +0.177 |
-| ME | −0.205 | −0.000 | +0.004 | +0.158 | +0.209 | +0.158 |
+| unrewarded RPE slope | pre | pre − tail | post (0–2 s) | post − tail (gain 1) | change | change − tails | post, tail as covariate (T7) | fitted gain (T7) |
+|---|---|---|---|---|---|---|---|---|
+| DA | −0.520 | −0.029 (n.s.) | −0.245 | +0.172 (13/15) | +0.275 (15/15) | +0.201 (13/15) | −0.006 (7/15, p 0.68) | 0.56 (vs 1 p 1e-4) |
+| NE | −0.110 | −0.011 | +0.094 | +0.165 | +0.204 | +0.177 | +0.127 (8/9, p 0.020) | 0.55 (vs 1 p 0.004) |
+| ME | −0.205 | −0.000 | +0.004 | +0.158 | +0.209 | +0.158 | +0.061 (10/15, p 0.15) | 0.29 (vs 1 p 1e-4) |
+
+**The gain table** (T7, `t7_gain.csv`, `t7_gain_k0.csv`): the unrewarded RPE slope of `post − k × tail` at fixed gains k.
+k = 0 is the raw slope and k = 1 is the "post − tail" column.
+
+| unrewarded RPE slope | k = 0 | 0.25 | 0.5 | 0.56 | 0.79 | 1 | tail as covariate (fitted gain) |
+|---|---|---|---|---|---|---|---|
+| DA | −0.240 (1/15) | −0.136 (4/15) | −0.032 (6/15, p 0.42) | −0.007 (7/15, p 0.72) | +0.089 (12/15, p 0.018) | +0.177 (13/15, p 4e-4) | −0.006 (0.56) |
+| DA, pre-cue level as the start | −0.240 | −0.111 | +0.019 | +0.050 | +0.169 | +0.278 (15/15) | −0.130 (2/15, p 0.002; 0.18) |
+| NE | +0.098 (8/9) | +0.116 | +0.134 | +0.138 | +0.154 | +0.170 (8/9) | +0.127 (0.55) |
+| ME | +0.001 | +0.039 | +0.078 | +0.087 | +0.123 | +0.156 (13/15, p 0.003) | +0.061 (0.29) |
+
+Rewarded: fitted gains DA 0.79 (vs 1 p 0.23), NE 0.38, ME 0.09. DA's unrewarded slope is linear in k and crosses 0 at
+k = 0.60 (median over mice; 13/15 mice below 1). **The tail is a model prediction with noise.** Its split-half reliability
+(T7, `t7_reliability_summary.csv`) is 0.877 within site × session, 0.932 after Spearman-Brown. Two kernels fitted on
+random halves of each fold's training sessions (3 splits) each predict the held-out sessions' rows at the outcome + 1 s.
+Correcting for that noise moves DA's unrewarded slope with the tail as covariate from −0.015 to +0.022 (7/15, n.s.). This
+fit pools one tail gain per mouse with site × session fixed effects; the gain goes from 0.49 to 0.57, still below 1
+(1/15, p 2e-4).
+
+**Reading.** DA's unrewarded RPE slope after the tail is about 0: −0.006 with the gain fitted, +0.022 corrected for the
+tail's noise. It lies between −0.13 (the pre-cue level as the covariate) and +0.09 (k = 0.79, the additive slope), not
+distinguishable from 0. The hard bounds are −0.24 (nothing removed) and +0.18 (gain 1, which the fitted gain rejects).
+A positive DA slope on unrewarded trials is not established, and neither is a negative one; +0.17 is the value at gain 1,
+not an artefact. NE and ME stay at or above 0 at every gain (ME +0.001 at k = 0); ME's falls to +0.06 (n.s.) with the gain fitted.
+What else could explain a gain below 1: the tail is a kernel fitted on pre-cue levels and evaluated at the outcome + 1 s,
+not a measured carry-over. A carry-over that fades faster within a trial than the kernel says gives a gain below 1
+without any floor. NE's and ME's gains are below 1 as well (NE 0.55 / 0.38, ME 0.29 / 0.09, unrewarded / rewarded),
+which favours that reading. DA's rewarded gain near 1 (0.79) favours an omission-specific, floor-like sub-additivity
+(stage 4, omission floor: the omission minimum follows the tail at 0.07–0.16 of a unit).
 
 **Answer per signal.** What the test separates: recency of reward in seconds from trial-indexed history.
 It does not separate reward history from value: the tail is built from reward times and Q from rewards, so a
@@ -249,14 +285,17 @@ The pre-cue level carries the outcome tail, and the tail is larger after recent 
 and RPE low. Subtracting it therefore **adds** a positive RPE slope and **negative weights on past rewards**
 to any response, by construction:
 - DA unrewarded RPE slope: post −0.245 → change +0.275. Removing the tails first gives +0.201: about a quarter
-  of the change slope came from the baseline. NE and ME change slopes (+0.20, +0.21) are mostly
-  post-outcome once the tails are removed (post − tail +0.17, +0.16). Without tail removal ME's post slope is
-  0.00, so on the raw levels ME's change slope (+0.21) comes from the pre-cue baseline (−0.205); after tail
-  removal it is +0.16, carried by the post level.
+  of the change slope came from the baseline. Removing the tails at gain 1 assumes the post level carries all of
+  the tail. It carries 0.56 for DA, 0.55 for NE and 0.29 for ME (fitted, unrewarded; T7). With the gain fitted, DA's
+  unrewarded post slope is −0.006 (n.s.), NE's +0.127 (8/9) and ME's +0.061 (n.s.). NE and ME stay positive at
+  every gain; DA's changes sign at gain 0.60, so its tail-removed slope (+0.17 at gain 1) is an upper bound, not an
+  estimate. Without tail removal ME's post slope is 0.00, so on the raw levels ME's change slope (+0.21) comes from
+  the pre-cue baseline (−0.205).
 - Reward-history weights (`fig5c_history.png`): the DA pre-cue level weighs past rewards +0.23, +0.11, +0.07
   (trials 1–3 back, 15/15); the change (post − pre) weighs them −0.045, −0.055, −0.041. Those negative weights
-  are the baseline's, mirrored. With the tails removed, lag 1 goes to +0.006 (n.s.) but lags 2–6 stay negative
-  (−0.044, −0.037, …, 1/15 positive): the held-out tail at the window centre does not remove everything.
+  are the baseline's, mirrored. With the tails removed (gain 1), lag 1 goes to +0.006 (n.s.) but lags 2–6 stay
+  negative (−0.044, −0.037, …, 1/15 positive): the held-out tail at the window centre does not remove everything.
+  These weights are at gain 1; with the gain fitted below 1 the post level keeps more of the tail.
 - NE: the change weighs past rewards −0.10, −0.06, −0.04 (R1–R3) and stays so with the tails removed (−0.08,
   −0.06, −0.04): NE's history weights are post-outcome, not baseline. NE's pre-cue weights are n.s. at
   lags 1 to 5; lag 6 is +0.031 (9/9, p 0.004), small and alone.
@@ -264,12 +303,10 @@ to any response, by construction:
 ![tail removed](figures/stage6/fig5b_tail_removed.png)
 ![history](figures/stage6/fig5c_history.png)
 
-Advice: report `post` and `pre` beside `change`; for DA use `post − tail` or the tail as a covariate when the
-question is value coding after the outcome.
-
-> **Under revision, pending I-4 (2026-12-16).** The "post − tail" advice and the tail-removed numbers in this
-> section (change slope +0.201 with the tails removed, post − tail +0.17 / +0.16, the history weights with the tails
-> removed) are being rechecked; do not act on them until I-4 reports.
+Advice: report `post` and `pre` beside `change`. For DA, NE and ME, when the question is value coding after the
+outcome, use the tail as a covariate with a fitted slope, and show the gain table (the slope at fixed gains 0–1)
+beside it. `post − tail` at gain 1 is the upper bound for DA, not an estimate. Keep in mind the alternative reading
+of a gain below 1: a kernel fitted on pre-cue levels may overstate the carry-over at the outcome + 1 s.
 
 ## 6. Sensitivity (`fig6_sensitivity.png`)
 
@@ -583,6 +620,37 @@ numbers.
 
 ![T6](figures/stage6/supp_t6_example.png)
 ![T6 how-to](figures/stage6/supp_t6_howto.png)
+
+### T7. The tail's gain in the post-outcome level, and the tail's reliability (section 5(c); new 2026-12-16)
+
+Section 5(c) removes the held-out tail from the post level at gain 1. T7 adds the tail as a covariate with a fitted slope
+and the slope at fixed gains (`tail_gain`), plus the split-half reliability of the tail with the slope corrected for its noise
+(`tail_reliability`). It runs with `--sections tail_gain` (about 140 s) and reads stage 6's stored `s5_rows`,
+`impulse_preds` and the asset's `df_trials.parquet`. Results are in section 5(c); this part gives n and equivalence.
+
+| Step (`t7_counts.csv`) | Site-trials | Trials | Sessions | Sites | Mice |
+|---|---|---|---|---|---|
+| section 5 rows of DA, NE, ME | 329,162 | 111,805 | 251 | 49 | 15 |
+| `s5_ok` | 325,208 | 110,461 | 251 | 49 | 15 |
+| post level, level before the outcome, tail at the outcome + 1 s and pre-cue level finite (none lost) | 325,208 | 110,461 | 251 | 49 | 15 |
+| DA unrewarded / rewarded | 87,282 / 78,485 | 58,466 / 51,995 | 251 | 24 | 15 |
+| NE unrewarded / rewarded | 25,716 / 23,264 | 24,419 / 22,238 | 105 | 10 | 9 |
+| ME unrewarded / rewarded | 58,466 / 51,995 | | 251 | 15 | 15 |
+
+Fits need ≥ 20 rows per site × session × outcome; DA has 380 fits. The reliability uses every DA impulse row of stage 6
+(all 296 sessions) for the kernels and predicts the 165,767 `s5_ok` DA rows. Rebuilt on the full training folds, the
+tail equals stage 6's stored `tail_win` to 2.9e-14.
+
+**Equivalence** (`docs/dane_reorg/equiv_stage6_gain.py` → `equiv_stage6_gain.csv`):
+- `t7_gain`, `t7_gain_mouse` and `t7_gain_k0` equal stage 4's `floor_gain`, `floor_gain_mouse` and `floor_gain_k0`
+  (`analysis/outcome_coding_supp.py`, omission floor). Largest difference 0 over 96 test rows and 1,248 mouse rows,
+  with no NaN-pattern differences.
+- The reliability per mouse and the corrected slopes equal the independent check's
+  (`check_stage4_supp_c4a*.csv`) to 1e-11, which ports the check into stage 6.
+
+Choices: stage 4's per-outcome model rather than section 5's joint model, so that the gains match stage 4's tables. The
+joint model gives −0.245 / +0.172 at k = 0 / 1, against −0.240 / +0.177; this does not change the reading. The
+reliability is computed for DA only (the check's scope); NE's tail is unreliable anyway (section 2).
 
 ### Equivalence with the WIP scripts (`docs/dane_reorg/equiv_stage6_wip.py` → `equiv_stage6_wip.csv`)
 

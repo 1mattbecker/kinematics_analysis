@@ -183,7 +183,7 @@ S3 §5).
 | Panel | Shows, and the point | Source | n | Baseline |
 |---|---|---|---|---|
 | a | Go-cue-aligned DA and NE by Q tercile. DA is offset before the cue (−0.34, −0.23, −0.03 z from low to high Q) and the offset rides through the cue response; NE's terciles overlap (−0.20, −0.21, −0.15) | tail deck 03 (`fig_tail_deck.psth_by_q`, `t_psth_q.png`); not in S6 | DA 24 sites, 251 sessions, 15 mice; NE 10 sites, 105 sessions, 9 mice | as recorded; samples within 3 s of the previous outcome dropped |
-| b | Outcome-aligned DA and NE out to 20 s, rewarded against unrewarded, each trial cut at the next go cue, with lick rate and ME below. The tail seen directly as a trace, next to the post-reward licking | lick rate and ME: tail deck 02 (`t0_post_outcome`). DA and NE: **new** | lick and ME: 258 sessions, 15 mice, 54,025 / 61,098 trials | as recorded |
+| b | Outcome-aligned DA and NE out to 10 s, rewarded against unrewarded, each trial cut at the next go cue, with lick rate and ME below; 10–15 s only in a separate, labelled long-ITI panel (trials uncut at 15 s). The tail seen directly as a trace, next to the post-reward licking | S6 T5 (`supp_t5_post_outcome.png`, `supp_t5_post_outcome_long_iti.png`); lick rate and ME also tail deck 02 (`t0_post_outcome`) | lick and ME: 258 sessions, 15 mice, 54,025 / 61,098 trials | as recorded |
 | c | Pre-cue level against time since the previous outcome, after a reward and after no reward; DA, NE, ME. DA +0.40 z at 5–6 s, +0.11 at 13–20 s (15/15); NE one bin only; ME +0.22 at 5–7 s, gone by 13 s | deck 29 (`precue_state` `fig1_raw`), S6 §1 | DA 15 mice, 192,534 site-trials; NE 10 mice, 60,776; ME 15 mice, 110,254 | pre-cue level (−1 to 0 s) |
 | d | The model on one session: continuous DA, outcome ticks, the summed-kernel tail, the pre-cue levels | tail deck 05 (`t4`); deck 28 is an earlier version of the same idea | 1 session, mouse 800886 (r 0.51 between pre-cue level and tail) | pre-cue level; tail drawn with a display offset |
 | e | Kernels for reward, no reward, no response; DA, NE, ME. Only rewards leave a tail and only DA's lasts: +0.43 z at 5 s, τ ≈ 6.6 s (IQR 5.4–9.2), +0.04 at 36 s; ME +0.27, τ ≈ 4.0 s; NE within ±0.05 after 7 s | deck 30 (`fig2_kernels`) / `t3`, S6 §2 | DA 15 mice (296 sessions), NE 10 (132), ME 15 (258); held-out R² 0.16 / 0.010 / 0.058 | pre-cue level |
@@ -293,12 +293,19 @@ _Provisional (2026-12-14): this reading is accepted until the panels have been l
 exist as RPE mock 3 and 4._
 
 What it cannot yet claim: that DA codes RPE on unrewarded trials at +0.17. The tail-removed slope assumes a
-new response adds on top of the tail. ME is the check on that assumption and it fails: ME's raw post slope is
+new response adds on top of the tail at gain 1; the post level follows the tail with a fitted gain of 0.56 (vs 1,
+p 1e-4; S6 §5(c) T7, S4 omission floor). With the gain fitted DA's unrewarded slope is −0.006 (7/15, n.s.), +0.02
+corrected for the tail's noise, −0.13 with the pre-cue level as covariate: it lies between −0.13 and +0.09, is not
+distinguishable from 0, and +0.18 (gain 1) is the upper bound. Neither a positive nor a negative slope is
+established. Panel d should show the slope with the tail as a covariate (fitted gain) and the gain table beside
+the three conventions. ME is the check on that assumption and it fails: ME's raw post slope is
 +0.004 and its tail-removed slope +0.158, so all of ME's "RPE slope" is the subtracted tail (my arithmetic
 from S6 §5(c): the tail's slope at the window is post minus (post − tail), −0.154 for ME and −0.417 for DA).
 DA's raw post slope (−0.245) is 59 % of what a fully additive tail predicts. The remaining +0.172 is either
-RPE coding or a response that reaches a common level regardless of where it started. Panel a's omission
-traces converging on −0.57 to −0.60 favour the second reading and do not prove it.
+RPE coding or a sub-additive response to the starting level. S4's omission-floor test now favours sub-additivity
+(the omission minimum follows the tail at 0.07–0.16 of a unit, the 0–2 s mean at 0.52) without settling it: NE's and
+ME's fitted gains are below 1 as well (0.55 / 0.38, 0.29 / 0.09), which a kernel that overstates the within-trial
+carry-over would also give.
 
 What else could explain it: a floor on the omission dip (the signal cannot fall further) gives the same three
 panels as RPE coding that happens to cancel the tail (RPE mock 3, "Open").
@@ -320,10 +327,10 @@ panels as RPE coding that happens to cancel the tail (RPE mock 3, "Open").
    redrawing with session → site → mouse.
 2. **Fig 6c's traces and Fig 6d do not exist.** Without 6d the section has no panel that shows a control on
    the data, only its effect on a slope.
-3. **The omission floor is untested.** A panel of the omission minimum against the tail-predicted starting
-   level (per mouse, binned) would separate "falls to a common level" from "falls by an amount graded with
-   RPE". This is the one claim in the documents a figure cannot yet back: `README.md` and S6 §5 call the
-   tail-removed slope "the cleanest of the three" and give +0.17 as DA's RPE slope on unrewarded trials.
+3. **The omission floor is tested (S4 supporting, omission floor; S6 §5(c) T7).** The omission minimum follows the
+   tail-predicted starting level at 0.07–0.16 of a unit (sub-additive, floor-like); the fitted gain of the post
+   level is 0.56. `README.md` and S6 §5 no longer give +0.17 as DA's RPE slope on unrewarded trials: it lies between
+   −0.13 and +0.09, not distinguishable from 0, with +0.18 the upper bound. A panel (`supp_floor_slopes.png`) exists.
 4. **NE on unrewarded trials before the outcome is undecided**: +0.23 → +0.26 on RT > 0.3 s trials, p 0.13,
    7/9 (S4 §5). Fig 6f should show it as it is.
 5. **RPE mock 3's annotation** "pre-cue offset still about half its size at 3–4 s" is wrong for rewarded
@@ -363,8 +370,9 @@ panels as RPE coding that happens to cancel the tail (RPE mock 3, "Open").
 
 1. **Tail removal.** `README.md` ("the cleanest of the three") and S4 §2 ("the raw post level hides an RPE
    slope under the tail") read ME's tail-removed slope as a real slope. RPE mock 4 reads the same number as
-   evidence that tail removal over-corrects ("tail removal is not clean either"). One has to go; Fig 7 follows
-   the mock.
+   evidence that tail removal over-corrects ("tail removal is not clean either"). Resolved 2026-12-16 towards the
+   mock: the fitted gains are below 1 for DA, NE and ME (0.56, 0.55, 0.29 unrewarded); with the tail fitted ME's
+   slope is +0.06 (n.s.) and DA's −0.006 (n.s.; range −0.13 to +0.09) (S4 omission floor, S6 §5(c) T7).
 2. **Does NE depend on the baseline?** RPE mock 5 says no. S4's summary table says NE on unrewarded trials
    depends on the convention once movement is in (`post` positive, `change` not detected).
 3. **Does DA follow licking?** `README.md` and S2: "DA goes with licking" (r 0.50). S1 §3: DA does not change
@@ -427,10 +435,10 @@ panels as RPE coding that happens to cancel the tail (RPE mock 3, "Open").
 | Result | As recorded (`post`) | Pre-cue subtracted (`change`) | Tail removed | Source |
 |---|---|---|---|---|
 | DA at the go cue, unrewarded trials, 0–2 s | 0.03 (p 0.45) | 0.25 (p 3e-4) | — | S1 "Old default vs new default" |
-| DA RPE slope, unrewarded | −0.212 (1/15) | +0.297 (15/15) | +0.172 (13/15) | S4 §3, S6 §5(c) |
+| DA RPE slope, unrewarded | −0.212 (1/15) | +0.297 (15/15) | +0.172 (13/15) at gain 1 (upper bound); −0.006 (n.s.) with the gain fitted (0.56); range −0.13 to +0.09 | S4 §3, S4 omission floor, S6 §5(c) T7 |
 | DA RPE slope, rewarded | −0.500 (2/15) | +0.011 (n.s.) | −0.14 (5/15, n.s.) | S4 §3 |
 | NE RPE slope, unrewarded, with movement controls | 0.06–0.17 (8–9/9) | 0.02–0.09, not detected | +0.165 (no movement control) | S4 §4, S6 §5(c) |
-| ME RPE slope | +0.03 / +0.02 (n.s.) | +0.15 / +0.22 (13/15) | +0.19 / +0.16 (13/15) | S4 §2–3 |
+| ME RPE slope | +0.03 / +0.02 (n.s.) | +0.15 / +0.22 (13/15) | +0.19 / +0.16 (13/15) at gain 1; +0.06 / +0.06 (n.s.) with the gain fitted | S4 §2–3, S6 §5(c) T7 |
 | DA `change` weights on past rewards | — | −0.045, −0.055, −0.041 (trials 1–3 back), mirrored from the pre-cue level | lag 1 → +0.006; lags 2–6 stay negative | S6 "What this means…" |
 | ME beyond DA + NE for RPE, rewarded (decoding) | +0.029 (7/10, p 0.19) | +0.047 (10/10) | — | S4 supporting |
 | DA–NE trial coupling, 0–2 s, rewarded | 0.037 (p 0.43) | 0.093 (p 0.014) | — | S5 §2 |
@@ -466,7 +474,7 @@ Convention of each main panel:
   claim. This departs from your section title.
 - **The DA baseline result is its own figure** (Fig 7) inside section 3.
 - **Fig 7 follows the RPE mock's reading of tail removal** (not clean; DA's +0.17 on unrewarded trials is not
-  claimed as RPE coding), against `README.md` and S6. The 59 % and "all of ME's slope is the subtracted tail"
+  claimed as RPE coding), now in line with `README.md` and S6 (range −0.13 to +0.09, +0.18 the upper bound). The 59 % and "all of ME's slope is the subtracted tail"
   are my arithmetic on S6 §5(c), not stage outputs.
 - **`post` is the primary convention for RPE slopes**, `change` beside it; `change` for Fig 1d. Alternative for
   Fig 1d: as-recorded window means, which would make event kinds with different starting levels incomparable.

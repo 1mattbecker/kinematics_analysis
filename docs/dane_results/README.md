@@ -117,10 +117,11 @@ Cross-validated R², mean over mice:
   reward history from value (the tail and RPE overlap, R² 0.48 for DA).
 - Consequence for baseline subtraction: subtracting the pre-cue level adds a positive RPE slope and negative weights
   on past rewards to any response; about a quarter of DA's unrewarded change slope (+0.28) comes from the baseline.
-- **With the tail removed from the post-outcome level at gain 1, DA's RPE slope on unrewarded trials is +0.17**
-  (13/15), where the raw post-outcome slope was negative (−0.25): the negative `post` slope in stage 4 is the tail of
-  earlier rewards. The post level follows the tail with a fitted gain of 0.56 (vs 1 p 1e-4), and with the tail fitted
-  the slope is −0.006 (n.s.): a positive slope is not established, nor a negative one (stage 4, omission floor). On
+- **After the tail, DA's RPE slope on unrewarded trials is not distinguishable from 0.** The raw post-outcome slope
+  is negative (−0.25); with the tail removed at gain 1 it is +0.17 (13/15), but the post level follows the tail with a
+  fitted gain of 0.56 (vs 1 p 1e-4), and with the tail fitted the slope is −0.006 (n.s.): between −0.13 and +0.09,
+  +0.18 the upper bound. A positive slope is not established, nor a negative one (stage 6 §5(c), T7; stage 4,
+  omission floor). On
   rewarded trials post − tail is not detected (−0.14, 5/15, n = 15).
 - DA's pre-cue level predicts the next RT (r −0.13, 0/15 mice positive); the tail alone takes it to −0.04, and tail + response
   size + reward two back to −0.01.
