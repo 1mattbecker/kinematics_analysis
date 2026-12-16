@@ -48,8 +48,11 @@ here. To recreate a branch name: `git branch <name> <tip>`.
 
 ## Worktrees removed
 
-27 agent worktrees under `.claude/worktrees/` (one per builder or checker), each clean when removed, with their
-local `worktree-agent-*` branches (all at the commit of `main` they were created from).
+21 of the 27 agent worktrees under `.claude/worktrees/` (one per builder or checker), each clean when removed (no
+modified, untracked or ignored files beyond bytecode), and all 27 local `worktree-agent-*` branches (all at the commit
+of `main` they were created from). Six worktrees were locked by the session that created them and stay until it ends:
+`remote/dane-r-check-reverse`, `-check-stage6-supp`, `-iso-control`, `-no-movement`, `-reverse-model`, `-stage4-supp`
+(local branch names only; their GitHub branches are deleted and their commits are in `remote/dane-movement`).
 
 ## Scratch manifest (`/root/capsule/scratch/dane/`, not in git; nothing deleted)
 

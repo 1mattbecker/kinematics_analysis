@@ -2,6 +2,14 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-17 — `remote/dane-movement`: figure-plan merged, cleanup of merged work branches (I-8, part)
+
+- Merged `remote/dane-figure-plan` (paper figures 2–7, switch against stay, laterality, Su comparison, joint DA panel, deck v8
+  sources). `fig/paper_2026_12/panel_6c.py` kept as the stored-table reader; the figure-plan side's unsmoothed lick rate
+  for 6c is not yet in stage 4's supporting section.
+- Deleted 30 merged `remote/dane-c-*` / `remote/dane-r-*` branches (local and GitHub) and 21 agent worktrees, after
+  recording tips and merge commits in `docs/dane_reorg/branch_ledger_2026-12-17.md` (with a scratch manifest). Scratch kept.
+
 ## 2026-12-17 — branch `remote/dane-r-rerun`: rerun of the six stages from the integrated base (I-5)
 
 - Snapshot of the stored outputs: `scratch/dane/reorg/` copied to `scratch/dane/reorg_snapshot_2026-12-13/` (1,886
