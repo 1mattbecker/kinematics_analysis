@@ -1,0 +1,23 @@
+what,max_abs_diff,nan_mismatch,n,note
+t7_gain vs stage 4 floor_gain: fits,0.0,0,96,96 / 96 rows
+t7_gain vs stage 4 floor_gain: mean,0.0,0,96,96 / 96 rows
+t7_gain vs stage 4 floor_gain: mice,0.0,0,96,96 / 96 rows
+t7_gain vs stage 4 floor_gain: mice_above,0.0,0,96,96 / 96 rows
+t7_gain vs stage 4 floor_gain: against,0.0,0,96,96 / 96 rows
+t7_gain vs stage 4 floor_gain: p,0.0,0,96,96 / 96 rows
+t7_gain_mouse vs stage 4 floor_gain_mouse: value,0.0,0,1248,1248 / 1248 rows
+t7_gain_k0 vs stage 4 floor_gain_k0: k_zero_median,0.0,0,6,
+t7_gain_k0 vs stage 4 floor_gain_k0: k_zero_min,0.0,0,6,
+t7_gain_k0 vs stage 4 floor_gain_k0: k_zero_max,0.0,0,6,
+t7_gain_k0 vs stage 4 floor_gain_k0: mice_below_1,0.0,0,6,
+t7_gain_k0 vs stage 4 floor_gain_k0: mice,0.0,0,6,
+t7_reliability_mouse vs check c4a: r_raw,8.6843865432229e-12,0,15,15 mice
+t7_reliability_mouse vs check c4a: r_within,8.920197913653283e-12,0,15,15 mice
+t7_reliability_mouse vs check c4a: sb_raw,9.087841590371681e-12,0,15,15 mice
+t7_reliability_mouse vs check c4a: sb_within,9.159561997762466e-12,0,15,15 mice
+t7_disattenuated_mouse vs check c4a2: uncorrected RPE slope,4.496403249731884e-15,0,30,30 mouse x outcome rows
+t7_disattenuated_mouse vs check c4a2: corrected RPE slope,3.326894315591744e-12,0,30,
+t7_disattenuated_mouse vs check c4a2: uncorrected tail gain,7.993605777301127e-15,0,30,
+t7_disattenuated_mouse vs check c4a2: corrected tail gain,1.2559620010677008e-11,0,30,
+T7 check: tail_win rebuilt (full training folds) vs stored,2.9032332093947844e-14,0,165767,
+"stage 6 tables, stored vs rerun on this branch (135 tables, 54,501,032 cells)",0.0,0,135,main + fip_19 supp
