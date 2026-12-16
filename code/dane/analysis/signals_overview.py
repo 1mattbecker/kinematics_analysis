@@ -28,6 +28,9 @@ Sections (``SECTIONS``; status in brackets)
 ``clock``            [supporting]  the lick-triggered ME clock check (M-1 section 1).
 ``task_traces_rpe``  [supporting]  outcome-aligned DA and NE by Q_chosen third within outcome (fip_15 port;
                                    duplicates Rachel's PSTH module A-1, kept as a supporting view).
+``nomove_sensitivity`` [sensitivity] the "ITI: no movement" controls of ``movement_contexts`` under other rules
+                                   (``nomove_variants``): wider exclusion window, exact match on the last
+                                   outcome's type, controls matched to each ITI type, targets > 2 s after a cue.
 
 Data and selection
 ------------------
@@ -87,7 +90,7 @@ from shared.selection import session_table_from_asset
 from shared.sites import select_sites_with_me
 
 __all__ = ["Settings", "LEGACY", "SECTIONS", "run", "main", "plot_example", "plot_task_traces",
-           "plot_movement_types", "plot_movement_contexts", "plot_context_timing", "plot_nomove_match", "plot_nomove_diff", "plot_me_outcome", "plot_me_value", "plot_side_camera", "plot_me_onsets",
+           "plot_movement_types", "plot_movement_contexts", "plot_context_timing", "plot_nomove_match", "plot_nomove_diff", "plot_nomove_sensitivity", "plot_me_outcome", "plot_me_value", "plot_side_camera", "plot_me_onsets",
            "plot_me_value_cv", "plot_clock", "plot_task_traces_rpe"]
 
 NAME = "signals_overview"
@@ -108,8 +111,10 @@ SECTIONS = {
     "me_value_cv": "supporting",
     "clock": "supporting",
     "task_traces_rpe": "supporting",
+    "nomove_sensitivity": "sensitivity",
 }
-FIP_SECTIONS = {"task_traces", "task_traces_rpe", "movement_contexts", "movement_types", "me_onsets"}
+FIP_SECTIONS = {"task_traces", "task_traces_rpe", "movement_contexts", "movement_types", "me_onsets",
+                "nomove_sensitivity"}
 ME_ONLY_SECTIONS = {"me_outcome", "me_value", "side_camera", "me_value_cv", "clock"}
 
 
@@ -168,6 +173,18 @@ class Settings:
     nomove_caliper: float = 0.2          #: largest standardized Euclidean distance of a match
     nomove_min_sep_s: float = 2.0        #: matched controls of a session at least this far apart (windows don't overlap)
     nomove_seed: int = 0                 #: order of the greedy matching (rng seeded with (seed, crc32 of ses_idx))
+    #: section nomove_sensitivity: (name, overrides) per variant; overrides are Settings fields, plus
+    #: "exact_last_outcome" (exact match on the type of the last finished trial: rewarded / unrewarded / no
+    #: response), "own_targets" (each ITI type matched to its own controls) and "targets_iti_rule" (ME onsets without
+    #: licking only if > instructed_s after the preceding go cue and before the next one, for the event and the match)
+    nomove_variants: Tuple[Tuple[str, Tuple[Tuple[str, object], ...]], ...] = (
+        ("default", ()),
+        ("exclusion −2 to +3 s", (("nomove_win", (-2.0, 3.0)),)),
+        ("exact last outcome type", (("exact_last_outcome", True),)),
+        ("own-matched controls", (("own_targets", True),)),
+        ("exact outcome type + own-matched", (("exact_last_outcome", True), ("own_targets", True))),
+        ("targets > 2 s after go cue", (("targets_iti_rule", True),)),
+    )
     # --- ME-only reader (M-1) ---
     me_fs: float = 100.0                 #: grid rate of the ME-only reader, Hz
     me_pad_s: float = 30.0               #: grid from first go cue - pad to last go cue + pad
@@ -858,17 +875,8 @@ def _match_vars(t, last_out):
     return dict(log_since_outcome=log_since, t_session=np.asarray(t, float))
 
 
-def nomove_controls(rec, settings, span, good_cues, licks, last_out, targets):
-    """"ITI: no movement" control times of one session, matched to ``targets`` (its ME onsets without licking).
-
-    Candidates are grid times (step ``nomove_grid_s``) over ``span`` that follow the ITI rule (more than
-    ``instructed_s`` after the preceding go cue and before the next one, and ``label_context`` "quiet", as the ME
-    onsets without licking) and have no ME onset (all of the session's onsets) and no lick in t + ``nomove_win``.
-    Each target, in a seeded random order, takes the nearest free candidate in the standardized matching
-    variables (``nomove_match_vars``; per-session SD over the candidates; exact on whether a previous outcome
-    exists) within ``nomove_caliper``; candidates closer than ``nomove_min_sep_s`` to a taken one are then no
-    longer free. Returns ``(times, steps, pairs)``: control times (sorted), candidate counts per step, and one
-    row per target (matched or not)."""
+def _nomove_candidates(rec, settings, span, good_cues, licks):
+    """Candidate control times of one session (see :func:`nomove_controls`) and their counts per step."""
     tr = rec["trials"]
     grid = np.arange(span[0], span[1], settings.nomove_grid_s)
     steps = {"grid": len(grid)}
@@ -881,17 +889,25 @@ def nomove_controls(rec, settings, span, good_cues, licks, last_out, targets):
     a, b = settings.nomove_win
     cand = cand[~su.near_any(cand, me_all, a, b) & ~su.near_any(cand, licks, a, b)]
     steps[f"no ME onset and no lick in {a:g} to {b:g} s"] = len(cand)
-    targets = np.sort(np.asarray(targets, float))
+    return cand, steps
+
+
+def _nomove_match(cand, targets, last_out, settings, rng, code_t=None, code_c=None):
+    """Greedy nearest-neighbour matching of sorted ``targets`` to free ``cand`` (see :func:`nomove_controls`).
+    ``code_t`` / ``code_c``: optional integer strata matched exactly (besides "has a previous outcome").
+    Returns ``(chosen, dist)``: index into ``cand`` per target (-1 = unmatched) and its distance."""
     vt, vc = _match_vars(targets, last_out), _match_vars(cand, last_out)
     names = list(settings.nomove_match_vars)
     sd = {v: np.nanstd(vc[v]) if np.isfinite(vc[v]).sum() > 1 and np.nanstd(vc[v]) > 0 else 1.0 for v in names}
     zt = np.column_stack([vt[v] / sd[v] for v in names]) if names else np.zeros((len(targets), 0))
     zc = np.column_stack([vc[v] / sd[v] for v in names]) if names else np.zeros((len(cand), 0))
     has_t, has_c = np.isfinite(zt).all(1), np.isfinite(zc).all(1)
+    if code_t is not None:
+        has_t = has_t.astype(int) + 2 * np.asarray(code_t, int)
+        has_c = has_c.astype(int) + 2 * np.asarray(code_c, int)
     # without a previous outcome: match on the finite variables only (exact on "has one")
     finite_cols_t = np.isfinite(zt)
     free = np.ones(len(cand), bool)
-    rng = np.random.default_rng([settings.nomove_seed, zlib.crc32(str(rec["ses_idx"]).encode())])
     chosen = np.full(len(targets), -1)
     dist = np.full(len(targets), np.nan)
     for i in rng.permutation(len(targets)):
@@ -907,6 +923,24 @@ def nomove_controls(rec, settings, span, good_cues, licks, last_out, targets):
         j = np.flatnonzero(pool)[j_rel]
         chosen[i], dist[i] = j, d[j_rel]
         free &= np.abs(cand - cand[j]) >= settings.nomove_min_sep_s
+    return chosen, dist
+
+
+def nomove_controls(rec, settings, span, good_cues, licks, last_out, targets):
+    """"ITI: no movement" control times of one session, matched to ``targets`` (its ME onsets without licking).
+
+    Candidates are grid times (step ``nomove_grid_s``) over ``span`` that follow the ITI rule (more than
+    ``instructed_s`` after the preceding go cue and before the next one, and ``label_context`` "quiet", as the ME
+    onsets without licking) and have no ME onset (all of the session's onsets) and no lick in t + ``nomove_win``.
+    Each target, in a seeded random order, takes the nearest free candidate in the standardized matching
+    variables (``nomove_match_vars``; per-session SD over the candidates; exact on whether a previous outcome
+    exists) within ``nomove_caliper``; candidates closer than ``nomove_min_sep_s`` to a taken one are then no
+    longer free. Returns ``(times, steps, pairs)``: control times (sorted), candidate counts per step, and one
+    row per target (matched or not)."""
+    cand, steps = _nomove_candidates(rec, settings, span, good_cues, licks)
+    targets = np.sort(np.asarray(targets, float))
+    rng = np.random.default_rng([settings.nomove_seed, zlib.crc32(str(rec["ses_idx"]).encode())])
+    chosen, dist = _nomove_match(cand, targets, last_out, settings, rng)
     ok = chosen >= 0
     steps["matched"] = int(ok.sum())
     ctrl_t = np.full(len(targets), np.nan)
@@ -1075,6 +1109,134 @@ def movement_contexts(recs, chans, settings):
                 timing=pd.concat(timing, ignore_index=True), nomove_steps=pd.DataFrame(steps),
                 nomove_pairs=pd.concat(pairs, ignore_index=True) if pairs else pd.DataFrame(),
                 me_level=me_level, me_level_animal=me_level_animal)
+
+
+# ======================================================================================
+# section nomove_sensitivity [sensitivity]: the no-movement controls under other matching rules
+# ======================================================================================
+LAST_TYPE = {0: "none", 1: "rewarded", 2: "unrewarded", 3: "no response"}
+
+
+def _last_trial_type(trials, t):
+    """Type of the last trial finished at or before each ``t`` (code of ``LAST_TYPE``): a responded trial
+    finishes at its outcome, an ignored one at its go cue."""
+    tr = trials
+    resp = (tr["animal_response"] < 2).to_numpy()
+    rew = tr["earned_reward"].fillna(0).astype(bool).to_numpy() & resp
+    end = np.where(resp, tr["reward_outcome_time_in_session"].to_numpy(float),
+                   tr["goCue_start_time_in_session"].to_numpy(float))
+    code = np.where(rew, 1, np.where(resp, 2, 3))
+    ok = np.isfinite(end)
+    end, code = end[ok], code[ok]
+    o = np.argsort(end)
+    end, code = end[o], code[o]
+    j = np.searchsorted(end, np.asarray(t, float), side="right") - 1
+    return np.where(j >= 0, code[np.maximum(j, 0)], 0)
+
+
+def _variant(settings, overrides):
+    """Settings with the Settings-field overrides applied, and the three extra flags."""
+    ov = dict(overrides)
+    flags = {k: bool(ov.pop(k, False)) for k in ("exact_last_outcome", "own_targets", "targets_iti_rule")}
+    ov = {k: tuple(v) if isinstance(v, list) else v for k, v in ov.items()}
+    return dataclasses.replace(settings, **ov), flags
+
+
+def nomove_sensitivity(recs, chans, settings):
+    """DA, NE and ME at the three ITI event types and their matched no-movement controls under each of
+    ``settings.nomove_variants`` (session -> site -> mouse, Wilcoxon over mice). Returns ``numbers`` (variant,
+    signal, measure, unit, mean, sem, p, positive, n; measures: each ITI type, its control, and type − control),
+    ``values`` (animal level), ``traces`` (animal traces of the controls), ``steps`` (per variant and session:
+    candidates, targets, matched per ITI type)."""
+    region_of = {cfg.fip_key(k): v for k, v in SITE_REGION_MAP.items()}
+    lags = _lags(settings.eta_lags, settings.fs)
+    variants = [(name, *_variant(settings, ov)) for name, ov in settings.nomove_variants]
+    rows, steps, traces = [], [], []
+    for rec in recs:
+        if rec["me_status"] != "ok":
+            continue
+        ev, _ = context_events(rec, settings)
+        tr = rec["trials"]
+        cues = tr["goCue_start_time_in_session"].to_numpy(float)
+        span = (np.nanmin(cues), np.nanmax(cues) + settings.span_post_s)
+        if settings.events_in_grid:
+            span = (max(span[0], rec["t0"]), min(span[1], rec["t0"] + (rec["n"] - 1) / rec["fs"]))
+        good_cues = np.sort(cues[np.isfinite(cues)])
+        licks = np.asarray(rec["licks"], float)
+        resp = (tr["animal_response"] < 2).to_numpy()
+        out_t = tr["reward_outcome_time_in_session"].to_numpy(float)
+        last_out = np.sort(out_t[resp & np.isfinite(out_t)])
+        crc = zlib.crc32(str(rec["ses_idx"]).encode())
+        cand_cache = {}
+        for vname, vs, fl in variants:
+            if vs.nomove_win not in cand_cache:
+                cand_cache[vs.nomove_win] = _nomove_candidates(rec, vs, span, good_cues, licks)
+            cand, _ = cand_cache[vs.nomove_win]
+            events = {k: np.asarray(ev[k], float) for k in CTX_ITI_EVENTS}
+            if fl["targets_iti_rule"]:
+                t = events[CTX_NOMOVE_TARGET]
+                keep = (_since_last(good_cues, t) > vs.instructed_s) & \
+                       (np.searchsorted(good_cues, t, side="right") < len(good_cues))
+                events[CTX_NOMOVE_TARGET] = t[keep]
+            code_c = _last_trial_type(tr, cand) if fl["exact_last_outcome"] else None
+            targets_of = {k: events[k] for k in CTX_ITI_EVENTS} if fl["own_targets"] \
+                else {"shared": events[CTX_NOMOVE_TARGET]}
+            ctrl = {}
+            st_row = dict(variant=vname, subject=rec["subject_id"], session=rec["ses_idx"], candidates=len(cand))
+            for k_i, (key, tg) in enumerate(targets_of.items()):
+                tg = np.sort(tg)
+                seed = [vs.nomove_seed, crc] if key == "shared" else [vs.nomove_seed, crc, k_i + 1]
+                code_t = _last_trial_type(tr, tg) if fl["exact_last_outcome"] else None
+                chosen, _ = _nomove_match(cand, tg, last_out, vs, np.random.default_rng(seed), code_t, code_c)
+                ctrl[key] = np.sort(cand[chosen[chosen >= 0]])
+                st_row[f"targets {key}"] = len(tg)
+                st_row[f"matched {key}"] = int((chosen >= 0).sum())
+            steps.append(st_row)
+            for ch in chans[rec["ses_idx"]]:
+                x = rec["me"] if ch == ME_CHANNEL else rec["z"][ch]
+                region = region_of[ch]
+                if region not in ("latNAcc", "PL", "ME"):
+                    continue
+                site = cfg.site_id(rec["subject_id"], ch)
+                r = dict(variant=vname, region=region, subject=rec["subject_id"], site=site, session=rec["ses_idx"])
+                for kind in CTX_ITI_EVENTS:
+                    c = ctrl[kind if fl["own_targets"] else "shared"]
+                    t = events[kind]
+                    if len(t) >= vs.min_events:
+                        r[kind] = _response(x, rec, t, vs)
+                    if len(c) >= vs.min_events:
+                        cname = f"control for {CTX_LABEL[kind]}" if fl["own_targets"] else "control"
+                        if cname not in r:
+                            r[cname] = _response(x, rec, c, vs)
+                            traces.append((vname, region, rec["subject_id"], site, cname, _eta(x, rec, c, vs)))
+                        if kind in r:
+                            r[f"{kind} − control"] = r[kind] - r[cname]
+                rows.append(r)
+    sess = pd.DataFrame(rows)
+    meas = [c for c in sess.columns if c not in ("variant", "region", "subject", "site", "session")]
+    site = sess.groupby(["variant", "region", "subject", "site"])[meas].mean()
+    animal = site.groupby(level=["variant", "region", "subject"]).mean()
+    values = animal.reset_index().melt(id_vars=["variant", "region", "subject"], var_name="measure",
+                                       value_name="value").dropna(subset=["value"])
+    values.insert(1, "signal", values["region"].map(SIG_OF_REGION))
+    nums = []
+    order = {n: i for i, (n, _) in enumerate(settings.nomove_variants)}
+    for (vname, sig, m_), g in values.groupby(["variant", "signal", "measure"]):
+        v = g["value"]
+        m, p, n = st.wilcoxon_animals(v)
+        nums.append(dict(variant=vname, signal=sig, measure=m_, unit="animals", mean=m, sem=v.sem(), p=p,
+                         positive=f"{int((v > 0).sum())}/{n}", n=n))
+    nums = pd.DataFrame(nums)
+    nums = nums.assign(_o=nums["variant"].map(order)).sort_values(["_o", "signal", "measure"]).drop(columns="_o")
+    trs = pd.DataFrame(traces, columns=["variant", "region", "subject", "site", "measure", "trace"])
+    out_tr = []
+    for (vname, region, subj, m_), g in trs.groupby(["variant", "region", "subject", "measure"]):
+        site_means = [np.nanmean(np.stack(gg["trace"].to_list()), 0) for _, gg in g.groupby("site")]
+        out_tr.append(pd.DataFrame(dict(variant=vname, signal=SIG_OF_REGION[region], measure=m_, subject=subj,
+                                        lag_s=lags, value=np.nanmean(np.stack(site_means), 0))))
+    return dict(numbers=nums.reset_index(drop=True), values=values.reset_index(drop=True),
+                traces=pd.concat(out_tr, ignore_index=True) if out_tr else pd.DataFrame(),
+                steps=pd.DataFrame(steps))
 
 
 def me_inventory(roots, settings, me_root=ME_ROOT, subjects=None, sessions=None, counts=None):
@@ -1614,6 +1776,35 @@ def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects,
             counts.add("movement_contexts", "no movement: sessions with fewer controls than targets (kept)",
                        sessions=len(short), mice=short["subject"].nunique(),
                        n=int((short["targets"] - short["matched"]).sum()))
+
+    if "nomove_sensitivity" in sections:
+        _run_nomove_sensitivity(recs, chans, settings, counts, out)
+
+
+def _run_nomove_sensitivity(recs, chans, settings, counts, out):
+    use = [r for r in recs if r["me_status"] == "ok"]
+    res = nomove_sensitivity(use, chans, settings)
+    out["nomove_sens_numbers"] = res["numbers"]
+    out["nomove_sens_values"] = res["values"]
+    out["nomove_sens_traces"] = res["traces"]
+    out["nomove_sens_steps"] = res["steps"]
+    sec = "nomove_sensitivity"
+    counts.add(sec, "sessions (site rule, usable ME)", sessions=len(use), mice=len({r["subject_id"] for r in use}))
+    for vname, g in res["steps"].groupby("variant", sort=False):
+        g = g.dropna(axis=1, how="all")  # target keys a variant does not use
+        k = g[g["candidates"] > 0]
+        counts.add(sec, f"{vname}: candidate times", sessions=len(k), mice=k["subject"].nunique(),
+                   n=int(g["candidates"].sum()))
+        for c in [c for c in g.columns if c.startswith("targets ")]:
+            key = c[len("targets "):]
+            tg, mt = g[c].fillna(0), g[f"matched {key}"].fillna(0)
+            k = g[mt >= settings.min_events]
+            counts.add(sec, f"{vname}: targets ({key})", sessions=int((tg > 0).sum()),
+                       mice=g.loc[tg > 0, "subject"].nunique(), n=int(tg.sum()))
+            counts.add(sec, f"{vname}: matched ({key}); sessions with >= {settings.min_events}", sessions=len(k),
+                       mice=k["subject"].nunique(), n=int(mt.sum()))
+            counts.add(sec, f"{vname}: unmatched ({key})", sessions=int((mt < tg).sum()),
+                       mice=g.loc[mt < tg, "subject"].nunique(), n=int((tg - mt).sum()))
 
 
 def _run_me_only(settings, data_dir, me_root, sections, n_jobs, subjects, counts, out, verbose):
@@ -2224,6 +2415,85 @@ def plot_nomove_diff(tables, ax=None, signals=("DA", "NE", "ME"), unit="animals"
     return fig
 
 
+VARIANT_COLORS = ["0.15", _OKABE_ITO["orange"], _OKABE_ITO["blue"], _OKABE_ITO["bluish_green"],
+                  _OKABE_ITO["vermillion"], _OKABE_ITO["reddish_purple"]]
+
+
+def _ctrl_measure(measures):
+    """The control of the ME onsets without licking: "control" (shared) or its own-matched control."""
+    own = f"control for {CTX_LABEL[CTX_NOMOVE_TARGET]}"
+    return "control" if "control" in set(measures) else own
+
+
+def plot_nomove_sensitivity(tables, ax=None):
+    """Top: per-mouse ITI type − matched control for DA and NE, and the controls' own response (DA, NE, ME), under
+    each variant of ``nomove_variants`` (mean +- SEM over mice; mice positive and stars). Bottom: the control
+    traces (the control matched to the ME onsets without licking) under each variant."""
+    nums, trs = tables["nomove_sens_numbers"], tables["nomove_sens_traces"]
+    variants = list(dict.fromkeys(nums["variant"]))
+    fig, ax = _axes(ax, 2, 3, (17, 8.5))
+    w = 0.8 / max(len(variants), 1)
+
+    def bars(a, sig, measures, labels):
+        for vi, vn in enumerate(variants):
+            g = nums[(nums["variant"] == vn) & (nums["signal"] == sig)]
+            for k, m_ in enumerate(measures):
+                mm = m_(g["measure"]) if callable(m_) else m_
+                r = g[g["measure"] == mm]
+                if not len(r):
+                    continue
+                x = k - 0.4 + w * (vi + 0.5)
+                a.errorbar(x, r["mean"].iloc[0], r["sem"].iloc[0], fmt="o", ms=4, color=VARIANT_COLORS[vi % 6],
+                           label=vn if k == 0 else None, lw=1.2)
+                a.text(x, 1.0, f"{r['positive'].iloc[0].split('/')[0]}{st.stars(r['p'].iloc[0])}",
+                       transform=a.get_xaxis_transform(), ha="center", va="bottom", fontsize=6, rotation=90)
+        a.axhline(0, color=_NEUTRAL, lw=0.8, ls=":")
+        a.set_xticks(range(len(measures)), labels, rotation=20, ha="right", fontsize=8)
+        _style_ax(a)
+
+    diff_ms = [f"{k} − control" for k in CTX_ITI_EVENTS]
+    diff_lb = [f"{CTX_LABEL[k]} − control" for k in CTX_ITI_EVENTS]
+    for j, sig in enumerate(("DA", "NE")):
+        bars(ax[0, j], sig, diff_ms, diff_lb)
+        ax[0, j].set_ylabel("event − matched control (z)")
+        ax[0, j].set_title(f"{SIG_LABEL[sig]}: event type − control", loc="left", color=SIG_COLOR[sig], fontsize=9,
+                           pad=34)
+    a = ax[0, 2]
+    for vi, vn in enumerate(variants):
+        g = nums[(nums["variant"] == vn)]
+        cm = _ctrl_measure(g["measure"])
+        for k, sig in enumerate(("DA", "NE", "ME")):
+            r = g[(g["signal"] == sig) & (g["measure"] == cm)]
+            if len(r):
+                x = k - 0.4 + w * (vi + 0.5)
+                a.errorbar(x, r["mean"].iloc[0], r["sem"].iloc[0], fmt="o", ms=4, color=VARIANT_COLORS[vi % 6], lw=1.2)
+                a.text(x, 1.0, f"{r['positive'].iloc[0].split('/')[0]}{st.stars(r['p'].iloc[0])}",
+                       transform=a.get_xaxis_transform(), ha="center", va="bottom", fontsize=6, rotation=90)
+    a.axhline(0, color=_NEUTRAL, lw=0.8, ls=":")
+    a.set_xticks(range(3), ["DA (z)", "NE (z)", f"ME ({ME_UNIT})"], fontsize=8)
+    a.set_title("the control's own response (0–1 s minus −1 to −0.2 s)", loc="left", fontsize=9, pad=34)
+    _style_ax(a)
+    for j, sig in enumerate(("DA", "NE", "ME")):
+        a = ax[1, j]
+        for vi, vn in enumerate(variants):
+            g = trs[(trs["variant"] == vn) & (trs["signal"] == sig)]
+            g = g[g["measure"] == _ctrl_measure(g["measure"])]
+            x, arr, subj = _wide(g)
+            if len(subj):
+                _mean_sem(a, x, arr, VARIANT_COLORS[vi % 6], vn, lw=1.3, alpha=0.12)
+        a.axvline(0, color="k", lw=0.5)
+        a.axvspan(*Settings().pre_win, color="0.9", zorder=-1)
+        a.set(xlabel="time from control time (s)", ylabel=ME_UNIT if sig == "ME" else "z")
+        a.set_title(f"{SIG_LABEL[sig]}: no-movement control (for ME onsets without licking)", loc="left",
+                    color=SIG_COLOR[sig], fontsize=9)
+        _style_ax(a)
+    ax[1, 2].legend(fontsize=7, frameon=False)
+    fig.suptitle("No-movement controls: sensitivity of the matching (mean ± SEM over mice; number = mice positive)",
+                 x=0.01, ha="left", fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
 FIGURES = {
     "example": [("fig_example_session", plot_example)],
     "task_traces": [("fig_task_traces", plot_task_traces)],
@@ -2238,6 +2508,7 @@ FIGURES = {
     "me_value_cv": [("fig_me_value_cv", plot_me_value_cv)],
     "clock": [("fig_clock", plot_clock)],
     "task_traces_rpe": [("fig_task_traces_rpe", plot_task_traces_rpe)],
+    "nomove_sensitivity": [("fig_nomove_sensitivity", plot_nomove_sensitivity)],
 }
 
 
@@ -2310,7 +2581,7 @@ def main(out_dir=OUT_DIR, settings=Settings(), data_dir=DATA_DIR, me_root=ME_ROO
 #     so.main(out_dir="/scratch")                          # tables + figures + settings.json
 #
 # ``sections``: any of example, task_traces, movement_contexts, movement_types, me_outcome, me_value, side_camera, me_onsets,
-# me_value_cv, clock, task_traces_rpe (default: all). ``subjects``: subject ids (default: all). ``data_dir``: the
+# me_value_cv, clock, task_traces_rpe, nomove_sensitivity (default: all). ``subjects``: subject ids (default: all). ``data_dir``: the
 # FIP asset root (DANE_bilateral); ``me_root``: the ME table (fip_motion_energy_aligned); ``table_dir``: the S-4
 # trial table (read only). Settings are the ``Settings`` dataclass (``--legacy`` = ``LEGACY``). Outputs go to
 # ``<out_dir>/signals_overview/`` (default /root/capsule/scratch/dane/reorg/): one parquet per table (small ones
