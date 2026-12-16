@@ -9,6 +9,24 @@ equivalence: ``docs/dane_reorg/equiv_outcome_coding_supp.py``.
 The one statement stage 4 takes from it: ME carries within-outcome RPE information beyond DA and NE
 together (M-11: +0.047 in within-block r, 10/10 mice, rewarded trials).
 
+Since 2026-12-16 (I-3, I-4 of ``docs/dane_movement_plan.md``) it also holds stage 4's RPE-grouped traces and
+the omission floor, on stage 4's long frame (``shared.stage4_trials``), all ``supporting``:
+
+``rachel_psth``    Rachel's recipe (was ``fig/wip_2026_12_14/rpe_rachel_psth.py``): six RPE groups
+                   (``rpe_group``, ``Settings.rpe_grouping``), choice-aligned, as recorded and minus the 1 s before
+                   the go cue; pre-cue level by group; site x session x group cells >= 5 trials; site and
+                   session -> site -> mouse units; the high- minus low-expectation offset in windows.
+``rpe_thirds``     stage 4's within-outcome RPE thirds (``rpe_bin``), outcome- and go-cue-aligned, raw and minus
+                   the pre-cue level, and go-cue traces minus the between-trial movement kernel's prediction (was
+                   ``fig/wip_2026_12_14/rpe_psth.py``).
+``rpe_panels``     the computation of paper panels 6c, 6d, 7c (``p6c_*``, ``p6d_*``, ``p7c_*``); the panel scripts
+                   only read these tables.
+``omission_floor`` "fixed response added to the baseline" (slope 1) against "common floor" (slope 0): per mouse,
+                   post-outcome measures on starting levels (the level before the outcome, the held-out tail,
+                   the pre-cue level) in quintiles within mouse; session -> site -> mouse; Wilcoxon against 0, 1
+                   and the slope of the level before; the variance and timing checks; the time-since-reward view
+                   (was ``panel_floor.py`` and ``docs/dane_ports/m12l3_*``).
+
 Sections (all ``supporting``)
 -----------------------------
 ``raw``         RPE within outcome per mouse; per session, RPE quintiles within outcome and the
@@ -65,6 +83,8 @@ from sklearn.metrics import roc_auc_score  # noqa: E402
 from threadpoolctl import threadpool_limits  # noqa: E402
 
 from shared import config as cfg  # noqa: E402
+from shared import movement_kernel as mk  # noqa: E402
+from shared import stage4_trials as s4t  # noqa: E402
 from shared import style as sty  # noqa: E402
 from shared import trial_table as s4  # noqa: E402
 from shared.motion_energy import me_sessions  # noqa: E402
@@ -82,7 +102,16 @@ DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
 TABLE_DIR = s4.TABLE_DIR
 OUT_DIR = "/root/capsule/scratch/dane/reorg"
-SECTIONS = {"raw": "supporting", "decoding": "supporting", "secondary_me": "supporting"}
+SECTIONS = {"raw": "supporting", "decoding": "supporting", "secondary_me": "supporting",
+            "rachel_psth": "supporting", "rpe_thirds": "supporting", "rpe_panels": "supporting",
+            "omission_floor": "supporting"}
+#: sections on the pair set (M-11's decoding) and on stage 4's own rows (I-3, I-4)
+DECODING_SECTIONS = ("raw", "decoding", "secondary_me")
+RPE_SECTIONS = ("rachel_psth", "rpe_thirds", "rpe_panels", "omission_floor")
+#: M-9's session records (S-4's grid; read-only cache), as stage 4
+RECORDS_CACHE = "/root/capsule/scratch/dane/m9/cache/records.pkl"
+#: stage 6's outputs: section 5's rows carry the held-out tail (``tail_cue``, ``tail_win``)
+S6_DIR = "/root/capsule/scratch/dane/reorg/precue_state"
 
 SIGNALS = ("DA", "NE", "ME")
 FEATURE_SETS = {
@@ -152,6 +181,38 @@ class Settings:
     min_class: int = 10               # per class, outcome decoding
     #: raw look: RPE quantile bins within outcome, per session
     n_bins: int = 5
+    # ---- RPE sections (rachel_psth, rpe_thirds, rpe_panels, omission_floor) on stage 4's own rows ----
+    #: stage 4's trial-set rules not above (shared.stage4_trials; same values as outcome_coding.Settings)
+    side_trace: str = "ME_side"
+    n_lags: int = 6
+    records_cache: Optional[str] = RECORDS_CACHE
+    #: stage 6 outputs read for the held-out tail (rpe_panels 7c, omission_floor)
+    s6_dir: str = S6_DIR
+    #: six RPE groups: "outcome_first" (fe60110, default) or "legacy_rpe_cut" (Rachel's edges on RPE alone)
+    rpe_grouping: str = "outcome_first"
+    group_min_trials: int = 5                # per site x session x group (Rachel's rule)
+    rachel_regions: Tuple[str, ...] = ("latNAcc", "PL", "ME")
+    rachel_lags: Tuple[float, float] = (-1.0, 4.0)       # s from the choice
+    rachel_pre: Tuple[float, float] = (-1.0, 0.0)        # s from the go cue (her baseline)
+    #: windows after the choice for the high - low expectation offset (figure plan gap 5)
+    offset_windows: Tuple[Tuple[str, float, float], ...] = (("0-0.5 s", 0.0, 0.5), ("0.5-1 s", 0.5, 1.0),
+                                                            ("1.5-2 s", 1.5, 2.0), ("3-4 s", 3.0, 4.0))
+    thirds_lags: Tuple[float, float] = (-2.0, 3.0)       # stage 4's cue and choice lags
+    panel_region: str = "PL"                 # rows of 6c and 6d (the NE traces of Fig 6b)
+    panel_window: Tuple[float, float] = (0.0, 2.0)
+    lick_smooth: int = 10                    # samples of the lick-rate running mean (0.5 s at 20 Hz)
+    #: omission floor
+    floor_window: Tuple[float, float] = (0.0, 2.0)       # s from the outcome, cut at the next go cue
+    dip_window: Tuple[float, float] = (0.7, 1.2)         # m12l3's dip window
+    floor_bins: int = 5                      # quantile bins of the starting level within mouse x outcome
+    floor_terciles: int = 3                  # tail terciles, then Q_chosen terciles within them
+    floor_starts: Tuple[str, ...] = ("before", "tail", "precue")
+    floor_min_sd_trials: int = 5             # trials per session x bin for a within-session SD
+    #: time since the last earned reward (s, outcome to go cue): group edges; traces; pooling within mouse
+    gap_edges: Tuple[float, ...] = (4.5, 8.5, 21.0, 44.0, 600.0)
+    gap_lags: Tuple[float, float] = (-2.0, 4.0)
+    gap_min_trials: int = 30
+    gap_pooling: str = "session_site_mouse"  # or "pooled" (site-trials of a mouse pooled, m12l3)
 
     @property
     def primary_convention(self) -> str:
@@ -160,6 +221,8 @@ class Settings:
 
 #: M-11 (``analysis/rpe_decoding.py``): its own selection, change features, pooled R^2 first
 LEGACY = Settings(trial_set="m11", conventions=("change",), score="pooled_r2")
+#: the RPE grouping before fe60110 (Rachel's edges cut on RPE alone)
+LEGACY_RPE_GROUPING = Settings(rpe_grouping="legacy_rpe_cut")
 
 
 def _count(log, step, sessions, mice, trials=np.nan, rewarded=np.nan):
@@ -501,11 +564,790 @@ def headline(T: dict, s: Settings) -> pd.DataFrame:
     return te.drop(columns="per_mouse").sort_values(["score_type", "convention", "target", "contrast"])
 
 
+# ======================================================================================
+# RPE sections on stage 4's own rows (I-3, I-4): Rachel's PSTH recipe, PSTHs by RPE third,
+# the analysis behind paper panels 6c / 6d / 7c, and the omission floor
+# ======================================================================================
+#: Rachel's six RPE groups: labels (her ``RPE-binned3`` edges) and colours (unrewarded dark -> light grey, rewarded
+#: light -> dark gold as RPE rises)
+GROUP_LABELS = ["-1 to -0.67", "-0.67 to -0.33", "-0.33 to 0", "0 to 0.33", "0.33 to 0.67", "0.67 to 1"]
+GROUP_COLORS = ["#2b2b2b", "#6e6e6e", "#b0b0b0", "#ecd28f", "#c9962b", "#7a5400"]
+#: Rachel's edges cut on RPE alone (the grouping before ``fe60110``)
+LEGACY_EDGES = np.r_[np.arange(-1, 0.99, 1 / 3), 1.001]
+RPE_GROUPINGS = ("outcome_first", "legacy_rpe_cut")
+REG_SIGNAL = {"latNAcc": "DA", "PL": "NE", "ME": "ME"}
+THIRD_COLOR = {True: ["#F0D9A0", "#D9A93C", "#8C6200"], False: ["#C8C8C8", "#8C8C8C", "#3A3A3A"]}
+#: 6d: lowest and highest group of each outcome
+P6D_PICK = {0: ("unrewarded", "low"), 2: ("unrewarded", "high"), 3: ("rewarded", "low"), 5: ("rewarded", "high")}
+#: omission floor: the starting levels (column of the trial rows) and the post-outcome measures
+FLOOR_START_COL = {"before": "preout", "tail": "tail_win", "precue": "pre"}
+FLOOR_START_LABEL = {"before": "level just before the outcome (−0.2–0 s)",
+                     "tail": "held-out tail at the outcome (stage 6 tail_win)",
+                     "precue": "pre-cue level (−1–0 s before the go cue)"}
+FLOOR_MEASURES = ["minimum", "dip_mean", "maximum", "mean_0_2", "drop", "change", "t_min", "t_max", "dur_below0",
+                  "width_half"]
+FLOOR_LABEL = {"minimum": "minimum 0–2 s", "dip_mean": "mean in the dip window", "maximum": "maximum 0–2 s",
+               "mean_0_2": "mean 0–2 s", "drop": "minimum − level before", "change": "mean 0–2 s − level before",
+               "t_min": "time of the minimum (s)", "t_max": "time of the maximum (s)",
+               "dur_below0": "time below 0 z in 0–2 s (s)", "width_half": "time below half depth in 0–2 s (s)"}
+#: the slope test: (signal, outcome) -> measures; DA unrewarded is the question, the rest are the control
+FLOOR_TESTS = {("DA", "unrewarded"): ["minimum", "dip_mean", "mean_0_2"],
+               ("DA", "rewarded"): ["maximum", "mean_0_2"],
+               ("NE", "unrewarded"): ["maximum", "mean_0_2"],
+               ("NE", "rewarded"): ["maximum", "mean_0_2"],
+               ("ME", "unrewarded"): ["mean_0_2"], ("ME", "rewarded"): ["mean_0_2"]}
+GAP_LABELS = ["4.5–8.5 s", "8.5–21 s", "21–44 s", "> 44 s"]
+GAP_COLORS = ["#440154", "#31688e", "#35b779", "#b5de2b"]
+
+
+def rpe_group(rpe, rewarded, rule: str = "outcome_first") -> np.ndarray:
+    """Six RPE groups 0..5 (float, NaN where none).
+
+    ``outcome_first`` (default since ``fe60110``): sorted by outcome first, 0-2 unrewarded and 3-5 rewarded, thirds
+    of RPE within the outcome (unrewarded RPE = -Q_chosen in [-1, 0], rewarded RPE = 1 - Q_chosen in [0, 1]);
+    right-closed, the lowest value included. ``legacy_rpe_cut``: Rachel's ``RPE-binned3`` edges cut on RPE alone
+    (right-closed); it puts unrewarded trials with Q_chosen = 0 (RPE exactly 0) into the lowest rewarded group,
+    because the computed edge at 0 is -2e-16, and leaves out unrewarded trials with RPE exactly -1.
+    """
+    rpe, rewarded = np.asarray(rpe, float), np.asarray(rewarded, bool)
+    if rule == "legacy_rpe_cut":
+        return np.asarray(pd.cut(rpe, LEGACY_EDGES, right=True, labels=False), float)
+    if rule != "outcome_first":
+        raise ValueError(f"rpe_grouping must be one of {RPE_GROUPINGS}, not {rule!r}")
+    third = np.array([0.0, 1 / 3, 2 / 3, 1.0])
+    un = pd.cut(rpe, third - 1.0, right=True, labels=False, include_lowest=True)
+    rw = pd.cut(rpe, third, right=True, labels=False, include_lowest=True)
+    return np.where(rewarded, rw + 3, un).astype(float)
+
+
+def _grid(ab, step: float = 0.05) -> np.ndarray:
+    return np.round(np.arange(ab[0], ab[1] + 1e-9, step), 3)
+
+
+def _nanmean0(m) -> np.ndarray:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmean(m, 0)
+
+
+def _rcount(rows: list, section: str, step: str, d: pd.DataFrame, excluded: str = "",
+            before: Optional[pd.DataFrame] = None) -> None:
+    """Counts per region: mice, sites, sessions, trials (unique session x trial), site-trial rows; with ``before``,
+    the site-trial rows of that region the step removed."""
+    for reg, g in d.groupby("region"):
+        ex = excluded
+        if before is not None:
+            ex = f"{int((before['region'] == reg).sum()) - len(g)} site-trial rows" + (f"; {excluded}" if excluded else "")
+        rows.append(dict(section=section, step=step, region=reg, signal=REG_SIGNAL.get(reg, reg),
+                         mice=g["subject"].nunique(), sites=g["site"].nunique() if "site" in g else np.nan,
+                         sessions=g["ses_idx"].nunique(), trials=g.drop_duplicates(["ses_idx", "trial"]).shape[0],
+                         site_trials=len(g), excluded=ex))
+
+
+def _to_mouse(ses: pd.DataFrame, keys: Sequence[str], value_cols: Sequence[str], trial_col: str = "trials",
+              site_col: str = "site") -> pd.DataFrame:
+    """Session rows -> site means -> mouse means of ``value_cols`` per ``keys``; trials summed, sessions and sites
+    counted per mouse (``fig/paper_2026_12/common.to_mouse``)."""
+    keys = list(keys)
+    site = ses.groupby(keys + ["mouse", site_col])[list(value_cols)].mean()
+    mouse = site.groupby(level=keys + ["mouse"]).mean()
+    agg = ses.groupby(keys + ["mouse"]).agg(trials=(trial_col, "sum"), sessions=("session", "nunique"),
+                                            sites=(site_col, "nunique"))
+    return mouse.join(agg).reset_index()
+
+
+def _trace_rows(ses_rows: list, keys: Sequence[str], lg: np.ndarray) -> pd.DataFrame:
+    """Session-level traces (dicts with ``keys``, mouse, site, session, trials, trace, n_at) -> mouse-level long table
+    (session -> site -> mouse; ``common.trace_rows``)."""
+    x = pd.DataFrame(ses_rows)
+    keys = list(keys)
+    out = []
+    for k, g in x.groupby(keys + ["mouse"], sort=True):
+        site = g.groupby("site")["trace"].apply(lambda v: _nanmean0(np.vstack(v.to_numpy())))
+        val = _nanmean0(np.vstack(site.to_numpy()))
+        n_at = np.sum(np.vstack(g["n_at"].to_numpy()), 0)
+        out.append(pd.DataFrame(dict(zip(keys + ["mouse"], k), time_s=lg, value=val, trials_at_time=n_at,
+                                     trials=int(g["trials"].sum()), sessions=g["session"].nunique(),
+                                     sites=g["site"].nunique())))
+    return pd.concat(out, ignore_index=True)
+
+
+def _window_mean(tr: pd.DataFrame, a: float, b: float, keys: Sequence[str], time_col: str = "time_s",
+                 mouse_col: str = "mouse") -> pd.DataFrame:
+    sel = (tr[time_col] >= a - 1e-9) & (tr[time_col] < b - 1e-9)
+    return tr[sel].groupby(list(keys) + [mouse_col])["value"].mean().reset_index()
+
+
+def _paired(w: pd.DataFrame, by: str, hi, lo, keys: Sequence[str], value: str = "value", label: str = "",
+            mouse_col: str = "mouse") -> list:
+    """Per mouse ``value`` at ``by == hi`` minus at ``by == lo``, per ``keys``: mean, mice positive, Wilcoxon p."""
+    rows = []
+    for k, g in (w.groupby(list(keys)) if keys else [((), w)]):
+        p = g.pivot_table(index=mouse_col, columns=by, values=value)
+        if hi not in p or lo not in p:
+            continue
+        dlt = (p[hi] - p[lo]).dropna()
+        m, pv, n = wilcoxon_animals(dlt.to_numpy())
+        rows.append(dict(**dict(zip(keys, k if isinstance(k, tuple) else (k,))), contrast=f"{hi} minus {lo}",
+                         measure=label or value, mean=m, mice_positive=int((dlt > 0).sum()), mice=n, p_wilcoxon=pv))
+    return rows
+
+
+# ---- per-session work ---------------------------------------------------------------
+def kernel_prediction(rec: dict, chans: Sequence[str]) -> Dict[str, Tuple[np.ndarray, np.ndarray]]:
+    """Stage 3 section 5's default between-trial kernel (= stage 4's ``iti_me_lick``: bottom ME + lick rate with the
+    choice lick kept, 12 raised cosines, ridge fit on ``iti_span``), fit per site x session; ``{channel: (observed
+    with NaN as 0, prediction)}`` over the whole session (``rpe_psth.kernel_cue``, ``common.kernel_prediction``)."""
+    Y = np.column_stack([np.nan_to_num(rec["z"][c]) for c in chans])
+    lick = mk.lick_rate(rec, keep_choice=True)[0]
+    _, masks = mk.session_masks(rec, span=mk.COS_SPAN)
+    X = mk.design([np.asarray(rec["me"], float), lick], "cos")
+    P = X @ mk.fit(X, Y, masks["iti_span"])
+    return {c: (Y[:, j], P[:, j]) for j, c in enumerate(chans)}
+
+
+def _signal(rec, sig, reg):
+    x = rec["me"] if reg == "ME" else rec["z"].get(sig)
+    return None if x is None else np.asarray(x, float)
+
+
+def _rachel_session(rec, g, sd) -> list:
+    """Rachel's recipe for one session: choice-aligned, continuous; raw and minus the mean of the 1 s before the go
+    cue; session mean per (site, group) cell (``rpe_rachel_psth.traces``)."""
+    lg = _grid(sd["rachel_lags"])
+    pre_lags = np.round(np.arange(sd["rachel_pre"][0], sd["rachel_pre"][1] - 1e-9, 0.05), 3)
+    rows = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for (sig, reg, site, subj), gg in g.groupby(["signal", "region", "site", "subject"]):
+            x = _signal(rec, sig, reg)
+            if x is None:
+                continue
+            inf = np.full(len(gg), np.inf)
+            mat = s4.peri(x, rec["t0"], rec["fs"], gg["choice_time"].to_numpy(float), inf, lg)
+            pre = np.nanmean(s4.peri(x, rec["t0"], rec["fs"], gg["go_cue"].to_numpy(float), inf, pre_lags), 1)
+            b = gg["bin"].to_numpy(int)
+            for k in np.unique(b):
+                sel = b == k
+                for kind, m in (("raw", mat[sel]), ("baselined", mat[sel] - pre[sel, None])):
+                    rows.append(dict(region=reg, subject=subj, site=site, ses_idx=rec["ses_idx"], bin=int(k),
+                                     kind=kind, n=int(sel.sum()), trace=np.nanmean(m, 0), pre=np.nanmean(pre[sel])))
+    return rows
+
+
+def _thirds_session(rec, g, sd, kp) -> list:
+    """Stage 4's within-outcome RPE thirds: outcome- and go-cue-aligned matrices as in stage 4's grid (cut at the
+    next go cue; outcome-aligned samples before the go cue blanked; float32), raw and minus the pre-cue level; the
+    go-cue-aligned kernel residual and prediction for DA and NE (``rpe_psth.traces``)."""
+    fl = s4.trial_flags(rec["trials"])
+    go, out, nxt = (fl[c].to_numpy(float) for c in ("go_cue", "outcome", "next_cue"))
+    lc = _grid(sd["thirds_lags"])
+    lch = _grid(sd["thirds_lags"])
+    pre_sel = (lc >= -1.0 - 1e-9) & (lc < 0.0 - 1e-9)
+    pos = pd.Series(np.arange(len(fl)), index=fl["trial"].to_numpy())
+    rows = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for (sig, reg, site, subj), gs in g.groupby(["signal", "region", "site", "subject"]):
+            x = _signal(rec, sig, reg)
+            if x is None:
+                continue
+            cue = s4.peri(x, rec["t0"], rec["fs"], go, nxt, lc)
+            ch = s4.peri(x, rec["t0"], rec["fs"], out, nxt, lch)
+            ch[(out[:, None] + lch[None, :]) < go[:, None] - 1e-9] = np.nan
+            cue, ch = cue.astype(np.float32), ch.astype(np.float32)
+            mats_all = [("outcome", ch), ("cue", cue)]
+            if reg != "ME":
+                Y, P = kp[sig]
+                mats_all += [("cue_resid", s4.peri(Y - P, rec["t0"], rec["fs"], go, nxt, lc)),
+                             ("cue_pred", s4.peri(P, rec["t0"], rec["fs"], go, nxt, lc))]
+            for (rew, b), gg in gs.groupby(["rewarded", "rpe_bin"]):
+                idx = pos.reindex(gg["trial"].to_numpy()).dropna().astype(int).to_numpy()
+                if not len(idx):
+                    continue
+                pre = np.nanmean(cue[idx][:, pre_sel], 1)
+                for align, mat in mats_all:
+                    raw = mat[idx]
+                    p0 = np.nanmean(raw[:, pre_sel], 1) if align.startswith("cue") else pre
+                    for kind, m in (("raw", raw), ("baselined", raw - p0[:, None])):
+                        rows.append(dict(region=reg, subject=subj, site=site, ses_idx=rec["ses_idx"],
+                                         rewarded=bool(rew), rpe_bin=int(b), kind=kind, align=align, n=len(idx),
+                                         trace=np.nanmean(m, 0), frac=np.mean(np.isfinite(m), 0)))
+    return rows
+
+
+def _lick_rate_smoothed(rec, k: int) -> np.ndarray:
+    return pd.Series(mk.lick_rate(rec, keep_choice=True)[0]).rolling(k, center=True, min_periods=1).mean().to_numpy()
+
+
+def _p6c_session(rec, g, sd) -> Tuple[list, list]:
+    """6c: lick rate and ME choice-aligned by RPE group, each (session, trial) once."""
+    lg = _grid(sd["rachel_lags"])
+    series = (("lick rate", _lick_rate_smoothed(rec, sd["lick_smooth"])), ("ME", np.asarray(rec["me"], float)))
+    rows, rpe = [], []
+    subj = str(rec["subject"])
+    for b, gb in g.groupby("bin"):
+        rpe.append(dict(mouse=subj, session=rec["ses_idx"], rpe_bin=int(b), trials=len(gb),
+                        rpe=gb[sd["expectation"]].mean(), rewarded_share=gb["rewarded"].mean()))
+        inf = np.full(len(gb), np.inf)
+        for meas, x in series:
+            M = s4.peri(x, rec["t0"], rec["fs"], gb["choice_time"].to_numpy(float), inf, lg)
+            rows.append(dict(measure=meas, rpe_bin=int(b), mouse=subj, site=subj, session=rec["ses_idx"],
+                             trials=len(gb), trace=_nanmean0(M), n_at=np.isfinite(M).sum(0)))
+    return rows, rpe
+
+
+def _p6d_session(rec, g, sd, kp) -> Tuple[list, list]:
+    """6d: choice-aligned NE (observed), the kernel's prediction and the remainder, lowest and highest group of each
+    outcome."""
+    lg = _grid(sd["rachel_lags"])
+    rows, binrows = [], []
+    subj = str(rec["subject"])
+    for (sig, site, b), gg in g.groupby(["signal", "site", "bin"]):
+        outcome, level = P6D_PICK[int(b)]
+        inf = np.full(len(gg), np.inf)
+        ct = gg["choice_time"].to_numpy(float)
+        Mo = s4.peri(np.asarray(rec["z"][sig], float), rec["t0"], rec["fs"], ct, inf, lg)
+        Mp = s4.peri(kp[sig][1], rec["t0"], rec["fs"], ct, inf, lg)
+        Mp[~np.isfinite(Mo)] = np.nan
+        binrows.append(dict(mouse=subj, site=site, session=rec["ses_idx"], rpe_bin=int(b), outcome=outcome,
+                            bin=level, trials=len(gg), rpe=gg[sd["expectation"]].mean(),
+                            rewarded_share=gg["rewarded"].mean()))
+        for kind, M in zip(("observed", "predicted", "remainder"), (Mo, Mp, Mo - Mp)):
+            rows.append(dict(outcome=outcome, bin=level, rpe_bin=int(b), trace_kind=kind, mouse=subj, site=site,
+                             session=rec["ses_idx"], trials=len(gg), trace=_nanmean0(M), n_at=np.isfinite(M).sum(0)))
+    return rows, binrows
+
+
+def _floor_session(rec, g, sd) -> pd.DataFrame:
+    """Per trial (FIP rows): the signal 0-2 s after the outcome as recorded, cut at the next go cue: minimum, maximum,
+    their times, the mean in the dip window, time below 0 z and below half depth (half way from the level before
+    the outcome to the minimum)."""
+    win = _grid((sd["floor_window"][0], sd["floor_window"][1] - 0.05))
+    dip = (win >= sd["dip_window"][0] - 1e-9) & (win < sd["dip_window"][1] - 1e-9)
+    out = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for sig, gg in g.groupby("signal"):
+            M = s4.peri(np.asarray(rec["z"][sig], float), rec["t0"], rec["fs"], gg["outcome"].to_numpy(float),
+                        gg["next_cue"].to_numpy(float), win)
+            fin = np.isfinite(M)
+            anyf = fin.any(1)
+            lo = np.where(fin, M, np.inf)
+            hi = np.where(fin, M, -np.inf)
+            imin, imax = lo.argmin(1), hi.argmax(1)
+            mn = np.where(anyf, lo.min(1), np.nan)
+            mx = np.where(anyf, hi.max(1), np.nan)
+            before = gg["preout"].to_numpy(float)
+            thr = before - 0.5 * (before - mn)
+            step = 1.0 / rec["fs"]
+            out.append(pd.DataFrame(dict(
+                ses_idx=rec["ses_idx"], trial=gg["trial"].to_numpy(), site=gg["site"].to_numpy(), minimum=mn,
+                maximum=mx, t_min=np.where(anyf, win[imin], np.nan), t_max=np.where(anyf, win[imax], np.nan),
+                dip_mean=np.nanmean(np.where(dip[None, :], M, np.nan), 1),
+                dur_below0=np.where(anyf, (fin & (M < 0)).sum(1) * step, np.nan),
+                width_half=np.where(anyf & np.isfinite(thr), (fin & (M < thr[:, None])).sum(1) * step, np.nan),
+                n_samples=fin.sum(1))))
+    return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
+
+
+def _gap_session(rec, g, sd, tail_col: str) -> list:
+    """Sums and counts of outcome-aligned traces (cut at the next go cue) per (site, outcome, gap group, kind):
+    ``raw`` and ``tc`` (minus the trial's tail, one number per trial) (``m12l3_reward_time_traces.one_session``)."""
+    lg = _grid(sd["gap_lags"])
+    fl = s4.trial_flags(rec["trials"]).set_index("trial")
+    out = []
+    for (sig, site), r in g.groupby(["signal", "site"]):
+        x = np.asarray(rec["z"][sig], float)
+        tr = fl.loc[r["trial"].to_numpy()]
+        m = s4.peri(x, rec["t0"], rec["fs"], tr["outcome"].to_numpy(), tr["next_cue"].to_numpy(), lg)
+        mt_ = m - r[tail_col].to_numpy(float)[:, None]
+        for (cur, gap), ix in r.groupby(["cur", "gap"]).indices.items():
+            for kind, M in (("raw", m), ("tc", mt_)):
+                out.append(dict(subject=str(r["subject"].iloc[0]), region=r["region"].iloc[0], site=site,
+                                ses_idx=rec["ses_idx"], cur=cur, gap=int(gap), kind=kind, s=np.nansum(M[ix], 0),
+                                n=np.isfinite(M[ix]).sum(0), trials=len(ix)))
+    return out
+
+
+def _rpe_session(args) -> dict:
+    """All per-session work of the RPE sections for one record (one BLAS thread)."""
+    rec, parts, sd = args
+    with threadpool_limits(1):
+        res = {}
+        chans = sorted({c for k in ("thirds", "p6d") if k in parts for c in
+                        parts[k].loc[parts[k]["region"] != "ME", "signal"].unique()})
+        kp = kernel_prediction(rec, chans) if chans else {}
+        if "rachel" in parts:
+            res["rachel"] = _rachel_session(rec, parts["rachel"], sd)
+        if "thirds" in parts:
+            res["thirds"] = _thirds_session(rec, parts["thirds"], sd, kp)
+        if "p6c" in parts:
+            res["p6c"] = _p6c_session(rec, parts["p6c"], sd)
+        if "p6d" in parts:
+            res["p6d"] = _p6d_session(rec, parts["p6d"], sd, kp)
+        if "floor" in parts:
+            res["floor"] = _floor_session(rec, parts["floor"], sd)
+        if "gap" in parts:
+            res["gap"] = _gap_session(rec, parts["gap"], sd, sd["gap_tail_col"])
+        return res
+
+
+def _map_sessions(recs, parts_by_ses: Dict[str, dict], sd: dict, n_jobs: int) -> Dict[str, list]:
+    jobs = [(r, parts_by_ses[r["ses_idx"]], sd) for r in recs if r["ses_idx"] in parts_by_ses]
+    res: Dict[str, list] = {}
+    with ProcessPoolExecutor(n_jobs) as ex:
+        for r in ex.map(_rpe_session, jobs, chunksize=2):
+            for k, v in r.items():
+                res.setdefault(k, []).append(v)
+    return res
+
+
+# ---- rows ---------------------------------------------------------------------------
+def group_rows(d: pd.DataFrame, s, counts: list, regions: Optional[Sequence[str]] = None) -> pd.DataFrame:
+    """Stage 4's long frame with Rachel's six RPE groups (``s.rpe_grouping``), rows with a group, choice and go-cue
+    time, and (site, session, group) cells with >= ``s.group_min_trials`` trials (Rachel's rule)."""
+    d = d if regions is None else d[d["region"].isin(list(regions))]
+    d = d.copy()
+    _rcount(counts, "groups", "stage 4 long frame (shared.stage4_trials), these regions", d)
+    d["bin"] = rpe_group(d[s.expectation], d["rewarded"], s.rpe_grouping)
+    d0 = d
+    d = d.dropna(subset=["bin", "choice_time", "go_cue"]).copy()
+    d["bin"] = d["bin"].astype(int)
+    _rcount(counts, "groups", f"with an RPE group ({s.rpe_grouping}), choice and go-cue time", d, before=d0)
+    d0 = d
+    n = d.groupby(["site", "ses_idx", "bin"])["trial"].transform("size")
+    d = d[n >= s.group_min_trials].copy()
+    _rcount(counts, "groups", f"site x session x group cells with >= {s.group_min_trials} trials (Rachel's rule)", d,
+            before=d0)
+    d["subject"] = d["subject"].astype(str)
+    return d
+
+
+def reward_gaps(trials: pd.DataFrame) -> pd.DataFrame:
+    """Every trial with ``s_lastR`` (seconds from the outcome of the most recent earlier earned reward to this go
+    cue; auto water is not a reward) and ``n_back`` (``m12l3_response_by_reward_time.trial_times``)."""
+    T = trials[["ses_idx", "trial", "go_cue", "outcome", "rewarded"]].sort_values(["ses_idx", "trial"])
+    T = T.reset_index(drop=True)
+    rew = T["rewarded"].to_numpy(bool)
+    T["_tw"] = np.where(rew, T["outcome"], np.nan)
+    T["_iw"] = np.where(rew, T.groupby("ses_idx").cumcount(), np.nan)
+    g = T.groupby("ses_idx")
+    last_t = g["_tw"].transform(lambda x: x.shift(1).ffill())
+    last_i = g["_iw"].transform(lambda x: x.shift(1).ffill())
+    T["s_lastR"] = T["go_cue"] - last_t
+    T["n_back"] = g.cumcount() - last_i
+    return T[["ses_idx", "trial", "s_lastR", "n_back"]]
+
+
+def floor_rows(d: pd.DataFrame, s, counts: list) -> pd.DataFrame:
+    """Stage 4's long frame (DA, NE, ME) with stage 6 section 5's held-out tail (``tail_win`` at the outcome + 1 s,
+    ``tail_cue``) and its covariate flag ``s5_ok``; rows with every section 5 covariate."""
+    s5 = pd.read_parquet(os.path.join(s.s6_dir, "s5_rows.parquet"),
+                         columns=["ses_idx", "trial", "site", "pre", "tail_cue", "tail_win", "s5_ok"])
+    x = d.merge(s5.rename(columns={"pre": "pre_s6"}), on=["ses_idx", "trial", "site"], how="left", validate="1:1")
+    if not np.allclose(x["pre"], x["pre_s6"], equal_nan=True):
+        raise ValueError("stage 6's s5_rows are not stage 4's rows (pre-cue levels differ)")
+    _rcount(counts, "omission_floor", "stage 4 long frame, with stage 6's section 5 columns merged", x)
+    x0 = x
+    x = x[x["s5_ok"].fillna(False).astype(bool)].copy()
+    _rcount(counts, "omission_floor", "with every stage 6 section 5 covariate (s5_ok)", x, before=x0)
+    x["subject"] = x["subject"].astype(str)
+    x["outcome_name"] = np.where(x["rewarded"], "rewarded", "unrewarded")
+    x["signal_name"] = x["region"].map(REG_SIGNAL)
+    return x.drop(columns="pre_s6")
+
+
+# ---- summaries ----------------------------------------------------------------------
+def rachel_tables(rows: list, s) -> Dict[str, pd.DataFrame]:
+    """Session-level rows -> site traces (Rachel's unit), mouse traces (session -> site -> mouse), pre-cue level by
+    group at both levels, counts per region x group."""
+    lg = _grid(s.rachel_lags)
+    x = pd.DataFrame(rows).sort_values(["ses_idx", "region", "site", "bin", "kind"], kind="stable")
+    keys = ["region", "bin", "kind"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        site = x.groupby(keys + ["subject", "site"])["trace"].apply(lambda v: np.nanmean(np.stack(v.to_numpy()), 0))
+        mouse = site.groupby(level=keys + ["subject"]).apply(lambda v: np.nanmean(np.stack(v.to_numpy()), 0))
+    st_ = pd.concat([pd.DataFrame(dict(zip(keys + ["subject", "site"], k), lag_s=lg, value=v))
+                     for k, v in site.items()], ignore_index=True)
+    mo = pd.concat([pd.DataFrame(dict(zip(keys + ["subject"], k), lag_s=lg, value=v))
+                    for k, v in mouse.items()], ignore_index=True)
+    raw = x[x["kind"] == "raw"]
+    pre = raw.groupby(["region", "bin", "subject", "site"])["pre"].mean().reset_index()
+    pre_m = pre.groupby(["region", "bin", "subject"])["pre"].mean().reset_index()
+    n = raw.groupby(["region", "bin"]).agg(trials=("n", "sum"), sessions=("ses_idx", "nunique"),
+                                           sites=("site", "nunique"), mice=("subject", "nunique")).reset_index()
+    return dict(rachel_traces_site=st_, rachel_traces_mouse=mo, rachel_precue_site=pre, rachel_precue_mouse=pre_m,
+                rachel_bin_counts=n)
+
+
+def rachel_offset(T: dict, s) -> pd.DataFrame:
+    """High minus low expectation (rewarded: group 3 - 5; unrewarded: 0 - 2) per mouse, on the raw traces: the
+    pre-cue level, and the mean in each ``s.offset_windows`` window after the choice (figure plan gap 5)."""
+    mo, pre = T["rachel_traces_mouse"], T["rachel_precue_mouse"]
+    rows = []
+    for reg in sorted(mo["region"].unique()):
+        for outcome, (hi_exp, lo_exp) in (("rewarded", (3, 5)), ("unrewarded", (0, 2))):
+            vals = {"pre-cue (−1–0 s before the go cue)": pre[pre["region"] == reg].pivot(
+                index="subject", columns="bin", values="pre")}
+            raw = mo[(mo["region"] == reg) & (mo["kind"] == "raw")]
+            for name, a, b in s.offset_windows:
+                w = raw[(raw["lag_s"] >= a - 1e-9) & (raw["lag_s"] < b - 1e-9)]
+                vals[f"{name} after the choice"] = w.groupby(["subject", "bin"])["value"].mean().unstack()
+            for name, p in vals.items():
+                if hi_exp not in p or lo_exp not in p:
+                    continue
+                dlt = (p[hi_exp] - p[lo_exp]).dropna()
+                m, pv, n = wilcoxon_animals(dlt.to_numpy())
+                rows.append(dict(region=reg, signal=REG_SIGNAL[reg], outcome=outcome, window=name,
+                                 contrast=f"group {hi_exp} (high expectation) minus group {lo_exp}", mean=m,
+                                 mice_positive=int((dlt > 0).sum()), mice=n, p_wilcoxon=pv,
+                                 high=float(p[hi_exp].mean()), low=float(p[lo_exp].mean())))
+    return pd.DataFrame(rows)
+
+
+def thirds_tables(rows: list, s) -> Dict[str, pd.DataFrame]:
+    lc = _grid(s.thirds_lags)
+    x = pd.DataFrame(rows).sort_values(["ses_idx", "region", "site"], kind="stable")
+    keys = ["region", "rewarded", "rpe_bin", "kind", "align"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        site = x.groupby(keys + ["subject", "site"])["trace"].apply(lambda v: np.nanmean(np.stack(v), 0))
+        mouse = site.groupby(level=keys + ["subject"]).apply(lambda v: np.nanmean(np.stack(v), 0))
+        fsite = x.groupby(keys + ["subject", "site"])["frac"].apply(lambda v: np.nanmean(np.stack(v), 0))
+        fmouse = fsite.groupby(level=keys + ["subject"]).apply(lambda v: np.nanmean(np.stack(v), 0))
+    out = [pd.DataFrame(dict(zip(keys + ["subject"], k), lag_s=lc, value=v, frac=fmouse[k])) for k, v in mouse.items()]
+    tr = pd.concat(out, ignore_index=True)
+    n = x[x["align"] == "outcome"].groupby(keys)[["n"]].sum().reset_index().rename(columns={"n": "trials"})
+    return dict(thirds_traces=tr, thirds_counts=n)
+
+
+def p6c_tables(res: list, s, counts: list) -> Dict[str, pd.DataFrame]:
+    lg = _grid(s.rachel_lags)
+    rows = [r for a, _ in res for r in a]
+    rpe = pd.DataFrame([r for _, b in res for r in b])
+    tr = _trace_rows(rows, ["measure", "rpe_bin"], lg).drop(columns="sites")
+    bins = rpe.groupby(["mouse", "rpe_bin"]).agg(mean_rpe=("rpe", "mean"), trials=("trials", "sum"),
+                                                 sessions=("session", "nunique"),
+                                                 rewarded_share=("rewarded_share", "mean")).reset_index()
+    for x in (tr, bins):
+        x["bin_label"] = [GROUP_LABELS[b] for b in x["rpe_bin"]]
+        x["outcome"] = ["rewarded" if b >= 3 else "unrewarded" for b in x["rpe_bin"]]
+    tr = tr.merge(bins[["mouse", "rpe_bin", "mean_rpe"]], on=["mouse", "rpe_bin"])
+    a, b = s.panel_window
+    w = _window_mean(tr, a, b, ["measure", "rpe_bin", "outcome"])
+    tests = []
+    for (meas, oc_), g in w.groupby(["measure", "outcome"]):
+        hi, lo = (5, 3) if oc_ == "rewarded" else (2, 0)
+        tests += _paired(g.assign(measure_=meas, outcome_=oc_), "rpe_bin", hi, lo, ["measure_", "outcome_"],
+                         label=f"{a:g}-{b:g} s mean after choice")
+    tests = pd.DataFrame(tests).rename(columns={"measure_": "trace_measure", "outcome_": "outcome"})
+    per_bin = bins.groupby(["rpe_bin", "bin_label", "outcome"]).agg(
+        mice=("mouse", "nunique"), trials=("trials", "sum"), sessions=("sessions", "sum")).reset_index()
+    pc = pd.concat([pd.DataFrame(counts), per_bin.assign(step="per bin, trials counted once per session x trial")],
+                   ignore_index=True)
+    return dict(p6c_traces=tr, p6c_bins=bins, p6c_summary=w.rename(columns={"value": "mean_0_2s"}), p6c_tests=tests,
+                p6c_counts=pc)
+
+
+def p6d_tables(res: list, s, counts: list) -> Dict[str, pd.DataFrame]:
+    lg = _grid(s.rachel_lags)
+    rows = [r for a, _ in res for r in a]
+    b = pd.DataFrame([r for _, x in res for r in x])
+    tr = _trace_rows(rows, ["outcome", "bin", "rpe_bin", "trace_kind"], lg).rename(columns={"trace_kind": "trace"})
+    bins = _to_mouse(b.rename(columns={"rpe": "mean_rpe"}), ["outcome", "bin", "rpe_bin"],
+                     ["mean_rpe", "rewarded_share"])
+    a0, b0 = s.panel_window
+    w = _window_mean(tr, a0, b0, ["outcome", "bin", "trace"])
+    tests = []
+    for (oc_, kind), g in w.groupby(["outcome", "trace"]):
+        tests += _paired(g.assign(outcome_=oc_, trace_=kind), "bin", "high", "low", ["outcome_", "trace_"],
+                         label=f"{a0:g}-{b0:g} s mean after choice")
+    tests = pd.DataFrame(tests).rename(columns={"outcome_": "outcome", "trace_": "trace"})
+    per = bins.groupby(["outcome", "bin", "rpe_bin"]).agg(mice=("mouse", "nunique"), trials=("trials", "sum"),
+                                                          sessions=("sessions", "sum"), sites=("sites", "sum")).reset_index()
+    pc = pd.concat([pd.DataFrame(counts), per.assign(step="per bin (site x trial rows)")], ignore_index=True)
+    return dict(p6d_traces=tr, p6d_bins=bins, p6d_summary=w.rename(columns={"value": "mean_0_2s"}), p6d_tests=tests,
+                p6d_counts=pc)
+
+
+P7C_VALUES = ["mean_rpe", "rewarded_share", "precue", "tail", "precue_session_mean_removed", "tail_session_mean_removed"]
+
+
+def p7c_tables(g: pd.DataFrame, s, counts: list) -> Dict[str, pd.DataFrame]:
+    """Pre-cue level and the held-out tail at the cue by RPE group, as computed and with the site x session mean
+    removed (the tail has no intercept)."""
+    s5 = pd.read_parquet(os.path.join(s.s6_dir, "s5_rows.parquet"),
+                         columns=["ses_idx", "trial", "site", "tail_cue", "pre", "s5_ok"])
+    d = g.merge(s5.rename(columns={"pre": "pre_s6"}), on=["ses_idx", "trial", "site"], how="left", validate="1:1")
+    if not np.allclose(d["pre"], d["pre_s6"], equal_nan=True):
+        raise ValueError("stage 6's s5_rows are not stage 4's rows")
+    lost = d[~np.isfinite(d["tail_cue"])]
+    d = d[np.isfinite(d["tail_cue"])].copy()
+    _rcount(counts, "rpe_panels 7c", "with a held-out tail at the cue (stage 6 tail_cue)", d,
+            excluded=f"{len(lost)} site-trial rows without tail_cue")
+    for c, src in (("precue_session_mean_removed", "pre"), ("tail_session_mean_removed", "tail_cue")):
+        d[c] = d[src] - d.groupby(["site", "ses_idx"])[src].transform("mean")
+    d["signal_name"] = d["region"].map(REG_SIGNAL)
+    ses = (d.groupby(["signal_name", "bin", "subject", "site", "ses_idx"])
+           .agg(mean_rpe=(s.expectation, "mean"), rewarded_share=("rewarded", "mean"), precue=("pre", "mean"),
+                tail=("tail_cue", "mean"), precue_session_mean_removed=("precue_session_mean_removed", "mean"),
+                tail_session_mean_removed=("tail_session_mean_removed", "mean"), trials=("trial", "size"))
+           .reset_index().rename(columns={"signal_name": "signal", "bin": "rpe_bin", "subject": "mouse",
+                                          "ses_idx": "session"}))
+    m = _to_mouse(ses, ["signal", "rpe_bin"], P7C_VALUES)
+    m["bin_label"] = [GROUP_LABELS[b] for b in m["rpe_bin"]]
+    m["outcome"] = np.where(m["rpe_bin"] >= 3, "rewarded", "unrewarded")
+    tests = []
+    for (sig, oc_), gg in m.groupby(["signal", "outcome"]):
+        hi, lo = (5, 3) if oc_ == "rewarded" else (2, 0)
+        for v in ("precue", "tail", "precue_session_mean_removed", "tail_session_mean_removed"):
+            tests += _paired(gg.assign(signal_=sig, outcome_=oc_), "rpe_bin", hi, lo, ["signal_", "outcome_"], value=v)
+    tests = pd.DataFrame(tests).rename(columns={"signal_": "signal", "outcome_": "outcome"})
+    per = m.groupby(["signal", "rpe_bin", "bin_label"]).agg(
+        mice=("mouse", "nunique"), trials=("trials", "sum"), sessions=("sessions", "sum"),
+        rewarded_share_mean=("rewarded_share", "mean")).reset_index()
+    pc = pd.concat([pd.DataFrame(counts), per.assign(step="per bin (site x trial rows)")], ignore_index=True)
+    return dict(p7c_summary=m, p7c_tests=tests, p7c_counts=pc)
+
+
+def _bin_within(x: pd.Series, k: int) -> pd.Series:
+    return pd.qcut(x.rank(method="first"), k, labels=False)
+
+
+def floor_summary(F: pd.DataFrame, s, keys: Sequence[str]) -> pd.DataFrame:
+    """Per (signal, outcome, start, ``keys``) bin: session -> site -> mouse means of the starting levels, the
+    measures and Q_chosen, and the within-session SD of each measure (cells with >= ``s.floor_min_sd_trials``)."""
+    vals = ["before", "tail", "precue", "Q_chosen"] + FLOOR_MEASURES
+    gk = ["signal_name", "outcome_name", "start"] + list(keys) + ["subject", "site", "ses_idx"]
+    g = F.groupby(gk)
+    ses = g[vals].mean()
+    sd = g[FLOOR_MEASURES + ["before"]].std(ddof=1)
+    n = g.size().rename("trials")
+    sd.loc[n < s.floor_min_sd_trials] = np.nan
+    ses = ses.join(sd.add_prefix("sd_")).join(n).reset_index().rename(
+        columns={"signal_name": "signal", "outcome_name": "outcome", "subject": "mouse", "ses_idx": "session"})
+    vcols = vals + ["sd_" + c for c in FLOOR_MEASURES + ["before"]]
+    return _to_mouse(ses, ["signal", "outcome", "start"] + list(keys), vcols)
+
+
+def floor_slopes(q: pd.DataFrame) -> pd.DataFrame:
+    """Per mouse, OLS slope over the bins of each measure (and its SD) on the bin's mean starting level."""
+    out = []
+    ys = ["before", "tail", "precue"] + FLOOR_MEASURES + ["sd_" + c for c in FLOOR_MEASURES + ["before"]]
+    for (sig, oc_, start, mouse), g in q.groupby(["signal", "outcome", "start", "mouse"]):
+        x = g[start].to_numpy(float)
+        for y in ys:
+            v = g[y].to_numpy(float)
+            ok = np.isfinite(x) & np.isfinite(v)
+            b = np.polyfit(x[ok], v[ok], 1)[0] if ok.sum() >= 3 and np.unique(x[ok]).size > 1 else np.nan
+            out.append(dict(signal=sig, outcome=oc_, start=start, mouse=mouse, measure=y, slope=b, bins=int(ok.sum())))
+    return pd.DataFrame(out)
+
+
+def floor_tests(sl: pd.DataFrame) -> pd.DataFrame:
+    """Slope of each measure on the starting level: against 0 (common floor) and 1 (fixed response added to the
+    baseline); and against the slope of the level before the outcome on the same starting level (the additive
+    prediction when the start is the tail or the pre-cue level)."""
+    rows = []
+    for (sig, oc_, start, meas), g in sl.groupby(["signal", "outcome", "start", "measure"]):
+        v = g.set_index("mouse")["slope"]
+        ref = sl[(sl["signal"] == sig) & (sl["outcome"] == oc_) & (sl["start"] == start)
+                 & (sl["measure"] == "before")].set_index("mouse")["slope"]
+        m0, p0, n = wilcoxon_animals(v.to_numpy())
+        _, p1, _ = wilcoxon_animals(v.to_numpy() - 1.0)
+        dd = (v - ref.reindex(v.index)).to_numpy(float)
+        md, pd_, _ = wilcoxon_animals(dd)
+        f = v.dropna()
+        rows.append(dict(signal=sig, outcome=oc_, start=start, measure=meas, slope_mean=m0,
+                         slope_median=float(f.median()) if len(f) else np.nan, mice=n,
+                         mice_above_0=int((f > 0).sum()), mice_above_1=int((f > 1).sum()), p_vs_0=p0, p_vs_1=p1,
+                         before_slope_mean=float(ref.mean()) if len(ref) else np.nan,
+                         minus_before_slope_mean=md, mice_above_before_slope=int((dd > 0).sum()),
+                         p_vs_before_slope=pd_, per_mouse=json.dumps({k: round(float(x), 4) for k, x in f.items()})))
+    return pd.DataFrame(rows)
+
+
+def floor_q_tests(q3: pd.DataFrame) -> pd.DataFrame:
+    """High minus low Q_chosen tercile within tail tercile (averaged over tail terciles), per measure and SD."""
+    vals = ["Q_chosen", "tail", "before", "precue"] + FLOOR_MEASURES + ["sd_" + c for c in FLOOR_MEASURES + ["before"]]
+    avg = q3.groupby(["signal", "outcome", "mouse", "q_bin"])[vals].mean().reset_index()
+    out = []
+    for v in vals:
+        out += _paired(avg, "q_bin", 2, 0, ["signal", "outcome"], value=v)
+    return pd.DataFrame(out)
+
+
+def gap_tables(res: list, rows: pd.DataFrame, s, pooling: str) -> Dict[str, pd.DataFrame]:
+    """Mouse traces per (region, kind, outcome, gap group) and the window table. ``pooling``: ``pooled`` (site-trials
+    of a mouse pooled, m12l3) or ``session_site_mouse``."""
+    lg = _grid(s.gap_lags)
+    A = pd.DataFrame([x for r in res for x in r])
+    keys = ["region", "kind", "cur", "gap", "subject"]
+    out = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for k, g in A.groupby(keys):
+            if g["trials"].sum() < s.gap_min_trials:
+                continue
+            if pooling == "pooled":
+                n = np.sum(np.stack(g["n"]), 0)
+                tr = np.sum(np.stack(g["s"]), 0) / np.where(n > 0, n, np.nan)
+            else:
+                ses = [a / np.where(b > 0, b, np.nan) for a, b in zip(g["s"], g["n"])]
+                site = pd.Series(ses, index=g["site"].to_numpy()).groupby(level=0).apply(
+                    lambda v: np.nanmean(np.stack(v.to_numpy()), 0))
+                tr = np.nanmean(np.stack(site.to_numpy()), 0)
+            out.append(dict(zip(keys, k), trace=tr, trials=int(g["trials"].sum()), sessions=g["ses_idx"].nunique(),
+                            sites=g["site"].nunique()))
+    M = pd.DataFrame(out)
+    long = pd.concat([pd.DataFrame(dict(region=r.region, kind=r.kind, cur=r.cur, gap=r.gap, subject=r.subject,
+                                        lag_s=lg, value=r.trace, trials=r.trials)) for r in M.itertuples()],
+                     ignore_index=True)
+    W = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for r in M.itertuples():
+            def w(a, b):
+                sel = (lg >= a - 1e-9) & (lg < b - 1e-9)
+                return float(np.nanmean(r.trace[sel]))
+            W.append(dict(region=r.region, kind=r.kind, cur=r.cur, gap=r.gap, subject=r.subject, trials=r.trials,
+                          dip_mean=w(*s.dip_window), pre_outcome=w(-0.2, 0.0),
+                          minimum_0_2=float(np.nanmin(r.trace[(lg >= -1e-9) & (lg < 2 - 1e-9)])),
+                          late_3_4=w(3.0, 4.0)))
+    W = pd.DataFrame(W)
+    lv = [c for c in ("pre", "tail_win", "Q_chosen") if c in rows]
+    if lv:
+        x = rows.dropna(subset=["gap"]).groupby(["region", "cur", "gap", "subject", "site", "ses_idx"])[lv].mean()
+        x = x.groupby(level=["region", "cur", "gap", "subject", "site"]).mean().groupby(
+            level=["region", "cur", "gap", "subject"]).mean().reset_index()
+        x["gap"] = x["gap"].astype(int)
+        W = W.merge(x, on=["region", "cur", "gap", "subject"], how="left")
+    tests = []
+    vals = [c for c in ("dip_mean", "pre_outcome", "minimum_0_2", "late_3_4", "pre", "tail_win", "Q_chosen") if c in W]
+    for (reg, kind, cur), g in W.groupby(["region", "kind", "cur"]):
+        for v in vals:
+            tests += [dict(region=reg, kind=kind, cur=cur, **r) for r in
+                      _paired(g, "gap", 3, 0, [], value=v, mouse_col="subject")]
+    return dict(gap_traces=long, gap_windows=W, gap_tests=pd.DataFrame(tests))
+
+
+# ---- the RPE sections ---------------------------------------------------------------
+def run_rpe(s, data_dir: str, me_root: str, table_dir: str, sections: Sequence[str], n_jobs: int,
+            cache_dir: str, say) -> Dict[str, pd.DataFrame]:
+    """Tables of ``rachel_psth``, ``rpe_thirds``, ``rpe_panels``, ``omission_floor`` on stage 4's rows."""
+    T: Dict[str, pd.DataFrame] = {}
+    counts: list = []
+    inp = s4t.load_inputs(s, data_dir, me_root, table_dir)
+    d = inp["d"]
+    say(f"stage 4 rows: {len(inp['t'])} trials, {len(d)} site-trial rows")
+    recs = s4t.load_records(s, inp["keep"], inp["table"], data_dir, me_root,
+                            os.path.join(cache_dir, "records.pkl"), n_jobs)
+    say(f"records: {len(recs)} sessions")
+    parts: Dict[str, dict] = {}
+
+    def add(name, frame):
+        for ses, g in frame.groupby("ses_idx"):
+            parts.setdefault(ses, {})[name] = g
+
+    G, c6, c6d = None, [], []
+    if {"rachel_psth", "rpe_panels"} & set(sections):
+        G = group_rows(d, s, counts, regions=s.rachel_regions)
+        if "rachel_psth" in sections:
+            add("rachel", G)
+        if "rpe_panels" in sections:
+            gp = G[G["region"] == s.panel_region]
+            c6 = [{k: v for k, v in r.items() if k != "section"} for r in counts
+                  if r["section"] == "groups" and r["region"] == s.panel_region]
+            add("p6c", gp.drop_duplicates(["ses_idx", "trial"]))
+            g6d = gp[gp["bin"].isin(list(P6D_PICK))]
+            c6d = list(c6)
+            _rcount(c6d, "rpe_panels 6d", "groups 0, 2, 3, 5 (lowest and highest of each outcome)", g6d)
+            c6d = [{k: v for k, v in r.items() if k != "section"} for r in c6d]
+            add("p6d", g6d)
+    if "rpe_thirds" in sections:
+        add("thirds", d)
+    F = None
+    if "omission_floor" in sections:
+        F = floor_rows(d[d["region"].isin(["latNAcc", "PL", "ME"])], s, counts)
+        F = F.merge(reward_gaps(inp["trials"]), on=["ses_idx", "trial"], how="left", validate="m:1")
+        F["cur"] = np.where(F["rewarded"], "R", "U")
+        F["gap"] = pd.cut(F["s_lastR"], list(s.gap_edges), labels=False, include_lowest=True)
+        fip = F[F["region"] != "ME"]
+        add("floor", fip)
+        gp_rows = fip.dropna(subset=["gap"]).copy()
+        _rcount(counts, "omission_floor", "time-since-reward view: an earlier earned reward, gap <= "
+                f"{s.gap_edges[-1]:g} s", gp_rows, before=fip,
+                excluded="no earlier earned reward in the session, or a longer gap")
+        add("gap", gp_rows)
+    sd = dict(rachel_lags=s.rachel_lags, rachel_pre=s.rachel_pre, thirds_lags=s.thirds_lags, lick_smooth=s.lick_smooth,
+              expectation=s.expectation, floor_window=s.floor_window, dip_window=s.dip_window, gap_lags=s.gap_lags,
+              gap_tail_col="tail_win")
+    res = _map_sessions(recs, parts, sd, n_jobs)
+    del recs
+    say("sessions")
+    if "rachel_psth" in sections:
+        T.update(rachel_tables([r for x in res["rachel"] for r in x], s))
+        T["rachel_offset"] = rachel_offset(T, s)
+    if "rpe_thirds" in sections:
+        T.update(thirds_tables([r for x in res["thirds"] for r in x], s))
+    if "rpe_panels" in sections:
+        T.update(p6c_tables(res["p6c"], s, c6))
+        T.update(p6d_tables(res["p6d"], s, c6d))
+        c7 = [{k: v for k, v in r.items() if k != "section"} for r in counts
+              if r["section"] == "groups" and r["region"] in ("latNAcc", "PL")]
+        T.update(p7c_tables(G[G["region"].isin(["latNAcc", "PL"])], s, c7))
+    if "omission_floor" in sections:
+        M = pd.concat(res["floor"], ignore_index=True)
+        F = F.merge(M, on=["ses_idx", "trial", "site"], how="left", validate="1:1")
+        F["mean_0_2"] = F["full_0_2"]
+        F["drop"] = F["minimum"] - F["preout"]
+        F["change"] = F["mean_0_2"] - F["preout"]
+        F["before"], F["tail"], F["precue"] = F["preout"], F["tail_win"], F["pre"]
+        F0 = F
+        okf = (F["region"] == "ME") | (F["n_samples"] > 0)
+        F = F[okf & F[["preout", "tail_win", "pre", "mean_0_2"]].notna().all(1)].copy()
+        _rcount(counts, "omission_floor", "with the post-outcome trace (FIP), the level before, the tail and the "
+                "pre-cue level", F, before=F0)
+        for oc_ in ("unrewarded", "rewarded"):
+            _rcount(counts, "omission_floor", f"  {oc_}", F[F["outcome_name"] == oc_])
+        qs, q3s = [], []
+        for start in s.floor_starts:
+            col = FLOOR_START_COL[start]
+            x = F.assign(start=start)
+            x["bin"] = x.groupby(["region", "subject", "rewarded"])[col].transform(
+                lambda v: _bin_within(v, s.floor_bins))
+            qs.append(floor_summary(x, s, ["bin"]))
+            if start == "tail":
+                x["tail_bin"] = x.groupby(["region", "subject", "rewarded"])[col].transform(
+                    lambda v: _bin_within(v, s.floor_terciles))
+                x["q_bin"] = x.groupby(["region", "subject", "rewarded", "tail_bin"])["Q_chosen"].transform(
+                    lambda v: _bin_within(v, s.floor_terciles))
+                q3s.append(floor_summary(x, s, ["tail_bin", "q_bin"]))
+        q = pd.concat(qs, ignore_index=True)
+        sl = floor_slopes(q)
+        T["floor_bins"], T["floor_slopes"] = q, sl
+        T["floor_tests"] = floor_tests(sl)
+        if q3s:
+            T["floor_tail_by_q"] = pd.concat(q3s, ignore_index=True)
+            T["floor_q_tests"] = floor_q_tests(T["floor_tail_by_q"])
+        T["floor_trials"] = F[["ses_idx", "trial", "site", "region", "subject", "rewarded", "Q_chosen", s.expectation,
+                               "before", "tail", "precue", "s_lastR", "gap"] + FLOOR_MEASURES].reset_index(drop=True)
+        T.update(gap_tables(res["gap"], F[F["region"] != "ME"], s, s.gap_pooling))
+    T["rpe_counts"] = pd.DataFrame(counts)
+    T["stage4_counts"] = pd.DataFrame(inp["counts"])
+    return T
+
+
 def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str = ME_ROOT,
         table_dir: str = TABLE_DIR, sections: Optional[Sequence[str]] = None, n_jobs: int = 4,
-        subjects: Optional[Sequence[str]] = None, verbose: bool = True) -> Dict[str, pd.DataFrame]:
-    """Tidy tables of the sections (no plotting): ``counts``, ``trials`` (the analysed rows),
-    ``bins``, ``rho``, ``rho_summary``, ``scores``, ``mouse``, ``summary``, ``tests``, ``headline``."""
+        subjects: Optional[Sequence[str]] = None, verbose: bool = True,
+        cache_dir: str = os.path.join(OUT_DIR, "outcome_coding", "cache")) -> Dict[str, pd.DataFrame]:
+    """Tidy tables of the sections (no plotting). Decoding sections: ``counts``, ``trials`` (the analysed rows),
+    ``bins``, ``rho``, ``rho_summary``, ``scores``, ``mouse``, ``summary``, ``tests``, ``headline``. RPE sections
+    (:func:`run_rpe`): ``rachel_*``, ``thirds_*``, ``p6c_*``, ``p6d_*``, ``p7c_*``, ``floor_*``, ``gap_*``,
+    ``rpe_counts``, ``stage4_counts``. ``subjects`` applies to the decoding sections only."""
     s = settings
     sections = list(SECTIONS) if sections is None else list(sections)
     t0 = time.time()
@@ -515,6 +1357,13 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
             print(f"[{time.time() - t0:6.0f} s] {msg}", flush=True)
 
     T = {}
+    if set(RPE_SECTIONS) & set(sections):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            T.update(run_rpe(s, data_dir, me_root, table_dir, [x for x in sections if x in RPE_SECTIONS], n_jobs,
+                             cache_dir, say))
+    if not set(DECODING_SECTIONS) & set(sections):
+        return T
     trials, signals = s4.load(table_dir)
     wide, roles, counts = select(trials, signals, s, data_dir, me_root, subjects)
     counts.insert(0, "set", s.trial_set)
@@ -757,6 +1606,256 @@ def plot_me_traces(T, ax=None, score=None, convention=None):
     return fig
 
 
+def _mean_sem_rows(w: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray, int]:
+    v = w.to_numpy(float)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        m = np.nanmean(v, 0)
+        n = np.isfinite(v).sum(0)
+        se = np.nanstd(v, 0, ddof=1) / np.sqrt(np.maximum(n, 1))
+    return m, se, int(v.shape[0])
+
+
+def plot_rachel_psth(T, ax=None, unit="mouse"):
+    """Rachel's recipe: choice-aligned DA, NE, ME by the six RPE groups, as recorded and minus the 1 s before the go
+    cue, and the pre-cue level by group; mean +- SEM over mice (``unit="mouse"``) or over sites (her unit)."""
+    s = _s(T)
+    tr = T[f"rachel_traces_{unit}"]
+    pre = T[f"rachel_precue_{unit}"]
+    idx = "site" if unit == "site" else "subject"
+    regs = [r for r in ("latNAcc", "PL", "ME") if r in set(tr["region"])]
+    fig, axs = _axes(ax, len(regs), 3, 3.6, 2.7, gridspec_kw=dict(width_ratios=[1, 1, 0.55]))
+    for i, reg in enumerate(regs):
+        for j, kind in enumerate(("raw", "baselined")):
+            a = axs[i, j]
+            for k in range(6):
+                w = tr[(tr["region"] == reg) & (tr["kind"] == kind) & (tr["bin"] == k)].pivot(
+                    index=idx, columns="lag_s", values="value")
+                if w.empty:
+                    continue
+                m, se, _ = _mean_sem_rows(w)
+                x = w.columns.to_numpy(float)
+                a.plot(x, m, color=GROUP_COLORS[k], lw=1.3, label=GROUP_LABELS[k])
+                a.fill_between(x, m - se, m + se, color=GROUP_COLORS[k], alpha=0.2, lw=0)
+            a.axvline(0, color="k", lw=0.6)
+            _style(a)
+            n = tr[tr["region"] == reg][idx].nunique()
+            a.set_title(f"{REG_SIGNAL[reg]} ({n} {'sites' if unit == 'site' else 'mice'}): "
+                        f"{'as recorded' if kind == 'raw' else 'minus 1 s before the go cue'}", fontsize=7, loc="left")
+            if i == len(regs) - 1:
+                a.set_xlabel("time from choice (s)", fontsize=7)
+        lo = min(axs[i, 0].get_ylim()[0], axs[i, 1].get_ylim()[0])
+        hi = max(axs[i, 0].get_ylim()[1], axs[i, 1].get_ylim()[1])
+        for a in axs[i, :2]:
+            a.set_ylim(lo, hi)
+        axs[i, 0].set_ylabel("ME (SD above floor)" if reg == "ME" else "z", fontsize=7)
+        a = axs[i, 2]
+        p = pre[pre["region"] == reg]
+        for k in range(6):
+            v = p[p["bin"] == k]["pre"].to_numpy(float)
+            if len(v):
+                a.bar(k, v.mean(), yerr=v.std(ddof=1) / np.sqrt(len(v)) if len(v) > 1 else 0, color=GROUP_COLORS[k],
+                      capsize=2)
+        a.set_xticks(range(6))
+        a.set_xticklabels(["−1", "", "", "", "", "+1"], fontsize=6)
+        a.set_title("pre-cue level by group", fontsize=7, loc="left")
+        _style(a)
+    axs[0, 0].legend(frameon=False, fontsize=5.5, title="RPE group", title_fontsize=6)
+    fig.suptitle(f"Rachel's PSTH recipe on stage 4's trials ({s.rpe_grouping} groups; >= {s.group_min_trials} trials per "
+                 f"site x session x group); mean ± SEM over {'sites' if unit == 'site' else 'mice (session → site → mouse)'}",
+                 fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+def plot_rpe_thirds(T, ax=None, align="outcome", kind="raw"):
+    """Stage 4's within-outcome RPE thirds: DA, NE, ME outcome- or go-cue-aligned, raw or minus the pre-cue level;
+    ``align="cue_resid"`` draws the go-cue traces minus the between-trial movement kernel's prediction."""
+    tr = T["thirds_traces"]
+    tr = tr[(tr["align"] == align) & (tr["kind"] == kind)]
+    regs = [r for r in ("latNAcc", "PL", "ME") if r in set(tr["region"])]
+    fig, axs = _axes(ax, len(regs), 2, 3.4, 2.4)
+    for i, reg in enumerate(regs):
+        for j, rew in enumerate((True, False)):
+            a = axs[i, j]
+            for b in range(3):
+                g = tr[(tr["region"] == reg) & (tr["rewarded"] == rew) & (tr["rpe_bin"] == b)]
+                w = g.pivot(index="subject", columns="lag_s", values="value")
+                if w.empty:
+                    continue
+                m, se, n = _mean_sem_rows(w)
+                x = w.columns.to_numpy(float)
+                a.plot(x, m, color=THIRD_COLOR[rew][b], lw=1.3, label=f"{['low', 'mid', 'high'][b]} RPE")
+                a.fill_between(x, m - se, m + se, color=THIRD_COLOR[rew][b], alpha=0.25, lw=0)
+            a.axvline(0, color="k", lw=0.6)
+            a.set_xlim(-1, 3)
+            _style(a)
+            a.set_title(f"{REG_SIGNAL[reg]}, {'rewarded' if rew else 'unrewarded'} ({n} mice)", fontsize=7, loc="left")
+            a.legend(frameon=False, fontsize=5.5)
+        if i == len(regs) - 1:
+            for a in axs[i]:
+                a.set_xlabel(f"time from {'outcome' if align == 'outcome' else 'go cue'} (s)", fontsize=7)
+    what = {"outcome": "outcome-aligned", "cue": "go-cue-aligned",
+            "cue_resid": "go-cue-aligned, minus the between-trial movement kernel's prediction",
+            "cue_pred": "go-cue-aligned, the kernel's prediction"}[align]
+    fig.suptitle(f"By within-outcome RPE third (stage 4's rpe_bin): {what}; "
+                 f"{'as recorded' if kind == 'raw' else 'minus the pre-cue level'}; mean ± SEM over mice", fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+FLOOR_SHOW = [("DA", "unrewarded", "minimum"), ("DA", "unrewarded", "dip_mean"), ("DA", "rewarded", "maximum"),
+              ("NE", "unrewarded", "maximum"), ("NE", "rewarded", "maximum")]
+
+
+def plot_floor_bins(T, ax=None):
+    """The omission floor: per starting level (rows) and signal x outcome x measure (columns), the post-outcome
+    measure against the starting level, five bins within mouse (mean ± SEM over mice), with the level before the
+    outcome on the same bins; dotted: slope 1 through the lowest bin."""
+    s = _s(T)
+    q = T["floor_bins"]
+    starts = [x for x in s.floor_starts if x in set(q["start"])]
+    fig, axs = _axes(ax, len(starts), len(FLOOR_SHOW), 2.6, 2.4)
+    for i, start in enumerate(starts):
+        for j, (sig, oc_, meas) in enumerate(FLOOR_SHOW):
+            a = axs[i, j]
+            g = q[(q["signal"] == sig) & (q["outcome"] == oc_) & (q["start"] == start)]
+            if g.empty:
+                a.axis("off")
+                continue
+            x = g.groupby("bin")[start].mean().to_numpy()
+            for v, c, lab in ((meas, "k", FLOOR_LABEL[meas]), ("before", "0.6", "level just before")):
+                w = g.pivot(index="mouse", columns="bin", values=v)
+                m, se, n = _mean_sem_rows(w)
+                a.errorbar(x, m, se, color=c, marker="o", ms=3, lw=1, label=lab)
+                if v == meas:
+                    a.plot(x, m[0] + (x - x[0]), color="k", ls=":", lw=0.8, label="slope 1")
+            r = T["floor_tests"]
+            r = r[(r["signal"] == sig) & (r["outcome"] == oc_) & (r["start"] == start) & (r["measure"] == meas)]
+            if len(r):
+                r = r.iloc[0]
+                a.set_title(f"{sig} {oc_}: {FLOOR_LABEL[meas]}\nslope {r['slope_mean']:+.2f} "
+                            f"(vs 0 p {r['p_vs_0']:.2g}, vs 1 p {r['p_vs_1']:.2g}; {int(r['mice'])} mice)",
+                            fontsize=6, loc="left")
+            _style(a, zero=False)
+            if j == 0:
+                a.set_ylabel(f"z; bins of the\n{FLOOR_START_LABEL[start]}", fontsize=6)
+            if i == len(starts) - 1:
+                a.set_xlabel("starting level (bin mean, z)", fontsize=6)
+    axs[0, 0].legend(frameon=False, fontsize=5)
+    fig.suptitle("Omission floor: post-outcome level against the starting level (quintiles within mouse x outcome; "
+                 "session → site → mouse)", fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+def plot_floor_slopes(T, ax=None):
+    """Per-mouse slope of each post-outcome measure on each starting level: 0 = common floor, 1 = fixed response
+    added to the baseline; grey bar = the slope of the level before the outcome on the same start (the additive
+    prediction for the tail and the pre-cue level)."""
+    s = _s(T)
+    te, sl = T["floor_tests"], T["floor_slopes"]
+    items = [(sig, oc_, m) for (sig, oc_), ms in FLOOR_TESTS.items() for m in ms if sig != "ME"]
+    starts = [x for x in s.floor_starts if x in set(sl["start"])]
+    fig, axs = _axes(ax, len(starts), 1, 11, 2.4)
+    rng = np.random.default_rng(0)
+    for i, start in enumerate(starts):
+        a = axs[i, 0]
+        for x, (sig, oc_, meas) in enumerate(items):
+            g = sl[(sl["signal"] == sig) & (sl["outcome"] == oc_) & (sl["start"] == start) & (sl["measure"] == meas)]
+            ref = sl[(sl["signal"] == sig) & (sl["outcome"] == oc_) & (sl["start"] == start) & (sl["measure"] == "before")]
+            c = COLOR[sig]
+            a.scatter(x + rng.uniform(-0.15, 0.15, len(g)), g["slope"], s=6, color=c, lw=0)
+            a.hlines(g["slope"].mean(), x - 0.3, x + 0.3, color=c, lw=2)
+            if start != "before":
+                a.hlines(ref["slope"].mean(), x - 0.3, x + 0.3, color="0.6", lw=1.2, ls="--")
+            r = te[(te["signal"] == sig) & (te["outcome"] == oc_) & (te["start"] == start) & (te["measure"] == meas)]
+            if len(r):
+                r = r.iloc[0]
+                a.text(x, 1.0, f"{r['slope_mean']:+.2f}\n0: {_stars(r['p_vs_0'])}\n1: {_stars(r['p_vs_1'])}",
+                       transform=a.get_xaxis_transform(), ha="center", va="bottom", fontsize=5)
+        a.axhline(1, color="0.3", lw=0.6, ls=":")
+        a.set_xticks(range(len(items)))
+        a.set_xticklabels([f"{sig} {oc_[:5]}.\n{FLOOR_LABEL[m]}" for sig, oc_, m in items], fontsize=5.5)
+        a.set_ylabel(f"slope on the\n{start} level", fontsize=6.5)
+        _style(a)
+    fig.suptitle("Slope of the post-outcome level on the starting level, per mouse (dots); 0 = common floor, "
+                 "1 (dotted) = fixed response added; dashed = slope of the level before the outcome (additive "
+                 "prediction)", fontsize=7.5)
+    fig.tight_layout()
+    return fig
+
+
+CHECK_MEASURES = ["minimum", "sd_minimum", "t_min", "dur_below0", "width_half", "sd_before"]
+
+
+def plot_floor_checks(T, ax=None):
+    """Floor vs no effect: DA after an omission by Q_chosen tercile within tail tercile (expectation at a fixed
+    starting level) and by tail quintile: the minimum, its within-session SD, the time of the minimum, time below
+    0 z and below half depth; the SD of the level before as a reference."""
+    q3, q = T["floor_tail_by_q"], T["floor_bins"]
+    fig, axs = _axes(ax, 2, len(CHECK_MEASURES), 2.2, 2.2)
+    g3 = q3[(q3["signal"] == "DA") & (q3["outcome"] == "unrewarded")]
+    g5 = q[(q["signal"] == "DA") & (q["outcome"] == "unrewarded") & (q["start"] == "tail")]
+    for j, v in enumerate(CHECK_MEASURES):
+        a = axs[0, j]
+        for tb, ls in zip(range(3), (":", "--", "-")):
+            w = g3[g3["tail_bin"] == tb].pivot(index="mouse", columns="q_bin", values=v)
+            m, se, n = _mean_sem_rows(w)
+            a.errorbar(w.columns + 0.05 * tb, m, se, color="k", ls=ls, marker="o", ms=3, lw=1,
+                       label=f"tail tercile {tb}")
+        a.set_xticks([0, 1, 2])
+        a.set_xticklabels(["low Q", "", "high Q"], fontsize=6)
+        r = T["floor_q_tests"]
+        r = r[(r["signal"] == "DA") & (r["outcome"] == "unrewarded") & (r["measure"] == v)]
+        t = f"\nhigh − low Q {r.iloc[0]['mean']:+.3f}, p {r.iloc[0]['p_wilcoxon']:.2g}" if len(r) else ""
+        a.set_title(f"{FLOOR_LABEL.get(v.replace('sd_', ''), 'level just before')}{' SD' if v.startswith('sd_') else ''}{t}",
+                    fontsize=6, loc="left")
+        _style(a, zero=False)
+        a = axs[1, j]
+        w = g5.pivot(index="mouse", columns="bin", values=v)
+        m, se, n = _mean_sem_rows(w)
+        a.errorbar(w.columns, m, se, color=COLOR["DA"], marker="o", ms=3, lw=1)
+        a.set_xlabel("tail quintile", fontsize=6)
+        _style(a, zero=False)
+    axs[0, 0].legend(frameon=False, fontsize=5)
+    fig.suptitle("DA after an omission: does expectation show in the SD or the timing of the dip instead of its "
+                 "depth? (Q_chosen terciles within tail tercile; tail quintiles; mean ± SEM over mice)", fontsize=7.5)
+    fig.tight_layout()
+    return fig
+
+
+def plot_gap_traces(T, ax=None, kind="raw"):
+    """Outcome-aligned DA and NE by time since the last earned reward (four groups), raw or minus the held-out
+    tail; mean ± SEM over mice."""
+    tr = T["gap_traces"]
+    tr = tr[tr["kind"] == kind]
+    fig, axs = _axes(ax, 2, 2, 3.6, 2.5)
+    for i, reg in enumerate(("latNAcc", "PL")):
+        for j, cur in enumerate(("R", "U")):
+            a = axs[i, j]
+            for gp in range(4):
+                w = tr[(tr["region"] == reg) & (tr["cur"] == cur) & (tr["gap"] == gp)].pivot(
+                    index="subject", columns="lag_s", values="value")
+                if w.empty:
+                    continue
+                m, se, n = _mean_sem_rows(w)
+                x = w.columns.to_numpy(float)
+                sel = (x >= -1) & (x <= 3)
+                a.plot(x[sel], m[sel], color=GAP_COLORS[gp], lw=1.2, label=f"{GAP_LABELS[gp]} ({n} mice)")
+                a.fill_between(x[sel], (m - se)[sel], (m + se)[sel], color=GAP_COLORS[gp], alpha=0.2, lw=0)
+            a.axvline(0, color="0.6", lw=0.5)
+            _style(a)
+            a.set_title(f"{REG_SIGNAL[reg]}, {'rewarded' if cur == 'R' else 'unrewarded'}", fontsize=7, loc="left")
+            a.legend(frameon=False, fontsize=5, title="since the last earned reward", title_fontsize=5)
+    for a in axs[1]:
+        a.set_xlabel("time from the outcome (s)", fontsize=7)
+    fig.suptitle(f"By time since the last earned reward: {'as recorded' if kind == 'raw' else 'minus the held-out tail'}"
+                 " (mean ± SEM over mice)", fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
 #: figure name -> (table needed, function, kwargs)
 PLOTS = {
     "supp_raw_rpe_distributions": ("trials", plot_rpe_distributions, {}),
@@ -765,7 +1864,21 @@ PLOTS = {
     "supp_decoding_pooled_r2": ("summary", plot_decoding, {"score": "pooled_r2"}),
     "supp_unique": ("tests", plot_unique, {}),
     "supp_me_traces": ("mouse", plot_me_traces, {}),
+    "supp_rachel_psth_mouse": ("rachel_traces_mouse", plot_rachel_psth, {"unit": "mouse"}),
+    "supp_rachel_psth_site": ("rachel_traces_site", plot_rachel_psth, {"unit": "site"}),
+    "supp_rpe_thirds_outcome_raw": ("thirds_traces", plot_rpe_thirds, {"align": "outcome", "kind": "raw"}),
+    "supp_rpe_thirds_outcome_baselined": ("thirds_traces", plot_rpe_thirds, {"align": "outcome", "kind": "baselined"}),
+    "supp_rpe_thirds_cue_raw": ("thirds_traces", plot_rpe_thirds, {"align": "cue", "kind": "raw"}),
+    "supp_rpe_thirds_cue_kernel_resid": ("thirds_traces", plot_rpe_thirds, {"align": "cue_resid", "kind": "raw"}),
+    "supp_floor_bins": ("floor_bins", plot_floor_bins, {}),
+    "supp_floor_slopes": ("floor_tests", plot_floor_slopes, {}),
+    "supp_floor_checks": ("floor_tail_by_q", plot_floor_checks, {}),
+    "supp_floor_gap_traces_raw": ("gap_traces", plot_gap_traces, {"kind": "raw"}),
+    "supp_floor_gap_traces_tail_removed": ("gap_traces", plot_gap_traces, {"kind": "tc"}),
 }
+#: tables written as parquet (long traces and trial rows)
+PARQUET = {"trials", "rachel_traces_site", "rachel_traces_mouse", "thirds_traces", "p6c_traces", "p6d_traces",
+           "gap_traces", "floor_trials"}
 
 
 # ======================================================================================
@@ -777,17 +1890,17 @@ def write(T: dict, s: Settings, out: str) -> None:
     for k, v in T.items():
         if not isinstance(v, pd.DataFrame) or k.startswith("_"):
             continue
-        if k == "trials":
-            v.to_parquet(os.path.join(out, "trials.parquet"))
+        if k in PARQUET:
+            v.to_parquet(os.path.join(out, f"{k}.parquet"))
         else:
             v.to_csv(os.path.join(out, f"{k}.csv"), index=False)
     TT = dict(T, _settings=s)
     for name, (need, fn, kw) in PLOTS.items():
         if need not in T:
             continue
-        if name == "supp_me_traces" and not any("(on " in x for x in T["mouse"]["me_trace"].unique()):
+        if name == "supp_me_traces" and ("mouse" not in T or not any("(on " in x for x in T["mouse"]["me_trace"].unique())):
             continue
-        if name == "supp_raw_binned" and s.primary_convention not in set(T["bins"]["convention"]):
+        if name == "supp_raw_binned" and ("bins" not in T or s.primary_convention not in set(T["bins"]["convention"])):
             continue
         fig = fn(TT, **kw)
         fig.savefig(os.path.join(out, f"{name}.png"), dpi=150, bbox_inches="tight")
@@ -802,13 +1915,16 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Opti
     """Run, then write ``<out_dir>/<name>/``: tables, PNG figures, ``settings.json``, ``run_info.json``."""
     t0 = time.time()
     out = os.path.join(out_dir, name)
-    T = run(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects, verbose)
+    T = run(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects, verbose,
+            cache_dir=os.path.join(out, "cache"))
     write(T, settings, out)
     with open(os.path.join(out, "run_info.json"), "w") as fh:
         json.dump(dict(run_seconds=round(time.time() - t0), n_jobs=n_jobs,
                        finished=time.strftime("%Y-%m-%d %H:%M:%S")), fh, indent=1)
     if verbose:
-        print(T["counts"].to_string(index=False))
+        for k in ("counts", "rpe_counts"):
+            if k in T:
+                print(T[k].to_string(index=False))
         if "headline" in T:
             h = T["headline"]
             print(h[h["score_type"] == settings.score].to_string(index=False))
@@ -827,6 +1943,8 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Opti
 #     python -m analysis.outcome_coding_supp --subjects 800886 815334         # a subset of mice
 #     python -m analysis.outcome_coding_supp --sections raw decoding          # some sections
 #     python -m analysis.outcome_coding_supp --legacy                         # M-11's choices
+#     python -m analysis.outcome_coding_supp --sections rachel_psth rpe_panels --legacy-rpe-groups
+#                                                 # Rachel's groups as before fe60110 (supp_legacy_groups/)
 #     python -m analysis.outcome_coding_supp --out-dir OUT --n-jobs 4
 #
 # From Python or a notebook:
@@ -840,13 +1958,16 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Opti
 #
 # ``subjects``: subject ids (default all; the pair rule then runs on those mice only). The DA and NE
 # sites are fixed by the pair rule (latNAcc DA + PL NE, same side), so there is no region subset.
-# ``sections``: raw, decoding, secondary_me (all supporting). Settings: ``trial_set`` "stage4" | "m11";
-# ``conventions`` from post, change, pre (first = primary); ``score`` "block_r" | "pooled_r2".
+# ``sections``: raw, decoding, secondary_me, rachel_psth, rpe_thirds, rpe_panels, omission_floor (all
+# supporting). Settings: ``trial_set`` "stage4" | "m11"; ``conventions`` from post, change, pre (first =
+# primary); ``score`` "block_r" | "pooled_r2"; ``rpe_grouping`` "outcome_first" (default) | "legacy_rpe_cut".
 # Outputs go to ``<out_dir>/<name>/`` (default /root/capsule/scratch/dane/reorg/outcome_coding/supp/):
 # counts.csv, trials.parquet, bins.csv, rho.csv, rho_summary.csv, scores.csv, mouse.csv,
 # summary.csv, tests.csv, headline.csv; supp_raw_rpe_distributions.png, supp_raw_binned.png,
-# supp_decoding.png, supp_decoding_pooled_r2.png, supp_unique.png, supp_me_traces.png; settings.json;
-# run_info.json (run time). About 2-4 min with 4 workers.
+# supp_decoding.png, supp_decoding_pooled_r2.png, supp_unique.png, supp_me_traces.png; for the RPE sections
+# rachel_* , thirds_*, p6c_* / p6d_* / p7c_* (read by fig/paper_2026_12/panel_6c/6d/7c.py), floor_*, gap_*,
+# rpe_counts.csv, stage4_counts.csv and supp_rachel_*, supp_rpe_thirds_*, supp_floor_* figures; settings.json;
+# run_info.json (run time). Decoding about 15 min, the RPE sections about 2 min, with 4 workers.
 #
 # Importing this module defines functions only; nothing below runs.
 # --------------------------------------------------------------------------------------
@@ -859,8 +1980,12 @@ if __name__ == "__main__":
     p.add_argument("--subjects", nargs="+")
     p.add_argument("--sections", nargs="+", choices=list(SECTIONS))
     p.add_argument("--legacy", action="store_true")
+    p.add_argument("--legacy-rpe-groups", action="store_true")
     p.add_argument("--n-jobs", type=int, default=4)
     p.add_argument("--name", default=None)
     a = p.parse_args()
-    main(a.out_dir, LEGACY if a.legacy else Settings(), a.sections, min(a.n_jobs, 4), a.data_dir, a.me_root,
-         a.table_dir, a.subjects, a.name or (NAME + ("_legacy" if a.legacy else "")))
+    st_ = LEGACY if a.legacy else Settings()
+    if a.legacy_rpe_groups:
+        st_ = dataclasses.replace(st_, rpe_grouping=LEGACY_RPE_GROUPING.rpe_grouping)
+    main(a.out_dir, st_, a.sections, min(a.n_jobs, 6), a.data_dir, a.me_root, a.table_dir, a.subjects,
+         a.name or (NAME + ("_legacy" if a.legacy else "") + ("_legacy_groups" if a.legacy_rpe_groups else "")))

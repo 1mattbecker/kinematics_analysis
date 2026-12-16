@@ -2,13 +2,17 @@
 observed, the between-trial movement model's prediction, and the remainder.
 
 Inputs
-    Stage 4's trial frame (``analysis.outcome_coding.load_inputs``) and M-9's session records.
+    Since 2026-12-16 only the stored tables of stage 4's supporting file (``analysis.outcome_coding_supp``, section
+    ``rpe_panels``, tables ``p6d_*``; directory ``common.STAGE4_SUPP``), which hold the computation described below
+    (moved there unchanged; outputs compared in ``docs/dane_reorg/equiv_stage4_wip.csv``). Computed from
+    stage 4's trial frame and M-9's session records.
 Rows used
     The NE rows of ``rpe_rachel_psth.py`` (Fig 6b): stage 4's trial set, PL sites with usable bottom-camera ME (10
     sites, 9 mice, 105 sessions), Rachel's six ``RPE_earned`` bins, (site, session, bin) cells >= 5 trials. Here the
     lowest and highest bin of each outcome group: unrewarded bins 0 (-1 to -0.67) and 2 (-0.33 to 0), rewarded bins
-    3 (0 to 0.33) and 5 (0.67 to 1). Bins as in ``rpe_rachel_psth`` (bin 3 also holds the unrewarded trials with
-    Q_chosen = 0; see ``bins.csv``, ``rewarded_share``).
+    3 (0 to 0.33) and 5 (0.67 to 1). Groups are outcome first (``outcome_coding_supp.rpe_group``,
+    rule ``outcome_first``): bins 0-2 only unrewarded trials, 3-5 only rewarded (``bins.csv``, ``rewarded_share``).
+    Before fe60110 bin 3 also held the unrewarded trials with Q_chosen = 0.
 Model
     Stage 3 section 5's default between-trial kernel (bottom ME + lick rate, ITI fit set), fit per site x session
     (:func:`common.kernel_prediction`); prediction over the whole session.
@@ -30,54 +34,17 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
 
 from fig.paper_2026_12 import common as cm  # noqa: E402
 from shared import stats as st  # noqa: E402
 
 PANEL = "fig6d"
-LAGS = cm.CHOICE_LAGS
-PICK = {0: ("unrewarded", "low"), 2: ("unrewarded", "high"), 3: ("rewarded", "low"), 5: ("rewarded", "high")}
 TRACES = ("observed", "predicted", "remainder")
 
 
 def compute():
-    d, counts = cm.rachel_rows("PL")
-    d = d[d["bin"].isin(list(PICK))]
-    counts.append(cm._count("bins 0, 2, 3, 5 (lowest and highest of each outcome group)", d))
-    recs = {r["ses_idx"]: r for r in cm.records()}
-    rows, binrows = [], []
-    for ses, gs in d.groupby("ses_idx"):
-        rec = recs[ses]
-        chans = sorted(gs["signal"].unique())
-        kp = cm.kernel_prediction(rec, chans)
-        for (sig, site, b), g in gs.groupby(["signal", "site", "bin"]):
-            outcome, level = PICK[int(b)]
-            Mo = cm.peri(rec["z"][sig], rec, g["choice_time"], None, LAGS)
-            Mp = cm.peri(kp[sig][1], rec, g["choice_time"], None, LAGS)
-            Mp[~np.isfinite(Mo)] = np.nan
-            binrows.append(dict(mouse=str(rec["subject"]), site=site, session=ses, rpe_bin=int(b), outcome=outcome,
-                                bin=level, trials=len(g), rpe=g["RPE_earned"].mean(), rewarded_share=g["rewarded"].mean()))
-            for kind, M in zip(TRACES, (Mo, Mp, Mo - Mp)):
-                rows.append(dict(outcome=outcome, bin=level, rpe_bin=int(b), trace_kind=kind, mouse=str(rec["subject"]),
-                                 site=site, session=ses, trials=len(g), trace=cm.nanmean0(M), n_at=np.isfinite(M).sum(0)))
-    tr, _ = cm.trace_rows(rows, ["outcome", "bin", "rpe_bin", "trace_kind"], LAGS)
-    tr = tr.rename(columns={"trace_kind": "trace"})
-    b = pd.DataFrame(binrows)
-    bins = cm.to_mouse(b.rename(columns={"rpe": "mean_rpe"}), ["outcome", "bin", "rpe_bin"],
-                       ["mean_rpe", "rewarded_share"])
-    return tr, bins, pd.concat(counts, ignore_index=True)
-
-
-def summarise(tr):
-    w = cm.window_mean(tr, 0, 2, ["outcome", "bin", "trace"])
-    tests = []
-    for (oc, kind), g in w.groupby(["outcome", "trace"]):
-        tests += cm.paired_test(g.assign(outcome_=oc, trace_=kind), "bin", "high", "low", ["outcome_", "trace_"],
-                                label="0-2 s mean after choice")
-    t = pd.DataFrame(tests).rename(columns={"outcome_": "outcome", "trace_": "trace"})
-    return w.rename(columns={"value": "mean_0_2s"}), t
+    """The stored tables (``outcome_coding_supp``, section ``rpe_panels``: ``p6d_*``)."""
+    return {k: cm.supp_table(f"p6d_{k}") for k in ("traces", "bins", "summary", "tests", "counts")}
 
 
 def quicklook(tr, path):
@@ -101,18 +68,12 @@ def quicklook(tr, path):
 
 def main():
     out = cm.out_dir(PANEL)
-    tr, bins, counts = compute()
-    tr.to_parquet(os.path.join(out, "traces.parquet"), index=False)
-    bins.to_csv(os.path.join(out, "bins.csv"), index=False)
-    w, tests = summarise(tr)
-    w.to_csv(os.path.join(out, "summary.csv"), index=False)
-    tests.to_csv(os.path.join(out, "tests.csv"), index=False)
-    per = bins.groupby(["outcome", "bin", "rpe_bin"]).agg(mice=("mouse", "nunique"), trials=("trials", "sum"),
-                                                          sessions=("sessions", "sum"), sites=("sites", "sum")).reset_index()
-    counts = pd.concat([counts, per.assign(step="per bin (site x trial rows)")], ignore_index=True)
-    counts.to_csv(os.path.join(out, "counts.csv"), index=False)
-    quicklook(tr, os.path.join(out, "quicklook.png"))
-    print(counts.to_string()); print(tests.to_string())
+    T = compute()
+    T["traces"].to_parquet(os.path.join(out, "traces.parquet"), index=False)
+    for k in ("bins", "summary", "tests", "counts"):
+        T[k].to_csv(os.path.join(out, f"{k}.csv"), index=False)
+    quicklook(T["traces"], os.path.join(out, "quicklook.png"))
+    print(T["counts"].to_string()); print(T["tests"].to_string())
 
 
 if __name__ == "__main__":

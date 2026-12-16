@@ -13,6 +13,9 @@
   ``d`` (``outcome_coding.load_inputs``), Rachel's six fixed ``RPE_earned`` bins, rows with choice and go-cue
   times, and (site, session, bin) cells with >= 5 trials.
 * :func:`to_mouse` averages session-level traces or values -> site -> mouse.
+* :func:`supp_table` reads a table stage 4's supporting file stored (panels 6c, 6d and 7c only read these since
+  2026-12-16; their computation is ``analysis.outcome_coding_supp``, section ``rpe_panels``). :func:`rachel_rows`
+  is kept for ``panel_floor`` / older scripts; the RPE grouping itself is ``outcome_coding_supp.rpe_group``.
 """
 from __future__ import annotations
 
@@ -32,7 +35,10 @@ from shared import trial_table as s4
 SCRATCH = os.environ.get("DANE_SCRATCH", "/root/capsule/scratch/dane")
 RECS = os.path.join(SCRATCH, "m9/cache/records.pkl")
 S6 = os.path.join(SCRATCH, "reorg/precue_state")
-OUT_ROOT = os.path.join(SCRATCH, "paper_panels")
+OUT_ROOT = os.environ.get("DANE_PANEL_OUT", os.path.join(SCRATCH, "paper_panels"))
+#: stage 4's supporting tables (``analysis.outcome_coding_supp``, sections ``rpe_panels`` etc.) that panels 6c, 6d and
+#: 7c read; ``DANE_STAGE4_SUPP`` points elsewhere (e.g. a branch's output) without touching the stored outputs
+STAGE4_SUPP = os.environ.get("DANE_STAGE4_SUPP", os.path.join(SCRATCH, "reorg/outcome_coding/supp"))
 SIGNAL_NAME = {"latNAcc": "DA", "PL": "NE", "medNAcc": "DA medNAcc", "ME": "ME"}
 #: Rachel's bin edges; trials are grouped by outcome first (``rpe_rachel_psth.rpe_group``): 0-2 unrewarded, 3-5 rewarded
 EDGES = np.r_[np.arange(-1, 0.99, 1 / 3), 1.001]
@@ -160,6 +166,16 @@ def paired_test(w: pd.DataFrame, by: str, hi, lo, keys: Sequence[str], value: st
         rows.append(dict(**dict(zip(keys, k if isinstance(k, tuple) else (k,))), contrast=f"{hi} minus {lo}",
                          measure=label or value, mean=m, mice_positive=int((dlt > 0).sum()), mice=n, p_wilcoxon=pv))
     return rows
+
+
+def supp_table(name: str) -> pd.DataFrame:
+    """A stored table of stage 4's supporting file (``<STAGE4_SUPP>/<name>.parquet`` or ``.csv``)."""
+    p = os.path.join(STAGE4_SUPP, name)
+    if os.path.exists(p + ".parquet"):
+        return pd.read_parquet(p + ".parquet")
+    if os.path.exists(p + ".csv"):
+        return pd.read_csv(p + ".csv")
+    raise FileNotFoundError(f"{p}.parquet/.csv: run python -m analysis.outcome_coding_supp --sections rpe_panels")
 
 
 def out_dir(panel: str) -> str:
