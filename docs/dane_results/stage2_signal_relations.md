@@ -1,5 +1,7 @@
 # Stage 2. How do DA, NE and movement relate, and through which movement?
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: main 832 s + supporting 481 s. All 53 stored tables identical (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 _2026-12-11. Entry points `code/dane/analysis/signal_relations.py` (primary and sensitivity) and
 `code/dane/analysis/signal_relations_supp.py` (supporting), run with their default settings. Tables and
 figures: `/root/capsule/scratch/dane/reorg/signal_relations/` (supporting: `.../supp/`). Figures copied to

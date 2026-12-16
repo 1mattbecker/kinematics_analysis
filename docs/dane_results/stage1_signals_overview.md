@@ -1,5 +1,7 @@
 # Stage 1: what DA, NE and movement look like
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: main 606 s + supporting 373 s. Of the 81 stored tables 70 are identical and 11 (`context_*`, `counts`, `headline`, `sections`) gained the A-2 no-movement rows with every old row unchanged; 25 new tables (A-2), equal to the builder's run (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 _2026-12-10; defaults for instructed lick bouts changed 2026-12-12 (section 3b); section 3 (task vs between-trial events) added 2026-12-14; section 3c (matched controls without an ME onset or lick) added 2026-12-15, revised 2026-12-16. Entry point `code/dane/analysis/signals_overview.py` (primary and sensitivity sections) and
 `analysis/signals_overview_supp.py` (supporting sections); figure script `code/dane/fig/fig_signals_overview.py`.
 Outputs in `/root/capsule/scratch/dane/reorg/signals_overview/` (supporting: `supp/`); figures also in

@@ -1,5 +1,7 @@
 # Stage 6: what sets the level of DA, NE and movement before the go cue?
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: main 1,026 s + supporting (`--part all`) 692 s. All 135 stored tables identical; the 43 tail tables (T1–T7) equal the builders' runs (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 Entry point: `code/dane/analysis/precue_state.py` (one `run()` with 7 sections; the fip_19 sections are in
 `precue_state_supp.py`, which reads the main tables; figure script `code/dane/fig/fig_precue_state.py`). It
 replaces M-12: the old module (now `precue_state_m12.py`) and the scripts `docs/dane_ports/m12_*.py`,

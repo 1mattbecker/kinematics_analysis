@@ -1,5 +1,7 @@
 # Stage 3. How much of each signal, and of the DA–NE covariance, is task and how much is movement?
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: 2,661 s with 4 workers (every standard section, incl. `kernel_window` and `reverse` with their standard nulls; machine shared with the other stages). All 31 stored tables identical (`counts` gained the new sections' rows and a new run-time row); 23 new tables (A-3, A-4), equal to the builder's run (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 _2026-12-12. Entry point `code/dane/analysis/encoding_model.py` (figure script `code/dane/fig/fig_encoding_model.py`),
 run with its default settings (`python -m analysis.encoding_model --n-jobs 4`; fix round 2026-12-12: 1,701 s wall
 time, 1,684 s inside the run, 4 workers, read records from the cache, CPUs shared with other jobs). Tables and figures: `/root/capsule/scratch/dane/reorg/encoding_model/`. Figures copied to

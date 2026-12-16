@@ -1,5 +1,7 @@
 # Stage 4: outcome coding in DA and NE, with and without movement
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: main 709 s + supporting 361 s. All 53 stored tables identical; 54 new tables (I-3, I-4 sections), equal to the builder's run (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 Entry point: `code/dane/analysis/outcome_coding.py` (one `run()` with 11 sections; figure script
 `code/dane/fig/fig_outcome_coding.py`). It replaces the outcome-coding parts of c1, M-7, M-8, M-9 and M-10
 (steps 1, 2 and (d)). Tables, PNGs and `settings.json` go to `scratch/dane/reorg/outcome_coding/`; the PNGs

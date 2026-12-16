@@ -1,5 +1,7 @@
 # A-1: isosbestic (Iso) control for motion artefact
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: 356 s, written to `/root/capsule/scratch/dane/reorg/iso_control/` from the rerun's stage 6 `site_trials`. All 39 tables identical to the stored run in `r_iso_control/` (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 _2026-12-15; revised 2026-12-16 after the independent check (`docs/dane_reorg/check_iso_control.md`): exclusion
 bounds with CIs instead of "at most ~6 %", the tail by lag, what the correction does by frequency band, a broken-Iso
 rule, a positive control and uncorrected NE as a sensitivity. Revised again the same day for a fact from Matt:
