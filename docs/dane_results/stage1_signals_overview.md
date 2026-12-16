@@ -1,5 +1,7 @@
 # Stage 1: what DA, NE and movement look like
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: main 606 s + supporting 373 s. Of the 81 stored tables 70 are identical and 11 (`context_*`, `counts`, `headline`, `sections`) gained the A-2 no-movement rows with every old row unchanged; 25 new tables (A-2), equal to the builder's run (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 _2026-12-10; defaults for instructed lick bouts changed 2026-12-12 (section 3b); section 3 (task vs between-trial events) added 2026-12-14; section 3c (matched controls without an ME onset or lick) added 2026-12-15, revised 2026-12-16. Entry point `code/dane/analysis/signals_overview.py` (primary and sensitivity sections) and
 `analysis/signals_overview_supp.py` (supporting sections); figure script `code/dane/fig/fig_signals_overview.py`.
 Outputs in `/root/capsule/scratch/dane/reorg/signals_overview/` (supporting: `supp/`); figures also in
@@ -49,7 +51,10 @@ that stays above 2.5 SD for at least 30 ms; at most one onset per 0.5 s (`ME_ONS
 
 What else could explain it: rewarded trials have more and longer licking, so part of the outcome difference in
 DA and NE is movement-locked (stages 3 and 4 take this apart); a fibre motion artefact that follows body movement
-would also look like "NE rises with movement" (no isosbestic channel here).
+would also look like "NE rises with movement". The isosbestic control (A-1, `iso_control.md`) excludes, for NE, a
+shared artefact larger than 4.8 % of the rewarded-cue response and 8.4 % of the response at ME onsets without licking
+(2.6 % of the slope on ME); for DA the 415 nm channel is not a clean control (dLight's 415 nm signal is not isosbestic
+and carries inverted DA), and DA's Iso shows no response at the go cue or the between-trial events (p 0.06–0.76).
 
 ## n at every filter
 
@@ -107,7 +112,8 @@ Raw observation: all three rise at the go cue, before the outcome is known, and 
 unrewarded trials up to the choice. After the choice they split. DA on unrewarded trials falls below its pre-cue level
 (dip to about −0.55 z at 1 s); on rewarded trials it rises to about 2.8 z at 0.35 s. NE peaks at about 1.2 z in both and
 decays more slowly after a reward. ME stays high for about 2 s after a reward (the mouse keeps licking) and falls
-within about 0.5 s without one.
+within about 0.5 s without one; it stays above the level after no reward, smaller, for at least 10 s (stage 6 T5,
+traces to 10 s cut at the next go cue: +0.18 SD at 5–10 s, 14/15).
 
 Description: the first response to the cue is shared by all three signals; outcome then changes DA most, and ME and NE
 in the same direction.
@@ -421,7 +427,9 @@ ME onsets (supporting, `fig_me_onsets.png`; the rule is under "Terms used below"
 
 Responded trials without auto water, 100 Hz. ME 0.5–2 s after the choice, rewarded − unrewarded: **+1.05 ± 0.06 SD,
 15/15 mice, p = 6e-5** (54,550 rewarded and 61,535 unrewarded trials, 258 sessions). Before the choice the two traces
-are the same. Raw observation: after a reward the mouse keeps moving (licking the spout) for about 3 s.
+are the same. Raw observation: after a reward the mouse keeps moving (licking the spout), most for about 3 s and
+above the level after no reward for at least 10 s (stage 6 T5: licking +0.24 licks/s and ME +0.18 SD at 5–10 s,
+14/15; the traces here stop at 3 s).
 
 What else could explain it: the camera sees licking, so this is mostly consumption licking; it is a movement
 difference that any outcome-locked FIP difference has to be checked against.

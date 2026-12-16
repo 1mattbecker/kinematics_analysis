@@ -366,6 +366,10 @@ panels as RPE coding that happens to cancel the tail (RPE mock 3, "Open").
 
 ## 8. Inconsistencies between the documents, the deck and the WIP figures
 
+Status after the I-5 rerun (2026-12-17). **Resolved** = the documents now agree, with where and how. **Open** = left
+for the figure organization and the decks (I-6, on hold for Matt) or for a choice of one number in the paper; the
+documents state both numbers and why they differ. Deck text is not edited (decks are not regenerated until I-6).
+
 **Readings that disagree**
 
 1. **Tail removal.** `README.md` ("the cleanest of the three") and S4 §2 ("the raw post level hides an RPE
@@ -373,35 +377,54 @@ panels as RPE coding that happens to cancel the tail (RPE mock 3, "Open").
    evidence that tail removal over-corrects ("tail removal is not clean either"). Resolved 2026-12-16 towards the
    mock: the fitted gains are below 1 for DA, NE and ME (0.56, 0.55, 0.29 unrewarded); with the tail fitted ME's
    slope is +0.06 (n.s.) and DA's −0.006 (n.s.; range −0.13 to +0.09) (S4 omission floor, S6 §5(c) T7).
+   *Resolved (documents):* `README.md` §4 and §6, S4 answer 3–4 and S6 answer 3 give the same range; "the cleanest
+   of the three" is gone from `README.md`.
 2. **Does NE depend on the baseline?** RPE mock 5 says no. S4's summary table says NE on unrewarded trials
    depends on the convention once movement is in (`post` positive, `change` not detected).
+   *Open (deck):* the documents agree (S4 answer 2, `README.md` §4); mock 5's caption has to follow S4 at I-6.
 3. **Does DA follow licking?** `README.md` and S2: "DA goes with licking" (r 0.50). S1 §3: DA does not change
    at between-trial lick bouts (−0.02). Both are right (the 0.50 is licking after reward) and the paper needs
    one sentence that says so. Deck 12 drops the lick-rate pairs, so the deck shows neither.
+   *Resolved (documents, I-5):* the sentence is in S2 answer 1 and `README.md` §2 (the licking DA goes with is task
+   licking, mostly after rewards; at between-trial lick bouts DA does not change). *Open (deck 12)* until I-6.
 4. **How long the mouse moves after a reward.** S1 §2 "about 2 s", S1 §4 "about 3 s", S6 §1 "gone by 13 s",
    tail deck 02 "about 10 s … meet only around 12–15 s". The last cuts trials at the next go cue and is the
    one that looks far enough.
+   *Resolved (documents, I-5):* S6 T5 (traces to 10 s, cut at the next go cue) is the reference: licking and ME are
+   highest for 2–3 s and stay above the level after no reward for at least 10 s (+0.24 licks/s, +0.18 SD at 5–10 s,
+   14/15). S1 §2 and §4 and `README.md` §1 now say so; S6 §1's "gone by 13 s" is marked as the pre-cue level.
+   Tail deck 02: *open (deck)*.
 5. **Deck 09's caption** ("not to ITI movement") against S1 §3 (biphasic at lick bouts; +0.09, 14/15, at
    movement without licking).
+   *Open (deck 09):* the documents agree (S1 §3 and §3c, `README.md` §1: DA's net between-trial response < 0.1 z,
+   window-dependent, against matched controls).
 
 **Numbers for the same quantity**
 
 6. **Value slope of pre-cue DA:** 0.52 → 0.08 (S6 §5, tail deck 18) and 0.54 → 0.09 (tail deck 20); tail
    deck 22 uses both in one table. Different model and rows (section 5, gap 6).
+   *Resolved (documents):* S6 T1 fixes the Q_chosen model as the pre-cue value slope (0.54 → 0.09; RPE model −0.52 →
+   −0.08 only where §5 needs it). Tail decks: *open (deck)*.
 7. **Two-exponential tail:** tail deck 11 gives 2.6 s and ≈ 18 s (fit to the mouse-mean kernel); S6 §2 gives
    6.0 s and a median of 94 s (IQR 20–128 s) per mouse. Only the single exponential (6.6 s, IQR 5.4–9.2) is
    stable.
+   *Resolved (documents):* S6 T4 tabulates the fits side by side and S6 §2 names the stable one.
 8. **Held-out R² of the DA tail:** 0.16 (free kernels, median over mice, S6 §2), 0.17 (two exponentials, tail
    deck 07 and 10), 0.183 (one exponential in seconds, S6 §3). Three models, and mean against median is not
    stated for the last.
+   *Resolved (documents):* S6 §2 names each (0.16 median, free kernels; 0.17 two exponentials; 0.183 one exponential,
+   mean, median 0.163).
 9. **NE's value slope, mice:** tail deck 03 says "0.11, 5/9"; S6 §5(b) gives the RPE slope as −0.110 with 3/9
    positive, which would be 6/9 for the value slope if the model and rows were the same.
+   *Resolved (documents):* S6 T1 gives NE's Q-model value slope (+0.107, 5/9) beside §5's RPE-model −0.110 (3/9).
 10. **Rewarded / unrewarded trial counts in the same 258 sessions:** 54,025 / 61,098 (tail deck 02, `kept`),
     54,405 / 61,360 (S1 §3), 54,550 / 61,535 (S1 §4). Three trial rules.
+    *Open (paper):* each is documented with its rule; the paper quotes one per panel.
 11. **DA–NE whole-session r:** 0.209 on 127 sessions (S2) and 0.207 on 106 (S3). Documented; the paper should
-    quote one.
+    quote one. *Open (paper).*
 
-**n and units**
+**n and units** (items 12–20: *open*, for the figure organization, I-6; the stage documents state n, units,
+windows and conventions per result, and the I-5 rerun changes none of them)
 
 12. **NE mice:** 9 (S1, S3, S4, S6 §5; site rule with ME), 10 (S2 and S5 pair rule; S6 §1–4 site rule without
     ME). Fig 2 mixes the pair rule (DA–NE, 10) and the site rule (NE–ME, 9) in one panel, which is correct

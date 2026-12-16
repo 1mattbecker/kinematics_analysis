@@ -2,6 +2,26 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-17 — branch `remote/dane-r-rerun`: rerun of the six stages from the integrated base (I-5)
+
+- Snapshot of the stored outputs: `scratch/dane/reorg/` copied to `scratch/dane/reorg_snapshot_2026-12-13/` (1,886
+  files, 7,600,068,686 bytes, counts and sizes verified).
+- Rerun into `scratch/dane/reorg/` with default settings (no rigorous nulls), 12 workers at most; logs
+  `reorg/rerun_2026-12-17_<stage>.log`, wall times `reorg/rerun_2026-12-17_times.txt`: signal_relations 832 s, supp 481 s;
+  precue_state 1,026 s, supp 692 s; outcome_coding_supp 361 s; outcome_coding 709 s; trial_coupling 108 s;
+  encoding_model 2,661 s; signals_overview 606 s, supp 373 s; iso_control 356 s (into `reorg/iso_control/`).
+  No stage failed; no code changed.
+- `docs/dane_reorg/compare_rerun_2026_12_17.py` → `.csv`: every stored table identical (≤ 1e-12, NaN / inf patterns
+  equal) or extended with every old row unchanged (stage 1's 11 tables with the A-2 rows; stage 3 `counts`); 184 new
+  tables, equal to the builders' own runs. Paper panels 6c, 6d, 7c and floor from the rerun equal
+  `scratch/dane/paper_panels/` (only count-step labels differ). Result figures byte-identical; none copied.
+- `docs/dane_reorg/check_doc_numbers_2026_12_17.py` → `.csv`: every number in the results documents looked up in the
+  rerun tables; none changed.
+- Documents: rerun notes in each stage document; `README.md` gains A-2 matched controls, A-3 reverse model, the T1
+  movement tail, T5's 10 s traces and the A-1 iso bounds; stages 1 and 3 cite the iso result where they discuss motion
+  artefact; stage 2 and README say which licking DA goes with; stage 6 cites A-1's sign test; figure plan section 8
+  marked resolved / open. Plan: A-1..A-4, I-2..I-5 done, open notes recorded.
+
 ## 2026-12-16 — branch `remote/dane-r-stage6-wording`: stage 6 RPE-slope wording after the omission floor (I-4)
 
 - `code/dane/analysis/precue_state_supp.py`: section `tail_gain` (T7, `--part tail --sections tail_gain`). It reads

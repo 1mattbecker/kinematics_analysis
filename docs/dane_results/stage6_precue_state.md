@@ -1,5 +1,7 @@
 # Stage 6: what sets the level of DA, NE and movement before the go cue?
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: main 1,026 s + supporting (`--part all`) 692 s. All 135 stored tables identical; the 43 tail tables (T1–T7) equal the builders' runs (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 Entry point: `code/dane/analysis/precue_state.py` (one `run()` with 7 sections; the fip_19 sections are in
 `precue_state_supp.py`, which reads the main tables; figure script `code/dane/fig/fig_precue_state.py`). It
 replaces M-12: the old module (now `precue_state_m12.py`) and the scripts `docs/dane_ports/m12_*.py`,
@@ -46,7 +48,10 @@ expected value (a negative pre-cue RPE slope). Is that the outcome history in se
    (R² +0.001, 8/15).
 
 What else could explain it: a slow drift in DA that follows reward rate over minutes acts like the tail's slow part;
-part of the tail is DA after licking bouts that follow rewards (licks as events halve the 5–10 s reward kernel).
+part of the tail is DA after licking bouts that follow rewards (licks as events halve the 5–10 s reward kernel); a
+fibre artefact: A-1's sign test finds DA's Iso opposite to the tail in most bins from 5 to 60 s (10–12 of 14–15 mice),
+which favours dopamine over a shared artefact, but for dLight the 415 nm channel is not a clean control (it is not
+isosbestic and carries inverted DA; `iso_control.md` section 10).
 
 **Terms.**
 - *Pre-cue level*: mean z over −1–0 s before the go cue (DA = latNAcc dLight, NE = PL LC-axon Ca, both
@@ -106,7 +111,8 @@ Mouse means of the pre-cue level, binned by the time since the previous outcome.
 - DA: after a reward the pre-cue level is higher by +0.40 z at 5–6 s and still +0.11 at 13–20 s (15/15 mice),
   +0.05 at 20–60 s (12/14). After no reward it is flat and low.
 - NE: no reliable difference (+0.12 at 6–7 s, 9/10 mice, p 0.006; every other bin n.s.; negative after 13 s).
-- ME: +0.22 at 5–7 s (14/15), gone by 13 s.
+- ME: +0.22 at 5–7 s (14/15), gone by 13 s (the pre-cue level; in the post-outcome traces of T5, each trial cut at
+  the next go cue, ME stays above the level after no reward for at least 10 s).
 - What else: time since the outcome is not random: long gaps follow slow responding and disengagement,
   which lower DA on their own (section 7, elapsed time, separates them).
 

@@ -34,23 +34,33 @@ until the figure organization is decided (Matt 2026-12-15); the stop point is th
 
 | ID | What | Where | Decisions | Status |
 |---|---|---|---|---|
-| A-1 `iso_control` | Iso channel and the uncorrected sensor trace through the movement views, the stage 3 model and the stage 6 tail | new `shared/iso.py`, `analysis/iso_control.py` (control analyses live here; correction-method work stays in `fip-controls`) | location agreed | built on `remote/dane-r-iso-control` 2026-12-15, revised 2026-12-16 after the check and the DA inverted-Iso premise (`docs/dane_results/iso_control.md`); for review |
-| A-2 no-movement events | random between-trial times with no ME onset and no lick, as a fourth between-trial event type in the DA, NE and ME panels | stage 1 `signals_overview` (`movement_contexts`) | exclusion window = the window the other event types use; matched to ME onsets without licking on time since the last outcome and time in session | to do |
-| A-3 reverse model | ME predicted from task events, licks and lagged DA vs NE | stage 3 `encoding_model`, new section | licks in the base model | to do |
-| A-4 opposite fit window | movement kernels fit inside trials, tested between trials (2 x 2 with the existing fit) for the forward and the reverse model | stage 3 `encoding_model`, `kernel` section | | to do |
+| A-1 `iso_control` | Iso channel and the uncorrected sensor trace through the movement views, the stage 3 model and the stage 6 tail | new `shared/iso.py`, `analysis/iso_control.py` (control analyses live here; correction-method work stays in `fip-controls`) | location agreed | done: merged 2026-12-16 (`7bd1046`); rerun in I-5, 39 tables identical |
+| A-2 no-movement events | random between-trial times with no ME onset and no lick, as a fourth between-trial event type in the DA, NE and ME panels | stage 1 `signals_overview` (`movement_contexts`) | exclusion window = the window the other event types use; matched to ME onsets without licking on time since the last outcome and time in session | done: merged 2026-12-16 (`bc5fc36`); rerun in I-5, equal to the builder's run |
+| A-3 reverse model | ME predicted from task events, licks and lagged DA vs NE | stage 3 `encoding_model`, new section | licks in the base model | done: merged 2026-12-16 (`a463679`); rerun in I-5, equal to the builder's run |
+| A-4 opposite fit window | movement kernels fit inside trials, tested between trials (2 x 2 with the existing fit) for the forward and the reverse model | stage 3 `encoding_model`, `kernel` section | done: merged 2026-12-16 with A-3 (`a463679`); rerun in I-5, equal to the builder's run |
 
 ### Integration of the work since consolidation
 
 | ID | Item | Disposition | Status |
 |---|---|---|---|
 | I-1 | branches and merges (above); two local-only branches pushed | done 2026-12-15 | done |
-| I-2 | WIP tail figures (`fig/wip_2026_12_14`: value slope with movement covariates, go-cue traces by Q, variance table, post-outcome licking and ME, "what the tail is") | into stage 6 (`precue_state_supp`) per `REFACTOR_PLAN.md`, with `Settings`, counts, equivalence with the WIP numbers | built 2026-12-16 on `remote/dane-r-stage6-supp` (T1–T6, movement tail, CV variance; S6 section 8); checked (`docs/dane_reorg/check_stage6_supp.md`), fix round done 2026-12-16 (movement-tail variants, T5 to 10 s with survivor bias, T3 rows); tail-removed RPE statements rewritten after I-4 on `remote/dane-r-stage6-wording` (2026-12-16: T7 fitted gain, gain table, tail reliability; equal to stage 4's `floor_gain` and the check); awaiting review |
-| I-3 | WIP RPE figures (Rachel's PSTH recipe, PSTHs by RPE third), the RPE regrouping `fe60110`, paper panels 3d / 4b / 6c / 6d / 7c | analysis into stage 4 (`outcome_coding_supp`); panels stay in `fig/paper_2026_12` and read stored tables | built on `remote/dane-r-stage4-supp` (2026-12-16), not yet checked: sections `rachel_psth`, `rpe_thirds`, `rpe_panels`; 6c / 6d / 7c read stored tables; `rpe_grouping` outcome first (LEGACY: RPE-only cut); 3d (stage 3) and 4b (stage 6) not moved |
-| I-4 | omission floor test (`fig/paper_2026_12/panel_floor.py`) and the outcome response by time since the last reward (`docs/dane_ports/m12l3_*`): one finding, the DA omission dip follows the starting level sub-additively (floor-like) | one supporting section in stage 4 | built on `remote/dane-r-stage4-supp` (2026-12-16), checked (`docs/dane_reorg/check_stage4_supp.md`), fix round done: section `omission_floor`; the minimum follows the tail at 0.07–0.16 (additive 0.79), trial-level p 0.035; simulation, dF/F, percentile, gain table, RPE in the dip as tables; DA's unrewarded tail-removed RPE slope not established either way (−0.13 to +0.09; +0.18 only at gain 1); stage 6 wording proposed in `docs/dane_reorg/stage6_wording_after_floor.md`, applied on `remote/dane-r-stage6-wording` (2026-12-16) |
-| I-5 | rerun the six stages from the integrated base; results documents regenerated; the inconsistencies of `figure_plan_draft.md` section 8 resolved | after A-1..A-4 and I-2..I-4 | to do |
+| I-2 | WIP tail figures (`fig/wip_2026_12_14`: value slope with movement covariates, go-cue traces by Q, variance table, post-outcome licking and ME, "what the tail is") | into stage 6 (`precue_state_supp`) per `REFACTOR_PLAN.md`, with `Settings`, counts, equivalence with the WIP numbers | done: merged 2026-12-16 (`9b81dcf`, stage 6 supp; `215222d`, stage 6 wording) |
+| I-3 | WIP RPE figures (Rachel's PSTH recipe, PSTHs by RPE third), the RPE regrouping `fe60110`, paper panels 3d / 4b / 6c / 6d / 7c | analysis into stage 4 (`outcome_coding_supp`); panels stay in `fig/paper_2026_12` and read stored tables | done: merged 2026-12-16 (`2c1ec72`) |
+| I-4 | omission floor test (`fig/paper_2026_12/panel_floor.py`) and the outcome response by time since the last reward (`docs/dane_ports/m12l3_*`): one finding, the DA omission dip follows the starting level sub-additively (floor-like) | one supporting section in stage 4 | done: merged 2026-12-16 with I-3 (`2c1ec72`); stage 6 wording `215222d` |
+| I-5 | rerun the six stages from the integrated base; results documents regenerated; the inconsistencies of `figure_plan_draft.md` section 8 resolved | after A-1..A-4 and I-2..I-4 | done 2026-12-17 on `remote/dane-r-rerun` (not merged): snapshot `scratch/dane/reorg_snapshot_2026-12-13/`; every stored table identical or extended with unchanged old rows; new tables equal the builders' runs (`docs/dane_reorg/compare_rerun_2026_12_17.csv`); paper panels 6c / 6d / 7c / floor equal; document numbers checked (`check_doc_numbers_2026_12_17.csv`); section 8 of the figure plan marked resolved / open |
 | I-6 | figure organization, decks, offline copy | waits for Matt after I-5 | on hold |
 | I-7 | ITI transient reel (`analysis/iti_transient_events.py`, `make_transient_reel.py`) | stays as is (exploratory; not a stage) | kept |
 | I-8 | R-7 retirement, deleting merged `remote/dane-c-*` branches and agent worktrees, new handoff note | after I-5, with Matt's review | deferred |
+
+Open notes after I-5 (2026-12-17; recorded, not fixed):
+- `analysis/encoding_model.py` is 3,357 lines, above the README guidance of ~2,500; its supporting sections could move
+  to an `encoding_model_supp.py`.
+- `analysis/precue_state.py` keeps its own copy of the stage 4 trial-set code; `shared/stage4_trials.py` differs in
+  columns and count tables, so it was not switched.
+- Stage 3's older 200-shift band null is still part of the standard run (Matt asked whether to make it opt-in).
+- Stage 1's default no-movement exclusion window is −1..+1 s, pending Matt's choice (alt −2..+3 s is reported beside it).
+- `scratch/dane/reorg/signals_overview/contexts/` (deck script output, 2026-12-13) is not written by any stage module;
+  the rerun left it as it was.
 
 ## Where this work lives
 

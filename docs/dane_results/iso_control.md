@@ -1,5 +1,7 @@
 # A-1: isosbestic (Iso) control for motion artefact
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: 356 s, written to `/root/capsule/scratch/dane/reorg/iso_control/` from the rerun's stage 6 `site_trials`. All 39 tables identical to the stored run in `r_iso_control/` (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 _2026-12-15; revised 2026-12-16 after the independent check (`docs/dane_reorg/check_iso_control.md`): exclusion
 bounds with CIs instead of "at most ~6 %", the tail by lag, what the correction does by frequency band, a broken-Iso
 rule, a positive control and uncorrected NE as a sensitivity. Revised again the same day for a fact from Matt:
@@ -11,7 +13,7 @@ is not a clean artefact control (section 10). Entry point `code/dane/analysis/is
 
 ## The question
 
-Stages 1 to 6 say "no isosbestic channel here". Is the relation between the signals and movement neural, or could a
+Stages 1 to 6 said "no isosbestic channel here" (they cite this control since the I-5 rerun, 2026-12-17). Is the relation between the signals and movement neural, or could a
 fibre or tissue motion artefact produce it? The trace every stage reads (`df_fip['data']`) is already corrected:
 the pipeline fits `beta` (robust regression, clipped at 0) of the bleach-corrected sensor (G) on the bleach-corrected
 Iso, both low-passed at 0.05 Hz, then subtracts `beta` x Iso at all frequencies and low-passes the result at 3 Hz. Nobody had looked at Iso itself or at what the

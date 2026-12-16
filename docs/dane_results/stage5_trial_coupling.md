@@ -1,5 +1,7 @@
 # Stage 5: do DA and NE co-vary trial by trial, beyond what task and movement predict?
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: 108 s. All 52 stored tables identical (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 _2026-12-11. Entry point `code/dane/analysis/trial_coupling.py`; figure script `code/dane/fig/fig_trial_coupling.py`.
 Outputs in `/root/capsule/scratch/dane/reorg/trial_coupling/`; figures also in
 `docs/dane_results/figures/stage5/`. Equivalence script `docs/dane_reorg/equiv_trial_coupling.py`._

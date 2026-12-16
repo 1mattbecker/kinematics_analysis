@@ -1,5 +1,7 @@
 # Stage 3. How much of each signal, and of the DA–NE covariance, is task and how much is movement?
 
+> **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: 2,661 s with 4 workers (every standard section, incl. `kernel_window` and `reverse` with their standard nulls; machine shared with the other stages). All 31 stored tables identical (`counts` gained the new sections' rows and a new run-time row); 23 new tables (A-3, A-4), equal to the builder's run (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
+
 _2026-12-12. Entry point `code/dane/analysis/encoding_model.py` (figure script `code/dane/fig/fig_encoding_model.py`),
 run with its default settings (`python -m analysis.encoding_model --n-jobs 4`; fix round 2026-12-12: 1,701 s wall
 time, 1,684 s inside the run, 4 workers, read records from the cache, CPUs shared with other jobs). Tables and figures: `/root/capsule/scratch/dane/reorg/encoding_model/`. Figures copied to
@@ -59,8 +61,11 @@ choice and its parts). **ME onsets** follow stage 1's rule (z > 2.5 on the z-sco
    predicts (transfer R²) depends on the fit set (section 5).
 
 What else could explain it: a common driver of the signals and of movement (arousal) looks the same as movement;
-a fibre motion artefact that follows body movement would too (for NE excluded down to about 5–11 % of its
-movement responses by A-1, `docs/dane_results/iso_control.md`; for DA the 415 nm channel is not a clean control).
+a fibre motion artefact that follows body movement would too. For NE, A-1's isosbestic control
+(`docs/dane_results/iso_control.md`) excludes a shared artefact larger than 4.8 % of the rewarded-cue response, 8.4 %
+of the ME-onset response and 2.6 % of the slope on ME (× 1.3 with the sensor gain), and Iso's "ME alone" R² is 0.0009
+signal SD² against 0.397; for DA the 415 nm channel is not a clean control (dLight's 415 nm signal is not isosbestic
+and carries inverted DA, Matt 2026-12-16).
 
 5. **Reverse model (A-3, section 10).** Fit between trials (the main fit; 106 sessions, 10 mice, pair rule), NE
    predicts ME beyond task, licks and DA (added last 0.259 ± 0.028, 10/10 mice) and DA beyond task, licks and NE
@@ -171,7 +176,9 @@ Every row is positive in every mouse (9/9, 15/15; p 0.004 and 0.0001).
 reward size, trial history), some of NE's "ME" share could move to the task. ME is a coarse measure of movement: a
 movement it misses but which goes with the task would be credited to the events. A motion artefact of the fibre
 (light or tissue movement that tracks body movement) would also be credited to ME, for NE (0.40) and DA (0.14)
-alike. These tables have no isosbestic or control channel, so this cannot be tested here.
+alike. These tables have no isosbestic or control channel; A-1 (`iso_control.md` section 4) runs this model on the
+Iso channel: for NE, Iso's "ME alone" and "ME added last" are 0.0009 and 0.0006 signal SD² against 0.397 and 0.241,
+so a shared artefact does not make NE's ME share; for DA the Iso channel is not a clean control.
 
 ![kernels](figures/stage3/kernels.png)
 
@@ -281,7 +288,9 @@ After task + ME the peak is near 0 (+0.05 s, 0.043). Raw traces peak at +0.1 s (
 coupling; it is 2–3 cycles per session in the 2–10 min band. The small positive coupling after task + ME could come
 from an imperfect ME model (a nonlinear movement response left in both residuals). A fibre motion artefact that
 tracks body movement would load on ME in both fibres at once and add to the raw DA–NE r; removing ME would then
-remove an artefact, not shared movement. Without an isosbestic channel these tables cannot tell the two apart.
+remove an artefact, not shared movement. These tables cannot tell the two apart; for NE A-1's isosbestic control
+bounds a shared artefact at a few per cent of its movement responses (`iso_control.md`), for DA the 415 nm channel is
+not a clean control, so the DA side is not bounded.
 
 ## 5. Between-trial movement kernel: can movement learned outside the task predict the task period? (primary)
 
@@ -719,9 +728,9 @@ A-1).
    noise (noise with the signal's own spectrum) and sensor kinetics are bounded by these rows, not measured. The claim
    is about these two recordings, GCaMP in LC axons in PL and dLight in lateral NAc: the NE recording carries more
    movement information than the DA recording; it does not compare the LC and dopamine systems.
-   *Artefact:* for NE a shared motion artefact is excluded down to about 5–11 % of its movement responses by A-1's
-   isosbestic control (4.8 % of the rewarded-cue and 8.4 % of the ME-onset response, 6.3 % and 11 % with the sensor
-   gain; `docs/dane_results/iso_control.md`), and the uncorrected NE trace gives the same answer (0.201). For DA the
+   *Artefact:* for NE a shared motion artefact is excluded down to a few per cent of its movement responses by A-1's
+   isosbestic control (4.8 % of the rewarded-cue and 8.4 % of the ME-onset response, 2.6 % of the slope on ME; 6.3 %,
+   11 % and 3.3 % with the sensor gain; `docs/dane_results/iso_control.md`), and the uncorrected NE trace gives the same answer (0.201). For DA the
    415 nm channel is not a clean control (it carries inverted dopamine signal), so an artefact is not bounded there.
 2. Both signals are low-passed at 3 Hz zero-phase by the pipeline, which spreads each change over about ±0.15 s; and
    the lag span reaches t + 4 s. Neither the reverse model nor its lags say which comes first.
