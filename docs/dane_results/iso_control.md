@@ -11,7 +11,7 @@ is not a clean artefact control (section 10). Entry point `code/dane/analysis/is
 
 ## The question
 
-Stages 1 to 6 say "no isosbestic channel here". Is the relation between the signals and movement neural, or could a
+Stages 1 to 6 said "no isosbestic channel here" (they cite this control since the I-5 rerun, 2026-12-17). Is the relation between the signals and movement neural, or could a
 fibre or tissue motion artefact produce it? The trace every stage reads (`df_fip['data']`) is already corrected:
 the pipeline fits `beta` (robust regression, clipped at 0) of the bleach-corrected sensor (G) on the bleach-corrected
 Iso, both low-passed at 0.05 Hz, then subtracts `beta` x Iso at all frequencies and low-passes the result at 3 Hz. Nobody had looked at Iso itself or at what the

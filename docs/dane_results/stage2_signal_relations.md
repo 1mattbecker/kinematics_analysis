@@ -28,7 +28,10 @@ means more than 0.5 s from any lick. The 0.5 s guard around bouts belongs to nei
 
 1. **NE goes with ME, DA goes with licking.** Zero-lag r over the session: NE–ME 0.53 (9/9 mice, 111 fits), DA–lick
    rate 0.50 (15/15, 392 fits), DA–ME 0.30 (15/15), DA–NE 0.21 (10/10, 127 sessions). NE–ME exceeds NE–lick rate by
-   0.21 (9/9); DA–lick rate exceeds DA–ME by 0.21 (15/15) (section 2).
+   0.21 (9/9); DA–lick rate exceeds DA–ME by 0.21 (15/15) (section 2). The licking DA goes with is licking in the
+   task, mostly after rewards: at lick bouts between trials DA does not change (stage 1 section 3: −0.02 z over 0–1 s,
+   n.s.; net of matched controls without movement −0.075 or −0.055 z depending on the control window, section 3c), so
+   the 0.50 is not a response to licking as such.
 2. **Outside lick bouts DA is not correlated with NE (0.03, 7/10, p 0.28) or with ME (0.03, 12/15, p 0.11)**, while
    NE–ME stays at 0.46 (9/9). The DA–NE correlation is found in the 13 % of time the mouse licks (section 3).
 3. **One ME trace is enough.** Outside licking the bottom, side and whisker-pad traces correlate at 0.93–0.95, and NE
