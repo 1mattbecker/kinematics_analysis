@@ -34,7 +34,7 @@ until the figure organization is decided (Matt 2026-12-15); the stop point is th
 
 | ID | What | Where | Decisions | Status |
 |---|---|---|---|---|
-| A-1 `iso_control` | Iso channel and the uncorrected sensor trace through the movement views, the stage 3 model and the stage 6 tail | new `shared/iso.py`, `analysis/iso_control.py` (control analyses live here; correction-method work stays in `fip-controls`) | location agreed | built on `remote/dane-r-iso-control` 2026-12-15 (`docs/dane_results/iso_control.md`); for review |
+| A-1 `iso_control` | Iso channel and the uncorrected sensor trace through the movement views, the stage 3 model and the stage 6 tail | new `shared/iso.py`, `analysis/iso_control.py` (control analyses live here; correction-method work stays in `fip-controls`) | location agreed | built on `remote/dane-r-iso-control` 2026-12-15, revised 2026-12-16 after the check and the DA inverted-Iso premise (`docs/dane_results/iso_control.md`); for review |
 | A-2 no-movement events | random between-trial times with no ME onset and no lick, as a fourth between-trial event type in the DA, NE and ME panels | stage 1 `signals_overview` (`movement_contexts`) | exclusion window = the window the other event types use; matched to ME onsets without licking on time since the last outcome and time in session | to do |
 | A-3 reverse model | ME predicted from task events, licks and lagged DA vs NE | stage 3 `encoding_model`, new section | licks in the base model | to do |
 | A-4 opposite fit window | movement kernels fit inside trials, tested between trials (2 x 2 with the existing fit) for the forward and the reverse model | stage 3 `encoding_model`, `kernel` section | | to do |
