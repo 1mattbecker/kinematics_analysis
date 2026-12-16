@@ -523,3 +523,250 @@ Convention of each main panel:
 - **Branch and location:** `remote/dane-figure-plan` in a worktree at `.claude/worktrees/dane-figure-plan`,
   so your checkout of `remote/dane-movement` and its uncommitted change to `code/make_me_example_clip.py`
   were not touched.
+
+---
+
+## 11. Built 2026-12-14: what exists and what changed against this plan
+
+The seven figures are drawn: `docs/dane_results/figures/paper_2026_12/fig1.png` … `fig7.png` (composed) and
+`fig1a.png` … `fig7e.png` (one panel each; PNG and SVG). Code: `code/dane/fig/paper_2026_12/fig1.py` … `fig7.py`
+with `paper_style.py`; the six new panels are computed by `panel_3d.py`, `panel_4b.py`, `panel_6c.py`,
+`panel_6d.py`, `panel_7c.py`, `panel_floor.py` (report: `new_panels_report.md`). Slides:
+`build_slides.py` (one or two panels per slide, on the layouts of an existing talk file).
+
+To redraw, from `code/dane` with the stored tables at `$DANE_SCRATCH` (default `/root/capsule/scratch/dane`):
+`python -m fig.paper_2026_12.fig1` … `fig7`. Images go to `scratch/dane_paper/figures/`.
+
+Changes against sections 4 to 6:
+
+- **RPE groups (Fig 6b–d, 7a–c).** Trials are now sorted by outcome first, then into thirds of RPE
+  (`rpe_rachel_psth.rpe_group`). Before, unrewarded trials with Q_chosen = 0 fell into the lowest rewarded group
+  (7–9 % of it). DA's pre-cue offset on rewarded trials is +0.35 with the new groups (was +0.33).
+- **Fig 3d.** The movement model reproduces NE's level after the go cue, not its trace: the first peak is about
+  0.45 z above the prediction (0–2 s: NE +0.11, 8/9; DA +0.56, 15/15).
+- **Fig 6c.** With the regrouped trials licking falls with RPE in both outcomes on the 9 NE mice (rewarded 4.97 /
+  4.91 / 4.52 licks/s, highest − lowest −0.45, 0/9; unrewarded −0.25, 1/9); ME +0.03 and +0.01, n.s. (Lick rate
+  per 50 ms bin without smoothing since 2026-12-14; with the earlier 0.5 s centred running mean: 4.68 / 4.62 / 4.24,
+  −0.43 and −0.24.)
+- **Fig 6d.** The movement model predicts 36 % (rewarded) and 46 % (unrewarded) of NE's difference between the
+  highest and lowest RPE group.
+- **Fig 7c.** The prediction from past rewards gives 89 % of DA's pre-cue difference between groups.
+- **Fig 7e (new panel, section 6 gap 3).** After an omission DA's minimum is the same in every fifth of the
+  predicted starting level (−0.88 to −0.84 z; +0.04, 9/15, p 0.08) while the level before the outcome rises by
+  0.34 z (15/15). The provisional reading of Fig 7 stands on this panel. A lower limit of the sensor gives the
+  same picture.
+- **Fig 7d.** DA on rewarded trials has a slope of −0.54 as recorded (the pre-cue offset), −0.14 and −0.01 with a
+  baseline subtracted (n.s.). "No grading under any convention" in section 6 should read "no positive slope".
+- **Fig 7a.** The omission minimum is −0.59 to −0.61 z (plan: −0.57 to −0.60). The plan's "peak +0.33" for
+  rewarded trials could not be reproduced from the stored traces and is not on the figure or the slides.
+- **Fig 5b** 0.30 recorded at 5–8 s (plan 0.31). **Fig 5d** has 159,071 DA site-trials (311,928 counted every
+  signal).
+- **Fig 4b** cuts off the first peak of DA and NE to show 2–20 s. **Fig 4f** uses runs of exactly 6 at each end
+  (the stored per-mouse table), where the working figure pooled 6 or more.
+- **Not done:** marking in DA panels the mice that also have NE; the fit-time diagram of Fig 3c is a simple strip;
+  Fig 5a/5b pool trials within mouse as the working script does (session → site → mouse gives DA's top bin 0.074
+  above the prediction instead of 0.061); supplementary figures.
+
+## 12. Second pass 2026-12-14: slide scaffolding, two changed readings, two new analyses
+
+Slides (`build_slides.py`): an outline slide opens each of the three sections; every slide has a main point in
+its notes; 18 slides carry a transition (a question in a box on the slide, the longer version in the notes); the
+two models each have a description slide, and the three movement controls of Fig 6e a diagram slide.
+
+Panels drawn for the slides only (not in the assembled figures; names in `figures/paper_2026_12/`):
+
+- **`fig3c_example`** (`fig3.panel_c_example`). The between-trial movement model for one session
+  (818586_2026-01-29): motion energy, lick rate, NE and DA recorded and predicted, fitting time shaded. The one
+  session is fitted in the figure script with `shared.movement_kernel`.
+- **`fig4_trials_seconds`** (`fig4.panel_trials_seconds`, from `precue_state/svt_raw_cells_per_mouse`). DA before
+  the go cue by seconds and by trials since the last reward. At fixed seconds the slope per trial is −0.002 (10/15
+  negative, p 0.49); at fixed trials DA falls with time in 15/15 mice (S6 §3).
+  Over the plotted cells (`fig4.trials_seconds_shares`, per mouse, 19–26 cells each counted once): time bin alone
+  accounts for 0.87 of the variation between cells, trial number alone 0.41, both 0.94 (time > trials 15/15). The
+  stored left-out-session predictions against the cells: decay in seconds 0.85, decay in trials −0.18 (below 0 in
+  10/15 mice; seconds better 15/15). Added to the other label: time 0.52 (0.30 with time labels shuffled), trial
+  number 0.07 (0.04 shuffled, 11/15, p 0.035). The slide quotes these in place of the single-trial held-out R²
+  (0.19 against 0.14), which is small because most trials sit where the two clocks agree.
+- **`fig4_exponential`** (`fig4.panel_exponential`, from `precue_state/impulse_taus`). The reward trace with each
+  mouse's one- and two-exponential fit; one exponential: τ 6.6 s (median, IQR 5.4–9.2). Held-out R² (mean over
+  mice): free shape 0.191, one exponential 0.183, two 0.192.
+- **`fig6_shared`** (`panel_ne_partition.py`, new). NE's response 0–2 s after the outcome, per mouse and outcome,
+  site and session means removed: R² by the movement model's predicted response, by RPE, and by both. Rewarded:
+  movement 0.316, RPE 0.036, both 0.333; movement only 0.297, shared 0.019 (8/9, p 0.07), RPE only 0.018 (9/9).
+  Unrewarded: movement 0.484, RPE 0.008, RPE only 0.002. 47,233 trials, 105 sessions, 9 mice.
+- **`fig7_joint_traces`, `fig7_joint_slope`** (`panel_joint.py`, new) and **`fig7_schematic`** (drawn, no data).
+  The past-reward level evaluated at every moment of the trial (each mouse's traces summed over the outcomes before
+  the trial's go cue; fitted on all the mouse's sessions, so not held out). Slope of DA on that level over trials:
+  unrewarded 0.97 before the trial (−2 to −1 s from the outcome), 0.18 in the dip (0.5–1.5 s), 0.86 late (3–5 s;
+  15/15). Highest minus lowest expected-reward group, unrewarded: recorded 0.41, 0.05, 0.22; past rewards 0.36,
+  0.28, 0.24. Rewarded: slope 1.02, 0.83, 1.56; recorded 0.39, 0.28, 0.40 against 0.34, 0.27, 0.22 predicted.
+  110,422 trials, 251 sessions, 15 mice.
+  The dashed level leaves out the trial's own outcome, so on rewarded trials DA sits above it by that reward's
+  trace. A second prediction adds the own outcome's trace from 5 s after the outcome (the model's first lag; it
+  has no value earlier) and the window now runs to 8 s. At 5–8 s after a reward: recorded minus the earlier
+  outcomes 0.35 z (15/15); recorded minus earlier + own 0.02 z (10/15, p 0.21). By group, high to low expected
+  reward: +0.08, +0.02, −0.04 z; high minus low 0.12 z (14/15, p 0.0001), the same leftover as Fig 5b's 0.15 z.
+  Unrewarded at 5–8 s: 0.05 z without and 0.01 z with the own outcome.
+  The window was then extended to 15 s (traces are cut at the next go cue: half the trials reach 7.6 s, a
+  quarter 10 s, 7 % 15 s; a mouse's value needs 20 trials of the group at that time, a time point 12 mice). At
+  8–12 s after a reward: recorded minus the earlier outcomes 0.19 z (15/15), minus earlier + own 0.00 z; high
+  minus low expected reward 0.03 z (p 0.15). After an omission the groups are 0.06 z closer than predicted at
+  8–12 s (13/15, p 0.003). The slope of DA on the level from earlier outcomes falls after 5 s: unrewarded 0.86
+  (3–5 s), 0.75 (5–8 s), 0.61 (8–12 s; below the 3–5 s slope in 13/15, p 0.0006), 0.56 (12–15 s); rewarded
+  1.56, 1.29, 0.96, 0.88. Not tested: whether that is the selection of trials with long gaps or errors in the
+  predicted level.
+
+Both new analyses were computed on a laptop from `s5_rows.parquet`, the session records and the stored traces.
+They have not been rerun on Code Ocean.
+
+Changed readings:
+
+- **Fig 5b** now shows recorded minus predicted under the traces. The earlier title ("expected reward adds
+  little") was wrong for the first bin: between the high and low expected-reward thirds 0.30 z is recorded at 5–8 s
+  and 0.15 z predicted, so 0.15 z remains (15/15, p 0.0001). From 8 s on the remainder is within ±0.02 z (p 0.36
+  to 0.95).
+- **Fig 7a, the late divergence of the unrewarded groups** is the past-reward level returning after the dip (above).
+  Section 6's reading of Fig 7 gains one statement: DA carries the past-reward level except during the omission dip.
+- **Open, same direction in two places:** after a reward DA is higher with higher expected reward by more than the
+  summed traces predict (0.15 z at 5–8 s before the next cue; 0.18 z at 3–5 s after the outcome). Not tested:
+  a larger trace after an expected reward, traces that do not simply add, licking (which rises with expected
+  reward after a reward, Fig 6c).
+
+## 13. Supplementary analysis 2026-12-14: laterality
+
+The paper averages the left and right lateral-NAc sites of a mouse (9 of 15 DA mice have both; 129 of 251
+sessions have both recorded). `panel_laterality.py` tests whether that is safe and whether a site depends on the
+side of the choice; `figS_laterality.py` draws it. Rows: stage 6 section 5's comparison rows with a left or right
+choice (DA 110,461 trials, 24 sites, 15 mice; NE 46,657 trials, 10 sites, 9 mice). Nothing is refitted from the
+stages; computed on a laptop from `s5_rows.parquet` and the session records, not yet rerun on Code Ocean.
+
+**A. The two sides carry the same signal** (9 mice, per session then mouse). Left–right correlation: whole-session
+trace 0.93; across trials, level before the go cue 0.90, response 0–2 s 0.96, response minus level before 0.95
+(each 9/9 mice above 0.8).
+
+**B. The main slopes are the same on each side** (per site and session, then site; left, right, left minus right,
+correlation across the 9 mice):
+
+| measure | left | right | left − right | p | r across mice |
+|---|---|---|---|---|---|
+| level before go cue on expected reward | 0.47 | 0.51 | −0.04 | 0.57 | 0.91 |
+| level before go cue on the past-reward prediction | 0.96 | 0.97 | −0.02 | 0.43 | −0.19 (range 0.8–1.1) |
+| expected reward with past rewards in the model | 0.07 | 0.11 | −0.04 | 0.50 | 0.69 |
+| response on RPE, rewarded | −0.53 | −0.59 | 0.06 | 0.43 | 0.96 |
+| response on RPE, unrewarded | −0.24 | −0.28 | 0.03 | 0.65 | 0.85 |
+
+**C. Choice side** (contra minus ipsi per site and session, then site, then mouse). In a mouse with one site,
+contra against ipsi is also right against left; in a mouse with both sides the two sites have opposite contra
+sides, so the mouse mean removes a spout or lick-direction effect.
+- DA, mice with both sides (9): no measure differs. Level before the go cue 0.00 z; response 0–0.5 s 0.05
+  (rewarded) and 0.01 (unrewarded); 0.5–2 s 0.06 and 0.00; RPE slopes −0.01 and −0.01; slope on expected reward
+  −0.05; coefficient of the contra spout's expected reward minus the ipsi spout's −0.02 (all p ≥ 0.07).
+- DA, all 15 mice: one nominal difference among 11 measures, the 0.5–2 s response after a reward, 0.17 z larger
+  after a contra choice (11/15, p 0.018, uncorrected). It comes from the six mice with one site (0.35 z, 5/6,
+  p 0.09; left sites +0.36, right sites +0.31) and is 0.06 z in the mice with both sides. With six mice it cannot
+  be told apart from individual spout preferences.
+- The RPE slopes and the slopes on expected reward and on past rewards do not differ by choice side in any set
+  of mice (all p ≥ 0.18 in all 15 mice).
+- NE (9 mice, 8 with one site, 9 of 10 sites left, so contra is the right spout): no difference in any window
+  (−0.01 to 0.04 z, p ≥ 0.35) or slope (p ≥ 0.49).
+
+Reading: averaging the two sides of a mouse is safe for the measures the paper uses. The one place to watch is
+the late reward response in the six one-site mice.
+
+## 14. Lick rate around events: no smoothing (2026-12-14)
+
+The lick rate in the event-aligned panels (Fig 4b, Fig 6c) was a 0.5 s running mean centred on each sample. Averaged
+around the outcome it showed licking from about 0.2 s before the choice, which the raw lick times do not contain
+(no lick in the 1 s before the choice lick on 39,368 responded trials, every third session). Both panels now use
+licks per 50 ms bin without smoothing (`common.lick_rate`): 0 before the choice, the choice lick alone 20 licks/s
+in the bin at 0, then the ~7 Hz lick rhythm. Fig 4b's lick axis is cut at 12 licks/s like its DA and NE peaks.
+Numbers that move (window means include the whole choice lick now): Fig 4b rewarded − unrewarded lick rate
+−2–0 s 0.034 → 0.020, 0–2 s 3.37 → 3.42, 2–5 s 0.71 → 0.69, 5–10 s 0.24 → 0.24, 10–20 s 0.08 → 0.07; Fig 6c as
+above. DA, NE and ME are unchanged. Both panels were recomputed on the laptop; `panel_6c` reads stage 4's trial set
+from `s5_rows.parquet` there (same 47,233 trials). The old tables are kept in `paper_panels_smoothed_licks/`.
+The whole-session lick trace of Fig 2a (a stage table) and the movement model's input (unsmoothed counts) are
+unaffected.
+
+## 15. Switch against stay (2026-12-14)
+
+`panel_switch.py`, run on the laptop from `s5_rows.parquet` and the session records (not yet on Code Ocean).
+Switch = the choice differs from the last responded trial's (stage 6's `trial_outcomes` rule). Mice switch on
+8.7 % of trials (3–15 % per mouse; 11 % after no reward, 6 % after a reward). On a switch the model's expected
+reward of the chosen side is low (0.07 against 0.44 on stay trials), so within rewarded trials switch and RPE
+correlate 0.54.
+
+**1. Switch on this trial, added to stage 4's trial model** (per site and session, cells with ≥ 5 switches and
+≥ 2 per outcome: DA 230 of 251 sessions, 15 mice; NE 96 of 105, 9 mice). Window 0–2 s. Mean over mice (mice
+positive):
+
+| | DA rewarded RPE slope, as recorded | DA rewarded, minus level before cue | DA unrewarded, as recorded | DA unrewarded, minus before | NE rewarded, as recorded |
+|---|---|---|---|---|---|
+| no switch term | −0.51 (2/15) | 0.01 (8/15, p 0.76) | −0.24 (1/15) | 0.27 (15/15) | 0.29 (9/9) |
+| + switch, switch × reward | −0.35 (5/15) | 0.23 (12/15, p 0.04) | −0.24 (1/15) | 0.29 (15/15) | 0.23 (9/9) |
+| + movement | −0.27 (4/15) | 0.22 (11/15, p 0.01) | −0.13 (4/15) | 0.38 (15/15) | 0.23 (9/9) |
+| + movement + switch, switch × reward | −0.19 (6/15, p 0.15) | 0.37 (13/15, p 0.001) | −0.13 (3/15) | 0.40 (15/15) | 0.20 (9/9) |
+
+- DA's response to a reward is smaller after a switch at equal RPE: switch × reward −0.24 z as recorded (0/15) and
+  −0.23 minus the level before (0/15). Raw means per mouse, rewarded trials: response 0.81 z after a switch
+  against 1.20 after a stay, although the model's expected reward is 0.07 against 0.51 (larger RPE). Unrewarded
+  trials: no switch effect (+0.02, n.s.).
+- **Changed reading:** with the level before the cue removed, DA's RPE slope within rewarded trials is positive
+  once switch is in the model (0.23, 12/15; 0.37 with movement, 13/15). The earlier statement "on rewarded trials
+  DA shows no positive RPE slope with any baseline" holds only without a switch term. As recorded, the slope stays
+  negative (−0.35; −0.19 n.s. with movement).
+- NE's RPE grading is unchanged (0.29 → 0.23 as recorded, 9/9 in every set); no switch effect at the outcome.
+- **Alternative explanation:** on a switch the model's value of the chosen side may be wrong; a mouse that switches
+  may expect reward on the new side, so its RPE is smaller than the model's. The data cannot separate "DA's reward
+  response is smaller after a switch" from "the model overstates RPE on switch trials".
+
+**Level before the go cue** (Fig 5d's regression, `s5_ok` rows): the slope on expected reward does not depend on the
+switch term (DA 0.53 → 0.57; with past rewards 0.09 → 0.11). DA is 0.09 z higher before a switch at equal expected
+reward (15/15), 0.02 with past rewards in the model (13/15, p 0.01): the chosen side's low value on a switch
+understates the reward rate that the past rewards carry. NE is 0.08 z higher before a switch (8/9, p 0.01; 0.08
+with past rewards); movement before the cue is not in this model.
+
+**2. Switch on the next trial** (per mouse logistic regression within outcome: switch next ~ expected reward +
+rewards 1 and 2 trials back + position + response; response z-scored within site and session; coefficient =
+log-odds per SD; median 183 (DA) and 97 (NE) switches after a reward per mouse, 449 and 369 after no reward):
+
+| | after a reward | + movement | after no reward | + movement |
+|---|---|---|---|---|
+| DA 0–2 s | −0.46 (0/15, p 0.0001) | −0.29 (3/15, p 0.004) | −0.25 (3/15, p 0.01) | −0.38 (1/15, p 0.0004) |
+| NE 0–2 s | −0.03 (4/9, n.s.) | 0.19 (7/9, n.s.) | +0.20 (9/9, p 0.004) | +0.13 (8/9, p 0.02) |
+| NE 0.5–2 s | −0.03 (n.s.) | 0.21 (n.s.) | +0.22 (9/9, p 0.004) | +0.17 (8/9, p 0.01) |
+
+- A larger DA response predicts staying, after both outcomes, beyond the model's value and the last two rewards,
+  and with movement in the model.
+- A larger NE response after no reward predicts switching (9/9), also with movement; after a reward NE predicts
+  nothing.
+- Not done: a held-out (cross-validated) version; reward history beyond two trials (the past-reward model's
+  prediction could replace R1, R2); the response's timing relative to the next go cue.
+
+## 16. Comparison with Su et al. (Nature 2026) (2026-12-14, laptop run, `panel_su_compare.py`, `figS_su_compare.py`)
+
+The paper's tests on our data, then with the terms the paper left out. Per site x session, mouse means, Wilcoxon over
+mice. 15 DA mice (251 sessions), 9 NE mice (105 sessions); ignored go cues: 11,854 DA, 4,228 NE rows.
+
+1. Switch at the go cue, mean 0-0.75 s (the paper's axon window), switch minus stay (z):
+
+| model | DA | NE |
+|---|---|---|
+| switch alone (paper) | 0.05 (8/15, p 0.39) | 0.13 (9/9, p 0.004) |
+| + log RT | 0.24 (13/15, p 0.001) | 0.13 (9/9, p 0.004) |
+| + expected reward, position | 0.54 (15/15, p < 0.001) | 0.13 (9/9, p 0.004) |
+| + outcome, RPE | -0.04 (6/15, p 0.33) | 0.05 (8/9, p 0.02) |
+
+   Minus the level 1 s before the cue, NE switch alone is 0.09 (7/9, p 0.07). Switch trials are slower: RT switch
+   minus stay 93 ms (DA sessions, 15/15) and 117 ms (NE sessions, 9/9). The paper's NE switch effect reproduces and is
+   not a reaction-time effect; part of it is the higher level before the cue, and a little survives outcome and RPE.
+   DA has no switch effect beyond value, outcome and RPE.
+2. Level 2 s before the go cue, ignored minus responded: NE +0.11 (6/9, p 0.25, n.s.; the paper's axons: higher
+   before ignored), DA -0.12 (1/15 positive, p < 0.001). Pre-cue switch term with the previous trial ignored and log
+   RT added: NE 0.070 (9/9, p 0.004), DA 0.029 (14/15, p 0.004), unchanged from 0.071 and 0.025.
+3. Change in choice likelihood (the paper's Fig. 6h measure; P(c(t)) from a per-session logistic fit on Q_right -
+   Q_left in place of the paper's Q-learning softmax). Slope of DeltaL on the outcome response, per mouse: NE all
+   trials 0.41 (9/9), rewarded 0.29 (9/9), unrewarded 0.08 (8/9, p 0.012); DA all 0.27 (13/15), rewarded -0.23
+   (1/15), unrewarded -0.25 (3/15, p 0.026). DeltaL is computed from the choice and reward history only (the next
+   choice does not enter), so it tracks RPE (paper Fig. 6c, rho 0.84); these slopes repeat the RPE slopes (DA
+   negative within rewarded trials as recorded), and differ from section 15's next-switch test, which uses the actual
+   next choice beyond expected reward and the last two rewards.

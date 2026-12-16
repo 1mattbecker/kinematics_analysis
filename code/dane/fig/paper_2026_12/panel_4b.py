@@ -9,8 +9,8 @@ Rows used
     ME once per session.
 Traces
     -2 to 20 s from the outcome at 20 Hz; each trial cut at the next go cue (later samples missing, not zero).
-    DA, NE as recorded (z, no baseline); lick rate (S-4 v2 licks, 40 ms refractory, choice lick kept, 0.5 s
-    running mean; licks/s); ME (bottom camera, SD above floor). Trials -> session -> site -> mouse.
+    DA, NE as recorded (z, no baseline); lick rate (S-4 v2 licks, 40 ms refractory, choice lick kept, counted
+    per 50 ms bin, not smoothed; licks/s); ME (bottom camera, SD above floor). Trials -> session -> site -> mouse.
     ``trials_at_time``: trials still before their next go cue at that time, per mouse (summed over sessions and
     sites).
 Outputs (``scratch/dane/paper_panels/fig4b/``)
@@ -47,7 +47,7 @@ def compute():
         fl = s4.trial_flags(rec["trials"])
         f = fl[fl["kept"] & fl["responded"] & np.isfinite(fl["outcome"])]
         subj, ses = str(rec["subject"]), rec["ses_idx"]
-        series = [("lick rate", f"{subj}|lick", cm.lick_rate_smoothed(rec)),
+        series = [("lick rate", f"{subj}|lick", cm.lick_rate(rec)),
                   ("ME", f"{subj}|ME_bottom", np.asarray(rec["me"], float))]
         series += [(REGIONS[cm.region_of(c)], f"{subj}|{c}", rec["z"][c]) for c in rec["z"]
                    if cm.region_of(c) in REGIONS]

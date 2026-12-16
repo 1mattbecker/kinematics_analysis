@@ -106,6 +106,42 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
   sign test calls the reward tail dopamine-like, fast responses undetermined. Also bands, a positive control, a
   broken-Iso rule and uncorrected NE as a sensitivity. Results: `docs/dane_results/iso_control.md`.
 
+## 2026-12-14 — branch `remote/dane-figure-plan`: paper figures and slides, second pass
+
+- Deck v8: `fig4.panel_c` draws each bin at the median time of its trials (`fig4.bin_medians`; the 20–60 s bin at
+  24 s, not its geometric middle of 35 s), axis 5–30 s. `build_slides.py`: the pending edits (lick rate, switch
+  slides, summary bullets) and two supplementary slides comparing with Su et al.
+- `code/dane/fig/paper_2026_12/build_slides.py`: outline slides for the three sections, a main point and a
+  transition in the speaker notes, question boxes, a diagram slide type, description slides for the two models.
+- New panels for the slides: `fig3.panel_c_example` (the between-trial movement model on one session),
+  `fig4.panel_trials_seconds` and `fig4.panel_exponential` (stored stage 6 tables), `fig6.panel_shared`,
+  `fig7.panel_joint_traces` / `panel_joint_slope` / `panel_schematic`. `fig5.panel_b` now shows recorded minus
+  predicted.
+- New analyses, run locally on stored tables (not yet on Code Ocean): `panel_ne_partition.py` (NE response variance
+  that goes with movement only, RPE only, both) and `panel_joint.py` (DA through the trial against the level
+  predicted from past rewards at each moment). Numbers and changed readings: `docs/dane_results/figure_plan_draft.md`
+  section 12.
+- `fig4.trials_seconds_shares`: per mouse, how much of the variation between the cells of the seconds-against-trials
+  panel the time bin, the trial number and the two stored models account for; printed when `fig4` is built and
+  quoted on the slide in place of the single-trial held-out R².
+- `panel_switch.py`: switch against stay in stage 4's trial model and Fig 5d's regression, and the next switch
+  from the outcome response (per-mouse logistic). Plan section 15; one changed reading (DA's rewarded RPE slope
+  minus the level before the cue is positive with a switch term). `panel_switch traces` adds outcome-aligned
+  traces after a stay and a switch (`traces.parquet`, `raw.csv`); `figS_switch.py` draws the supplementary figure (panel c now DA and NE).
+- `panel_su_compare.py` / `figS_su_compare.py`: Su et al. (Nature 2026) tests on our data: switch at the go cue
+  (with RT, value, outcome/RPE added), level before ignored go cues, pre-cue switch with previous ignored and RT,
+  change in choice likelihood against the outcome response. Plan section 16.
+- Lick rate in the event-aligned panels (`panel_4b`, `panel_6c`) is now licks per 50 ms bin without smoothing
+  (`common.lick_rate`); the 0.5 s centred running mean showed licks before the choice. `common.rachel_rows` reads
+  stage 4's trial set from `s5_rows.parquet` where the capsule data are not mounted. Plan section 14.
+- Laterality (supplementary): `panel_laterality.py` (left against right DA site of a mouse: agreement and the
+  main slopes on each side; contra against ipsi choice for DA and NE) and `figS_laterality.py`. Results in
+  `docs/dane_results/figure_plan_draft.md` section 13; `docs/dane_results/local_panels_prompt.md` is the prompt
+  to rerun the three laptop analyses on Code Ocean.
+- `panel_joint.py`: a second prediction that adds the trace of the trial's own outcome from 5 s after it; window
+  to 15 s (a mouse's value at a time needs 20 trials; a time point 12 mice); tests of recorded minus each
+  prediction at 5 to 8 s and 8 to 12 s. `fig7.panel_joint_traces` draws it dotted.
+
 ## 2026-12-14 — branch `remote/dane-wip-tail-rpe-figs`: work-in-progress figures for two working decks
 
 - `code/dane/fig/wip_2026_12_14/`: exploratory figure scripts for the RPE-section mock-up and the reward-tail deck
