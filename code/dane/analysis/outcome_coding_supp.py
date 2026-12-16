@@ -208,11 +208,22 @@ class Settings:
     floor_terciles: int = 3                  # tail terciles, then Q_chosen terciles within them
     floor_starts: Tuple[str, ...] = ("before", "tail", "precue")
     floor_min_sd_trials: int = 5             # trials per session x bin for a within-session SD
+    #: level just before the outcome (s from the outcome); (-0.2, 0) is S-4's ``baseline_preoutcome`` (used as
+    #: stored), any other window is the mean of the trace in it
+    floor_level_window: Tuple[float, float] = (-0.2, 0.0)
+    floor_half_depth: float = 0.5            # "width": time below this fraction of the way from level to minimum
+    floor_min_fit_trials: int = 20           # trials per site x session for the trial-level and gain regressions
+    floor_gain_ks: Tuple[float, ...] = (0.0, 0.25, 0.5, 0.56, 0.79, 1.0)   # fixed gains of the subtracted start
+    floor_translation_k: float = 0.79        # simulation B: the real omission traces translated by k x tail
+    floor_sd_lags: Tuple[float, ...] = (0.25, 0.5, 0.75, 1.0, 1.2, 1.5, 1.9)  # lags of the trace-SD reference
+    floor_dff: bool = True                   # read each session's dF/F mean and SD (the dF/F check)
     #: time since the last earned reward (s, outcome to go cue): group edges; traces; pooling within mouse
     gap_edges: Tuple[float, ...] = (4.5, 8.5, 21.0, 44.0, 600.0)
     gap_lags: Tuple[float, float] = (-2.0, 4.0)
-    gap_min_trials: int = 30
+    gap_min_trials: int = 30                 # trials per mouse x group (summed over its sites and sessions)
     gap_pooling: str = "session_site_mouse"  # or "pooled" (site-trials of a mouse pooled, m12l3)
+    gap_tail_col: str = "tail_win"           # the tail subtracted in the tail-removed traces
+    gap_cell_min_trials: Tuple[int, ...] = (0, 30)   # sensitivity: per site x session x group cell instead
 
     @property
     def primary_convention(self) -> str:
@@ -607,7 +618,10 @@ def rpe_group(rpe, rewarded, rule: str = "outcome_first") -> np.ndarray:
     of RPE within the outcome (unrewarded RPE = -Q_chosen in [-1, 0], rewarded RPE = 1 - Q_chosen in [0, 1]);
     right-closed, the lowest value included. ``legacy_rpe_cut``: Rachel's ``RPE-binned3`` edges cut on RPE alone
     (right-closed); it puts unrewarded trials with Q_chosen = 0 (RPE exactly 0) into the lowest rewarded group,
-    because the computed edge at 0 is -2e-16, and leaves out unrewarded trials with RPE exactly -1.
+    because the computed edge at 0 is -2e-16. It would leave out a trial with RPE exactly -1 (not right-closed at the
+    lowest edge), but stage 4 has none (lowest unrewarded RPE -0.99999999998). On stage 4's rows the two rules group
+    every row; they differ by 1,565 DA, 518 NE and 1,124 ME site-trials (legacy group 3 -> group 2), and Rachel's
+    >= 5-trial cell rule then drops 88 DA site-trials under the legacy cut against 68 under this one.
     """
     rpe, rewarded = np.asarray(rpe, float), np.asarray(rewarded, bool)
     if rule == "legacy_rpe_cut":
@@ -819,18 +833,20 @@ def _p6d_session(rec, g, sd, kp) -> Tuple[list, list]:
     return rows, binrows
 
 
-def _floor_session(rec, g, sd) -> pd.DataFrame:
+def _floor_session(rec, g, sd) -> Tuple[pd.DataFrame, np.ndarray]:
     """Per trial (FIP rows): the signal 0-2 s after the outcome as recorded, cut at the next go cue: minimum, maximum,
-    their times, the mean in the dip window, time below 0 z and below half depth (half way from the level before
-    the outcome to the minimum)."""
+    their times, the mean in the dip window, time below 0 z and below ``floor_half_depth`` of the way from the level
+    before the outcome to the minimum; the percentile of the minimum in the session's own distribution of that
+    signal (all samples) and the session's 1st, 5th, 10th percentiles. Also the traces (float32, rows as the frame)."""
     win = _grid((sd["floor_window"][0], sd["floor_window"][1] - 0.05))
     dip = (win >= sd["dip_window"][0] - 1e-9) & (win < sd["dip_window"][1] - 1e-9)
-    out = []
+    lw = tuple(sd["floor_level_window"])
+    out, Ms = [], []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         for sig, gg in g.groupby("signal"):
-            M = s4.peri(np.asarray(rec["z"][sig], float), rec["t0"], rec["fs"], gg["outcome"].to_numpy(float),
-                        gg["next_cue"].to_numpy(float), win)
+            x = np.asarray(rec["z"][sig], float)
+            M = s4.peri(x, rec["t0"], rec["fs"], gg["outcome"].to_numpy(float), gg["next_cue"].to_numpy(float), win)
             fin = np.isfinite(M)
             anyf = fin.any(1)
             lo = np.where(fin, M, np.inf)
@@ -838,17 +854,40 @@ def _floor_session(rec, g, sd) -> pd.DataFrame:
             imin, imax = lo.argmin(1), hi.argmax(1)
             mn = np.where(anyf, lo.min(1), np.nan)
             mx = np.where(anyf, hi.max(1), np.nan)
-            before = gg["preout"].to_numpy(float)
-            thr = before - 0.5 * (before - mn)
+            if lw == (-0.2, 0.0):
+                before = gg["preout"].to_numpy(float)           # S-4 baseline_preoutcome
+            else:
+                lg = _grid((lw[0], lw[1] - 0.05))
+                before = np.nanmean(s4.peri(x, rec["t0"], rec["fs"], gg["outcome"].to_numpy(float),
+                                            np.full(len(gg), np.inf), lg), 1)
+            thr = before - sd["floor_half_depth"] * (before - mn)
             step = 1.0 / rec["fs"]
+            srt = np.sort(x[np.isfinite(x)])
+            pct = np.where(anyf, np.searchsorted(srt, mn) / len(srt) * 100, np.nan)
+            p1, p5, p10 = np.nanpercentile(x, [1, 5, 10])
             out.append(pd.DataFrame(dict(
                 ses_idx=rec["ses_idx"], trial=gg["trial"].to_numpy(), site=gg["site"].to_numpy(), minimum=mn,
                 maximum=mx, t_min=np.where(anyf, win[imin], np.nan), t_max=np.where(anyf, win[imax], np.nan),
                 dip_mean=np.nanmean(np.where(dip[None, :], M, np.nan), 1),
                 dur_below0=np.where(anyf, (fin & (M < 0)).sum(1) * step, np.nan),
                 width_half=np.where(anyf & np.isfinite(thr), (fin & (M < thr[:, None])).sum(1) * step, np.nan),
-                n_samples=fin.sum(1))))
-    return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
+                n_samples=fin.sum(1), level_before=before, pct_min=pct, ses_p1=p1, ses_p5=p5, ses_p10=p10)))
+            Ms.append(M.astype(np.float32))
+    if not out:
+        return pd.DataFrame(), np.zeros((0, len(win)), np.float32)
+    return pd.concat(out, ignore_index=True), np.vstack(Ms)
+
+
+def _dff_session(args) -> list:
+    """One session's dF/F mean and SD per channel (the asset's ``data`` over the stored window; the z the sections
+    use is (dF/F - mean) / SD)."""
+    sel, data_dir = args
+    from shared import fip_sessions as fsn
+    with threadpool_limits(1):
+        rec = fsn.load_sessions(sel, [data_dir], fs=s4.FS, window="stored", me_root=None, onset_fs=None,
+                                verbose=False)[0]
+    return [dict(ses_idx=rec["ses_idx"], signal=c, dff_mean=float(np.nanmean(np.asarray(v, float))),
+                 dff_sd=float(np.nanstd(np.asarray(v, float)))) for c, v in rec["dff"].items()]
 
 
 def _gap_session(rec, g, sd, tail_col: str) -> list:
@@ -1179,6 +1218,366 @@ def floor_q_tests(q3: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
+# ---- omission floor: checks after the independent check (2026-12-16) ----------------
+def _ols_coef(y: np.ndarray, X: np.ndarray) -> np.ndarray:
+    return np.linalg.lstsq(X, y, rcond=None)[0]
+
+
+def _site_fits(x: pd.DataFrame, fit, min_trials: int) -> pd.DataFrame:
+    """``fit(g) -> dict`` per subject x site x session with >= ``min_trials`` rows; then session -> site -> mouse."""
+    rows = []
+    for (m, site, ses), g in x.groupby(["subject", "site", "ses_idx"]):
+        if len(g) < min_trials:
+            continue
+        r = fit(g)
+        if r is not None:
+            rows.append(dict(subject=m, site=site, ses_idx=ses, **r))
+    S = pd.DataFrame(rows)
+    if S.empty:
+        return S, S
+    vc = [c for c in S.columns if c not in ("subject", "site", "ses_idx")]
+    return S, S.groupby(["subject", "site"])[vc].mean().groupby("subject").mean()
+
+
+def _test_row(v: pd.Series, ref: float = 0.0) -> dict:
+    v = v.dropna()
+    m, p, n = wilcoxon_animals(v.to_numpy() - ref)
+    return dict(mean=float(v.mean()) if n else np.nan, mice=n, mice_above=int((v > ref).sum()), against=ref, p=p)
+
+
+def _bin_slopes(x: pd.DataFrame, start: str, ys: Sequence[str], k: int) -> Dict[str, pd.Series]:
+    """Per mouse slope over quantile bins of ``start`` (within mouse): trial-pooled bin means and
+    session -> site -> bin means."""
+    x = x.assign(_bin=x.groupby("subject")[start].transform(lambda v: _bin_within(v, k)))
+    pooled, ssm = {}, {}
+    for m, g in x.groupby("subject"):
+        a = g.groupby("_bin")[[start] + list(ys)].mean()
+        b = g.groupby(["_bin", "site", "ses_idx"])[[start] + list(ys)].mean().groupby(["_bin", "site"]).mean() \
+            .groupby("_bin").mean()
+        for y in ys:
+            pooled[(m, y)] = np.polyfit(a[start], a[y], 1)[0]
+            ssm[(m, y)] = np.polyfit(b[start], b[y], 1)[0]
+    return dict(bins_trial_pooled=pd.Series(pooled), bins_session_site_mouse=pd.Series(ssm))
+
+
+FLOOR_METHOD_YS = ["before", "minimum", "dip_mean", "mean_0_2", "maximum"]
+
+
+def floor_methods(F: pd.DataFrame, s) -> Dict[str, pd.DataFrame]:
+    """Slope of each measure on the held-out tail three ways (DA and NE, each outcome): quintile bin means pooled over
+    a mouse's trials; bin means session -> site -> mouse (the section's own); and a trial-level regression within
+    site x session (measure ~ 1 + tail + trial_frac, >= ``s.floor_min_fit_trials`` trials; session -> site ->
+    mouse). Tests against 0 and 1 over mice."""
+    per, tests = [], []
+    for (sig, oc_), x in F[F["signal_name"].isin(["DA", "NE"])].groupby(["signal_name", "outcome_name"]):
+        res = _bin_slopes(x, "tail", FLOOR_METHOD_YS, s.floor_bins)
+
+        def fit(g):
+            X = np.column_stack([np.ones(len(g)), g["tail"].to_numpy(float), g["trial_frac"].to_numpy(float)])
+            return {y: _ols_coef(g[y].to_numpy(float), X)[1] for y in FLOOR_METHOD_YS}
+
+        S, M = _site_fits(x, fit, s.floor_min_fit_trials)
+        res["trial_level"] = M.stack()
+        for method, ser in res.items():
+            for y in FLOOR_METHOD_YS:
+                v = ser.xs(y, level=1)
+                per += [dict(signal=sig, outcome=oc_, method=method, measure=y, mouse=m, slope=b) for m, b in v.items()]
+                for ref in (0.0, 1.0):
+                    tests.append(dict(signal=sig, outcome=oc_, method=method, measure=y,
+                                      fits=len(S) if method == "trial_level" else np.nan, **_test_row(v, ref)))
+    return dict(floor_method_slopes=pd.DataFrame(per), floor_method_tests=pd.DataFrame(tests))
+
+
+def _measures(Z: np.ndarray, dip: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    fin = np.isfinite(Z)
+    anyf = fin.any(1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        mn = np.where(anyf, np.min(np.where(fin, Z, np.inf), 1), np.nan)
+        dm = np.nanmean(np.where(dip[None, :], Z, np.nan), 1)
+    return mn, dm, anyf
+
+
+def _within_sd(v: np.ndarray, rows: pd.DataFrame, min_trials: int) -> float:
+    g = rows.assign(v=v).groupby(["subject", "site", "ses_idx"])["v"]
+    sd = g.std(ddof=1)[g.count() >= min_trials]
+    return float(sd.groupby(["subject", "site"]).mean().groupby("subject").mean().mean())
+
+
+def floor_simulation(F: pd.DataFrame, Z: np.ndarray, s) -> Dict[str, pd.DataFrame]:
+    """The method's positive control on DA. SIM A: rewarded trials plus each mouse's mean (unrewarded - rewarded)
+    trace, a fixed additive dip; SIM B: the real omission traces translated by ``floor_translation_k`` x tail
+    (centred within mouse); SIM C: SIM A clipped at the mean real omission minimum (a hard floor). Each through the
+    same slopes on the tail (bins session -> site -> mouse; trial level within site x session). Also the additive
+    reference (tail slope of SIM A at each lag, trial level) and the within-session SDs of the minimum, the
+    dip-window mean, the trace at fixed lags and the level before."""
+    win = _grid((s.floor_window[0], s.floor_window[1] - 0.05))
+    dip = (win >= s.dip_window[0] - 1e-9) & (win < s.dip_window[1] - 1e-9)
+    da = (F["signal_name"] == "DA").to_numpy()
+    x = F[da].reset_index(drop=True)
+    Zd = Z[da].astype(float)
+    rew = x["rewarded"].to_numpy(bool)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        delta = {m: np.nanmean(Zd[i][~rew[i]], 0) - np.nanmean(Zd[i][rew[i]], 0)
+                 for m, i in x.groupby("subject").indices.items()}
+
+    def run(Zs, rows, label):
+        mn, dm, anyf = _measures(Zs, dip)
+        r = rows.assign(minimum=mn, dip_mean=dm)[anyf].reset_index(drop=True)
+        b = _bin_slopes(r, "tail", ["before", "minimum", "dip_mean"], s.floor_bins)["bins_session_site_mouse"]
+
+        def fit(g):
+            X = np.column_stack([np.ones(len(g)), g["tail"].to_numpy(float), g["trial_frac"].to_numpy(float)])
+            return {y: _ols_coef(g[y].to_numpy(float), X)[1] for y in ("before", "minimum", "dip_mean")}
+
+        _, M = _site_fits(r, fit, s.floor_min_fit_trials)
+        out = []
+        for y in ("before", "minimum", "dip_mean"):
+            vb, vt = b.xs(y, level=1), M[y]
+            tb, tt = _test_row(vb), _test_row(vt)
+            out.append(dict(trace=label, measure=y, bins_mean=tb["mean"], bins_mice_above_0=tb["mice_above"],
+                            bins_p_vs_0=tb["p"], trial_mean=tt["mean"], trial_mice_above_0=tt["mice_above"],
+                            trial_p_vs_0=tt["p"], mice=tb["mice"]))
+        return out
+
+    u = ~rew
+    ru, rr = x[u].reset_index(drop=True), x[rew].reset_index(drop=True)
+    Zr = Zd[rew] + np.vstack([delta[m][None, :] for m in rr["subject"]])
+    tc = (x["tail"] - x.groupby("subject")["tail"].transform("mean")).to_numpy()
+    k = s.floor_translation_k
+    real_min = float(np.nanmean(_measures(Zd[u], dip)[0]))
+    rows = run(Zd[u], ru, "real unrewarded")
+    rows += run(Zr, rr, "SIM A: rewarded + the mouse's mean (unrewarded - rewarded) trace")
+    rows += run(Zd[rew], rr, "real rewarded (no dip)")
+    rows += run(Zd[u] + k * tc[u][:, None], ru.assign(before=ru["before"] + k * tc[u]),
+                f"SIM B: real unrewarded + {k:g} x tail")
+    rows += run(np.maximum(Zr, real_min), rr, f"SIM C: SIM A clipped at {real_min:.2f}")
+    lag = []
+    for j, t in enumerate(win):
+        v = Zr[:, j]
+
+        def fit(g, v=v):
+            y = v[g.index.to_numpy()]
+            ok = np.isfinite(y)
+            if ok.sum() < 15:
+                return None
+            X = np.column_stack([np.ones(ok.sum()), g["tail"].to_numpy(float)[ok], g["trial_frac"].to_numpy(float)[ok]])
+            return dict(slope=_ols_coef(y[ok], X)[1])
+
+        _, M = _site_fits(rr, fit, s.floor_min_fit_trials)
+        lag.append(dict(lag_s=t, in_dip_window=bool(dip[j]), sim_a_tail_slope=float(M["slope"].mean())))
+    sdr = [dict(trace="real unrewarded", quantity="minimum",
+                sd=_within_sd(_measures(Zd[u], dip)[0], ru, s.floor_min_sd_trials)),
+           dict(trace="real unrewarded", quantity="dip-window mean",
+                sd=_within_sd(_measures(Zd[u], dip)[1], ru, s.floor_min_sd_trials)),
+           dict(trace="real unrewarded", quantity="level before",
+                sd=_within_sd(ru["before"].to_numpy(float), ru, s.floor_min_sd_trials))]
+    for t in s.floor_sd_lags:
+        j = int(round((t - win[0]) / 0.05))
+        v = Zd[u][:, j]
+        ok = np.isfinite(v)
+        sdr.append(dict(trace="real unrewarded", quantity=f"trace at {t:.2f} s",
+                        sd=_within_sd(v[ok], ru[ok].reset_index(drop=True), s.floor_min_sd_trials)))
+    sdr.append(dict(trace="SIM A", quantity="minimum", sd=_within_sd(_measures(Zr, dip)[0], rr, s.floor_min_sd_trials)))
+    return dict(floor_sim=pd.DataFrame(rows), floor_sim_lag=pd.DataFrame(lag), floor_trace_sd=pd.DataFrame(sdr))
+
+
+def floor_percentile(F: pd.DataFrame, s) -> Dict[str, pd.DataFrame]:
+    """Where the DA omission minimum sits in its session's own distribution of the signal (all samples; the same in
+    z and dF/F): percentile by tail quintile (session -> site -> mouse), and over all trials."""
+    x = F[(F["signal_name"] == "DA")]
+    un = x[~x["rewarded"]].copy()
+    un["bin"] = un.groupby("subject")["tail"].transform(lambda v: _bin_within(v, s.floor_bins))
+    m = un.groupby(["subject", "site", "ses_idx", "bin"])[["pct_min", "minimum", "ses_p1", "ses_p5", "tail"]].mean() \
+        .groupby(["subject", "site", "bin"]).mean().groupby(["subject", "bin"]).mean().reset_index()
+    rw = x[x["rewarded"]]
+    summ = [dict(quantity="median percentile, unrewarded trials", value=float(un["pct_min"].median()), n=len(un)),
+            dict(quantity="share below the session's 1st percentile",
+                 value=float((un["minimum"] < un["ses_p1"]).mean()), n=len(un)),
+            dict(quantity="share below the session's 5th percentile",
+                 value=float((un["minimum"] < un["ses_p5"]).mean()), n=len(un)),
+            dict(quantity="share below the session's 10th percentile", value=float((un["pct_min"] < 10).mean()),
+                 n=len(un)),
+            dict(quantity="median percentile, rewarded trials (minimum)", value=float(rw["pct_min"].median()),
+                 n=len(rw))]
+    per_mouse = m.groupby("subject")["pct_min"].agg(["min", "max"])
+    summ.append(dict(quantity="range of the per-mouse bin means", value=np.nan, n=len(per_mouse),
+                     low=float(per_mouse["min"].min()), high=float(per_mouse["max"].max())))
+    return dict(floor_pct_bins=m.rename(columns={"subject": "mouse"}), floor_pct_summary=pd.DataFrame(summ))
+
+
+def floor_dff(F: pd.DataFrame, stats_: pd.DataFrame, s) -> Dict[str, pd.DataFrame]:
+    """The DA omission check in dF/F (no z-scoring): per site x session, slopes of the minimum and of the level before
+    on the tail in dF/F (z x session SD); their ratio; and the session mean minimum against the session's brightness
+    (mean dF/F) and SD, across sessions and within mouse (Spearman)."""
+    x = F[(F["signal_name"] == "DA") & ~F["rewarded"]].merge(stats_, on=["ses_idx", "signal"], how="left",
+                                                               validate="m:1")
+    x["min_d"] = x["minimum"] * x["dff_sd"] + x["dff_mean"]
+    x["before_d"] = x["before"] * x["dff_sd"] + x["dff_mean"]
+
+    def fit(g):
+        X = np.column_stack([np.ones(len(g)), g["tail"].to_numpy(float), g["trial_frac"].to_numpy(float)])
+        return {c: _ols_coef(g[c].to_numpy(float), X)[1] for c in ("before_d", "min_d", "before", "minimum")}
+
+    S, M = _site_fits(x, fit, s.floor_min_fit_trials)
+    summ = [dict(quantity="dF/F slope of the minimum on the tail", **_test_row(M["min_d"])),
+            dict(quantity="dF/F slope of the level before on the tail", **_test_row(M["before_d"])),
+            dict(quantity="ratio of the mean slopes (minimum / level before), dF/F", mean=M["min_d"].mean() /
+                 M["before_d"].mean(), mice=len(M)),
+            dict(quantity="per-session ratio, median", mean=float((S["min_d"] / S["before_d"]).median()), mice=len(S)),
+            dict(quantity="ratio of the mean slopes, z", mean=M["minimum"].mean() / M["before"].mean(), mice=len(M))]
+    ss = x.groupby(["subject", "site", "ses_idx"])[["minimum", "min_d", "dff_mean", "dff_sd", "pct_min"]].mean() \
+        .reset_index()
+    rho = []
+    for a, b in (("minimum", "dff_mean"), ("minimum", "dff_sd"), ("min_d", "dff_mean"), ("min_d", "dff_sd")):
+        r_all = sps.spearmanr(ss[a], ss[b])
+        dm = ss[[a, b]] - ss.groupby("subject")[[a, b]].transform("mean")
+        r_in = sps.spearmanr(dm[a], dm[b])
+        rho.append(dict(x=a, y=b, sessions=len(ss), rho_all=r_all.statistic, p_all=r_all.pvalue,
+                        rho_within_mouse=r_in.statistic, p_within_mouse=r_in.pvalue))
+    return dict(floor_dff_sessions=S, floor_dff_summary=pd.DataFrame(summ), floor_dff_rho=pd.DataFrame(rho))
+
+
+def floor_gain(F: pd.DataFrame, s) -> Dict[str, pd.DataFrame]:
+    """RPE slope of the 0-2 s post-outcome mean with the starting level subtracted at fixed gains k
+    (post - k x start ~ 1 + RPE + trial_frac) and with the start as a covariate (fitted gain), per site x session
+    (>= ``floor_min_fit_trials``), session -> site -> mouse; starts: the held-out tail and the measured pre-cue level;
+    DA, NE, ME, each outcome. k = 0 is the raw slope, k = 1 stage 6's subtraction. Also the k at which each mouse's
+    tail-subtracted slope crosses 0 (the slope is linear in k)."""
+    per, tests, k0 = [], [], []
+    for (sig, oc_), x in F.groupby(["signal_name", "outcome_name"]):
+        def fit(g):
+            y = g["mean_0_2"].to_numpy(float)
+            base = np.column_stack([np.ones(len(g)), g[s.expectation].to_numpy(float), g["trial_frac"].to_numpy(float)])
+            out = {}
+            for start in ("tail", "precue"):
+                v = g[start].to_numpy(float)
+                for k in s.floor_gain_ks:
+                    out[f"{start}|k={k:g}"] = _ols_coef(y - k * v, base)[1]
+                b = _ols_coef(y, np.column_stack([base, v]))
+                out[f"{start}|covariate"], out[f"{start}|fitted gain"] = b[1], b[3]
+            return out
+
+        S, M = _site_fits(x, fit, s.floor_min_fit_trials)
+        for c in M.columns:
+            start, term = c.split("|")
+            ref = 1.0 if term == "fitted gain" else 0.0
+            per += [dict(signal=sig, outcome=oc_, start=start, term=term, mouse=m, value=v) for m, v in M[c].items()]
+            tests.append(dict(signal=sig, outcome=oc_, start=start, term=term, fits=len(S), **_test_row(M[c], ref)))
+        a, b = M["tail|k=0"], M["tail|k=1"]
+        kk = -a / (b - a)
+        k0.append(dict(signal=sig, outcome=oc_, k_zero_median=float(kk.median()), k_zero_min=float(kk.min()),
+                       k_zero_max=float(kk.max()), mice_below_1=int((kk < 1).sum()), mice=len(kk)))
+    return dict(floor_gain_mouse=pd.DataFrame(per), floor_gain=pd.DataFrame(tests), floor_gain_k0=pd.DataFrame(k0))
+
+
+FLOOR_RPE_MEASURES = ["minimum", "dip_mean", "t_min", "dur_below0", "width_half", "drop", "maximum"]
+
+
+def floor_rpe(F: pd.DataFrame, s) -> pd.DataFrame:
+    """Does the dip depend on RPE (= -Q_chosen after an omission) with no baseline subtracted? Per site x session
+    measure ~ 1 + RPE + trial_frac (raw), + tail, + pre-cue level; session -> site -> mouse; DA and NE."""
+    out = []
+    for (sig, oc_), x in F[F["signal_name"].isin(["DA", "NE"])].groupby(["signal_name", "outcome_name"]):
+        for form, extra in (("raw", []), ("+ tail", ["tail"]), ("+ pre-cue level", ["precue"])):
+            def fit(g, extra=extra):
+                if g[s.expectation].std() < 1e-6:
+                    return None
+                X = np.column_stack([np.ones(len(g)), g[s.expectation], g["trial_frac"]] + [g[c] for c in extra])
+                return {y: _ols_coef(g[y].to_numpy(float), X.astype(float))[1] for y in FLOOR_RPE_MEASURES}
+
+            S, M = _site_fits(x, fit, s.floor_min_fit_trials)
+            q = x.groupby("subject")["Q_chosen"].quantile([0.05, 0.95]).unstack()
+            for y in FLOOR_RPE_MEASURES:
+                out.append(dict(signal=sig, outcome=oc_, form=form, measure=y, fits=len(S),
+                                q_chosen_p5=float(q[0.05].mean()), q_chosen_p95=float(q[0.95].mean()),
+                                **{("slope_on_rpe" if k_ == "mean" else k_): v_ for k_, v_ in _test_row(M[y]).items()}))
+    return pd.DataFrame(out)
+
+
+def gap_cells(F: pd.DataFrame, s) -> pd.DataFrame:
+    """Sensitivity of the time-since-reward table to the cell rule: per-trial dip-window mean and level before,
+    site x session x group cells with >= n trials (each of ``s.gap_cell_min_trials``) -> site -> mouse."""
+    x = F[F["signal_name"].isin(["DA", "NE"])].dropna(subset=["gap"])
+    cell = x.groupby(["signal_name", "cur", "subject", "site", "ses_idx", "gap"]).agg(
+        n=("dip_mean", "size"), dip_mean=("dip_mean", "mean"), before=("before", "mean"), tail=("tail", "mean")) \
+        .reset_index()
+    out = []
+    for nmin in s.gap_cell_min_trials:
+        c = cell[cell["n"] >= nmin]
+        m = c.groupby(["signal_name", "cur", "subject", "site", "gap"])[["dip_mean", "before", "tail"]].mean() \
+            .groupby(["signal_name", "cur", "subject", "gap"]).mean().reset_index()
+        out.append(m.assign(cell_min_trials=nmin))
+    return pd.concat(out, ignore_index=True).rename(columns={"signal_name": "signal"})
+
+
+def pfloor_tables(F: pd.DataFrame, counts: list, s) -> Dict[str, pd.DataFrame]:
+    """The tables ``fig/paper_2026_12/panel_floor.py`` reads (its former computation, unchanged): unrewarded DA
+    (response = the minimum, drop = minimum - before) and ME (response = 0-2 s mean, change = mean - before);
+    quintiles and terciles of each signal's own tail within mouse; slopes over the five bins on the tail and on the
+    level before; tests. Prefix ``pfloor_``."""
+    names = {"latNAcc": ("DA", "minimum", "drop"), "ME": ("ME", "mean_0_2s", "change")}
+    d = F[F["region"].isin(list(names)) & ~F["rewarded"]].copy()
+    d["mean_0_2s"] = d["mean_0_2"]
+    d["drop"] = d["minimum"] - d["preout"]
+
+    def summarise(dd, keys):
+        out = []
+        for reg, (sig, resp, dlt) in names.items():
+            g = dd[dd["region"] == reg]
+            ses = (g.groupby(keys + ["subject", "site", "ses_idx"])
+                   .agg(tail=("tail_win", "mean"), before=("preout", "mean"), response=(resp, "mean"),
+                        response_minus_before=(dlt, "mean"), Q_chosen=("Q_chosen", "mean"), trials=("trial", "size"))
+                   .reset_index().rename(columns={"subject": "mouse", "ses_idx": "session"}))
+            m = _to_mouse(ses, keys, ["tail", "before", "response", "response_minus_before", "Q_chosen"])
+            m.insert(0, "signal", sig)
+            m["response_measure"] = resp
+            m["response_minus_before_measure"] = dlt
+            out.append(m)
+        return pd.concat(out, ignore_index=True)
+
+    d["tail_bin"] = d.groupby(["region", "subject"])["tail_win"].transform(lambda v: _bin_within(v, s.floor_bins))
+    q5 = summarise(d, ["tail_bin"])
+    d["tail_bin"] = d.groupby(["region", "subject"])["tail_win"].transform(lambda v: _bin_within(v, s.floor_terciles))
+    d["q_bin"] = d.groupby(["region", "subject", "tail_bin"])["Q_chosen"].transform(
+        lambda v: _bin_within(v, s.floor_terciles))
+    q3 = summarise(d, ["tail_bin", "q_bin"])
+    sl = []
+    for (sig, mouse), g in q5.groupby(["signal", "mouse"]):
+        for xv in ("tail", "before"):
+            for y in ("before", "response", "response_minus_before"):
+                if xv == y:
+                    continue
+                b = np.polyfit(g[xv], g[y], 1)[0] if g[xv].nunique() > 1 else np.nan
+                sl.append(dict(signal=sig, mouse=mouse, x=xv, y=y, slope=b, bins=len(g)))
+    sl = pd.DataFrame(sl)
+    t = []
+    for sig, g in q5.groupby("signal"):
+        for v in ("tail", "before", "response", "response_minus_before"):
+            t += [dict(table="tail quintiles", **r) for r in
+                  _paired(g.assign(signal_=sig), "tail_bin", s.floor_bins - 1, 0, ["signal_"], value=v)]
+    for (sig, xv, y), g in sl.groupby(["signal", "x", "y"]):
+        m, p, n = wilcoxon_animals(g["slope"].to_numpy())
+        t.append(dict(table="slope over the five tail bins", signal_=sig, contrast=f"slope of {y} on {xv}",
+                      measure=y, mean=m, mice_positive=int((g["slope"] > 0).sum()), mice=n, p_wilcoxon=p))
+        if y in ("response", "response_minus_before"):
+            m1, p1, _ = wilcoxon_animals(g["slope"].to_numpy() - 1)
+            t.append(dict(table="slope over the five tail bins", signal_=sig,
+                          contrast=f"slope of {y} on {xv}, minus 1", measure=y, mean=m1,
+                          mice_positive=int((g["slope"] > 1).sum()), mice=n, p_wilcoxon=p1))
+    for sig, g in q3.groupby("signal"):
+        avg = g.groupby(["mouse", "q_bin"])[["tail", "before", "response", "response_minus_before", "Q_chosen"]].mean()
+        avg = avg.reset_index()
+        for v in ("Q_chosen", "tail", "before", "response", "response_minus_before"):
+            t += [dict(table="Q terciles within tail tercile (averaged over tail terciles)", **r) for r in
+                  _paired(avg.assign(signal_=sig), "q_bin", s.floor_terciles - 1, 0, ["signal_"], value=v)]
+    return dict(pfloor_summary_tail_quintiles=q5, pfloor_summary_tail_by_q=q3, pfloor_slopes=sl,
+                pfloor_tests=pd.DataFrame(t).rename(columns={"signal_": "signal"}),
+                pfloor_counts=pd.DataFrame(counts))
+
+
+
 def gap_tables(res: list, rows: pd.DataFrame, s, pooling: str) -> Dict[str, pd.DataFrame]:
     """Mouse traces per (region, kind, outcome, gap group) and the window table. ``pooling``: ``pooled`` (site-trials
     of a mouse pooled, m12l3) or ``session_site_mouse``."""
@@ -1283,7 +1682,8 @@ def run_rpe(s, data_dir: str, me_root: str, table_dir: str, sections: Sequence[s
         add("gap", gp_rows)
     sd = dict(rachel_lags=s.rachel_lags, rachel_pre=s.rachel_pre, thirds_lags=s.thirds_lags, lick_smooth=s.lick_smooth,
               expectation=s.expectation, floor_window=s.floor_window, dip_window=s.dip_window, gap_lags=s.gap_lags,
-              gap_tail_col="tail_win")
+              gap_tail_col=s.gap_tail_col, floor_level_window=s.floor_level_window,
+              floor_half_depth=s.floor_half_depth)
     res = _map_sessions(recs, parts, sd, n_jobs)
     del recs
     say("sessions")
@@ -1299,17 +1699,37 @@ def run_rpe(s, data_dir: str, me_root: str, table_dir: str, sections: Sequence[s
               if r["section"] == "groups" and r["region"] in ("latNAcc", "PL")]
         T.update(p7c_tables(G[G["region"].isin(["latNAcc", "PL"])], s, c7))
     if "omission_floor" in sections:
-        M = pd.concat(res["floor"], ignore_index=True)
+        M = pd.concat([r[0] for r in res["floor"]], ignore_index=True)
+        Zall = np.vstack([r[1] for r in res["floor"]])
+        M["_zrow"] = np.arange(len(M))
         F = F.merge(M, on=["ses_idx", "trial", "site"], how="left", validate="1:1")
         F["mean_0_2"] = F["full_0_2"]
         F["drop"] = F["minimum"] - F["preout"]
         F["change"] = F["mean_0_2"] - F["preout"]
-        F["before"], F["tail"], F["precue"] = F["preout"], F["tail_win"], F["pre"]
+        F["before"] = F["level_before"].where(F["region"] != "ME", F["preout"])
+        F["tail"], F["precue"] = F["tail_win"], F["pre"]
+        pc = []
+        _rcount(pc, "pfloor", "stage 6 section 5 rows (stage 4's rows), DA latNAcc and ME",
+                d[d["region"].isin(["latNAcc", "ME"])])
+        _rcount(pc, "pfloor", "with every section 5 covariate (s5_ok)", F[F["region"].isin(["latNAcc", "ME"])])
+        _rcount(pc, "pfloor", "unrewarded", F[F["region"].isin(["latNAcc", "ME"]) & ~F["rewarded"]])
         F0 = F
         okf = (F["region"] == "ME") | (F["n_samples"] > 0)
         F = F[okf & F[["preout", "tail_win", "pre", "mean_0_2"]].notna().all(1)].copy()
         _rcount(counts, "omission_floor", "with the post-outcome trace (FIP), the level before, the tail and the "
                 "pre-cue level", F, before=F0)
+        fu = F0[F0["region"].isin(["latNAcc", "ME"]) & ~F0["rewarded"]]
+        _rcount(pc, "pfloor", "with the response measure, the level before the outcome and the tail",
+                F[F["region"].isin(["latNAcc", "ME"]) & ~F["rewarded"]], before=fu)
+        for r in pc:
+            r.pop("section")
+            if r["excluded"].endswith(" site-trial rows"):
+                r["excluded"] = r["excluded"].replace(" site-trial rows", " rows")
+        Z = np.full((len(F), Zall.shape[1]), np.nan, np.float32)
+        zr = F["_zrow"].to_numpy(float)
+        okz = np.isfinite(zr)
+        Z[okz] = Zall[zr[okz].astype(int)]
+        del Zall
         for oc_ in ("unrewarded", "rewarded"):
             _rcount(counts, "omission_floor", f"  {oc_}", F[F["outcome_name"] == oc_])
         qs, q3s = [], []
@@ -1333,8 +1753,27 @@ def run_rpe(s, data_dir: str, me_root: str, table_dir: str, sections: Sequence[s
             T["floor_tail_by_q"] = pd.concat(q3s, ignore_index=True)
             T["floor_q_tests"] = floor_q_tests(T["floor_tail_by_q"])
         T["floor_trials"] = F[["ses_idx", "trial", "site", "region", "subject", "rewarded", "Q_chosen", s.expectation,
-                               "before", "tail", "precue", "s_lastR", "gap"] + FLOOR_MEASURES].reset_index(drop=True)
+                               "before", "tail", "precue", "s_lastR", "gap"] + FLOOR_MEASURES
+                              + ["pct_min"]].reset_index(drop=True)
         T.update(gap_tables(res["gap"], F[F["region"] != "ME"], s, s.gap_pooling))
+        F = F.reset_index(drop=True)
+        T.update(floor_methods(F, s))
+        T.update(floor_simulation(F, Z, s))
+        say("floor simulation")
+        T.update(floor_percentile(F, s))
+        T.update(floor_gain(F, s))
+        T["floor_rpe"] = floor_rpe(F, s)
+        T["gap_cells"] = gap_cells(F, s)
+        T.update(pfloor_tables(F, pc, s))
+        if s.floor_dff:
+            tab = inp["table"]
+            ses = sorted(F.loc[F["signal_name"] == "DA", "ses_idx"].unique())
+            jobs = [(tab[tab["ses_idx"] == x][["ses_idx", "subject_id", "channel"]], data_dir) for x in ses]
+            with ProcessPoolExecutor(n_jobs) as ex:
+                st_ = pd.DataFrame([r for rr in ex.map(_dff_session, jobs, chunksize=2) for r in rr])
+            T["floor_dff_stats"] = st_
+            T.update(floor_dff(F, st_, s))
+            say("floor dF/F")
     T["rpe_counts"] = pd.DataFrame(counts)
     T["stage4_counts"] = pd.DataFrame(inp["counts"])
     return T
@@ -1911,10 +2350,13 @@ def write(T: dict, s: Settings, out: str) -> None:
 
 def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Optional[Sequence[str]] = None,
          n_jobs: int = 4, data_dir: str = DATA_DIR, me_root: str = ME_ROOT, table_dir: str = TABLE_DIR,
-         subjects: Optional[Sequence[str]] = None, name: str = NAME, verbose: bool = True) -> dict:
-    """Run, then write ``<out_dir>/<name>/``: tables, PNG figures, ``settings.json``, ``run_info.json``."""
+         subjects: Optional[Sequence[str]] = None, name: str = NAME, verbose: bool = True,
+         overwrite: bool = False) -> dict:
+    """Run, then write ``<out_dir>/<name>/``: tables, PNG figures, ``settings.json``, ``run_info.json``. An existing
+    folder under the stored outputs (``scratch/dane/reorg``) is only replaced with ``overwrite=True``."""
     t0 = time.time()
     out = os.path.join(out_dir, name)
+    s4t.guard_stored(out, overwrite)
     T = run(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects, verbose,
             cache_dir=os.path.join(out, "cache"))
     write(T, settings, out)
@@ -1983,9 +2425,11 @@ if __name__ == "__main__":
     p.add_argument("--legacy-rpe-groups", action="store_true")
     p.add_argument("--n-jobs", type=int, default=4)
     p.add_argument("--name", default=None)
+    p.add_argument("--overwrite", action="store_true", help="replace an existing folder of stored outputs")
     a = p.parse_args()
     st_ = LEGACY if a.legacy else Settings()
     if a.legacy_rpe_groups:
         st_ = dataclasses.replace(st_, rpe_grouping=LEGACY_RPE_GROUPING.rpe_grouping)
     main(a.out_dir, st_, a.sections, min(a.n_jobs, 6), a.data_dir, a.me_root, a.table_dir, a.subjects,
-         a.name or (NAME + ("_legacy" if a.legacy else "") + ("_legacy_groups" if a.legacy_rpe_groups else "")))
+         a.name or (NAME + ("_legacy" if a.legacy else "") + ("_legacy_groups" if a.legacy_rpe_groups else "")),
+         overwrite=a.overwrite)

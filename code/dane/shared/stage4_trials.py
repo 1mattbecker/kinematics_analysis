@@ -196,3 +196,16 @@ def read_record(args):
                 fs=rec["fs"], z={c: np.asarray(v, float) for c, v in rec["z"].items()},
                 me=None if rec["me"] is None else np.asarray(rec["me"], float),
                 me_status=rec.get("me_status"), licks=rec["licks"], trials=rec["trials"])
+
+
+#: the stored outputs of every stage; a run writing into an existing stage folder here needs ``overwrite=True``
+STORED_ROOT = "/root/capsule/scratch/dane/reorg"
+
+
+def guard_stored(out: str, overwrite: bool = False) -> None:
+    """Refuse to write into an existing, non-empty stage folder under :data:`STORED_ROOT` unless ``overwrite``."""
+    root = os.path.realpath(STORED_ROOT)
+    p = os.path.realpath(out)
+    if (p == root or p.startswith(root + os.sep)) and os.path.isdir(p) and os.listdir(p) and not overwrite:
+        raise SystemExit(f"{out} holds stored outputs; pass --overwrite (overwrite=True) to replace them, "
+                         "or write elsewhere with --out / --out-dir")

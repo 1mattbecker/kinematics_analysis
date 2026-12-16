@@ -1736,10 +1736,13 @@ def write(T: dict, s: Settings, out: str) -> None:
 
 
 def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Optional[Sequence[str]] = None,
-         n_jobs: int = 4, data_dir: str = DATA_DIR, me_root: str = ME_ROOT, table_dir: str = TABLE_DIR) -> dict:
-    """Run the sections and write ``<out_dir>/outcome_coding/`` (tables, PNGs, settings.json)."""
+         n_jobs: int = 4, data_dir: str = DATA_DIR, me_root: str = ME_ROOT, table_dir: str = TABLE_DIR,
+         overwrite: bool = False) -> dict:
+    """Run the sections and write ``<out_dir>/outcome_coding/`` (tables, PNGs, settings.json). An existing folder
+    under the stored outputs (``scratch/dane/reorg``) is only replaced with ``overwrite=True``."""
     t0 = time.time()
     out = os.path.join(out_dir, NAME)
+    s4t.guard_stored(out, overwrite)
     T = run(settings, data_dir, me_root, table_dir, sections, n_jobs, out_dir)
     write(T, settings, out)
     print(f"wrote {out} in {time.time() - t0:.0f} s", flush=True)
@@ -1783,5 +1786,7 @@ if __name__ == "__main__":
     ap.add_argument("--sections", nargs="*", default=None, choices=list(SECTIONS))
     ap.add_argument("--legacy", default=None, choices=["C1", "M7", "M8", "M9", "M10D"])
     ap.add_argument("--n-jobs", type=int, default=4)
+    ap.add_argument("--overwrite", action="store_true", help="replace an existing folder of stored outputs")
     a = ap.parse_args()
-    main(a.out, globals()[f"LEGACY_{a.legacy}"] if a.legacy else Settings(), a.sections, min(a.n_jobs, 4))
+    main(a.out, globals()[f"LEGACY_{a.legacy}"] if a.legacy else Settings(), a.sections, min(a.n_jobs, 4),
+         overwrite=a.overwrite)
