@@ -11,7 +11,7 @@ b  Rewarded trials, per mouse: expected reward of the chosen side and the DA res
 c  DA's and NE's RPE slope within rewarded trials, response 0-2 s as recorded and minus the level before the go cue, in three
    models: no switch term, switch terms, switch terms and movement. One line per mouse.
 d  Switch x reward term of the trial model (response 0-2 s, as recorded): the extra response on rewarded switch
-   trials at equal RPE, with switch terms (colour) and with the movement covariates too (grey).
+   trials relative to the model's RPE, with switch terms (colour) and with the movement covariates too (grey).
 e  Next choice: change in log-odds of switching on the next trial per SD of the response 0-2 s, within outcome,
    with expected reward, the last two rewards and position in the session in the model (filled), and with movement
    too (open) (``next_mouse.csv``).
@@ -127,7 +127,7 @@ def panel_c(sf):
     for lab, c in zip(ax.get_xticklabels(), (ps.DA, ps.DA, ps.NE, ps.NE)):
         lab.set_color(c)
     ax.set_xlim(-0.4, 2.1)
-    ax.set_ylabel("extra response on rewarded\nswitch trials at equal RPE (z)")
+    ax.set_ylabel("extra response on rewarded\nswitch trials, relative to\nthe model's RPE (z)")
     ax.set_title("switch × reward, 0–2 s", color="0.2", pad=11)
 
 

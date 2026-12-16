@@ -632,8 +632,8 @@ SLIDES = [
                "that from a smaller DA response after a switch."),
     dict(title="A larger DA response predicts staying; a larger NE response after no reward predicts switching",
          fig=[["figS_switch_d.png", "figS_switch_e.png"]],
-         lines=["Left: the extra response on rewarded switch trials at equal RPE. DA −0.24 z (0 of 15 mice "
-                "positive); NE not different",
+         lines=["Left: the extra response on rewarded switch trials, relative to the model's RPE. DA −0.24 z (0 of 15 "
+                "mice positive), first trial after a switch only; about 60 % goes with fewer licks; NE not different",
                 "Right: log-odds of switching on the next trial per SD of the response 0 to 2 s, with expected "
                 "reward and the last two rewards in the model",
                 "DA: −0.46 after a reward (0 of 15 mice positive), −0.25 after no reward (3 of 15); with "

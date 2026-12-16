@@ -2,6 +2,16 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-17 — `remote/dane-movement`: I-9 merged and rerun into the stored outputs
+
+- Merged `remote/dane-r-figplan-analyses` (`c32e77a`). `outcome_coding_supp` and `precue_state_supp --part all` rerun into
+  `scratch/dane/reorg/` from that commit (logs `rerun_i9_*.log`). Comparison with the tables from before
+  (`docs/dane_reorg/compare_rerun_i9_2026_12_17.csv`): 120 identical, 43 new (identical to the builder's), 6 changed only
+  in their lick-rate rows (`p6c_*`, `t5_bins`, `t5_survivor`, `t5_traces`; lick rate per 50 ms bin). Copies from before:
+  `scratch/dane/reorg_before_i9_2026-12-17/`.
+- "at equal RPE" replaced by "relative to the model's RPE" in `figS_switch.py` (label) and `build_slides.py` (slide text);
+  no figure or deck regenerated.
+
 ## 2026-12-17 — branch `remote/dane-r-figplan-analyses`: figure-plan analyses into the stages (I-9)
 
 - Fix round after the independent check (`docs/dane_reorg/check_figplan_analyses.md`, merged): new rows in stage 4's
