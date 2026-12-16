@@ -64,6 +64,7 @@ from typing import Dict, Optional, Sequence, Tuple
 
 import matplotlib
 import matplotlib.pyplot as plt
+import matplotlib.ticker  # noqa: F401
 import numpy as np
 import pandas as pd
 
@@ -404,7 +405,11 @@ def session_job(args) -> dict:
                     xc = cp.masked_circular_r(x, me, m)
                     null = xc[null_k]
                     r0 = xc[0]
+                    # slope of the trace (signal SDs) on z-scored ME = r x the trace's SD in the mask: the coupling
+                    # on the stage's axis (r alone is scale-free, so a small Iso with a large r looks larger than it is)
+                    sd_x = float(np.std(x[m], ddof=1)) if m.sum() > 2 else np.nan
                     out["movement"].append(dict(meta(ch), trace=trace, mask=mname, n_samples=int(m.sum()), r0=r0,
+                                                sd_trace=sd_x, slope_sig=r0 * sd_x,
                                                 null_sd=float(np.nanstd(null)),
                                                 p_r0=float((1 + np.sum(np.abs(null) >= abs(r0))) / (1 + np.isfinite(null).sum()))
                                                 if np.isfinite(r0) else np.nan))
@@ -423,7 +428,7 @@ def session_job(args) -> dict:
         pos = {c: k for k, c in enumerate(full_cols)}
         kt = np.arange(int(round(s.kernel_s[0] * s.fs)), int(round(s.kernel_s[1] * s.fs))) / s.fs
         for j, (ch, trace) in enumerate(keys):
-            r = dict(meta(ch), trace=trace, n_samples=rec["n"])
+            r = dict(meta(ch), trace=trace, n_samples=rec["n"], var=float(np.var(Y[:, j], ddof=1)))
             for m in MODELS:
                 r[f"R2cv[{m}]"] = r2[m][j]
             out["model"].append(r)
@@ -581,8 +586,10 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
             counts.add("movement", f"{SIG[region]}: site-sessions with usable ME", sessions=g["session"].nunique(),
                        sites=g["site"].nunique(), mice=g["subject"].nunique())
         mouse = _mice(mv, "r0", ["region", "trace", "mask"])
-        res["movement_mouse"] = mouse
+        res["movement_mouse"] = mouse.merge(_mice(mv, "slope_sig", ["region", "trace", "mask"]),
+                                            on=["region", "trace", "mask", "subject"])
         res["movement_summary"] = _summ(mouse, "r0", ["region", "trace", "mask"])
+        res["movement_slope_summary"] = _summ(res["movement_mouse"], "slope_sig", ["region", "trace", "mask"])
         sig_frac = mv.assign(sig=mv["p_r0"] < 0.05).groupby(["region", "trace", "mask"])["sig"].mean()
         res["movement_summary"] = res["movement_summary"].merge(
             sig_frac.rename("frac_sessions_p05").reset_index(), on=["region", "trace", "mask"])
@@ -604,6 +611,11 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
         md["all three"] = full
         meas = ["ME added last", "licks added last", "events added last", "ME alone", "licks alone", "events alone",
                 "all three"]
+        # explained variance in signal SD^2 (R^2 x the trace's variance in signal SDs; the corrected trace has 1):
+        # R^2 alone is relative to each trace's own variance, which for Iso is small
+        for q in list(meas):
+            md[f"{q} [signal SD²]"] = md[q] * md["var"]
+        meas += [f"{q} [signal SD²]" for q in meas]
         res["model_sessions"] = md
         for region in s.regions:
             g = md[(md["region"] == region) & (md["trace"] == "corrected")]
@@ -680,8 +692,12 @@ def summary_table(res) -> pd.DataFrame:
         if "movement_summary" in res:
             for m, lab in (("all", "all time"), ("in", "inside lick bouts"), ("out", "outside lick bouts")):
                 add("movement (stage 2)", f"r with ME, lag 0, {lab}", region, res["movement_summary"], {"mask": m})
+                add("movement (stage 2)", f"slope on z-scored ME (r x SD, signal SDs), {lab}", region,
+                    res["movement_slope_summary"], {"mask": m})
         if "model_summary" in res:
-            for q in ("ME alone", "ME added last", "licks added last", "events added last", "all three"):
+            for q in ("ME alone", "ME added last", "licks added last", "events added last", "all three",
+                      "ME alone [signal SD²]", "ME added last [signal SD²]", "licks added last [signal SD²]",
+                      "all three [signal SD²]"):
                 add("model (stage 3)", f"cv R², {q}", region, res["model_summary"], {"measure": q})
         if "tail_diff" in res:
             for b in res["tail_diff"]["tbin"].unique():
@@ -903,6 +919,7 @@ def plot_tail(tables, ax=None):
         a.set_xscale("log")
         a.set_xticks([5, 7, 10, 15, 30])
         a.set_xticklabels(["5", "7", "10", "15", "30"])
+        a.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
         a.set_xlabel("time since the last outcome at the go cue (s, bin centre)", fontsize=8)
         a.set_title(f"{SIG[region]}: pre-cue level, after reward − after no reward", fontsize=9)
         a.legend(fontsize=7, frameon=False)

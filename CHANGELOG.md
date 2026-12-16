@@ -2,6 +2,15 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-15 — branch `remote/dane-r-iso-control`: A-1, isosbestic control
+
+- `code/dane/shared/iso.py`: Iso and the uncorrected sensor (bleach-only stage, 3 Hz) of every fibre from the processed
+  NWBs on public S3, cached per session in `/root/capsule/scratch/dane/iso_cache/` (296/296 sessions, 662 channels);
+  the NWB's corrected stage equals the asset's `data` exactly.
+- `code/dane/analysis/iso_control.py`: corrected / uncorrected / Iso through stage 1's events, stage 2's r with ME,
+  stage 3's model and stage 6's reward tail, in units of the corrected trace's SD. Iso carries ≤ 6 % of any movement or
+  tail effect; the NE correction (beta ~1.3) mostly adds Iso noise. Results: `docs/dane_results/iso_control.md`.
+
 ## 2026-12-14 — branch `remote/dane-wip-tail-rpe-figs`: work-in-progress figures for two working decks
 
 - `code/dane/fig/wip_2026_12_14/`: exploratory figure scripts for the RPE-section mock-up and the reward-tail deck
