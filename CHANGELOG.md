@@ -13,9 +13,9 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
   (#009E73), vigor reddish purple (#CC79A7), text ≥ 14 pt. No analysis changed; both notebooks were rerun and
   every existing output matches the stored one.
 - PNG and SVG in each notebook's `FIG_DIR`; PNGs copied to `docs/dane_results/figures/deck_2026-12/`.
-- `kin_09` §6.1 (new): the τ scan with every τ scored on the same trials, as the R² reward history adds to trial
-  position; peak τ per measure and the ratio of the peaks with bootstrap intervals over mice. Both peak at 2 trials
-  (RT CI 2–3, vigor 1.5–6; ratio CI 0.5–2.7). §6 is unchanged. Its per-mouse best τ scatter up to the scan's ceiling
+- `kin_09` §6.1 (new): the τ scan with every τ up to 16 trials scored on the same trials (40 sessions, 12,061
+  trials), as the R² reward history adds to trial position; peak τ per measure and the ratio of the peaks with
+  bootstrap intervals over mice. Both peak at 2 trials (RT CI 2–3, vigor 1.5–4; ratio CI 0.67–2). §6 is unchanged. Its per-mouse best τ scatter up to the scan's ceiling
   because long τ are fitted on fewer trials and vigor's curve is flat, so the talk figure's right panel shows §6.1's
   curves instead. Dated note in `docs/readiness_vigor_results.md`.
 

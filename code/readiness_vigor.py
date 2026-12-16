@@ -518,7 +518,8 @@ def plot_reward_history_rt_vigor(mouse_kernels: dict, tau_shape: dict, tau_peak:
         ax.plot(np.log2([lo, hi]), [y, y], color=color, lw=2.5, solid_capstyle="butt")
         ax.plot(np.log2(peak), y, "o", color=color, ms=8)
     ax.text(0.98, 0.99, "peak, 95% CI", transform=ax.transAxes, ha="right", va="top", fontsize=14, color=_GREY)
-    ticks = [t for t in (0.5, 2, 8, 32) if x.min() <= np.log2(t) <= x.max()]
+    ticks = (0.5, 2, 8, 32) if 2.0 ** x.max() >= 32 else (1, 4, 16)
+    ticks = [t for t in ticks if x.min() <= np.log2(t) <= x.max()]
     ax.set_xticks(np.log2(ticks), [f"{t:g}" for t in ticks])
     ax.set_yticks([0, 0.5, 1])
     ax.set_ylim(0, 1.42)
