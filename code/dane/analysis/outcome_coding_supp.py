@@ -27,6 +27,18 @@ the omission floor, on stage 4's long frame (``shared.stage4_trials``), all ``su
                    and the slope of the level before; the variance and timing checks; the time-since-reward view
                    (was ``panel_floor.py`` and ``docs/dane_ports/m12l3_*``).
 
+Since 2026-12-17 (I-9) also a control, ``supporting``, on stage 6 section 5's rows (stage 4's trial set) and the
+record cache:
+
+``switch``         switch against stay (was ``fig/paper_2026_12/panel_switch.py``): stage 4's trial model with a
+                   switch term and switch x reward (+ movement), per site x session cells with >= 5 switches;
+                   the same with the previous outcome and the held-out past-reward tail (control sets); outcome-
+                   aligned traces after a stay and a switch; per mouse a logistic model of the next switch on the
+                   outcome response beyond expected reward, rewards 1 and 2 back and position (+ movement). The
+                   pre-cue part (level before the go cue on expected reward + switch) is stage 6's
+                   ``switch_precue`` (``precue_state_supp``). ``fig/paper_2026_12/panel_switch.py`` only reads these
+                   tables (``switch_*``).
+
 Sections (all ``supporting``)
 -----------------------------
 ``raw``         RPE within outcome per mouse; per session, RPE quintiles within outcome and the
@@ -86,6 +98,8 @@ from shared import config as cfg  # noqa: E402
 from shared import movement_kernel as mk  # noqa: E402
 from shared import stage4_trials as s4t  # noqa: E402
 from shared import style as sty  # noqa: E402
+from shared import switch as swr  # noqa: E402
+from shared import trial_model as trm  # noqa: E402
 from shared import trial_table as s4  # noqa: E402
 from shared.motion_energy import me_sessions  # noqa: E402
 from shared.pairs import pair_filter  # noqa: E402
@@ -104,10 +118,12 @@ TABLE_DIR = s4.TABLE_DIR
 OUT_DIR = "/root/capsule/scratch/dane/reorg"
 SECTIONS = {"raw": "supporting", "decoding": "supporting", "secondary_me": "supporting",
             "rachel_psth": "supporting", "rpe_thirds": "supporting", "rpe_panels": "supporting",
-            "omission_floor": "supporting"}
+            "omission_floor": "supporting", "switch": "supporting"}
 #: sections on the pair set (M-11's decoding) and on stage 4's own rows (I-3, I-4)
 DECODING_SECTIONS = ("raw", "decoding", "secondary_me")
 RPE_SECTIONS = ("rachel_psth", "rpe_thirds", "rpe_panels", "omission_floor")
+#: controls on stage 6 section 5's rows and the record cache (I-9): switch against stay
+CONTROL_SECTIONS = ("switch",)
 #: M-9's session records (S-4's grid; read-only cache), as stage 4
 RECORDS_CACHE = "/root/capsule/scratch/dane/m9/cache/records.pkl"
 #: stage 6's outputs: section 5's rows carry the held-out tail (``tail_cue``, ``tail_win``)
@@ -224,6 +240,17 @@ class Settings:
     gap_pooling: str = "session_site_mouse"  # or "pooled" (site-trials of a mouse pooled, m12l3)
     gap_tail_col: str = "tail_win"           # the tail subtracted in the tail-removed traces
     gap_cell_min_trials: Tuple[int, ...] = (0, 30)   # sensitivity: per site x session x group cell instead
+    # ---- switch against stay (I-9; supporting, a control; was fig/paper_2026_12/panel_switch.py) ----
+    switch_regions: Tuple[str, ...] = ("latNAcc", "PL")
+    switch_windows: Tuple[str, ...] = ("full_0_2", "early_0_0.5", "late_0.5_2")
+    switch_conventions: Tuple[str, ...] = ("post", "change")
+    switch_min_trials: int = 50              # stage 4's gate per site and session
+    switch_min: int = 5                      # switch trials of a site and session for the switch sets
+    switch_min_outcome: int = 2              # ... in each outcome, for the switch x reward term
+    switch_min_next: int = 15                # switches after the outcome, per mouse, for the next-switch model
+    switch_move: Tuple[str, ...] = ("me_post", "me_pre", "licks")   # stage 4's movement set (window ME, pre ME, licks)
+    switch_trace_lags: Tuple[float, float] = (-2.0, 4.0)            # s from the outcome, cut at the next go cue
+    switch_min_trace_trials: int = 3         # trials of a site x session x outcome x choice type for its trace
 
     @property
     def primary_convention(self) -> str:
@@ -1632,6 +1659,241 @@ def gap_tables(res: list, rows: pd.DataFrame, s, pooling: str) -> Dict[str, pd.D
     return dict(gap_traces=long, gap_windows=W, gap_tests=pd.DataFrame(tests))
 
 
+# ======================================================================================
+# Switch against stay (I-9; was ``fig/paper_2026_12/panel_switch.py``, 2026-12-14), supporting (a control):
+# does a switch of spouts change the RPE slopes of the outcome response, and does the outcome response predict the
+# next switch? Rows: stage 6 section 5's rows (stage 4's trial set with the window responses, ME and licks, and the
+# held-out tail), the session records for the switch of every responded trial. The pre-cue part of the same
+# analysis is stage 6's ``switch_precue`` (``precue_state_supp``).
+# ======================================================================================
+#: the switch analysis' covariate sets (``panel_switch.COVSETS``); ``m`` = the movement set
+def switch_covsets(s) -> Dict[str, list]:
+    m = list(s.switch_move)
+    return {"none": [], "switch": ["switch"], "switch by outcome": ["switch", "switch_x_reward"],
+            "movement": m, "movement + switch by outcome": m + ["switch", "switch_x_reward"]}
+
+
+#: control sets (new, I-9): is the switch term the previous outcome or the past rewards? Fitted on the rows with the
+#: previous responded trial's reward and the held-out tail (``tail_cue``) finite, each set on the same rows
+SWITCH_CONTROL_SETS = {"switch by outcome": ["switch", "switch_x_reward"],
+                       "switch by outcome + previous outcome": ["switch", "switch_x_reward", "prev_rewarded"],
+                       "switch by outcome + past-reward tail": ["switch", "switch_x_reward", "tail_cue"],
+                       "switch by outcome + previous outcome + past-reward tail":
+                           ["switch", "switch_x_reward", "prev_rewarded", "tail_cue"],
+                       "previous outcome + past-reward tail": ["prev_rewarded", "tail_cue"]}
+SWITCH_TERMS = ("reward", "rpe_rew", "rpe_unrew", "switch", "switch_x_reward", "prev_rewarded", "tail_cue")
+
+
+def load_record_list(path: str) -> list:
+    """M-9's session records as stored (a list; ``common.records``)."""
+    import pickle
+    with open(path, "rb") as fh:
+        return pickle.load(fh)
+
+
+def switch_inputs(s) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list]:
+    """Rows with the switch columns (``shared.switch.switch_rows``), the part-1 rows (site x session cells with
+    enough switches), the counts and the records."""
+    recs = load_record_list(s.records_cache)
+    s5 = pd.read_parquet(os.path.join(s.s6_dir, "s5_rows.parquet"))
+    d, counts = swr.switch_rows(s5, recs, s.switch_regions)
+    cells = swr.switch_cells(d, s.switch_min, s.switch_min_outcome)
+    d_sw = d[[k in cells for k in zip(d["site"], d["ses_idx"])]].copy()
+    counts = pd.concat([counts, swr.count_rows(f"site x session cells with >= {s.switch_min} switches "
+                                               f"(>= {s.switch_min_outcome} per outcome), part 1", d_sw)],
+                       ignore_index=True)
+    return d, d_sw, counts, recs
+
+
+def _switch_window(d: pd.DataFrame, w: str) -> pd.DataFrame:
+    return d.assign(me_post=d[f"me_{w}"], me_pre=d["me_pre"], licks=d[f"licks_{w}"])
+
+
+def switch_outcome_fits(d: pd.DataFrame, s, sets: Optional[Dict[str, list]] = None,
+                        extra_need: Sequence[str] = ()) -> pd.DataFrame:
+    """Stage 4's trial model (reward + RPE within each outcome + ``trial_frac``) per site x session with each
+    covariate set, windows ``switch_windows``, conventions ``switch_conventions`` (``panel_switch.outcome_fits``).
+    Every set of a window is fitted on the same rows (``extra_need``: further columns that must be finite)."""
+    sets = switch_covsets(s) if sets is None else sets
+    model = trm.Model(expectation=s.expectation)
+    out = []
+    for w in s.switch_windows:
+        dw = _switch_window(d, w).dropna(subset=[w, "pre", s.expectation, "trial_frac"] + list(s.switch_move)
+                                         + list(extra_need))
+        for name, covs in sets.items():
+            f = trm.fit_sessions(dw, [w], model, ["trial_frac"], covs, pre="pre", conventions=s.switch_conventions,
+                                 min_trials=s.switch_min_trials, min_per_outcome=1)
+            out.append(f.assign(window=w, covset=name))
+    return pd.concat(out, ignore_index=True)
+
+
+def switch_outcome_summary(f: pd.DataFrame) -> pd.DataFrame:
+    cols = [c for c in SWITCH_TERMS if c in f]
+    r = trm.summarise(f, ["region", "window", "convention", "covset"], cols)
+    x = r["summary"]
+    return x[x["n_mice"] > 0]
+
+
+def switch_traces(d: pd.DataFrame, recs: Dict[str, dict], s) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Outcome-aligned DA and NE (cut at the next go cue) after a stay and after a switch, by outcome; site x session
+    cells need both choice types in an outcome (``panel_switch.traces``). Also per mouse the window means, expected
+    reward and RPE of the same trials, session -> site -> mouse (``raw``)."""
+    lg = _grid(s.switch_trace_lags)
+    cells = []
+    for (reg, ses, sig), g in d.groupby(["region", "ses_idx", "signal"]):
+        rec = recs[ses]
+        M = s4.peri(np.asarray(rec["z"][sig], float), rec["t0"], rec["fs"], np.asarray(g["outcome"], float),
+                    np.asarray(g["next_cue"], float), lg)
+        sw, rew = g["switch"].to_numpy(float), g["rewarded"].to_numpy(bool)
+        for kind, flag_sw in (("stay", 0.0), ("switch", 1.0)):
+            for name, flag in (("rewarded", True), ("unrewarded", False)):
+                ix = np.flatnonzero((sw == flag_sw) & (rew == flag))
+                if len(ix) >= s.switch_min_trace_trials:
+                    cells.append(dict(region=reg, outcome=name, choice=kind, mouse=g["subject"].iloc[0],
+                                      site=g["site"].iloc[0], session=ses, trials=len(ix),
+                                      trace=_nanmean0(M[ix]), n_at=np.isfinite(M[ix]).sum(0)))
+    x = pd.DataFrame(cells)
+    x = x[x.groupby(["site", "session", "outcome"])["choice"].transform("nunique") == 2]
+    tr = _trace_rows(x.to_dict("records"), ["region", "outcome", "choice"], lg)
+    keep = set(zip(x["site"], x["session"]))
+    y = d[[k in keep for k in zip(d["site"], d["ses_idx"])]].assign(
+        outcome=lambda v: np.where(v["rewarded"], "rewarded", "unrewarded"),
+        choice=lambda v: np.where(v["switch"] > 0, "switch", "stay"))
+    cols = ["pre", "full_0_2", "Q_chosen", "RPE_earned"]
+    site = y.groupby(["region", "outcome", "choice", "subject", "site", "ses_idx"])[cols].mean()
+    raw = site.groupby(level=["region", "outcome", "choice", "subject", "site"]).mean() \
+              .groupby(level=["region", "outcome", "choice", "subject"]).mean().reset_index()
+    return tr, raw
+
+
+def switch_raw(d: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Raw description of switching (new, I-9), per region's trials (each session x trial once) and mouse: trials,
+    switch rate, after a reward / no reward, expected reward of the chosen side on stay and switch trials (all
+    trials and rewarded), the correlation of switch with RPE within rewarded trials (trials pooled within mouse),
+    and the DA / NE response 0-2 s after a reward on stay and switch trials, site-trials pooled within mouse. Returns
+    ``(per mouse, summary over mice)``."""
+    rows = []
+    for (reg, subj), g in d.groupby(["region", "subject"]):
+        t = g.drop_duplicates(["ses_idx", "trial"])
+        rw = t[t["rewarded"]]
+        sw = t["switch"] > 0
+        r = dict(region=reg, signal=swr.SIGNAL_NAME.get(reg, reg), mouse=subj, trials=len(t),
+                 sessions=t["ses_idx"].nunique(), switches=int(sw.sum()), switch_rate=float(sw.mean()),
+                 rate_after_reward=float(t.loc[t["prev_rewarded"] == 1, "switch"].mean()),
+                 rate_after_no_reward=float(t.loc[t["prev_rewarded"] == 0, "switch"].mean()),
+                 q_stay=float(t.loc[~sw, "Q_chosen"].mean()), q_switch=float(t.loc[sw, "Q_chosen"].mean()),
+                 q_stay_rewarded=float(rw.loc[rw["switch"] == 0, "Q_chosen"].mean()),
+                 q_switch_rewarded=float(rw.loc[rw["switch"] > 0, "Q_chosen"].mean()),
+                 r_switch_rpe_rewarded=float(np.corrcoef(rw["switch"], rw["RPE_earned"])[0, 1]))
+        gr = g[g["rewarded"]]
+        r["response_stay_rewarded"] = float(gr.loc[gr["switch"] == 0, "full_0_2"].mean())
+        r["response_switch_rewarded"] = float(gr.loc[gr["switch"] > 0, "full_0_2"].mean())
+        rows.append(r)
+    m = pd.DataFrame(rows)
+    summ = []
+    for (reg, sig), g in m.groupby(["region", "signal"]):
+        for c in [c for c in m.columns if c not in ("region", "signal", "mouse")]:
+            v = g[c].to_numpy(float)
+            summ.append(dict(region=reg, signal=sig, measure=c, mean=float(np.nanmean(v)), min=float(np.nanmin(v)),
+                             max=float(np.nanmax(v)), mice=int(np.isfinite(v).sum())))
+    # pooled over every trial (each session x trial once, both regions' sessions)
+    t = d.drop_duplicates(["ses_idx", "trial"])
+    sw = t["switch"] > 0
+    rw = t[t["rewarded"]]
+    for c, v in (("switch_rate", sw.mean()), ("rate_after_reward", t.loc[t["prev_rewarded"] == 1, "switch"].mean()),
+                 ("rate_after_no_reward", t.loc[t["prev_rewarded"] == 0, "switch"].mean()),
+                 ("q_stay", t.loc[~sw, "Q_chosen"].mean()), ("q_switch", t.loc[sw, "Q_chosen"].mean()),
+                 ("r_switch_rpe_rewarded", np.corrcoef(rw["switch"], rw["RPE_earned"])[0, 1])):
+        summ.append(dict(region="all", signal="trials pooled", measure=c, mean=float(v), min=np.nan, max=np.nan,
+                         mice=t["subject"].nunique()))
+    return m, pd.DataFrame(summ)
+
+
+def _switch_next_table(d: pd.DataFrame, w: str, s) -> pd.DataFrame:
+    """One row per mouse and trial: the response in window ``w`` z-scored within site and session and averaged over
+    the mouse's sites; the trial's other columns (``panel_switch.next_table``)."""
+    mv = list(s.switch_move)
+    x = _switch_window(d, w).dropna(subset=["switch_next", w, "Q_chosen", "R1", "R2", "trial_frac"] + mv).copy()
+    x["resp"] = x.groupby(["site", "ses_idx"])[w].transform(lambda v: (v - v.mean()) / v.std(ddof=0))
+    keep = ["region", "subject", "ses_idx", "trial", "rewarded", "switch_next", "Q_chosen", "R1", "R2",
+            "trial_frac"] + mv
+    return x.groupby(keep, as_index=False)["resp"].mean()
+
+
+def _zscore_v(v):
+    v = np.asarray(v, float)
+    sd = v.std()
+    return (v - v.mean()) / sd if sd > 0 else v * 0
+
+
+def switch_next_fits(d: pd.DataFrame, s) -> pd.DataFrame:
+    """Per mouse a logistic regression within rewarded and within unrewarded trials: switch next ~ expected reward +
+    rewards 1 and 2 trials back + position + response [+ movement]; the response coefficient (log-odds per SD of
+    response). A mouse needs ``switch_min_next`` switches after that outcome (``panel_switch.next_fits``)."""
+    import statsmodels.api as sm
+    mv = list(s.switch_move)
+    out = []
+    for w in s.switch_windows:
+        t = _switch_next_table(d, w, s)
+        for (reg, subj), g in t.groupby(["region", "subject"]):
+            for oc, gg in g.groupby("rewarded"):
+                y = gg["switch_next"].to_numpy(float)
+                if y.sum() < s.switch_min_next:
+                    continue
+                base = [_zscore_v(gg[c]) for c in ("Q_chosen", "R1", "R2", "trial_frac")]
+                for name, extra in (("task", []), ("task + movement", [_zscore_v(gg[c]) for c in mv])):
+                    X = sm.add_constant(np.column_stack(base + extra + [gg["resp"].to_numpy(float)]))
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore")
+                        try:
+                            fit = sm.Logit(y, X).fit(disp=0, maxiter=200)
+                            b = float(fit.params[-1])
+                        except Exception:
+                            b = np.nan
+                    out.append(dict(region=reg, signal=swr.SIGNAL_NAME[reg], mouse=subj, window=w,
+                                    outcome="rewarded" if oc else "unrewarded", model=name, response_coef=b,
+                                    trials=len(gg), switches=int(y.sum()), switch_rate=float(y.mean())))
+    return pd.DataFrame(out)
+
+
+def switch_next_summary(m: pd.DataFrame) -> pd.DataFrame:
+    out = []
+    for k, g in m.groupby(["region", "signal", "window", "outcome", "model"]):
+        mean, p, n = wilcoxon_animals(g["response_coef"].to_numpy())
+        out.append(dict(zip(["region", "signal", "window", "outcome", "model"], k), mean=mean,
+                        mice_positive=int((g["response_coef"] > 0).sum()), mice=n, p_wilcoxon=p,
+                        median_switches=float(g["switches"].median())))
+    return pd.DataFrame(out)
+
+
+def run_switch(s, say) -> Dict[str, pd.DataFrame]:
+    """Tables of the ``switch`` section: ``switch_counts``, ``switch_raw_mouse`` / ``switch_raw``,
+    ``switch_outcome_fits`` / ``switch_outcome_summary`` (part 1), ``switch_control_fits`` /
+    ``switch_control_summary`` (part 1 with the previous outcome and the past-reward tail), ``switch_traces`` /
+    ``switch_trace_raw`` (traces after a stay and a switch), ``switch_next_mouse`` / ``switch_next_summary``
+    (part 2)."""
+    d, d_sw, counts, recs = switch_inputs(s)
+    say(f"switch rows: {len(d)} site-trials, part 1 {len(d_sw)}")
+    T = dict(switch_counts=counts)
+    T["switch_raw_mouse"], T["switch_raw"] = switch_raw(d)
+    T["switch_outcome_fits"] = switch_outcome_fits(d_sw, s)
+    T["switch_outcome_summary"] = switch_outcome_summary(T["switch_outcome_fits"])
+    ctl_need = ["prev_rewarded", "tail_cue"]
+    d_ctl = d_sw.dropna(subset=ctl_need)
+    c2 = swr.count_rows("part 1 rows with the previous responded trial's reward and the held-out tail (control "
+                        "sets)", d_ctl)
+    T["switch_counts"] = pd.concat([counts, c2], ignore_index=True)
+    T["switch_control_fits"] = switch_outcome_fits(d_ctl, s, SWITCH_CONTROL_SETS)
+    T["switch_control_summary"] = switch_outcome_summary(T["switch_control_fits"])
+    say("switch part 1")
+    T["switch_traces"], T["switch_trace_raw"] = switch_traces(d, {r["ses_idx"]: r for r in recs}, s)
+    say("switch traces")
+    T["switch_next_mouse"] = switch_next_fits(d, s)
+    T["switch_next_summary"] = switch_next_summary(T["switch_next_mouse"])
+    say("switch part 2")
+    return T
+
+
 # ---- the RPE sections ---------------------------------------------------------------
 def run_rpe(s, data_dir: str, me_root: str, table_dir: str, sections: Sequence[str], n_jobs: int,
             cache_dir: str, say) -> Dict[str, pd.DataFrame]:
@@ -1801,6 +2063,8 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
             warnings.simplefilter("ignore", RuntimeWarning)
             T.update(run_rpe(s, data_dir, me_root, table_dir, [x for x in sections if x in RPE_SECTIONS], n_jobs,
                              cache_dir, say))
+    if "switch" in sections:
+        T.update(run_switch(s, say))
     if not set(DECODING_SECTIONS) & set(sections):
         return T
     trials, signals = s4.load(table_dir)
@@ -2296,6 +2560,96 @@ def plot_gap_traces(T, ax=None, kind="raw"):
 
 
 #: figure name -> (table needed, function, kwargs)
+def plot_switch_outcome(T, ax=None, window="full_0_2"):
+    """Switch against stay, part 1: rewarded and unrewarded RPE slopes and the switch terms of the 0-2 s response, as
+    recorded (``post``) and minus the level before the go cue (``change``), for each covariate set; mean +- SEM over
+    mice, mice positive."""
+    x = T["switch_outcome_summary"]
+    x = x[x["window"] == window]
+    sets = list(switch_covsets(_s(T)))
+    terms = ["rpe_rew", "rpe_unrew", "switch", "switch_x_reward"]
+    regs = [r for r in ("latNAcc", "PL") if r in set(x["region"])]
+    convs = [c for c in ("post", "change") if c in set(x["convention"])]
+    fig, axs = _axes(ax, len(regs) * len(convs), len(terms), 2.6, 2.1)
+    cols = ["#000000", "#666666", "#AAAAAA", "#44AA99", "#117733"]
+    for i, (reg, conv) in enumerate([(r, c) for r in regs for c in convs]):
+        for j, term in enumerate(terms):
+            a = axs[i, j]
+            g = x[(x["region"] == reg) & (x["convention"] == conv) & (x["term"] == term)].set_index("covset")
+            for k, name in enumerate(sets):
+                if name not in g.index:
+                    continue
+                r = g.loc[name]
+                a.bar(k, r["mean"], yerr=r["sem"], color=cols[k], capsize=2)
+                a.text(k, 0, f"{int(r['n_pos'])}/{int(r['n_mice'])}", ha="center", va="bottom", fontsize=5,
+                       rotation=90)
+            a.set_xticks(range(len(sets)))
+            a.set_xticklabels(sets if i == len(regs) * len(convs) - 1 else [""] * len(sets), rotation=60,
+                              ha="right", fontsize=6)
+            a.set_title(f"{REG_SIGNAL[reg]} {conv}: {term}", fontsize=7, loc="left")
+            _style(a)
+    fig.suptitle(f"Switch against stay: stage 4's trial model with switch terms ({window}); mean ± SEM over mice "
+                 "(session → site → mouse); numbers: mice positive", fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+def plot_switch_traces(T, ax=None):
+    """Outcome-aligned DA and NE after a stay and after a switch, by outcome; mean +- SEM over mice."""
+    tr = T["switch_traces"]
+    regs = [r for r in ("latNAcc", "PL") if r in set(tr["region"])]
+    fig, axs = _axes(ax, 1, len(regs), 3.6, 2.8)
+    for j, reg in enumerate(regs):
+        a = axs[0, j]
+        for oc in ("rewarded", "unrewarded"):
+            for ch, ls in (("stay", "-"), ("switch", "--")):
+                w = tr[(tr["region"] == reg) & (tr["outcome"] == oc) & (tr["choice"] == ch)].pivot(
+                    index="mouse", columns="time_s", values="value")
+                if w.empty:
+                    continue
+                m, se, n = _mean_sem_rows(w)
+                xx = w.columns.to_numpy(float)
+                a.plot(xx, m, color=OUTCOME_COLOR[oc == "rewarded"], ls=ls, lw=1.2, label=f"{oc}, {ch}")
+                a.fill_between(xx, m - se, m + se, color=OUTCOME_COLOR[oc == "rewarded"], alpha=0.15, lw=0)
+        a.axvline(0, color="k", lw=0.6)
+        _style(a)
+        a.set_title(f"{REG_SIGNAL[reg]} ({tr[tr['region'] == reg]['mouse'].nunique()} mice)", fontsize=7, loc="left")
+        a.set_xlabel("time from outcome (s)", fontsize=7)
+        a.set_ylabel("z", fontsize=7)
+    axs[0, 0].legend(frameon=False, fontsize=6)
+    fig.suptitle("After a stay (solid) and after a switch (dashed); cells with both choice types", fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+def plot_switch_next(T, ax=None, window="full_0_2"):
+    """Switch on the next trial: per mouse the response coefficient (log-odds of switching next per SD of the
+    outcome response), within each outcome, task model and with movement."""
+    m = T["switch_next_mouse"]
+    m = m[m["window"] == window]
+    regs = [r for r in ("latNAcc", "PL") if r in set(m["region"])]
+    fig, axs = _axes(ax, 1, len(regs), 3.4, 2.6)
+    keys = [(oc, md) for oc in ("rewarded", "unrewarded") for md in ("task", "task + movement")]
+    for j, reg in enumerate(regs):
+        a = axs[0, j]
+        for k, (oc, md) in enumerate(keys):
+            v = m[(m["region"] == reg) & (m["outcome"] == oc) & (m["model"] == md)]["response_coef"].to_numpy(float)
+            a.scatter(np.full(len(v), k) + np.linspace(-0.15, 0.15, len(v)), v, s=8,
+                      color=OUTCOME_COLOR[oc == "rewarded"], zorder=3)
+            if len(v):
+                a.plot([k - 0.25, k + 0.25], [np.nanmean(v)] * 2, color="k", lw=1.2)
+                a.text(k, np.nanmax(v), f"{int((v > 0).sum())}/{len(v)}", ha="center",
+                       va="bottom", fontsize=6)
+        a.set_xticks(range(len(keys)))
+        a.set_xticklabels([f"after {'reward' if oc == 'rewarded' else 'no reward'}\n{md}" for oc, md in keys],
+                          fontsize=6, rotation=30, ha="right")
+        a.set_ylabel("log-odds of switching next per SD", fontsize=7)
+        a.set_title(f"{REG_SIGNAL[reg]}: response {window}", fontsize=7, loc="left")
+        _style(a)
+    fig.tight_layout()
+    return fig
+
+
 PLOTS = {
     "supp_raw_rpe_distributions": ("trials", plot_rpe_distributions, {}),
     "supp_raw_binned": ("bins", plot_raw_binned, {}),
@@ -2314,10 +2668,13 @@ PLOTS = {
     "supp_floor_checks": ("floor_tail_by_q", plot_floor_checks, {}),
     "supp_floor_gap_traces_raw": ("gap_traces", plot_gap_traces, {"kind": "raw"}),
     "supp_floor_gap_traces_tail_removed": ("gap_traces", plot_gap_traces, {"kind": "tc"}),
+    "supp_switch_outcome": ("switch_outcome_summary", plot_switch_outcome, {}),
+    "supp_switch_traces": ("switch_traces", plot_switch_traces, {}),
+    "supp_switch_next": ("switch_next_mouse", plot_switch_next, {}),
 }
 #: tables written as parquet (long traces and trial rows)
 PARQUET = {"trials", "rachel_traces_site", "rachel_traces_mouse", "thirds_traces", "p6c_traces", "p6d_traces",
-           "gap_traces", "floor_trials"}
+           "gap_traces", "floor_trials", "switch_outcome_fits", "switch_control_fits", "switch_traces"}
 
 
 # ======================================================================================
@@ -2400,8 +2757,8 @@ def main(out_dir: str = OUT_DIR, settings: Settings = Settings(), sections: Opti
 #
 # ``subjects``: subject ids (default all; the pair rule then runs on those mice only). The DA and NE
 # sites are fixed by the pair rule (latNAcc DA + PL NE, same side), so there is no region subset.
-# ``sections``: raw, decoding, secondary_me, rachel_psth, rpe_thirds, rpe_panels, omission_floor (all
-# supporting). Settings: ``trial_set`` "stage4" | "m11"; ``conventions`` from post, change, pre (first =
+# ``sections``: raw, decoding, secondary_me, rachel_psth, rpe_thirds, rpe_panels, omission_floor, switch (all
+# supporting; ``switch`` about 3 min: python -m analysis.outcome_coding_supp --sections switch). Settings: ``trial_set`` "stage4" | "m11"; ``conventions`` from post, change, pre (first =
 # primary); ``score`` "block_r" | "pooled_r2"; ``rpe_grouping`` "outcome_first" (default) | "legacy_rpe_cut".
 # Outputs go to ``<out_dir>/<name>/`` (default /root/capsule/scratch/dane/reorg/outcome_coding/supp/):
 # counts.csv, trials.parquet, bins.csv, rho.csv, rho_summary.csv, scores.csv, mouse.csv,
