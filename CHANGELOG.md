@@ -2,6 +2,21 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-16 — branch `remote/dane-r-stage4-supp`: I-3 and I-4, stage 4 supporting sections
+
+- `code/dane/shared/stage4_trials.py`: stage 4's trial set, long frame and record loader, moved out of
+  `analysis/outcome_coding.py` (identical rows) so the supporting file can build the same rows.
+- `code/dane/analysis/outcome_coding_supp.py`: sections `rachel_psth` (Rachel's recipe; site and mouse units),
+  `rpe_thirds` (PSTHs by within-outcome RPE third, also minus the movement kernel), `rpe_panels` (the computation of
+  paper panels 6c, 6d, 7c) and `omission_floor` (slope-0 vs slope-1 test on three starting levels, variance and timing
+  checks, time since reward). `rpe_group` with `Settings.rpe_grouping` (outcome first; `LEGACY_RPE_GROUPING`).
+- `code/dane/analysis/outcome_coding.py`: `methods_mouse.csv` (per-mouse values of the methods panel); the other 43
+  outputs are identical.
+- `code/dane/fig/paper_2026_12/panel_{6c,6d,7c}.py` only read stored tables (`common.STAGE4_SUPP`).
+- Equivalence and checks: `docs/dane_reorg/equiv_stage4_wip.{py,csv}`, `equiv_stage4_m12l3_gap.py`,
+  `equiv_stage4_rachel_3ch.{py,csv}`, `check_stage4_floor_tail_covariate.{py,csv}`. Results: stage 4 document, sections
+  "traces by RPE group" and "omission floor".
+
 ## 2026-12-15/16 — branch `remote/dane-r-iso-control`: A-1, isosbestic control
 
 - `code/dane/shared/iso.py`: Iso and the uncorrected sensor (bleach-only stage, 3 Hz) of every fibre from the processed
