@@ -12,8 +12,9 @@ Rows used
     mouse has two PL sites in the session.
 Traces
     -1 to 4 s from the choice (``choice_time``), continuous (not cut at the next go cue), as the NE traces. Lick
-    rate as in ``t0_post_outcome`` (40 ms refractory, choice lick kept, 0.5 s running mean, licks/s); ME bottom
-    camera (SD above floor). Trials -> session mean per bin -> mouse.
+    rate: S-4 v2 licks (40 ms refractory, choice lick kept) per 50 ms bin, not smoothed, licks/s (stage 4
+    ``Settings.lick_smooth = 0`` since 2026-12-17, I-9; before, a 0.5 s centred running mean, ``LEGACY_LICK_SMOOTH``);
+    ME bottom camera (SD above floor). Trials -> session mean per bin -> mouse.
 Outputs (``scratch/dane/paper_panels/fig6c/``)
     ``traces.parquet`` (time_s, measure, rpe_bin, bin_label, outcome, mouse, value, trials_at_time, trials,
     sessions), ``bins.csv`` (per mouse and bin: outcome, mean RPE, trials), ``summary.csv`` (0-2 s means per mouse

@@ -239,35 +239,8 @@ def _neg(v):
 # ======================================================================================
 # trial types (readiness_vigor's functions via precue_state_m12, unchanged)
 # ======================================================================================
-def _flag(series):
-    """Nullable boolean column -> plain bool, NA as False."""
-    return series.astype("boolean").fillna(False).astype(bool)
-
-
-def trial_outcomes(trials):
-    """One row per trial of a session (``readiness_vigor.trial_outcomes``): ``go_cue_time``,
-    ``responded``, ``rewarded`` (earned), ``extra_reward``, ``reward_before_choice``, ``choice``,
-    ``switch``, ``outcome_unusable``, ``after_unusable``, ``outcome_block``; indexed by trial."""
-    t = trials if "trial" in trials.columns else trials.rename_axis("trial").reset_index()
-    t = t.sort_values("trial")
-    responded = t["animal_response"].isin([0, 1]).to_numpy()
-    out = pd.DataFrame({
-        "go_cue_time": t["goCue_start_time_in_session"].to_numpy(float),
-        "responded": responded,
-        "rewarded": _flag(t["earned_reward"]).to_numpy() & responded,
-        "extra_reward": _flag(t["extra_reward"]).to_numpy(),
-        "reward_before_choice": (_flag(t["reward_before_choice"]).to_numpy()
-                                 if "reward_before_choice" in t else False),
-    }, index=pd.Index(t["trial"].astype(int).to_numpy(), name="trial"))
-    choice = t["animal_response"].where(t["animal_response"].isin([0, 1])).to_numpy()
-    last_choice = pd.Series(choice).ffill().shift(1).to_numpy()
-    out["choice"] = choice
-    out["switch"] = pd.array(np.where(np.isfinite(choice) & np.isfinite(last_choice),
-                                      choice != last_choice, pd.NA), dtype="boolean")
-    out["outcome_unusable"] = out["extra_reward"] | out["reward_before_choice"]
-    out["after_unusable"] = out["outcome_unusable"].shift(1, fill_value=False).astype(bool)
-    out["outcome_block"] = out["outcome_unusable"].cumsum().to_numpy()
-    return out
+# ``_flag`` and ``trial_outcomes`` moved unchanged to ``shared/switch.py`` (2026-12-17, I-9: stage 4 uses them too)
+from shared.switch import _flag, trial_outcomes  # noqa: E402,F401
 
 
 def engaged_through(responded, window=20, min_rate=0.5):

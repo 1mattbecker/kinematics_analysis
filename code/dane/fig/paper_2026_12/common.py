@@ -7,8 +7,9 @@
   ``me_lick_iti``) = stage 4's ``iti_me_lick``: the same lines as ``fig/wip_2026_12_14/rpe_psth.kernel_cue``
   (bottom ME + lick rate with the choice lick kept, 12 raised cosines, ridge fit on ``iti_span``), returning the
   whole-session observed trace and prediction so that any alignment can be cut from them.
-* :func:`lick_rate` is the lick rate the panels average around events: S-4 v2 licks (40 ms refractory, choice lick
-  kept) counted per 50 ms bin, in licks/s, not smoothed. :func:`lick_rate_smoothed` (``fig_tail_deck.t0_post_outcome``'s,
+* :func:`lick_rate` is the lick rate the panels averaged around events: S-4 v2 licks (40 ms refractory, choice lick
+  kept) counted per 50 ms bin, in licks/s, not smoothed (the stages' default since 2026-12-17: stage 4
+  ``Settings.lick_smooth = 0``, stage 6 ``lick_smooth_samples = 0``). :func:`lick_rate_smoothed` (``fig_tail_deck.t0_post_outcome``'s,
   0.5 s centred running mean) is kept for the older scripts; averaged around an event its centred window shows licks
   up to 0.25 s before the first one.
 * :func:`rachel_rows` is ``fig/wip_2026_12_14/rpe_rachel_psth.traces``' trial selection: stage 4's trial frame
@@ -16,7 +17,9 @@
   times, and (site, session, bin) cells with >= 5 trials.
 * :func:`to_mouse` averages session-level traces or values -> site -> mouse.
 * :func:`supp_table` reads a table stage 4's supporting file stored (panels 6c, 6d and 7c only read these since
-  2026-12-16; their computation is ``analysis.outcome_coding_supp``, section ``rpe_panels``). :func:`rachel_rows`
+  2026-12-16; their computation is ``analysis.outcome_coding_supp``, section ``rpe_panels``; panel ``switch`` since
+  2026-12-17, section ``switch``). :func:`supp6_table` reads stage 6's supporting tail tables (panel 4b: T5's
+  ``t5_p4b_*``; switch: T8; laterality: T9; since 2026-12-17, I-9). :func:`rachel_rows`
   is kept for ``panel_floor`` / older scripts; the RPE grouping itself is ``outcome_coding_supp.rpe_group``.
 """
 from __future__ import annotations
@@ -41,6 +44,10 @@ OUT_ROOT = os.environ.get("DANE_PANEL_OUT", os.path.join(SCRATCH, "paper_panels"
 #: stage 4's supporting tables (``analysis.outcome_coding_supp``, sections ``rpe_panels`` etc.) that panels 6c, 6d and
 #: 7c read; ``DANE_STAGE4_SUPP`` points elsewhere (e.g. a branch's output) without touching the stored outputs
 STAGE4_SUPP = os.environ.get("DANE_STAGE4_SUPP", os.path.join(SCRATCH, "reorg/outcome_coding/supp"))
+#: stage 6's supporting tail tables (``analysis.precue_state_supp --part tail``: T5's panel 4b view ``t5_p4b_*``, T8
+#: ``t8_*`` switch before the go cue, T9 ``t9_*`` laterality) that panels 4b, switch and laterality read since
+#: 2026-12-17 (I-9); ``DANE_STAGE6_SUPP_TAIL`` points elsewhere (e.g. a branch's output)
+STAGE6_SUPP_TAIL = os.environ.get("DANE_STAGE6_SUPP_TAIL", os.path.join(SCRATCH, "reorg/precue_state/supp_tail"))
 SIGNAL_NAME = {"latNAcc": "DA", "PL": "NE", "medNAcc": "DA medNAcc", "ME": "ME"}
 #: Rachel's bin edges; trials are grouped by outcome first (``rpe_rachel_psth.rpe_group``): 0-2 unrewarded, 3-5 rewarded
 EDGES = np.r_[np.arange(-1, 0.99, 1 / 3), 1.001]
@@ -190,6 +197,17 @@ def supp_table(name: str) -> pd.DataFrame:
     if os.path.exists(p + ".csv"):
         return pd.read_csv(p + ".csv")
     raise FileNotFoundError(f"{p}.parquet/.csv: run python -m analysis.outcome_coding_supp --sections rpe_panels")
+
+
+def supp6_table(name: str) -> pd.DataFrame:
+    """A stored table of stage 6's supporting tail sections (``<STAGE6_SUPP_TAIL>/<name>.parquet`` or ``.csv``)."""
+    p = os.path.join(STAGE6_SUPP_TAIL, name)
+    if os.path.exists(p + ".parquet"):
+        return pd.read_parquet(p + ".parquet")
+    if os.path.exists(p + ".csv"):
+        return pd.read_csv(p + ".csv")
+    raise FileNotFoundError(f"{p}.parquet/.csv: run python -m analysis.precue_state_supp --part tail "
+                            "--sections post_outcome switch_precue laterality")
 
 
 def out_dir(panel: str) -> str:

@@ -865,12 +865,21 @@ def main(out_dir: str = OUT_DIR, seed: int = SEED, verbose: bool = True, overwri
 #                                        per-mouse fits, rewards in a row, spread of the tail vs phasic peaks
 #   T5 ``post_outcome``      supporting  lick rate, ME, DA and NE after rewarded and unrewarded outcomes to
 #                                        20 s, each trial cut at the next go cue; differences by lag bin
+#        panel 4b's view of the same trials (to 20 s, window means; ``t5_p4b_*``, read by
+#                                        fig/paper_2026_12/panel_4b.py)
 #   example                  (plots)     the example session's continuous trace with the tail, trial by
 #                                        trial, and "how the model works" (h1-h4)
+#   T7 ``tail_gain``         supporting  the tail's gain in the post-outcome level; the tail's reliability
+#   T8 ``switch_precue``     supporting  a control (I-9): the pre-cue level on expected reward with a switch term,
+#                                        the past-reward prediction and the previous outcome (switch rows of stage 4's
+#                                        ``switch`` section); read by fig/paper_2026_12/panel_switch.py
+#   T9 ``laterality``        supporting  a control (I-9): left against right DA site, contra against ipsi choice
+#                                        (section 5 rows); read by fig/paper_2026_12/panel_laterality.py
 TAIL_SECTIONS = {"movement_control": ("T1", "supporting"), "psth_by_q": ("T2", "supporting"),
                  "variance": ("T3", "supporting"), "tail_summary": ("T4", "supporting"),
                  "post_outcome": ("T5", "supporting"), "example": ("T6", "supporting"),
-                 "tail_gain": ("T7", "supporting")}
+                 "tail_gain": ("T7", "supporting"), "switch_precue": ("T8", "supporting"),
+                 "laterality": ("T9", "supporting")}
 RECORDS_PATH = "/root/capsule/scratch/dane/m9/cache/records.pkl"
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 #: the impulse model's knots (stage 6's ``KNOTS``), s
@@ -948,7 +957,12 @@ class Settings:
     post_lags: Tuple[float, float, float] = (-2.0, 15.0, 0.05)
     post_draw_s: float = 10.0                # main panels end here
     post_long_iti_s: float = 15.0            # the labelled long-ITI panel ends here (never 20 s)
-    lick_smooth_samples: int = 10            # running mean of the lick rate, samples (0.5 s)
+    #: running mean of the lick rate, samples; 0 (default since 2026-12-17, I-9) = licks per 50 ms bin, not smoothed;
+    #: ``LEGACY_LICK_SMOOTH``: 10 (0.5 s centred), which shows licks up to 0.25 s before the first one around an event
+    lick_smooth_samples: int = 0
+    #: paper panel 4b's view of T5 (was fig/paper_2026_12/panel_4b.py): lags and window means
+    p4b_lags: Tuple[float, float, float] = (-2.0, 20.0, 0.05)
+    p4b_windows: Tuple[Tuple[float, float], ...] = ((-2.0, 0.0), (0.0, 2.0), (2.0, 5.0), (5.0, 10.0), (10.0, 20.0))
     post_bins: Tuple[float, ...] = (0.0, 2.0, 5.0, 10.0, 15.0)
     post_cover_at: Tuple[float, ...] = (5.0, 10.0, 15.0, 20.0)   # coverage by trial and session mean
     #: survivor bias: the first windows after the outcome in trials whose next cue comes after
@@ -974,6 +988,18 @@ class Settings:
     reliability_splits: int = 3
     reliability_seed: int = 1
     outcome_centre_s: float = 1.0
+    # ---- T8 switch against stay before the go cue (I-9; the pre-cue part of panel_switch.py) ----
+    switch_regions: Tuple[str, ...] = ("latNAcc", "PL")
+    switch_min_trials: int = 50              # rows of a site x session for its OLS
+    switch_min: int = 5                      # switch trials of a site x session (stage 4's switch section's cells)
+    switch_min_outcome: int = 2              # ... in each outcome
+    # ---- T9 laterality (I-9; was panel_laterality.py) ----
+    lat_regions: Tuple[str, ...] = ("latNAcc", "PL")
+    lat_lags: Tuple[float, float, float] = (-2.0, 4.0, 0.05)
+    lat_min_session_trials: int = 50         # trials of a site and session for a fit on all its trials
+    lat_min_side_trials: int = 30            # trials of one choice side for a fit on that side
+    lat_min_pair_trials: int = 30            # trials with both sides for a trial-by-trial correlation
+    lat_min_cell: int = 10                   # trials of a choice side (and outcome) for a session mean
 
     def lags(self, name: str) -> np.ndarray:
         a, b, step = getattr(self, name)
@@ -982,7 +1008,9 @@ class Settings:
 
 #: the WIP scripts' choices: the default except the reward tail of the comparison and T5 drawn to 20 s
 LEGACY_WIP = Settings(reward_tail="stored", post_lags=(-2.0, 20.0, 0.05), post_bins=(0.0, 2.0, 5.0, 10.0, 15.0, 20.0),
-                      post_draw_s=20.0, post_long_iti_s=20.0)
+                      post_draw_s=20.0, post_long_iti_s=20.0, lick_smooth_samples=10)
+#: the lick rate before 2026-12-17 (I-9): 0.5 s centred running mean in T5 and panel 4b's view
+LEGACY_LICK_SMOOTH = Settings(lick_smooth_samples=10)
 
 
 def _counts_row(rows, section, step, df, trial_cols=("session", "trial")):
@@ -1742,7 +1770,7 @@ def variance(d: pd.DataFrame, s: Settings) -> dict:
 # T5 post-outcome licking, ME, DA and NE
 # --------------------------------------------------------------------------------------
 def post_outcome(records: dict, s: Settings) -> dict:
-    """T5. Lick rate (S-4 v2 licks, ``lick_smooth_samples`` running mean), bottom-camera ME, DA and NE z
+    """T5. Lick rate (S-4 v2 licks per 50 ms bin, :func:`_lick_series`), bottom-camera ME, DA and NE z
     after the outcome, rewarded vs unrewarded responded trials (``kept``: no auto water, not after it), each
     trial cut at the next go cue. Session means -> (site ->) mouse means; the coverage (share of trials not
     yet cut) per lag; rewarded - unrewarded per mouse in lag bins."""
@@ -1755,9 +1783,7 @@ def post_outcome(records: dict, s: Settings) -> dict:
         gap = (f["next_cue"] - f["outcome"]).to_numpy(float)       # inf for a session's last trial (not cut)
         gaps.append(pd.DataFrame(dict(subject=str(rec["subject"]), session=ses, rewarded=f["rewarded"].to_numpy(bool),
                                       gap=gap)))
-        sigs = [("lick", f"{rec['subject']}|lick",
-                 pd.Series(mk.lick_rate(rec, s.lick_refractory_s, keep_choice=True)[0])
-                 .rolling(s.lick_smooth_samples, center=True, min_periods=1).mean().to_numpy())]
+        sigs = [("lick", f"{rec['subject']}|lick", _lick_series(rec, s))]
         if rec.get("me") is not None and rec.get("me_status", "ok") == "ok":
             sigs.append(("me", f"{rec['subject']}|ME", np.asarray(rec["me"], float)))
         for key, z in rec["z"].items():
@@ -1837,6 +1863,444 @@ def post_outcome(records: dict, s: Settings) -> dict:
                        trials_long=int((g.gap > s.survivor_long_gap_s).sum())))
     return dict(t5_traces=L, t5_bins=pd.DataFrame(summ), t5_coverage=cvs, t5_coverage_trials=pd.DataFrame(ct),
                 t5_survivor=pd.DataFrame(sv), t5_counts=pd.DataFrame(counts))
+
+
+def _lick_series(rec: dict, s: Settings) -> np.ndarray:
+    """Licks/s per 50 ms bin of the session grid (S-4 v2 licks: ``lick_refractory_s`` refractory, choice lick kept);
+    a centred running mean of ``lick_smooth_samples`` samples when that is above 1 (``LEGACY_LICK_SMOOTH``: 10, 0.5 s).
+    Since 2026-12-17 (I-9) not smoothed by default: averaged around an event, the centred mean shows licks up to
+    0.25 s before the first one (figure plan section 14)."""
+    from shared import movement_kernel as mk
+    x = mk.lick_rate(rec, s.lick_refractory_s, keep_choice=True)[0]
+    if s.lick_smooth_samples > 1:
+        x = pd.Series(x).rolling(s.lick_smooth_samples, center=True, min_periods=1).mean().to_numpy()
+    return x
+
+
+# --------------------------------------------------------------------------------------
+# T5, paper panel 4b's view (was ``fig/paper_2026_12/panel_4b.py``, moved 2026-12-17, I-9): DA, NE, lick rate and ME
+# to 20 s after the outcome, rewarded against unrewarded, mouse means of windows; the panel only reads these tables
+# --------------------------------------------------------------------------------------
+P4B_REGIONS = {"PL": "NE", "latNAcc": "DA"}
+
+
+def _p4b_trace_rows(ses_rows: list, keys: Sequence[str], lg: np.ndarray) -> pd.DataFrame:
+    """Session traces -> site mean -> mouse mean (``fig/paper_2026_12/common.trace_rows``)."""
+    x = pd.DataFrame(ses_rows)
+    keys = list(keys)
+    out = []
+    for k, g in x.groupby(keys + ["mouse"], sort=True):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            site = g.groupby("site")["trace"].apply(lambda v: np.nanmean(np.vstack(v.to_numpy()), 0))
+            val = np.nanmean(np.vstack(site.to_numpy()), 0)
+        n_at = np.sum(np.vstack(g["n_at"].to_numpy()), 0)
+        out.append(pd.DataFrame(dict(zip(keys + ["mouse"], k), time_s=lg, value=val, trials_at_time=n_at,
+                                     trials=int(g["trials"].sum()), sessions=g["session"].nunique(),
+                                     sites=g["site"].nunique())))
+    return pd.concat(out, ignore_index=True)
+
+
+def panel_4b_tables(records: dict, s: Settings) -> dict:
+    """Panel 4b's view of T5's trials (``kept`` responded trials with an outcome time), every channel of the records
+    in latNAcc (DA) and PL (NE), lick rate (:func:`_lick_series`) and bottom-camera ME once per session; outcome-
+    aligned to ``p4b_lags``, cut at the next go cue; trials -> session -> site -> mouse. Window means per mouse and
+    rewarded - unrewarded per window (Wilcoxon over mice)."""
+    lg = s.lags("p4b_lags")
+    rows, counts = [], []
+    for rec in records.values():
+        fl = s4.trial_flags(rec["trials"])
+        f = fl[fl["kept"] & fl["responded"] & np.isfinite(fl["outcome"])]
+        subj, ses = str(rec["subject"]), rec["ses_idx"]
+        series = [("lick rate", f"{subj}|lick", _lick_series(rec, s)),
+                  ("ME", f"{subj}|ME_bottom", np.asarray(rec["me"], float))]
+        series += [(P4B_REGIONS[cfg.region_of(c)], f"{subj}|{c}", rec["z"][c]) for c in rec["z"]
+                   if cfg.region_of(c) in P4B_REGIONS]
+        for sig, site, x in series:
+            counts.append(dict(signal=sig, mouse=subj, site=site, session=ses, trials_all=len(fl), trials_kept=len(f),
+                               rewarded=int(f["rewarded"].sum()), unrewarded=int((~f["rewarded"]).sum())))
+            for rw, g in f.groupby("rewarded"):
+                M = s4.peri(np.asarray(x, float), rec["t0"], rec["fs"], np.asarray(g["outcome"], float),
+                            np.asarray(g["next_cue"], float), lg)
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", RuntimeWarning)
+                    tr_ = np.nanmean(M, 0)
+                rows.append(dict(signal=sig, outcome="rewarded" if rw else "unrewarded", mouse=subj, site=site,
+                                 session=ses, trials=len(g), trace=tr_, n_at=np.isfinite(M).sum(0)))
+    tr = _p4b_trace_rows(rows, ["signal", "outcome"], lg)
+    w = []
+    for a, b in s.p4b_windows:
+        sel = (tr["time_s"] >= a - 1e-9) & (tr["time_s"] < b - 1e-9)
+        w.append(tr[sel].groupby(["signal", "outcome", "mouse"])["value"].mean().reset_index()
+                 .assign(window=f"{a:g}-{b:g} s"))
+    w = pd.concat(w)
+    tests = []
+    for (sig, win), g in w.groupby(["signal", "window"]):
+        p = g.pivot_table(index="mouse", columns="outcome", values="value")
+        if "rewarded" not in p or "unrewarded" not in p:
+            continue
+        dlt = (p["rewarded"] - p["unrewarded"]).dropna()
+        m, pv, n = st.wilcoxon_animals(dlt.to_numpy())
+        tests.append(dict(signal=sig, window=win, contrast="rewarded minus unrewarded", measure="window mean", mean=m,
+                          mice_positive=int((dlt > 0).sum()), mice=n, p_wilcoxon=pv))
+    c = pd.DataFrame(counts)
+    ct = []
+    for sig, g in c.groupby("signal"):
+        u = g.drop_duplicates("session")
+        ct.append(dict(signal=sig, mice=g.mouse.nunique(), sites=g.site.nunique(), sessions=g.session.nunique(),
+                       site_sessions=len(g), trials_all=int(u.trials_all.sum()), trials_kept=int(u.trials_kept.sum()),
+                       rewarded=int(u.rewarded.sum()), unrewarded=int(u.unrewarded.sum()),
+                       site_trials_kept=int(g.trials_kept.sum()),
+                       excluded="no response, auto water and the trial after it; medNAcc; samples at or after the "
+                                "next go cue"))
+    tat = tr.groupby(["signal", "outcome", "time_s"])["trials_at_time"].sum().reset_index()
+    return dict(t5_p4b_traces=tr, t5_p4b_trials_at_time=tat, t5_p4b_summary=w.rename(columns={"value": "mean"}),
+                t5_p4b_tests=pd.DataFrame(tests), t5_p4b_counts=pd.DataFrame(ct))
+
+
+# --------------------------------------------------------------------------------------
+# T8 switch against stay before the go cue (I-9; was the pre-cue part of ``fig/paper_2026_12/panel_switch.py``):
+# the level before the go cue on expected reward with a switch term and the past-reward prediction (Fig 5d's
+# regression) on the switch rows of stage 4's ``switch`` section (``shared.switch``)
+# --------------------------------------------------------------------------------------
+SWITCH_PRECUE_SETS = {"none": [], "switch": ["switch"], "past rewards": ["tail_cue"],
+                      "past rewards + switch": ["tail_cue", "switch"]}
+#: control sets (new): is the pre-cue switch term the previous outcome?
+SWITCH_PRECUE_CONTROL_SETS = {"switch": ["switch"], "switch + previous outcome": ["switch", "prev_rewarded"],
+                              "past rewards + switch": ["tail_cue", "switch"],
+                              "past rewards + switch + previous outcome": ["tail_cue", "switch", "prev_rewarded"]}
+#: pre-cue ME (I-9 fix round, 2026-12-17, after ``docs/dane_reorg/check_figplan_analyses.md``): is the pre-cue switch
+#: term movement before the go cue? ``me_pre`` as stored (floor-SD scale, window before the cue) and four other forms
+#: (``switch_precue_me_forms``); fitted on the rows with ``me_pre`` finite, every set on the same rows
+SWITCH_PRECUE_ME_SETS = {"switch": ["switch"], "past rewards + switch": ["tail_cue", "switch"],
+                         "pre-cue ME": ["me_pre"], "switch + pre-cue ME": ["switch", "me_pre"],
+                         "past rewards + switch + pre-cue ME": ["tail_cue", "switch", "me_pre"],
+                         "past rewards + switch + previous outcome + pre-cue ME":
+                             ["tail_cue", "switch", "prev_rewarded", "me_pre"],
+                         "past rewards + switch + pre-cue ME clipped at p99": ["tail_cue", "switch", "me_pre_clip"],
+                         "past rewards + switch + log pre-cue ME": ["tail_cue", "switch", "me_pre_log"],
+                         "past rewards + switch + pre-cue ME rank": ["tail_cue", "switch", "me_pre_rank"],
+                         "past rewards + switch + pre-cue ME > 0.5": ["tail_cue", "switch", "me_pre_bin"]}
+SWITCH_PRECUE_ME_TERMS = ["expected_reward", "switch", "prev_rewarded", "tail_cue", "me_pre", "me_pre_clip",
+                          "me_pre_log", "me_pre_rank", "me_pre_bin"]
+
+
+def switch_precue_fits(d: pd.DataFrame, sets: Dict[str, list], s: Settings,
+                       terms: Sequence[str] = ("switch", "prev_rewarded")) -> pd.DataFrame:
+    """Per site x session (``s5_ok`` rows, >= ``switch_min_trials``): OLS of the pre-cue level on Q_chosen +
+    ``trial_frac`` + each set; the Q_chosen coefficient (``expected_reward``) and the switch and previous-outcome
+    coefficients (``panel_switch.precue_summary``)."""
+    x = d[d["s5_ok"]].dropna(subset=["pre", "Q_chosen", "trial_frac", "tail_cue"])
+    rows_ = []
+    for (reg, subj, site, ses), g in x.groupby(["region", "subject", "site", "ses_idx"]):
+        if len(g) < s.switch_min_trials:
+            continue
+        y = g["pre"].to_numpy(float)
+        for name, covs in sets.items():
+            X = np.column_stack([np.ones(len(g)), g["Q_chosen"], g["trial_frac"]] + [g[c] for c in covs])
+            b = np.linalg.lstsq(X, y, rcond=None)[0]
+            r = dict(region=reg, subject=subj, site=site, ses_idx=ses, covset=name, expected_reward=b[1])
+            for c in terms:
+                if c in covs:
+                    r[c] = b[3 + covs.index(c)]
+            rows_.append(r)
+    return pd.DataFrame(rows_)
+
+
+def switch_precue(T: dict, records: dict, s: Settings) -> dict:
+    """T8 tables: ``t8_counts``, ``t8_switch_precue_fits`` / ``t8_switch_precue_summary`` (the panel's sets) and
+    ``t8_switch_precue_control_fits`` / ``t8_switch_precue_control_summary`` (with the previous outcome)."""
+    from shared import switch as swr
+    from shared import trial_model as trm
+    d, counts = swr.switch_rows(T["s5_rows"], records.values(), s.switch_regions)
+    cells = swr.switch_cells(d, s.switch_min, s.switch_min_outcome)
+    d_sw = d[[k in cells for k in zip(d["site"], d["ses_idx"])]].copy()
+    counts = pd.concat([counts, swr.count_rows(f"site x session cells with >= {s.switch_min} switches "
+                                               f"(>= {s.switch_min_outcome} per outcome), part 1", d_sw),
+                        swr.count_rows("  of which s5_ok with the pre-cue level, Q_chosen and the held-out tail",
+                                       d_sw[d_sw["s5_ok"]].dropna(subset=["pre", "Q_chosen", "trial_frac",
+                                                                          "tail_cue"]))], ignore_index=True)
+    out = dict(t8_counts=counts)
+    for key, sets, cols in (("t8_switch_precue", SWITCH_PRECUE_SETS, ["expected_reward", "switch"]),
+                            ("t8_switch_precue_control", SWITCH_PRECUE_CONTROL_SETS,
+                             ["expected_reward", "switch", "prev_rewarded"])):
+        f = switch_precue_fits(d_sw, sets, s)
+        out[key + "_fits"] = f
+        out[key + "_summary"] = trm.summarise(f, ["region", "covset"], cols)["summary"]
+    out.update(switch_precue_me(d_sw, s))
+    return out
+
+
+def switch_precue_me(d_sw: pd.DataFrame, s: Settings) -> dict:
+    """T8 with pre-cue ME (I-9 fix round, 2026-12-17): ``t8_me_counts``, ``t8_switch_precue_me_fits`` /
+    ``_summary`` (``SWITCH_PRECUE_ME_SETS``) and ``t8_me_checks`` (pre-cue ME on switch and stay trials, the
+    trial-level correlation of the pre-cue level with pre-cue ME, the share of trials with ME > 0.5). The forms of
+    ME: clipped at the region's 99th percentile, log(1 + max(0, ME)), rank within site x session, ME > 0.5."""
+    from shared import switch as swr
+    from shared import trial_model as trm
+    x = d_sw[d_sw["s5_ok"]].dropna(subset=["pre", "Q_chosen", "trial_frac", "tail_cue"])
+    y = x.dropna(subset=["me_pre", "prev_rewarded"]).copy()
+    counts = pd.concat([swr.count_rows("T8 rows (s5_ok, pre-cue level, Q_chosen, held-out tail)", x),
+                        swr.count_rows("  of which with pre-cue ME and the previous outcome (every ME set on these)",
+                                       y)], ignore_index=True)
+    y["me_pre_clip"] = y["me_pre"].clip(upper=y.groupby("region")["me_pre"].transform(lambda v: v.quantile(0.99)))
+    y["me_pre_log"] = np.log1p(y["me_pre"].clip(lower=0))
+    y["me_pre_rank"] = y.groupby(["site", "ses_idx"])["me_pre"].rank(pct=True)
+    y["me_pre_bin"] = (y["me_pre"] > 0.5).astype(float)
+    f = switch_precue_fits(y, SWITCH_PRECUE_ME_SETS, s, terms=SWITCH_PRECUE_ME_TERMS[1:])
+    chk = []
+    for reg, g in y.groupby("region"):
+        per = pd.Series({k: np.corrcoef(v["pre"], v["me_pre"])[0, 1] for k, v in g.groupby("subject")})
+        chk.append(dict(region=reg, measure="r(pre-cue level, pre-cue ME), site-trials pooled",
+                        value=float(np.corrcoef(g["pre"], g["me_pre"])[0, 1]), mice=g["subject"].nunique()))
+        chk.append(dict(region=reg, measure="r(pre-cue level, pre-cue ME), mean of per-mouse r",
+                        value=float(per.mean()), mice=int(per.notna().sum())))
+        for k, flag in (("switch", 1), ("stay", 0)):
+            gg = g[g["switch"] == flag]
+            chk.append(dict(region=reg, measure=f"pre-cue ME, {k} trials (site-trials pooled)",
+                            value=float(gg["me_pre"].mean()), mice=gg["subject"].nunique()))
+            chk.append(dict(region=reg, measure=f"share with pre-cue ME > 0.5, {k} trials",
+                            value=float(gg["me_pre_bin"].mean()), mice=gg["subject"].nunique()))
+    sm_ = trm.summarise(f, ["region", "covset"], [c for c in SWITCH_PRECUE_ME_TERMS if c in f])["summary"]
+    return dict(t8_me_counts=counts, t8_switch_precue_me_fits=f, t8_switch_precue_me_summary=sm_[sm_["n_mice"] > 0],
+                t8_me_checks=pd.DataFrame(chk))
+
+
+# --------------------------------------------------------------------------------------
+# T9 laterality (I-9; was ``fig/paper_2026_12/panel_laterality.py``): do the left and right DA sites of a mouse
+# agree, are the main slopes the same on each side, and does a site depend on the side of the choice?
+# --------------------------------------------------------------------------------------
+LAT_AGREEMENT = {"pre": "level before the go cue", "full_0_2": "response 0 to 2 s",
+                 "change": "response minus level before"}
+LAT_WINDOWS = {"pre": "before the go cue", "early_0_0.5": "0 to 0.5 s", "late_0.5_2": "0.5 to 2 s"}
+LAT_FIT_MEASURES = ["q_slope", "past_slope", "q_given_past", "rpe_rew", "rpe_unrew"]
+LAT_VALUE_BY_SIDE = ["q_contra", "q_ipsi"]
+LAT_COLS = ["ses_idx", "trial", "region", "site", "signal", "subject", "outcome", "next_cue", "rewarded", "choice",
+            "Q_chosen", "Q_unchosen", "RPE_earned", "trial_frac", "pre", "early_0_0.5", "late_0.5_2", "full_0_2",
+            "change", "tail_cue", "s5_ok"]
+
+
+def _lat_count(step: str, d: pd.DataFrame) -> pd.DataFrame:
+    from shared import switch as swr
+    return swr.count_rows(step, d)
+
+
+def laterality_rows(s5: pd.DataFrame, s: Settings) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Section 5's comparison rows (``s5_ok``) with a left or right choice, DA latNAcc and NE PL; the site's side from
+    its name, contra / ipsi choice (``choice == 1`` is the right spout), the expected reward of the contra and the
+    ipsi spout, and whether the mouse has both sides of the region."""
+    d = s5[LAT_COLS]
+    d = d[d["region"].isin(list(s.lat_regions))]
+    counts = [_lat_count("stage 6 section 5 rows, DA lateral NAc and NE PL", d)]
+    d = d[d["s5_ok"]]
+    counts.append(_lat_count("with every section 5 covariate (s5_ok)", d))
+    d = d[d["choice"].isin([0.0, 1.0])].copy()
+    counts.append(_lat_count("with a left or right choice", d))
+    d["subject"] = d["subject"].astype(str)
+    d["side"] = d["site"].str.extract(r"\((L|R)\)")[0]
+    if d["side"].isna().any():
+        raise ValueError("a site name without (L) or (R)")
+    right = d["choice"] == 1.0
+    d["contra"] = np.where(d["side"] == "L", right, ~right)
+    d["rel"] = np.where(d["contra"], "contra", "ipsi")
+    q_right = np.where(right, d["Q_chosen"], d["Q_unchosen"])
+    q_left = np.where(right, d["Q_unchosen"], d["Q_chosen"])
+    d["Q_contra"] = np.where(d["side"] == "L", q_right, q_left)
+    d["Q_ipsi"] = np.where(d["side"] == "L", q_left, q_right)
+    d["rewarded"] = d["rewarded"].astype(bool)
+    d["both_sides"] = d.groupby(["region", "subject"])["side"].transform("nunique") == 2
+    x = d[d["region"] == "latNAcc"]
+    two = x.groupby("ses_idx")["side"].nunique()
+    extra = pd.DataFrame([dict(step="DA mice with both sides", mice=int(x[x.both_sides].subject.nunique()),
+                               sites=int(x[x.both_sides].site.nunique()), sessions=int((two == 2).sum()))])
+    return d, pd.concat(counts + [extra], ignore_index=True)
+
+
+def laterality_agreement(d: pd.DataFrame, records: dict, s: Settings) -> pd.DataFrame:
+    """A: per DA session with both sides, the left-right correlation of the whole-session trace and, across trials
+    (>= ``lat_min_pair_trials``), of the pre-cue level, the response 0-2 s and the change; session -> mouse."""
+    x = d[(d["region"] == "latNAcc") & d["both_sides"]]
+    out = []
+    for ses, g in x.groupby("ses_idx"):
+        if g["side"].nunique() < 2:
+            continue
+        mouse = g["subject"].iloc[0]
+        z = records[ses]["z"]
+        left, right = (np.asarray(z[g[g["side"] == sd_]["signal"].iloc[0]], float) for sd_ in ("L", "R"))
+        ok = np.isfinite(left) & np.isfinite(right)
+        out.append(dict(mouse=mouse, session=ses, measure="whole-session trace",
+                        r=np.corrcoef(left[ok], right[ok])[0, 1], n=int(ok.sum())))
+        for col, name in LAT_AGREEMENT.items():
+            w = g.pivot(index="trial", columns="side", values=col).dropna()
+            if len(w) >= s.lat_min_pair_trials:
+                out.append(dict(mouse=mouse, session=ses, measure=name, r=np.corrcoef(w["L"], w["R"])[0, 1], n=len(w)))
+    ses = pd.DataFrame(out)
+    return ses.groupby(["measure", "mouse"]).agg(r=("r", "mean"), sessions=("session", "nunique")).reset_index()
+
+
+def _lat_ols(y, cols):
+    X = np.column_stack([np.ones(len(y))] + cols)
+    return np.linalg.lstsq(X, y, rcond=None)[0]
+
+
+def _lat_fits(g: pd.DataFrame, s: Settings) -> dict:
+    """The five measures of B on the trials ``g`` of one site and session."""
+    pre, q, pos, past = (g[c].to_numpy(float) for c in ("pre", "Q_chosen", "trial_frac", "tail_cue"))
+    rew, rpe = g["rewarded"].to_numpy(bool), g["RPE_earned"].to_numpy(float)
+    out = dict(q_slope=_lat_ols(pre, [q, pos])[1], past_slope=_lat_ols(pre, [past, pos])[1],
+               q_given_past=_lat_ols(pre, [q, past, pos])[1], rpe_rew=np.nan, rpe_unrew=np.nan)
+    if min(rew.sum(), (~rew).sum()) >= s.lat_min_cell:
+        b = _lat_ols(g["full_0_2"].to_numpy(float), [rew.astype(float), rpe * rew, rpe * ~rew, pos])
+        out["rpe_rew"], out["rpe_unrew"] = b[2], b[3]
+    return out
+
+
+def laterality_site(d: pd.DataFrame, s: Settings) -> pd.DataFrame:
+    """B and C per site, trial subset (all / contra / ipsi choices) and measure: session values averaged; contra and
+    ipsi only from sessions that have both."""
+    out = []
+    keys = ["region", "subject", "site", "side", "both_sides", "ses_idx"]
+    for k, g in d.groupby(keys):
+        base = dict(zip(keys, k))
+        if len(g) >= s.lat_min_session_trials:
+            vals = _lat_fits(g, s)
+            b = _lat_ols(g["pre"].to_numpy(float), [g["Q_contra"].to_numpy(float), g["Q_ipsi"].to_numpy(float),
+                                                    g["trial_frac"].to_numpy(float)])
+            vals.update(q_contra=b[1], q_ipsi=b[2])
+            out += [dict(base, subset="all", measure=m, value=v) for m, v in vals.items()]
+        for rel, h in g.groupby("rel"):
+            if len(h) >= s.lat_min_side_trials:
+                out += [dict(base, subset=rel, measure=m, value=v) for m, v in _lat_fits(h, s).items()]
+            if len(h) >= s.lat_min_cell:
+                out.append(dict(base, subset=rel, measure="before the go cue", value=h["pre"].mean()))
+            for name, flag in (("rewarded", True), ("unrewarded", False)):
+                hh = h[h["rewarded"] == flag]
+                if len(hh) >= s.lat_min_cell:
+                    out += [dict(base, subset=rel, measure=f"{LAT_WINDOWS[c]}, {name}", value=hh[c].mean())
+                            for c in ("early_0_0.5", "late_0.5_2")]
+    ses = pd.DataFrame(out).dropna(subset=["value"])
+    rel = ses[ses["subset"] != "all"]
+    n_rel = rel.groupby(["site", "ses_idx", "measure"])["subset"].transform("nunique")
+    ses = pd.concat([ses[ses["subset"] == "all"], rel[n_rel == 2]], ignore_index=True)
+    site = (ses.groupby(["region", "subject", "site", "side", "both_sides", "subset", "measure"])
+               .agg(value=("value", "mean"), sessions=("ses_idx", "nunique")).reset_index())
+    return site.rename(columns={"subject": "mouse"})
+
+
+def laterality_traces(d: pd.DataFrame, records: dict, s: Settings) -> pd.DataFrame:
+    """C: outcome-aligned traces (cut at the next go cue) by choice side and outcome, cells with >= ``lat_min_cell``
+    trials and both choice sides; session -> site -> mouse."""
+    lg = s.lags("lat_lags")
+    cells = []
+    for (reg, ses, sig), g in d.groupby(["region", "ses_idx", "signal"]):
+        rec = records[ses]
+        M = s4.peri(np.asarray(rec["z"][sig], float), rec["t0"], rec["fs"], np.asarray(g["outcome"], float),
+                    np.asarray(g["next_cue"], float), lg)
+        rel, rew = g["rel"].to_numpy(), g["rewarded"].to_numpy(bool)
+        for r in ("contra", "ipsi"):
+            for name, flag in (("rewarded", True), ("unrewarded", False)):
+                ix = np.flatnonzero((rel == r) & (rew == flag))
+                if len(ix) >= s.lat_min_cell:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", RuntimeWarning)
+                        tr_ = np.nanmean(M[ix], 0)
+                    cells.append(dict(region=reg, outcome=name, rel=r, mouse=g["subject"].iloc[0],
+                                      site=g["site"].iloc[0], session=ses, both_sides=bool(g["both_sides"].iloc[0]),
+                                      trials=len(ix), trace=tr_, n_at=np.isfinite(M[ix]).sum(0)))
+    x = pd.DataFrame(cells)
+    n_rel = x.groupby(["site", "session", "outcome"])["rel"].transform("nunique")
+    x = x[n_rel == 2]
+    tr = _p4b_trace_rows(x.to_dict("records"), ["region", "outcome", "rel"], lg)
+    both = x.groupby(["region", "mouse"])["both_sides"].first().rename("both_sides").reset_index()
+    return tr.merge(both, on=["region", "mouse"], how="left")
+
+
+def _lat_row(part, region, mice, measure, stat, v, **extra):
+    m, p, n = st.wilcoxon_animals(np.asarray(v, float))
+    return dict(part=part, region=region, mice_set=mice, measure=measure, statistic=stat, mean=m,
+                mice_positive=int((np.asarray(v, float) > 0).sum()), mice=n, p_wilcoxon=p, **extra)
+
+
+def laterality_tests(agree: pd.DataFrame, site: pd.DataFrame, s: Settings) -> pd.DataFrame:
+    """A: left-right correlations over mice; B: left, right and left minus right over the mice with both sides; C:
+    contra minus ipsi per site, then mouse, for all mice, the mice with both sides and the mice with one side."""
+    out = []
+    for name, g in agree.groupby("measure"):
+        out.append(_lat_row("A", "latNAcc", "both sides", name, "left-right correlation", g["r"]))
+    b = site[(site["subset"] == "all") & site["both_sides"] & (site["region"] == "latNAcc") &
+             site["measure"].isin(LAT_FIT_MEASURES)]
+    for name, g in b.groupby("measure"):
+        w = g.pivot(index="mouse", columns="side", values="value").dropna()
+        out.append(_lat_row("B", "latNAcc", "both sides", name, "left", w["L"]))
+        out.append(_lat_row("B", "latNAcc", "both sides", name, "right", w["R"]))
+        out.append(_lat_row("B", "latNAcc", "both sides", name, "left minus right", w["L"] - w["R"],
+                            r_across_mice=float(np.corrcoef(w["L"], w["R"])[0, 1])))
+    rel = site[site["subset"].isin(["contra", "ipsi"])]
+    w = rel.pivot_table(index=["region", "mouse", "site", "both_sides", "measure"], columns="subset",
+                        values="value").dropna().reset_index()
+    w["diff"] = w["contra"] - w["ipsi"]
+    val = site[(site["subset"] == "all") & site["measure"].isin(LAT_VALUE_BY_SIDE)].pivot_table(
+        index=["region", "mouse", "site", "both_sides"], columns="measure", values="value").dropna().reset_index()
+    for reg in s.lat_regions:
+        for label, keep in (("all", lambda x: x["both_sides"] | True), ("both sides", lambda x: x["both_sides"]),
+                            ("one side", lambda x: ~x["both_sides"])):
+            ww = w[(w["region"] == reg) & keep(w)]
+            for name, g in ww.groupby("measure"):
+                m = g.groupby("mouse")[["contra", "ipsi", "diff"]].mean()
+                if len(m) < 2:
+                    continue
+                out.append(_lat_row("C", reg, label, name, "contra minus ipsi", m["diff"],
+                                    contra=float(m["contra"].mean()), ipsi=float(m["ipsi"].mean())))
+            vv = val[(val["region"] == reg) & keep(val)].groupby("mouse")[LAT_VALUE_BY_SIDE].mean()
+            if len(vv) >= 2:
+                out.append(_lat_row("C", reg, label, "expected reward of the contra and ipsi spout",
+                                    "contra minus ipsi", vv["q_contra"] - vv["q_ipsi"],
+                                    contra=float(vv["q_contra"].mean()), ipsi=float(vv["q_ipsi"].mean())))
+    return pd.DataFrame(out)
+
+
+def laterality(T: dict, records: dict, s: Settings) -> dict:
+    """T9 tables: ``t9_counts``, ``t9_agreement`` (A, per mouse), ``t9_site`` (B and C per site), ``t9_traces`` (C,
+    per mouse), ``t9_tests``."""
+    d, counts = laterality_rows(T["s5_rows"], s)
+    agree, site, tr = laterality_agreement(d, records, s), laterality_site(d, s), laterality_traces(d, records, s)
+    sp_mouse, sp_summary = laterality_spout(site)
+    return dict(t9_counts=counts, t9_agreement=agree, t9_site=site, t9_traces=tr,
+                t9_tests=laterality_tests(agree, site, s), t9_spout_mouse=sp_mouse, t9_spout_summary=sp_summary)
+
+
+def laterality_spout(site: pd.DataFrame, region: str = "latNAcc") -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Spout against contra (I-9 fix round, 2026-12-17, after the check): in the DA mice with both sides, each site's
+    right-spout minus left-spout difference (= contra - ipsi at a left site, ipsi - contra at a right site), from
+    T9's site means. A spout preference has the same sign at both sites, a contra effect opposite signs: per mouse
+    the spout term (mean of the two sites) and the contra term (half their difference); over mice the correlation
+    of the two sites' differences, sites of the same sign, the spread (SD) of each term, and the SE of the mean of
+    the one-site mice's contra - ipsi under a pure spout preference of that spread (SD / sqrt(one-site mice)).
+    Returns ``(per mouse, summary)``."""
+    rel = site[(site["region"] == region) & site["subset"].isin(["contra", "ipsi"])]
+    w = rel.pivot_table(index=["mouse", "site", "side", "both_sides", "measure"], columns="subset",
+                        values="value").dropna().reset_index()
+    w["right_minus_left"] = np.where(w["side"] == "L", 1.0, -1.0) * (w["contra"] - w["ipsi"])
+    n_one = w.loc[~w["both_sides"].astype(bool)].groupby("measure")["mouse"].nunique()
+    two = w[w["both_sides"].astype(bool)]
+    m = two.pivot_table(index=["measure", "mouse"], columns="side", values="right_minus_left").dropna()
+    m = m.rename(columns={"L": "right_minus_left_at_left_site", "R": "right_minus_left_at_right_site"})
+    m["spout_term"] = (m.iloc[:, 0] + m.iloc[:, 1]) / 2
+    m["contra_term"] = (m.iloc[:, 0] - m.iloc[:, 1]) / 2
+    m = m.reset_index()
+    out = []
+    for name, g in m.groupby("measure"):
+        a, b = g["right_minus_left_at_left_site"], g["right_minus_left_at_right_site"]
+        n1 = int(n_one.get(name, 0))
+        sd_s = float(g["spout_term"].std(ddof=1))
+        out.append(dict(region=region, measure=name, mice=len(g), r_sites_across_mice=float(np.corrcoef(a, b)[0, 1]),
+                        mice_same_sign=int((np.sign(a) == np.sign(b)).sum()),
+                        spout_mean=float(g["spout_term"].mean()), spout_sd=sd_s,
+                        spout_min=float(g["spout_term"].min()), spout_max=float(g["spout_term"].max()),
+                        contra_mean=float(g["contra_term"].mean()), contra_sd=float(g["contra_term"].std(ddof=1)),
+                        contra_mice_positive=int((g["contra_term"] > 0).sum()), one_site_mice=n1,
+                        se_one_site_under_spout=sd_s / np.sqrt(n1) if n1 else np.nan))
+    return m, pd.DataFrame(out)
 
 
 # --------------------------------------------------------------------------------------
@@ -2148,6 +2612,8 @@ def run_tail(settings: Settings = Settings(), stage_dir: str = os.path.join(OUT_
         say("T3 variance done")
     if "post_outcome" in sections or "tail_summary" in sections:
         out.update(post_outcome(recs, s))
+        if "post_outcome" in sections:
+            out.update(panel_4b_tables(recs, s))
         say("T5 post-outcome done")
     if "tail_summary" in sections:
         cue_peak = out["t2_summary"].query("region == 'latNAcc' and q3 == 1")["cue_peak"].iloc[0]
@@ -2164,6 +2630,12 @@ def run_tail(settings: Settings = Settings(), stage_dir: str = os.path.join(OUT_
         say("T7 tail gain done")
         out.update(tail_reliability(T, data_dir, s))
         say("T7 tail reliability done")
+    if "switch_precue" in sections:
+        out.update(switch_precue(T, recs, s))
+        say("T8 switch before the go cue done")
+    if "laterality" in sections:
+        out.update(laterality(T, recs, s))
+        say("T9 laterality done")
     counts = [out[k] for k in ("t1_counts", "t2_counts", "t3_counts", "t5_counts", "t7_counts") if k in out]
     _counts_row(c0 := [], "all", "stage 6 section 5 rows read", T["s5_rows"])
     _counts_row(c0, "all", "  s5_ok (every section 5 covariate)", d)
@@ -2190,7 +2662,8 @@ def main_tail(out_dir: str = OUT_DIR, settings: Settings = Settings(), stage_dir
     for k, v in R.items():
         if k.startswith("_") or not isinstance(v, pd.DataFrame):
             continue
-        if k == "t1_rows":
+        if k in ("t1_rows", "t5_p4b_traces", "t9_traces", "t8_switch_precue_fits",
+                 "t8_switch_precue_control_fits", "t8_switch_precue_me_fits"):
             v.to_parquet(os.path.join(out, f"{k}.parquet"))
         else:
             v.to_csv(os.path.join(out, f"{k}.csv"), index=False)
@@ -2881,11 +3354,106 @@ def fig_howto(tables, settings: Settings = Settings(), records_path: str = RECOR
     return fig
 
 
+def plot_switch_precue(tables, ax=None):
+    """T8: Q_chosen slope and switch term of the pre-cue level per covariate set (DA, NE); mean +- SEM over mice,
+    mice positive."""
+    x = pd.concat([tables["t8_switch_precue_summary"], tables["t8_switch_precue_control_summary"]
+                   .assign(covset=lambda v: v["covset"] + " (control rows)")]
+                  + ([tables["t8_switch_precue_me_summary"].assign(covset=lambda v: v["covset"] + " (ME rows)")]
+                     if "t8_switch_precue_me_summary" in tables else []), ignore_index=True)
+    x = x[x["n_mice"] > 0]
+    regs = [r for r in ("latNAcc", "PL") if r in set(x["region"])]
+    terms = ["expected_reward", "switch", "prev_rewarded"] + (["me_pre"] if "me_pre" in set(x["term"]) else [])
+    if ax is None:
+        fig, axs = plt.subplots(len(regs), len(terms), figsize=(3.6 * len(terms), 4.6 * len(regs)), squeeze=False)
+    else:
+        axs = np.asarray(ax, dtype=object).reshape(len(regs), len(terms))
+        fig = axs.flat[0].figure
+    for i, reg in enumerate(regs):
+        for j, term in enumerate(terms):
+            a = axs[i, j]
+            g = x[(x["region"] == reg) & (x["term"] == term)].reset_index(drop=True)
+            a.bar(range(len(g)), g["mean"], yerr=g["sem"], color=SIGCOL[reg], capsize=2)
+            for k, r in g.iterrows():
+                a.text(k, 0, f"{int(r['n_pos'])}/{int(r['n_mice'])}", ha="center", va="bottom", fontsize=5, rotation=90)
+            a.set_xticks(range(len(g)))
+            a.set_xticklabels(g["covset"], rotation=60, ha="right", fontsize=5.5)
+            a.axhline(0, color="0.6", lw=0.6)
+            a.set_title(f"{SIGNAME[reg]}: {term}", fontsize=7, loc="left")
+            _style_ax(a)
+    fig.suptitle("T8. Pre-cue level ~ Q_chosen + position (+ set), switch rows (>= 5 switches per site x session); "
+                 "mean ± SEM over mice", fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+def fig_switch_precue(tables, settings=None, records_path=None):
+    return plot_switch_precue(tables)
+
+
+def plot_laterality(tables, ax=None):
+    """T9: A, left-right correlations per mouse; B, left against right per measure (mice with both sides); C,
+    contra minus ipsi per measure (DA all / both sides / one side, NE)."""
+    agree, t = tables["t9_agreement"], tables["t9_tests"]
+    site = tables["t9_site"]
+    if ax is None:
+        fig, axs = plt.subplots(1, 3, figsize=(15, 4.2), gridspec_kw=dict(width_ratios=[1, 1.2, 2.2]))
+    else:
+        axs = np.asarray(ax, dtype=object).ravel()
+        fig = axs[0].figure
+    a = axs[0]
+    ms = sorted(agree["measure"].unique())
+    for k, m in enumerate(ms):
+        v = agree[agree["measure"] == m]["r"].to_numpy(float)
+        a.scatter(np.full(len(v), k), v, s=10, color=SIGCOL["latNAcc"])
+        a.plot([k - 0.25, k + 0.25], [v.mean()] * 2, color="k")
+    a.set_xticks(range(len(ms)))
+    a.set_xticklabels(ms, rotation=40, ha="right", fontsize=6)
+    a.set_ylim(0.5, 1.0)
+    a.set_title(f"A. DA left-right r ({agree['mouse'].nunique()} mice)", fontsize=7, loc="left")
+    _style_ax(a)
+    a = axs[1]
+    b = site[(site["subset"] == "all") & site["both_sides"] & (site["region"] == "latNAcc") &
+             site["measure"].isin(LAT_FIT_MEASURES)]
+    for k, m in enumerate(LAT_FIT_MEASURES):
+        w = b[b["measure"] == m].pivot(index="mouse", columns="side", values="value").dropna()
+        a.scatter(w["L"], w["R"], s=10, label=m)
+    lim = a.get_xlim()
+    a.plot(lim, lim, color="0.6", lw=0.6)
+    a.set_xlabel("left site", fontsize=7)
+    a.set_ylabel("right site", fontsize=7)
+    a.legend(frameon=False, fontsize=6)
+    a.set_title("B. main slopes, left against right (DA, 9 mice)", fontsize=7, loc="left")
+    _style_ax(a)
+    a = axs[2]
+    c = t[t["part"] == "C"].reset_index(drop=True)
+    sets = [("latNAcc", "all"), ("latNAcc", "both sides"), ("latNAcc", "one side"), ("PL", "all")]
+    meas = list(dict.fromkeys(c["measure"]))
+    for k, (reg, ms_) in enumerate(sets):
+        g = c[(c["region"] == reg) & (c["mice_set"] == ms_)].set_index("measure").reindex(meas)
+        xx = np.arange(len(meas)) + (k - 1.5) * 0.2
+        a.bar(xx, g["mean"], width=0.2, label=f"{SIGNAME[reg]}, {ms_}",
+              color=[SIGCOL[reg]] if reg == "PL" else [plt.cm.Blues(0.4 + 0.2 * k)])
+    a.set_xticks(range(len(meas)))
+    a.set_xticklabels(meas, rotation=50, ha="right", fontsize=5.5)
+    a.axhline(0, color="0.6", lw=0.6)
+    a.legend(frameon=False, fontsize=6)
+    a.set_title("C. contra minus ipsi choice (site → mouse)", fontsize=7, loc="left")
+    _style_ax(a)
+    fig.tight_layout()
+    return fig
+
+
+def fig_laterality(tables, settings=None, records_path=None):
+    return plot_laterality(tables)
+
+
 TAIL_FIGURES = (("t1_movement_control", fig_movement_control), ("t1_movement_variants", fig_movement_variants),
                 ("t2_psth_by_q", fig_psth_by_q),
                 ("t3_variance", fig_variance), ("t4_tail_summary", fig_tail_summary),
                 ("t5_post_outcome", fig_post_outcome), ("t5_post_outcome_long_iti", fig_post_outcome_long_iti),
-                ("t6_example", fig_example), ("t6_howto", fig_howto))
+                ("t6_example", fig_example), ("t6_howto", fig_howto),
+                ("t8_switch_precue", fig_switch_precue), ("t9_laterality", fig_laterality))
 
 
 # --------------------------------------------------------------------------------------
@@ -2895,7 +3463,9 @@ TAIL_FIGURES = (("t1_movement_control", fig_movement_control), ("t1_movement_var
 #           --part tail    the tail sections T1-T6 only (writes <out>/precue_state/supp_tail/)
 #           --part all     both (default)
 #           --stage-dir    where precue_state's tables are (default <out>/precue_state)
-#           --sections     tail sections to run (movement_control psth_by_q variance tail_summary post_outcome example)
+#           --sections     tail sections to run (movement_control psth_by_q variance tail_summary post_outcome example
+#                          tail_gain switch_precue laterality)
+#           --legacy-lick-smooth   the lick rate before 2026-12-17 (0.5 s running mean) in T5 and panel 4b's view
 #           --legacy-wip   the WIP's reward tail (stage 6's stored tail_cue) in the T1 comparison
 #   Notebook:
 #       sp = importlib.import_module("analysis.precue_state_supp")
@@ -2916,6 +3486,7 @@ if __name__ == "__main__":
     ap.add_argument("--data-dir", default=DATA_DIR)
     ap.add_argument("--sections", nargs="*", default=None, choices=list(TAIL_SECTIONS))
     ap.add_argument("--legacy-wip", action="store_true")
+    ap.add_argument("--legacy-lick-smooth", action="store_true")
     ap.add_argument("--n-jobs", type=int, default=4)
     ap.add_argument("--overwrite", action="store_true",
                     help="allow writing into an existing stage folder under scratch/dane/reorg")
@@ -2923,5 +3494,6 @@ if __name__ == "__main__":
     if a.part in ("fip19", "all"):
         main(a.out_dir, overwrite=a.overwrite)
     if a.part in ("tail", "all"):
-        main_tail(a.out_dir, LEGACY_WIP if a.legacy_wip else Settings(), a.stage_dir, a.records, a.data_dir,
+        st_ = LEGACY_WIP if a.legacy_wip else (LEGACY_LICK_SMOOTH if a.legacy_lick_smooth else Settings())
+        main_tail(a.out_dir, st_, a.stage_dir, a.records, a.data_dir,
                   a.sections, a.n_jobs, overwrite=a.overwrite)

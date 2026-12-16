@@ -1,5 +1,7 @@
 # Stage 4: outcome coding in DA and NE, with and without movement
 
+> **I-9 (2026-12-17, branch `remote/dane-r-figplan-analyses`):** new supporting section "switch against stay" (with the checks of `docs/dane_reorg/check_figplan_analyses.md`: movement, Q matching, trials since the switch, the four rewarded-slope models); 6c's lick rate per 50 ms bin (numbers in "traces by RPE group"). All other supporting tables identical to the stored ones (`docs/dane_reorg/equiv_figplan_analyses.csv`).
+>
 > **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: main 709 s + supporting 361 s. All 53 stored tables identical; 54 new tables (I-3, I-4 sections), equal to the builder's run (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
 
 Entry point: `code/dane/analysis/outcome_coding.py` (one `run()` with 11 sections; figure script
@@ -515,11 +517,11 @@ NE's rewarded high-RPE third stays above the others from 0.5 to 2 s. What else: 
 Movement after the cue that differs in kind from between-trial movement (licking to a spout) is not fully removed.
 
 **Panels 6c, 6d and 7c** (`rpe_panels`): their tables are identical to the panel scripts' outputs of 2026-12-15 (all
-differences ≤ 1.2e-15). Old rule against new, for the record (`equiv_stage4_wip.csv`, rows `DELIBERATE`):
+differences ≤ 1.2e-15). **Lick rate (I-9, 2026-12-17):** 6c's lick rate is now licks per 50 ms bin without the 0.5 s centred running mean (`Settings.lick_smooth = 0`; `LEGACY_LICK_SMOOTH` keeps the old), the same rule as stage 6's T5 and panel 4b. Averaged around the choice the running mean showed licking up to 0.25 s before the choice lick. Changed numbers, old → new: rewarded groups 3 / 4 / 5, 0–2 s, 4.68 / 4.62 / 4.24 → 4.97 / 4.91 / 4.52 licks/s; group 5 − 3 −0.435 → −0.450 (0/9, p 0.004); unrewarded groups 0 / 1 / 2 1.30 / 1.23 / 1.06 → 1.54 / 1.47 / 1.29, group 2 − 0 −0.237 → −0.246 (1/9, p 0.008). Every non-lick row of the `p6c_*` tables and every other table of this file is unchanged (`docs/dane_reorg/equiv_figplan_analyses.csv`). Old rule against new, for the record (`equiv_stage4_wip.csv`, rows `DELIBERATE`):
 
 | Panel | Contrast | new (default, = panels as made) | old rule |
 |---|---|---|---|
-| 6c | lick rate 0–2 s, rewarded, group 5 − 3 | −0.435 (0/9, p 0.004) | −0.175 (2/9, p 0.25) |
+| 6c | lick rate 0–2 s, rewarded, group 5 − 3 | −0.450 (0/9, p 0.004; −0.435 with the 0.5 s running mean) | −0.175 (2/9, p 0.25; running mean) |
 | 6c | ME 0–2 s, rewarded | +0.030 (7/9, p 0.20) | +0.084 (7/9, p 0.098) |
 | 6d | NE observed / predicted / remainder, rewarded | +0.194 / +0.069 / +0.125 | +0.204 / +0.081 / +0.123 |
 | 7c | DA pre-cue / tail, rewarded | −0.353 / −0.313 | −0.327 / −0.287 |
@@ -726,6 +728,154 @@ Equivalence for this section and the one above: `docs/dane_reorg/equiv_stage4_wi
 tables in `scratch/dane/r_check_stage4_supp/`; no row on one side only). The rows marked `DELIBERATE` list the
 grouping change.
 
+## Supporting: switch against stay (I-9, a control)
+
+Section `switch` of `analysis/outcome_coding_supp.py` (run `python -m analysis.outcome_coding_supp --sections switch`,
+about 30 s). It replaces the computation of `fig/paper_2026_12/panel_switch.py` (figure plan section 15, run on the
+laptop 2026-12-14), which now only reads the stored `switch_*` tables. The pre-cue part is stage 6's T8. The rows and
+the switch rule are in `shared/switch.py` (`trial_outcomes` moved there from `precue_state.py`, unchanged).
+
+**What it controls for.** Mice switch spouts on about 9 % of trials, almost always onto the side the model values low.
+Within rewarded trials a switch therefore goes with a large RPE (r 0.53 per mouse). The section asks whether the RPE slopes
+of sections 3–4 are partly a switch effect, and whether a switch term is anything other than the previous outcome or
+low expected reward, which the model already holds (rewarded RPE = 1 − Q_chosen).
+
+**n at every filter** (`switch_counts.csv`; rows = stage 6 section 5's rows, i.e. this stage's trial set):
+
+| Step | DA trials / site-trials, sessions, sites, mice | NE |
+|---|---|---|
+| stage 4 trial set | 111,805 / 167,780, 251, 24, 15 | 47,233 / 49,577, 105, 10, 9 |
+| with a switch value (each session's first response dropped) | 111,555 / 167,402, 251, 24, 15 | 47,128 / 49,467, 105, 10, 9 |
+| part 1: site × session cells with ≥ 5 switches, ≥ 2 per outcome | 103,381 / 155,314, 230, 24, 15 | 43,950 / 45,784, 96, 10, 9 |
+| control sets: with the previous responded trial's reward and the held-out tail | no loss | no loss |
+| traces: cells with both choice types in an outcome (≥ 3 trials each) | 111,245 / 167,092, 250 | 46,818 / 49,157, 104 |
+| next switch: next responded trial's switch, R1, R2, movement (0–2 s), one row per mouse × trial | 111,289, 251, 15 | 47,019, 105, 9 |
+| after a reward / after no reward, mice with ≥ 15 next switches | 52,388 / 58,901 (15 / 15 mice) | 22,413 / 24,606 (9 / 9) |
+| checks (`switch_check_counts.csv`): part-1 rows with the previous outcome, tail, window response, pre-cue level, ME and licks | 103,381 / 155,314, 230 (no loss) | 43,950 / 45,784, 96 |
+| of which rewarded | 48,634 / 73,602 | 20,823 / 21,614 |
+| rewarded switch site-trials matched on Q_chosen bins / also on the previous outcome (of 12,267 DA, 3,048 NE) | 11,523 / 9,312 (228 / 225 sessions) | 2,860 / 2,435 |
+| trials-since-switch rows: rewarded rows restricted to Q_chosen < 0.3 (unrewarded all) | 71,686 / 108,544 | 29,997 / 31,277 |
+
+**Raw** (`switch_raw.csv`, per mouse then mean): switch rate 9.4 % in the DA mice (3.6–15.1 %), 8.0 % in the NE mice;
+6.6 % after a reward against 12.0 % after no reward (DA mice). Q_chosen 0.07 on switch trials against 0.42 on stays
+(rewarded trials 0.07 against 0.51). DA's response 0–2 s after a reward, site-trials pooled within mouse: 0.81 z after a
+switch, 1.20 after a stay, although the RPE is larger after a switch. NE: 0.84 against 0.66 (larger after a switch).
+
+**Part 1: switch terms in the trial model** (`switch_outcome_summary.csv`, 0–2 s; mean over mice, mice positive):
+
+| | DA rewarded RPE, `post` | DA rewarded RPE, `change` | DA unrewarded, `post` | DA unrewarded, `change` | NE rewarded, `post` |
+|---|---|---|---|---|---|
+| no switch term | −0.51 (2/15) | 0.01 (8/15, p 0.76) | −0.24 (1/15) | 0.27 (15/15) | 0.29 (9/9) |
+| + switch, switch × reward | −0.35 (5/15) | 0.23 (12/15, p 0.04) | −0.24 (1/15) | 0.29 (15/15) | 0.23 (9/9) |
+| + movement | −0.27 (4/15) | 0.22 (11/15, p 0.01) | −0.13 (4/15) | 0.38 (15/15) | 0.23 (9/9) |
+| + movement + switch, switch × reward | −0.19 (6/15, p 0.15) | 0.37 (13/15, p 0.001) | −0.13 (3/15) | 0.40 (15/15) | 0.20 (9/9) |
+
+DA's switch × reward: −0.24 z `post` (0/15, p 6e-5), −0.23 `change` (0/15); the switch term on unrewarded trials +0.02
+(n.s.). NE has no switch term at the outcome (switch × reward +0.03, 4/9; −0.06 `change`, n.s.).
+
+**Controls of DA's switch × reward** (`switch_control_summary.csv`, `switch_check_summary.csv`; 0–2 s, same rows for
+every set; mean over mice, mice positive, Wilcoxon over 15 mice):
+
+| covariates added to switch, switch × reward | `post` | `change` |
+|---|---|---|
+| none | −0.243 (0/15, p 6e-5) | −0.234 (0/15) |
+| previous responded trial's reward | −0.200 (1/15, p 2e-4) | −0.238 (1/15) |
+| held-out past-reward tail (`tail_cue`) | −0.181 (2/15, p 3e-4) | −0.259 (0/15) |
+| previous outcome + tail | −0.175 (2/15, p 3e-4) | −0.249 (0/15) |
+| window ME | −0.229 (0/15) | −0.214 (0/15) |
+| pre-cue ME | −0.241 (0/15) | −0.234 (0/15) |
+| window licks | −0.095 (4/15, p 0.004) | −0.090 (5/15, p 0.02) |
+| movement (window ME, pre-cue ME, window licks) | −0.093 (4/15, p 0.026) | −0.089 (5/15, p 0.03) |
+| movement + tail | −0.036 (5/15, p 0.33) | −0.114 (3/15, p 0.007) |
+
+Rewarded switch trials have fewer licks in 0–2 s (9.1 against 9.9 per trial, site-trials pooled; `switch_licks.csv`) and
+DA's response rises with licks (+0.12 z per lick, 15/15, with the switch terms). So about 60 % of the switch × reward
+term goes with the window's licks; with licks and the tail it is not detected in `post`.
+
+**Is it a wrong Q on the new side?** (`switch_matched_summary.csv`, `switch_history_summary.csv`, `switch_history_raw.csv`;
+DA, rewarded trials of the part-1 rows)
+
+- Matched within site × session on Q_chosen bins (edges 0.03, 0.06, 0.1, 0.15, 0.2, 0.3, 0.5; 11,523 of 12,267 rewarded
+  switch site-trials matched), switch minus stay: −0.163 `post` (3/15, p 0.007), −0.196 `change` (1/15, p 0.002). Also
+  matched on the previous outcome (9,312 matched): −0.142 (4/15, p 0.03), −0.159 (1/15, p 0.004).
+- Trials since the switch (reference: 4th trial on a side or later), × reward: first trial −0.217 (1/15, p 2e-4),
+  second +0.076 (8/15, n.s.), third +0.047 (8/15, n.s.). Mean Q_chosen on rewarded trials 0.07 / 0.31 / 0.36 / 0.54.
+  With rewarded rows restricted to Q_chosen < 0.3 (second trial Q 0.15, 4th or later 0.17): first −0.213 (1/15, p 1e-4),
+  second +0.031 (10/15, n.s.), third −0.002 (8/15, n.s.). So the deficit is on the first trial only, also where Q on
+  later trials is as low.
+- Switch back to a side left 1 trial ago (A-B-A; 2,588 rewarded; Q 0.18) or 2 trials ago (A-B-B-A; 1,425; Q 0.11),
+  against a side not chosen in the last two (8,254; Q 0.035): −0.093 (3/15, p 0.005), −0.073 (3/15, p 0.015) against
+  −0.274 (0/15, p 6e-5).
+
+**Result.** Relative to the model's RPE, DA's reward response on the first trial after a switch is smaller (−0.24;
+−0.14 to −0.16 matched on Q_chosen and the previous outcome; about a third of that when switching back to a recently
+visited side; about 60 % of it goes with fewer licks). From the second trial on it is absent. A wrong Q for the newly
+chosen side and a smaller response cannot be told apart here. It is not the previous outcome or the seconds-scale
+reward history (it survives both).
+
+**The rewarded RPE slope, the tail and the switch terms** (`switch_check_summary.csv`, DA, 0–2 s, part-1 rows):
+
+| model | `post` | `change` |
+|---|---|---|
+| no covariates | −0.51 (2/15, p 6e-4) | +0.01 (8/15, n.s.) |
+| tail alone | −0.19 (5/15, p 0.02) | −0.11 (6/15, n.s.) |
+| switch terms alone | −0.35 (5/15, p 0.01) | +0.23 (12/15, p 0.04) |
+| tail + switch terms | +0.006 (9/15, n.s.) | +0.12 (9/15, n.s.) |
+
+Tail, switch and RPE are collinear on rewarded trials (RPE = 1 − Q_chosen; r(switch, RPE) 0.55, r(tail, RPE) −0.52,
+r(switch, tail) −0.25, site-trials pooled; `switch_licks.csv`), so the rewarded slope is not identified separately from
+them: each model gives a different number and none is "the" slope. The tail-alone row agrees with this stage's gain
+table (−0.198, section "omission floor"), which is the tail-only model on all DA rows.
+
+**Part 2: does the outcome response predict the next switch?** (`switch_next_summary.csv`; per mouse logistic regression
+within outcome, switch next ~ Q_chosen + R1 + R2 + position + response [+ movement], response z-scored within site ×
+session; coefficient = log-odds per SD). Row rule: one row per mouse × trial (the response z-scored within site ×
+session, then averaged over the mouse's sites); rows need the next responded trial's switch, Q_chosen, R1, R2, position
+and the movement terms (window ME, pre-cue ME, licks), so the models with and without movement use the same rows;
+covariates z-scored within mouse and outcome; mice with ≥ 15 next switches after that outcome. The check (own site
+averaging, rows not restricted by movement) finds 1/15 positive after a reward where this rule gives 0/15.
+
+| | after a reward | + movement | after no reward | + movement |
+|---|---|---|---|---|
+| DA 0–2 s | −0.46 (0/15, p 1e-4) | −0.29 (3/15, p 0.004) | −0.25 (3/15, p 0.01) | −0.38 (1/15, p 4e-4) |
+| NE 0–2 s | −0.03 (4/9, n.s.) | +0.19 (7/9, n.s.) | +0.20 (9/9, p 0.004) | +0.13 (8/9, p 0.02) |
+| NE 0.5–2 s | −0.03 (n.s.) | +0.21 (n.s.) | +0.22 (9/9, p 0.004) | +0.17 (8/9, p 0.01) |
+
+Pooled over outcomes (`switch_next_pooled_summary.csv`, same rows and gate): DA −0.51 (0/15, p 6e-5); with this trial's
+outcome as a covariate −0.37 (0/15); with movement −0.39 (0/15); with outcome and movement −0.35 (0/15). NE −0.04 pooled
+(5/9, n.s.), +0.16 with the outcome (9/9, p 0.004), +0.18 with outcome and movement (8/9, p 0.02).
+
+A larger DA response predicts staying after both outcomes, also with the outcome in the model, so it is not "reward →
+stay"; a larger NE response after no reward predicts switching (+0.20, 9/9; +0.13, 8/9 with movement).
+
+**Reading for the main results.** NE's RPE grading is unchanged by a switch term (0.29 → 0.20–0.30 `post` in every set,
+also with movement, licks and the tail; 8–9/9). DA's rewarded slope depends on the model (table above): in `change` it is +0.23
+(12/15, p 0.04) with the switch terms and +0.37 (13/15) with switch terms and movement, +0.01 or −0.11 without them. The
+statement "on rewarded trials DA shows no positive RPE slope with any baseline" holds with no covariates and with the
+tail alone; it fails with the switch terms; with tail + switch terms the slope is not detected either way.
+
+What else could explain it: on a switch the model's value of the chosen side may be wrong (a mouse that switches may
+expect reward on the new side), so the true RPE is smaller than the model's; the matched and switch-back checks say at
+least some of it is the model's Q, and the first-trial-only pattern fits both. Fewer licks on rewarded switch trials
+carry about 60 % of the term.
+
+![switch, part 1](figures/stage4/supp_switch_outcome.png)
+![switch, traces](figures/stage4/supp_switch_traces.png)
+![switch, next](figures/stage4/supp_switch_next.png)
+
+Equivalence: every table equals the old panel's output on the capsule (largest difference 0,
+`docs/dane_reorg/equiv_figplan_analyses.csv`, group `moved`); the laptop's numbers of figure plan section 15 reproduce,
+except the raw percentages, which were computed outside the script and pooled trials within mouse (see I-9 in
+`docs/dane_movement_plan.md`).
+
+Choices: the panel's (≥ 5 switches and ≥ 2 per outcome per cell, so the switch terms are estimable; ≥ 15 next switches per
+mouse; switch against the last responded trial). New here: the control sets use the previous responded trial's earned
+reward (not R1, which counts no-response trials) and stage 6's held-out tail `tail_cue`. Alternative: lagged rewards R1–R6;
+it would move the tail-like part, not the switch × reward term, which survives both controls. Checks after the
+independent check (2026-12-17): Q_chosen matching in coarse bins (exact matching is not possible: within Q < 0.15 the
+switch trials still sit lower), ≥ 3 matched switch trials per cell; trials since the switch counted on responded trials;
+all check sets on the rows with every covariate finite (no loss in the part-1 cells).
+
 ## Summary per signal and outcome
 
 | | holds under every baseline convention | depends on the convention |
@@ -811,7 +961,13 @@ down (0.13 → 0.01 rewarded) because DA's pre-outcome rise goes with RT (sectio
 - Decoding contrasts are not corrected for the number of targets and conventions (4 × 4 per signal).
 - RPE groups for Rachel's recipe: outcome first (fe60110) as the single rule (`Settings.rpe_grouping`), with the old
   RPE-only cut as `LEGACY_RPE_GROUPING`. The alternative is her stored `RPE-binned3`. It matters only for group 2 and
-  3 (1,565 DA site-trials move) and the rewarded contrasts that use group 3 (6c lick rate −0.44 against −0.18).
+  3 (1,565 DA site-trials move) and the rewarded contrasts that use group 3 (6c lick rate −0.44 against −0.18, both with
+  the 0.5 s running mean).
+- Lick rate around events (6c; I-9): per 50 ms bin, not smoothed, the default in stages 4 and 6. The alternative is the
+  earlier 0.5 s centred running mean (`LEGACY_LICK_SMOOTH`); it moves window means by ≤ 0.3 licks/s and the 6c contrasts
+  by ≤ 0.015, and puts licks before the choice lick that are not there.
+- Switch against stay (I-9) as a supporting control, not a primary section: it changes DA's rewarded `change` slope
+  (positive once switch is in the model), so a statement about that slope needs the switch term beside it.
 - Rachel's recipe on stage 4's trial set and sites, not her NWB selection. That makes it comparable with the rest of
   stage 4; against her pipeline on the 3-channel mice the traces are close but not identical.
 - Omission floor: starting levels binned in quintiles within mouse × outcome with per-mouse OLS over the bin means
