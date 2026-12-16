@@ -30,6 +30,12 @@ log RT and ≈ 0.05 of vigor. Model value tells the same story: `q_sum` β −0.
 the previous trial's RPE adds nothing once `q_sum` is in (`kin_07`'s rpe_prev → speed effect is this reward-history
 effect). The discrete-lag kernels made RT look more lag-1 dominant (15/15 mice), but that summary is biased toward
 the stronger kernel; scanning the time constant directly shows none.
+Added 2026-12-16 (`kin_09` §6.1): the per-mouse best τ of that scan is unreliable. Each τ was scored on its own trials
+(fewer at long τ, since the history is undefined near unusable outcomes), the R² included trial position, and vigor's
+curve is nearly flat, so single mice land anywhere up to the top of the scan (64 trials). With every τ scored on the
+same trials (37 sessions, 9,657 trials) as the R² reward history adds to trial position, both mouse-mean curves peak
+at τ = 2 trials: RT 95% CI 2–3 (R² added 0.175), vigor 1.5–6 (0.032); ratio of the peaks 1, CI 0.5–2.7 (mice
+resampled). A2's verdict is unchanged; the timescales agree to within about a factor of 3.
 
 **2. RT also carries the choice process; vigor barely does.** Switch trials (8%) are 0.83 SD slower and 0.18 SD
 less vigorous. `q_sum` and `q_chosen` correlate 0.95 on these trials, so value terms cannot be told apart.

@@ -463,35 +463,27 @@ def plot_lc_coupling_per_unit(coupling: pd.DataFrame, colors, *, tests=(("RT", "
     return fig
 
 
-def _p_text(p: float) -> str:
-    # Two decimals, rounded half up from three significant figures (0.245 -> 0.25).
-    from decimal import Decimal, ROUND_HALF_UP
-
-    if p < 0.01:
-        return f"p = {p:.1g}"
-    return "p = " + str(Decimal(f"{p:.3g}").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
-
-
-def plot_reward_history_rt_vigor(mouse_kernels: dict, best_tau: pd.DataFrame, colors, p_tau: float, *,
+def plot_reward_history_rt_vigor(mouse_kernels: dict, tau_shape: dict, tau_peak: dict, colors, *,
                                  readiness: str = "log_rt", vigor: str = "vigor",
                                  labels=("readiness (sooner)", "vigor (faster)"),
-                                 figsize=(6.7, 4.5), width_ratios=(1.6, 1)):
-    """Reward-history kernels of readiness and vigor, and each mouse's best reward timescale.
+                                 figsize=(6.7, 4.5), width_ratios=(1.25, 1)):
+    """Reward-history kernels of readiness and vigor, and how each depends on the reward timescale.
 
     Parameters
     ----------
     mouse_kernels : dict
         Measure -> array (mice, lags) of reward-history weights in SD (``kin_09`` §4). Readiness is
         drawn sign-flipped, so up means a sooner response.
-    best_tau : pandas.DataFrame
-        One row per mouse, one column per measure: the reward-history time constant (trials) with
-        the highest R² (``kin_09`` §6).
+    tau_shape : dict
+        Measure -> DataFrame indexed by time constant (trials) with columns ``mean``, ``lo``, ``hi``:
+        the variance reward history explains beyond trial position, as a share of the curve's peak,
+        with its bootstrap band (``kin_09`` §6.1).
+    tau_peak : dict
+        Measure -> (peak, lo, hi): the time constant at the peak and its bootstrap interval.
     colors : sequence of str
         Readiness and vigor colors.
-    p_tau : float
-        Paired test of the two time constants across mice (``kin_09`` §6), for the annotation.
     readiness, vigor : str
-        Keys of ``mouse_kernels`` and columns of ``best_tau``.
+        Keys of the three dicts.
     labels : sequence of str
         Legend labels.
     figsize, width_ratios : tuple
@@ -501,7 +493,6 @@ def plot_reward_history_rt_vigor(mouse_kernels: dict, best_tau: pd.DataFrame, co
     -------
     matplotlib.figure.Figure
     """
-    from matplotlib.ticker import FixedLocator, NullLocator
     from plot_utils import plot_mean_sem
 
     fig, axes = _talk_fig(figsize, ncols=2, gridspec_kw={"width_ratios": width_ratios})
@@ -517,25 +508,21 @@ def plot_reward_history_rt_vigor(mouse_kernels: dict, best_tau: pd.DataFrame, co
     ax.legend(loc="upper right", frameon=False, fontsize=14, handlelength=1.2)
 
     ax = axes[1]
-    taus = best_tau[[readiness, vigor]].to_numpy(float)
-    jitter = np.linspace(-0.08, 0.08, len(taus))
-    for (t_r, t_v), j in zip(taus, jitter):
-        ax.plot([j, 1 + j], [t_r, t_v], color="#bbbbbb", lw=0.8, zorder=1)
-    for i, color in enumerate(colors):
-        ax.scatter(i + jitter, taus[:, i], s=36, color=color, lw=0, zorder=2)
-        med = np.median(taus[:, i])
-        ax.hlines(med, i - 0.25, i + 0.25, color="black", lw=3, zorder=3)
-    ax.set_yscale("log", base=2)
-    lo, hi = np.nanmin(taus), np.nanmax(taus)
-    ticks = [2.0 ** k for k in range(int(np.floor(np.log2(lo))), int(np.ceil(np.log2(hi))) + 1)]
-    ax.yaxis.set_major_locator(FixedLocator(ticks))
-    ax.yaxis.set_minor_locator(NullLocator())
-    ax.set_yticklabels([f"{t:g}" for t in ticks])
-    ax.set_ylim(lo / 1.5, hi * 2.2)
-    ax.set_xticks([0, 1], ["readiness", "vigor"], fontsize=14)
-    ax.set_xlim(-0.5, 1.5)
-    ax.set_ylabel("reward timescale (trials)", fontsize=14)
-    ax.text(0.5, 0.97, ("n.s., " if p_tau >= 0.05 else "") + _p_text(p_tau), transform=ax.transAxes,
-            ha="center", va="top", fontsize=14)
+    for i, (m, color) in enumerate(zip((readiness, vigor), colors)):
+        shape = tau_shape[m]
+        x = np.log2(shape.index.to_numpy(float))
+        ax.fill_between(x, shape["lo"], shape["hi"], color=color, alpha=0.25, lw=0)
+        ax.plot(x, shape["mean"], color=color, lw=2.5)
+        peak, lo, hi = tau_peak[m]
+        y = 1.14 + 0.09 * i
+        ax.plot(np.log2([lo, hi]), [y, y], color=color, lw=2.5, solid_capstyle="butt")
+        ax.plot(np.log2(peak), y, "o", color=color, ms=8)
+    ax.text(0.98, 0.99, "peak, 95% CI", transform=ax.transAxes, ha="right", va="top", fontsize=14, color=_GREY)
+    ticks = [t for t in (0.5, 2, 8, 32) if x.min() <= np.log2(t) <= x.max()]
+    ax.set_xticks(np.log2(ticks), [f"{t:g}" for t in ticks])
+    ax.set_yticks([0, 0.5, 1])
+    ax.set_ylim(0, 1.42)
+    ax.set_xlabel("reward timescale (trials)", fontsize=14)
+    ax.set_ylabel("reward-history effect\n(share of its peak)", fontsize=14)
     fig.tight_layout()
     return fig
