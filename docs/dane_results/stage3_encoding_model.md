@@ -61,6 +61,14 @@ choice and its parts). **ME onsets** follow stage 1's rule (z > 2.5 on the z-sco
 What else could explain it: a common driver of the signals and of movement (arousal) looks the same as movement;
 a fibre motion artefact that follows body movement would too (no isosbestic channel here).
 
+5. **Fit window (A-4, section 9).** NE's movement kernel is the same learned in or between trials (transfer loses
+   ≤ 0.05 R² either way). DA's needs the task events when learned in trial: movement-only in-trial kernels predict
+   DA between trials worse than a constant (offset-free R² −0.19, 14/15 mice); with events 0.036 (11/15), against
+   0.109 for the between-trial kernel.
+6. **Reverse model (A-3, section 10).** On the same 106 sessions (10 mice), NE predicts ME beyond task, licks and
+   DA (added last 0.183, 10/10); DA beyond task, licks and NE only 0.007 (10/10, above its shift null). This
+   compares the recordings (sensor, SNR, region), not the systems.
+
 ## Inputs and n at every filter
 
 Data: `DANE_bilateral` (fiber photometry) and `fip_motion_energy_aligned` (ME). Trial table version 2.
@@ -505,6 +513,179 @@ bottom frame, each with lags −1…+2 s):
 *Else:* the three camera traces are highly correlated with each other, so their unique shares are small by
 construction; the whisker pad is a small ROI with more noise.
 
+## 9. Opposite fit window: movement kernels fit in trial, tested between trials (A-4; primary)
+
+_Added 2026-12-16 on `remote/dane-r-reverse-model` (section `kernel_window`; run
+`python -m analysis.encoding_model --sections kernel kernel_window reverse --out-dir /root/capsule/scratch/dane/r_reverse_model`,
+1,369 s, 4 workers). Tables: `/root/capsule/scratch/dane/r_reverse_model/encoding_model/kernel_window*.csv`._
+
+![kernel window](figures/stage3/kernel_window.png)
+![kernel window shapes](figures/stage3/kernel_window_shapes.png)
+
+Section 5 learns the movement kernel between trials and asks whether it transfers into the trial. This is the
+reverse: learn it in the trial, test it between trials, so that each signal has a 2 × 2 table.
+
+**Design.** Section 5's default variant (`me_lick_iti`): ME and the lick rate (40 ms refractory, choice lick kept),
+each on 12 raised cosines (lags −1.35 … +3.35 s), ridge 1e-3, one fit per site × session. Three fits:
+
+- **between**: fit on the default between-trial set (outcome + 3 s, or go cue + 3 s without a response, to the next
+  go cue − 0.5 s; lag-valid). This is section 5's fit; its held-out R² equals the stored `r2_fit_cv` to 3e-14.
+- **in trial (a), movement only**: the same design fit on the in-trial set.
+- **in trial (b), movement + task events**: the same plus FIR kernels of go cue, rewarded and unrewarded outcome
+  (−1 … +4 s, as section 2). Between trials only the movement part and the intercept predict.
+
+**Samples.** "In trial" is the complement of the between-trial set among the lag-valid samples, from the first go cue
+− 0.5 s on: from 0.5 s before each go cue to the outcome + 3 s (go cue + 3 s without a response). Every lag-valid
+sample is in exactly one of the two sets (0 samples in neither). Over the 258 sessions (22,712,175 samples at 20 Hz):
+
+| set | samples | h | per session, mean (min–max), min |
+|---|---|---|---|
+| between trials | 13,495,805 | 187.5 | 43.6 (17.3–61.5) |
+| in trial | 9,192,118 | 127.7 | 29.7 (12.2–34.3) |
+| of which go cue → outcome + 3 s (responded; = section 5's task period) | 7,459,882 | 103.6 | 24.1 |
+| of which 0.5 s before each go cue | 1,246,440 | 17.3 | 4.0 |
+| of which no-response trials, go cue → + 3 s | 485,796 | 6.7 | 1.6 |
+| neither (lag edges, first 3.35 s and last 1.35 s) | 24,252 | 0.3 | |
+
+Fits: 557 site × session in every cell (NE: 106 sessions, 10 sites, 9 mice, 111 fits; DA: 258 sessions, 24 sites,
+15 mice, 392 fits). No fit was lost. `kernel_window_sets.csv` has the per-session seconds.
+
+**Scoring.** On its own set: held-out R², 5 contiguous blocks of that set's samples, pooled around the pooled mean
+(section 5's rule). On the other set: transfer R² (around that set's mean), and beside it the **offset-free** R²
+(1 − var(observed − predicted) / var(observed)). The offset-free number is the one to read for fit (b): in the
+trial every sample lies under a go-cue or outcome kernel, so the intercept and the event kernels' level are not
+separately identified (ridge splits them), and the intercept carried to the between-trial samples is arbitrary.
+
+**Results** (mouse mean ± SEM, median; mice > 0; p Wilcoxon over mice; `kernel_window.csv`, `kernel_window_contrasts.csv`):
+
+| NE (PL), 9 mice | test between trials | test in trial |
+|---|---|---|
+| fit between trials | **0.342 ± 0.034** (0.35) held out, 9/9 | 0.395 ± 0.041; offset-free 0.407 ± 0.040, 9/9 |
+| fit in trial (a), movement only | 0.316 ± 0.037; offset-free 0.332 ± 0.034, 9/9 | **0.444 ± 0.041** (0.47) held out |
+| fit in trial (b), movement + events | 0.150 ± 0.100 (7/9); **offset-free 0.332 ± 0.034**, 9/9 | **0.458 ± 0.042** held out (events only 0.241; movement added last 0.217) |
+
+| DA (latNAcc), 15 mice | test between trials | test in trial |
+|---|---|---|
+| fit between trials | **0.109 ± 0.010** (0.11) held out, 15/15 | 0.139 ± 0.022 (13/15); offset-free 0.189 ± 0.020, 15/15; offset +0.25 (15/15) |
+| fit in trial (a), movement only | −0.263 ± 0.053 (0/15); offset-free −0.194 ± 0.047 (1/15) | **0.443 ± 0.016** held out |
+| fit in trial (b), movement + events | −0.283 ± 0.075; **offset-free 0.036 ± 0.012** (11/15, p 0.010) | **0.556 ± 0.025** held out (events only 0.504; movement added last 0.053) |
+
+- **NE: the kernel is the same wherever it is learned.** Fit in trial and tested between trials, it loses 0.010 of
+  R² against the between-trial fit's own held-out R² (offset-free; 0.342 → 0.332; (b) 9/9 mice lower, p 0.004;
+  (a) 7/9 lower, p 0.13); fit between trials and tested in trial, it loses 0.04–0.05 against the in-trial fits. Adding task
+  events to the in-trial fit changes nothing between trials (offset-free 0.332 vs 0.332, p 0.36). The kernel shapes
+  overlap (ME kernel peak ≈ 0.09–0.10 z per SD at +0.1 s in all three fits; `kernel_window_shapes.png`).
+- **DA: the transfer fails in the direction in trial → between, and the events do not fully fix it.** A movement-only
+  kernel learned in trial predicts DA between trials worse than a constant (offset-free −0.19, 14/15 mice negative):
+  its weights absorb the task responses (ME kernel +0.035 at 0 s against −0.013 between trials; lick kernel +0.034 at
+  0 s against +0.013). With the task events in the fit (b) the movement kernels look like the between-trial ones and
+  the transfer becomes small but positive (offset-free 0.036 ± 0.012, 11/15), still 0.07 below the between-trial
+  fit's own 0.109 (15/15 lower, p < 0.001). In the other direction section 5's result holds on this set: the
+  between-trial kernel predicts DA in trial with R² 0.14 (offset-free 0.19) and DA sits +0.25 z above it in 15/15.
+- So for NE the movement → signal mapping is one mapping inside and outside the trial; for DA the in-trial fit
+  needs the task events, and even then a kernel learned in trial explains only a third of what the between-trial
+  kernel explains between trials.
+
+*Else:* the in-trial movements are larger and more stereotyped (go cue → licking) than between-trial ones, so a
+kernel fit in trial is constrained mostly by large, cue-locked movements; if DA's movement response is nonlinear
+(saturating), a linear kernel learned on large movements over-predicts small ones, which looks like failed transfer
+without any task content. The (b) fit's event kernels can also take up movement that is perfectly time-locked to
+the cue (collinearity), which lowers the movement part's weight in a way the between-trial data cannot.
+
+## 10. Reverse model: ME predicted from task, licks and lagged DA or NE (A-3; primary)
+
+_Section `reverse`, same run as section 9. Tables: `reverse_sessions.csv`, `reverse_summary.csv`,
+`reverse_null_sessions.csv`, `reverse_window*.csv` in `/root/capsule/scratch/dane/r_reverse_model/encoding_model/`._
+
+**Model.** Target ME (bottom camera, `floor_sd`); one model per session on the 20 Hz grid; the variance section's
+design and solver (one Gram matrix, ridge 1e-3, 5 contiguous-block folds with the SST around each training fold's
+mean; in-sample beside it). Blocks: **E** task events (go cue, rewarded, unrewarded outcome; FIR −1 … +4 s),
+**L** licks (FIR −1 … +4 s, same lick rule), **D** lagged DA, **N** lagged NE. D and N use the mirror of the forward
+ME span: the forward model lets the signal follow ME by up to 4 s and lead it by 1 s, so here ME(t) is predicted from
+the signal at t − 1 … t + 4 s (`Settings.rev_sig_lags_s = (−4, 1)`, 101 lags each). Licks are in the base model, so
+the question is movement beyond licking. Nulls: 10 circular shifts (≥ 60 s) of the tested signal only, per session
+(`default_rng([0, crc32(session), 200 / 201])`), the same models refit; null = median over shifts.
+
+**n.** DA vs NE on the same sessions: the pair rule with usable bottom-camera ME, **106 sessions, 10 mice** (the
+covariance section's set; one fit per session). Each signal alone on its own site rule: **DA 258 sessions, 24 sites,
+15 mice (392 fits)**; **NE 106 sessions, 10 sites, 9 mice (111 fits)**. medNAcc left out. No session lost.
+
+**Raw first.**
+
+![reverse example](figures/stage3/reverse_example.png)
+
+`reverse_example.png`: 60 s of `820691_2026-01-09` (the pair session whose full cross-validated R² is closest to the
+median, 0.62). The prediction follows the cue-locked ME peaks and lick bouts through the lick part, and much of the
+slower between-trial ME through the NE part; the DA part is near zero except small deflections at outcomes.
+
+![reverse R2](figures/stage3/reverse_r2.png)
+
+`reverse_r2.png`, left: per-session cross-validated R² (pair rule, 106 sessions): base E+L median 0.48 (0.19–0.61);
+DA alone 0.12 (0.03–0.27); NE alone 0.43 (0.28–0.68); full E+L+DA+NE 0.62 (0.42–0.76).
+
+**Results** (cross-validated R² of ME; mouse mean ± SEM (median); mice > 0; p Wilcoxon over mice, n = 10 gives
+p ≥ 0.002; in-sample in brackets; shifted-signal null medians ≈ −0.001 to −0.002 in every row):
+
+| pair rule, 106 sessions, 10 mice | DA | NE |
+|---|---|---|
+| base E+L (shared) | 0.432 ± 0.032 [0.446] | |
+| signal alone | 0.132 ± 0.017 (0.14), 10/10 [0.145] | 0.449 ± 0.033 (0.41), 10/10 [0.459] |
+| added to E+L | 0.011 ± 0.003 (0.008), 10/10 [0.015] | 0.187 ± 0.019 (0.19), 10/10 [0.187] |
+| added last (on E+L+the other) | 0.007 ± 0.001 (0.006), 10/10 [0.009] | 0.183 ± 0.019 (0.19), 10/10 [0.181] |
+| added last vs null | +0.008, 10/10, p 0.002 | +0.184, 10/10, p 0.002 |
+| sessions beyond every one of 10 shifts (added last) | 100/106 | 106/106 |
+| DA + NE added to E+L / full E+L+DA+NE | 0.194 ± 0.018 / 0.625 ± 0.025 | |
+
+| site rule (each signal on its own sessions) | DA (latNAcc), 15 mice, 392 fits | NE (PL), 9 mice, 111 fits |
+|---|---|---|
+| base E+L | 0.390 ± 0.027 | 0.426 ± 0.035 |
+| signal alone | 0.120 ± 0.010, 15/15 | 0.448 ± 0.028, 9/9 |
+| added to E+L | 0.013 ± 0.002, 15/15, p 1e-4 | 0.188 ± 0.018, 9/9, p 0.004 |
+| added to E+L, sessions beyond every shift | 376/392 | 111/111 |
+
+ME scale (sensitivity; cross-validated, pair rule): NE added last 0.183 (ME), 0.191 (sqrt ME), 0.189 (log(1+ME));
+DA added last 0.0066, 0.0065, 0.0069. Base 0.432 / 0.429 / 0.441. No conclusion depends on the scale.
+
+- **NE predicts movement beyond licking and task; DA hardly does.** On the same sessions NE adds 0.18 of ME's variance
+  after task, licks and DA (10/10 mice), DA adds 0.007 after task, licks and NE (10/10, above its null in 100/106
+  sessions, but about 28 times smaller). Alone, NE predicts ME as well as task + licks together (0.45 vs 0.43); DA alone
+  0.13, most of it shared with the task (DA added to E+L 0.011).
+- The forward model (section 2) had the same asymmetry from the other side (ME added last: NE 0.24, DA 0.015).
+
+**Reverse model, 2 × 2 fit / test window** (pair rule, 106 sessions, 10 mice; `reverse_window.csv`). Same sets as
+section 9 with the reverse lags (4 s cut at each session end; between trials 5,312,095 samples, in trial 3,848,867).
+Between trials the model is L + signal; in trial (a) L + signal, (b) E + L + signal, with only the L, signal and
+intercept terms predicting between trials. Each cell gives the R² of ME gained by adding the signal to the base
+(offset-free for the transfer cells, read for the reasons of section 9; the raw-R² rows are in the table and are
+dominated by intercept and lick-kernel offsets, mouse range −6.8 to +0.6 for the (b) base):
+
+| R² of ME gained, mouse mean ± SEM (mice > 0) | DA: test between | DA: test in trial | NE: test between | NE: test in trial |
+|---|---|---|---|---|
+| fit between trials (L + signal) | **0.027 ± 0.005** (10/10) held out | −0.018 ± 0.020 (2/10) | **0.274 ± 0.028** (10/10) held out | 0.334 ± 0.061 (10/10) |
+| fit in trial (a) (L + signal) | −0.007 ± 0.006 (3/10) | **0.022 ± 0.003** (10/10) held out | 0.288 ± 0.028 (10/10) | **0.207 ± 0.020** (10/10) held out |
+| fit in trial (b) (E + L + signal) | 0.012 ± 0.004 (10/10) | **0.005 ± 0.001** (9/10) held out | 0.301 ± 0.030 (10/10) | **0.148 ± 0.016** (10/10) held out |
+
+- NE's contribution to ME transfers in both directions and is about as large across windows as within them
+  (0.27–0.33 offset-free). DA's is small everywhere and does not transfer from between trials into the trial
+  (−0.018, 8/10 negative) nor from an in-trial fit without events to between trials (−0.007); with events in the
+  in-trial fit it is 0.012 between trials (10/10).
+
+**Caveats.**
+1. DA and NE are different sensors (dLight vs GCaMP in axons) with different signal-to-noise and kinetics, in
+   different structures. A larger unique R² for NE says the NE *recording* carries more movement information than
+   the DA *recording*; it does not compare the LC and dopamine *systems*.
+2. Both signals are low-passed at 3 Hz zero-phase by the pipeline, which spreads each change over about ±0.15 s.
+   "The signal leads ME" at lags shorter than that is not interpretable, and the reverse model's use of future
+   signal samples (t + 0 … 4 s) does not imply that the signal follows the movement.
+3. ME is floor-clipped (≥ 0) and right-skewed; ridge least squares weights its large excursions. The sqrt and
+   log(1 + ME) rows above give the same answer.
+4. The shift null keeps each signal's autocorrelation but breaks its relation to everything; it tests that the
+   increment is not a fitting artefact of 101 extra columns, not where the shared variance comes from.
+
+*Else:* a common driver (arousal state, the mouse's overall activity level) that moves NE and the face together
+would give NE's unique R² without NE having anything to do with the movement itself; a fibre or brain-motion
+artefact in the PL recording that tracks body movement would too (no isosbestic control here; A-1).
+
 ## Equivalence with the old code
 
 `docs/dane_reorg/equiv_encoding_model.csv` (92 comparisons, 92 pass at 1e-10; largest difference 6.9e-12). With the old modules' choices (`LEGACY_M3`, `LEGACY_M6`,
@@ -618,3 +799,24 @@ extra regressors); the refractory lick rule raises DA's unique lick share slight
   or NE vermillion. `sensitivity.png` draws mean ± SEM over mice of each difference, with mice higher and p at
   the right of each row.
 - **CLI**: `--kernel-fit-set` picks the between-trial fit set (`default`, `gap_4.5`, `less_data`, `clean`).
+- **A-4 "in trial"** (section 9) = the complement of the default between-trial set among lag-valid samples from the
+  first go cue − 0.5 s on (so it includes the 0.5 s before each go cue and no-response trials, 1.7 M of 9.2 M
+  samples). Alternative: section 5's task period only (go cue → outcome + 3 s); 81 % of the set, and the complement
+  makes the two sets partition the session. Likely small. Only the default between-trial set was mirrored; the clean
+  set was not (its complement would hold the trial-adjacent seconds).
+- **A-4 / A-3 window scoring**: same-set cells held out by 5 contiguous blocks of that set's samples (section 5's rule,
+  SST around the pooled held-out mean); cross-set cells as transfer R² **and** offset-free R². The offset-free R² is
+  read for fits with task events, whose intercept is not identified in trial. Alternative: refit only the intercept
+  on the test set (the same number up to one parameter). Matters for the (b) cells: raw R² there is meaningless.
+- **A-4 (b) transfer** uses the movement part + intercept only (events have no meaning between trials; their −1 s
+  lead and +4 s tail do reach 0.5 s / 1 s into the between-trial set). Alternative: the full prediction; small.
+- **A-3 lags** −4 … +1 s (signal at t − 1 … t + 4 s), the mirror of the forward ME span, in `Settings.rev_sig_lags_s`.
+  Alternative: a symmetric span (−4 … +4 s) would also let the signal lead ME by up to 4 s; not run.
+- **A-3 targets**: ME on `floor_sd` (headline), sqrt and log(1+ME) as sensitivity rows. Did not change the answer.
+- **A-3 nulls**: 10 circular shifts (≥ 60 s) of the tested signal only, the other signal kept; one-sided session p
+  (`null ≥ observed`). The variance section's ME null uses the same shift rule. 10 shifts limit a session's p to
+  ≥ 0.09; the mouse-level Wilcoxon is the test.
+- **A-3 site rule**: medNAcc left out; a session with two latNAcc fibres gives two fits (site → mouse averaging).
+- **A-3 window lags**: the reverse 2 × 2 cuts 4 s at each session end (`rev_window_span`); the between-trial set's
+  first seconds still read signal and licks from the trial (signal at up to t + 4 s, lick FIR to +4 s), the same
+  leakage section 5 describes for the forward kernel. Not corrected; a clean-set version was not run.
