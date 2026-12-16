@@ -81,6 +81,12 @@ def threshold_onsets(
     least ``min_run`` samples. That rejects single-sample spikes without smoothing or shifting
     timing. ``refractory`` (s) keeps one onset per bout.
 
+    The refractory rule is a bout rule, not a minimum spacing: a crossing is reported only when
+    the previous *crossing* (reported or not) is more than ``refractory`` earlier. A chain of
+    crossings each closer than ``refractory`` to the one before gives a single onset however
+    long it lasts (crossings every 0.3 s for 3 s with ``refractory=0.5``: one onset). Reported
+    onsets are therefore always more than ``refractory`` apart, and usually further.
+
     Parameters
     ----------
     t, y : array_like
@@ -88,7 +94,8 @@ def threshold_onsets(
     z_thresh : float
         Threshold in SD.
     refractory : float
-        Minimum spacing between reported onsets, s.
+        Gap, s, from the previous crossing that a crossing needs to count as a new onset (see
+        above).
     min_run : int
         Samples that must stay above threshold.
     already_z : bool
