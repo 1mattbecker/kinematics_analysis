@@ -1715,7 +1715,12 @@ def main_tail(out_dir: str = OUT_DIR, settings: Settings = Settings(), stage_dir
     for name, fn in TAIL_FIGURES:
         try:
             fig = fn(R, settings=settings, records_path=records_path)
-        except KeyError:
+        except KeyError:                      # a section not run
+            continue
+        except Exception:                     # report and go on with the other figures
+            import traceback
+            print(f"figure {name} failed:", flush=True)
+            traceback.print_exc()
             continue
         fig.savefig(os.path.join(out, f"{name}.png"), dpi=200, bbox_inches="tight")
         plt.close(fig)
@@ -1946,7 +1951,7 @@ def plot_tail_stack(tables, ax=None, settings: Settings = Settings()):
     st_ = tables["t4_stack"]
     cols = {1: "#9ecae1", 3: "#4292c6", 5: "#08306b"}
     for n, g in st_.groupby("n_rewards"):
-        ax.plot(g.trial, g.tail, color=cols.get(n, "k"), lw=2, marker="o", ms=4,
+        ax.plot(g["trial"], g["tail"], color=cols.get(n, "k"), lw=2, marker="o", ms=4,
                 label=f"{n} reward{'s' if n > 1 else ''}, then omissions")
         ax.axvline(n + 0.5, color=cols.get(n, "k"), lw=0.8, ls=":")
     ax.axhline(0, color="0.6", lw=0.6, ls=":")

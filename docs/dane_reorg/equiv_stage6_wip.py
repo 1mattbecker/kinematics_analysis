@@ -54,6 +54,7 @@ def shared_basis():
         f.write(src)
     spec = importlib.util.spec_from_file_location("ps_old", f.name)
     old = importlib.util.module_from_spec(spec)
+    sys.modules["ps_old"] = old
     spec.loader.exec_module(old)
     from shared import impulse_basis as ib
     rng = np.random.default_rng(1)
@@ -67,8 +68,9 @@ def shared_basis():
     ses = rng.choice([f"s{i:03d}" for i in range(37)], 500)
     add("shared: folds", old.folds(ses, 5), ib.folds(ses, 5))
     # event_tent_sums = precue_state's events() + fir_block() on one session
-    ev_t = np.sort(rng.uniform(0, 3000, 400)); ev_c = rng.integers(0, 3, 400)
-    cue = ev_t + rng.uniform(1.5, 4, 400)
+    # a session-like layout: each trial's event follows its own go cue (as outcomes do)
+    cue = np.cumsum(rng.uniform(4, 12, 400)); ev_c = rng.integers(0, 3, 400)
+    ev_t = cue + np.where(ev_c == 2, 0.0, rng.uniform(0.2, 2.0, 400))
     inp = dict(go_cue=cue, ev_t=ev_t, ev_c=ev_c, trial=np.arange(400))
     s = old.Settings()
     tr, Ls, Ln, C, P = old.events(inp, s)
@@ -79,9 +81,9 @@ def shared_basis():
 
 def wip_vs_new(new_dir):
     from fig.wip_2026_12_14 import fig_tail_deck as td
-    N = lambda name: pd.read_csv(os.path.join(new_dir, f"{name}.csv"))
+    N = lambda name: pd.read_csv(os.path.join(new_dir, f"{name}.csv"), dtype={"subject": str})
     # ---- T1 ----
-    old = pd.read_csv(os.path.join(WIP_OUT, "movement_control_mouse.csv"))
+    old = pd.read_csv(os.path.join(WIP_OUT, "movement_control_mouse.csv"), dtype={"subject": str})
     new = N("t1_mouse").rename(columns={"b_tail_cue": "tail"})
     for col in ("q", "tail", "r2"):
         j = old.merge(new, on=["region", "subject", "set"], suffixes=("_o", "_n"))
@@ -156,7 +158,7 @@ def wip_vs_new(new_dir):
     add("T4 tail trials", info["n_trials"], sp["held-out tail, trials"])
     add("T4 cue peak: hard-coded CUE_PEAK vs T2 (mid-Q DA, max 0-1 s)", td.CUE_PEAK,
         sp["DA go-cue peak, mid-Q tercile (T2)"], "deliberate", "read from T2; the constant was rounded")
-    rp = pd.read_csv("/root/capsule/scratch/dane/rpe_rachel/traces.csv")
+    rp = pd.read_csv("/root/capsule/scratch/dane/rpe_rachel/traces.csv", dtype={"subject": str})
     rp = rp[(rp.region == "latNAcc") & (rp["kind"] == "raw") & (rp["bin"] == 4)]
     rp_m = rp.groupby(["subject", "site", "lag_s"]).value.mean().groupby(["subject", "lag_s"]).mean() \
         .groupby("lag_s").mean()
