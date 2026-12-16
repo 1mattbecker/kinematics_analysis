@@ -1969,9 +1969,24 @@ SWITCH_PRECUE_SETS = {"none": [], "switch": ["switch"], "past rewards": ["tail_c
 SWITCH_PRECUE_CONTROL_SETS = {"switch": ["switch"], "switch + previous outcome": ["switch", "prev_rewarded"],
                               "past rewards + switch": ["tail_cue", "switch"],
                               "past rewards + switch + previous outcome": ["tail_cue", "switch", "prev_rewarded"]}
+#: pre-cue ME (I-9 fix round, 2026-12-17, after ``docs/dane_reorg/check_figplan_analyses.md``): is the pre-cue switch
+#: term movement before the go cue? ``me_pre`` as stored (floor-SD scale, window before the cue) and four other forms
+#: (``switch_precue_me_forms``); fitted on the rows with ``me_pre`` finite, every set on the same rows
+SWITCH_PRECUE_ME_SETS = {"switch": ["switch"], "past rewards + switch": ["tail_cue", "switch"],
+                         "pre-cue ME": ["me_pre"], "switch + pre-cue ME": ["switch", "me_pre"],
+                         "past rewards + switch + pre-cue ME": ["tail_cue", "switch", "me_pre"],
+                         "past rewards + switch + previous outcome + pre-cue ME":
+                             ["tail_cue", "switch", "prev_rewarded", "me_pre"],
+                         "past rewards + switch + pre-cue ME clipped at p99": ["tail_cue", "switch", "me_pre_clip"],
+                         "past rewards + switch + log pre-cue ME": ["tail_cue", "switch", "me_pre_log"],
+                         "past rewards + switch + pre-cue ME rank": ["tail_cue", "switch", "me_pre_rank"],
+                         "past rewards + switch + pre-cue ME > 0.5": ["tail_cue", "switch", "me_pre_bin"]}
+SWITCH_PRECUE_ME_TERMS = ["expected_reward", "switch", "prev_rewarded", "tail_cue", "me_pre", "me_pre_clip",
+                          "me_pre_log", "me_pre_rank", "me_pre_bin"]
 
 
-def switch_precue_fits(d: pd.DataFrame, sets: Dict[str, list], s: Settings) -> pd.DataFrame:
+def switch_precue_fits(d: pd.DataFrame, sets: Dict[str, list], s: Settings,
+                       terms: Sequence[str] = ("switch", "prev_rewarded")) -> pd.DataFrame:
     """Per site x session (``s5_ok`` rows, >= ``switch_min_trials``): OLS of the pre-cue level on Q_chosen +
     ``trial_frac`` + each set; the Q_chosen coefficient (``expected_reward``) and the switch and previous-outcome
     coefficients (``panel_switch.precue_summary``)."""
@@ -1985,7 +2000,7 @@ def switch_precue_fits(d: pd.DataFrame, sets: Dict[str, list], s: Settings) -> p
             X = np.column_stack([np.ones(len(g)), g["Q_chosen"], g["trial_frac"]] + [g[c] for c in covs])
             b = np.linalg.lstsq(X, y, rcond=None)[0]
             r = dict(region=reg, subject=subj, site=site, ses_idx=ses, covset=name, expected_reward=b[1])
-            for c in ("switch", "prev_rewarded"):
+            for c in terms:
                 if c in covs:
                     r[c] = b[3 + covs.index(c)]
             rows_.append(r)
@@ -2012,7 +2027,43 @@ def switch_precue(T: dict, records: dict, s: Settings) -> dict:
         f = switch_precue_fits(d_sw, sets, s)
         out[key + "_fits"] = f
         out[key + "_summary"] = trm.summarise(f, ["region", "covset"], cols)["summary"]
+    out.update(switch_precue_me(d_sw, s))
     return out
+
+
+def switch_precue_me(d_sw: pd.DataFrame, s: Settings) -> dict:
+    """T8 with pre-cue ME (I-9 fix round, 2026-12-17): ``t8_me_counts``, ``t8_switch_precue_me_fits`` /
+    ``_summary`` (``SWITCH_PRECUE_ME_SETS``) and ``t8_me_checks`` (pre-cue ME on switch and stay trials, the
+    trial-level correlation of the pre-cue level with pre-cue ME, the share of trials with ME > 0.5). The forms of
+    ME: clipped at the region's 99th percentile, log(1 + max(0, ME)), rank within site x session, ME > 0.5."""
+    from shared import switch as swr
+    from shared import trial_model as trm
+    x = d_sw[d_sw["s5_ok"]].dropna(subset=["pre", "Q_chosen", "trial_frac", "tail_cue"])
+    y = x.dropna(subset=["me_pre", "prev_rewarded"]).copy()
+    counts = pd.concat([swr.count_rows("T8 rows (s5_ok, pre-cue level, Q_chosen, held-out tail)", x),
+                        swr.count_rows("  of which with pre-cue ME and the previous outcome (every ME set on these)",
+                                       y)], ignore_index=True)
+    y["me_pre_clip"] = y["me_pre"].clip(upper=y.groupby("region")["me_pre"].transform(lambda v: v.quantile(0.99)))
+    y["me_pre_log"] = np.log1p(y["me_pre"].clip(lower=0))
+    y["me_pre_rank"] = y.groupby(["site", "ses_idx"])["me_pre"].rank(pct=True)
+    y["me_pre_bin"] = (y["me_pre"] > 0.5).astype(float)
+    f = switch_precue_fits(y, SWITCH_PRECUE_ME_SETS, s, terms=SWITCH_PRECUE_ME_TERMS[1:])
+    chk = []
+    for reg, g in y.groupby("region"):
+        per = pd.Series({k: np.corrcoef(v["pre"], v["me_pre"])[0, 1] for k, v in g.groupby("subject")})
+        chk.append(dict(region=reg, measure="r(pre-cue level, pre-cue ME), site-trials pooled",
+                        value=float(np.corrcoef(g["pre"], g["me_pre"])[0, 1]), mice=g["subject"].nunique()))
+        chk.append(dict(region=reg, measure="r(pre-cue level, pre-cue ME), mean of per-mouse r",
+                        value=float(per.mean()), mice=int(per.notna().sum())))
+        for k, flag in (("switch", 1), ("stay", 0)):
+            gg = g[g["switch"] == flag]
+            chk.append(dict(region=reg, measure=f"pre-cue ME, {k} trials (site-trials pooled)",
+                            value=float(gg["me_pre"].mean()), mice=gg["subject"].nunique()))
+            chk.append(dict(region=reg, measure=f"share with pre-cue ME > 0.5, {k} trials",
+                            value=float(gg["me_pre_bin"].mean()), mice=gg["subject"].nunique()))
+    sm_ = trm.summarise(f, ["region", "covset"], [c for c in SWITCH_PRECUE_ME_TERMS if c in f])["summary"]
+    return dict(t8_me_counts=counts, t8_switch_precue_me_fits=f, t8_switch_precue_me_summary=sm_[sm_["n_mice"] > 0],
+                t8_me_checks=pd.DataFrame(chk))
 
 
 # --------------------------------------------------------------------------------------
@@ -2213,8 +2264,43 @@ def laterality(T: dict, records: dict, s: Settings) -> dict:
     per mouse), ``t9_tests``."""
     d, counts = laterality_rows(T["s5_rows"], s)
     agree, site, tr = laterality_agreement(d, records, s), laterality_site(d, s), laterality_traces(d, records, s)
+    sp_mouse, sp_summary = laterality_spout(site)
     return dict(t9_counts=counts, t9_agreement=agree, t9_site=site, t9_traces=tr,
-                t9_tests=laterality_tests(agree, site, s))
+                t9_tests=laterality_tests(agree, site, s), t9_spout_mouse=sp_mouse, t9_spout_summary=sp_summary)
+
+
+def laterality_spout(site: pd.DataFrame, region: str = "latNAcc") -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Spout against contra (I-9 fix round, 2026-12-17, after the check): in the DA mice with both sides, each site's
+    right-spout minus left-spout difference (= contra - ipsi at a left site, ipsi - contra at a right site), from
+    T9's site means. A spout preference has the same sign at both sites, a contra effect opposite signs: per mouse
+    the spout term (mean of the two sites) and the contra term (half their difference); over mice the correlation
+    of the two sites' differences, sites of the same sign, the spread (SD) of each term, and the SE of the mean of
+    the one-site mice's contra - ipsi under a pure spout preference of that spread (SD / sqrt(one-site mice)).
+    Returns ``(per mouse, summary)``."""
+    rel = site[(site["region"] == region) & site["subset"].isin(["contra", "ipsi"])]
+    w = rel.pivot_table(index=["mouse", "site", "side", "both_sides", "measure"], columns="subset",
+                        values="value").dropna().reset_index()
+    w["right_minus_left"] = np.where(w["side"] == "L", 1.0, -1.0) * (w["contra"] - w["ipsi"])
+    n_one = w.loc[~w["both_sides"].astype(bool)].groupby("measure")["mouse"].nunique()
+    two = w[w["both_sides"].astype(bool)]
+    m = two.pivot_table(index=["measure", "mouse"], columns="side", values="right_minus_left").dropna()
+    m = m.rename(columns={"L": "right_minus_left_at_left_site", "R": "right_minus_left_at_right_site"})
+    m["spout_term"] = (m.iloc[:, 0] + m.iloc[:, 1]) / 2
+    m["contra_term"] = (m.iloc[:, 0] - m.iloc[:, 1]) / 2
+    m = m.reset_index()
+    out = []
+    for name, g in m.groupby("measure"):
+        a, b = g["right_minus_left_at_left_site"], g["right_minus_left_at_right_site"]
+        n1 = int(n_one.get(name, 0))
+        sd_s = float(g["spout_term"].std(ddof=1))
+        out.append(dict(region=region, measure=name, mice=len(g), r_sites_across_mice=float(np.corrcoef(a, b)[0, 1]),
+                        mice_same_sign=int((np.sign(a) == np.sign(b)).sum()),
+                        spout_mean=float(g["spout_term"].mean()), spout_sd=sd_s,
+                        spout_min=float(g["spout_term"].min()), spout_max=float(g["spout_term"].max()),
+                        contra_mean=float(g["contra_term"].mean()), contra_sd=float(g["contra_term"].std(ddof=1)),
+                        contra_mice_positive=int((g["contra_term"] > 0).sum()), one_site_mice=n1,
+                        se_one_site_under_spout=sd_s / np.sqrt(n1) if n1 else np.nan))
+    return m, pd.DataFrame(out)
 
 
 # --------------------------------------------------------------------------------------
@@ -2577,7 +2663,7 @@ def main_tail(out_dir: str = OUT_DIR, settings: Settings = Settings(), stage_dir
         if k.startswith("_") or not isinstance(v, pd.DataFrame):
             continue
         if k in ("t1_rows", "t5_p4b_traces", "t9_traces", "t8_switch_precue_fits",
-                 "t8_switch_precue_control_fits"):
+                 "t8_switch_precue_control_fits", "t8_switch_precue_me_fits"):
             v.to_parquet(os.path.join(out, f"{k}.parquet"))
         else:
             v.to_csv(os.path.join(out, f"{k}.csv"), index=False)
@@ -3272,12 +3358,14 @@ def plot_switch_precue(tables, ax=None):
     """T8: Q_chosen slope and switch term of the pre-cue level per covariate set (DA, NE); mean +- SEM over mice,
     mice positive."""
     x = pd.concat([tables["t8_switch_precue_summary"], tables["t8_switch_precue_control_summary"]
-                   .assign(covset=lambda v: v["covset"] + " (control rows)")], ignore_index=True)
+                   .assign(covset=lambda v: v["covset"] + " (control rows)")]
+                  + ([tables["t8_switch_precue_me_summary"].assign(covset=lambda v: v["covset"] + " (ME rows)")]
+                     if "t8_switch_precue_me_summary" in tables else []), ignore_index=True)
     x = x[x["n_mice"] > 0]
     regs = [r for r in ("latNAcc", "PL") if r in set(x["region"])]
-    terms = ["expected_reward", "switch", "prev_rewarded"]
+    terms = ["expected_reward", "switch", "prev_rewarded"] + (["me_pre"] if "me_pre" in set(x["term"]) else [])
     if ax is None:
-        fig, axs = plt.subplots(len(regs), len(terms), figsize=(3.4 * len(terms), 2.8 * len(regs)), squeeze=False)
+        fig, axs = plt.subplots(len(regs), len(terms), figsize=(3.6 * len(terms), 4.6 * len(regs)), squeeze=False)
     else:
         axs = np.asarray(ax, dtype=object).reshape(len(regs), len(terms))
         fig = axs.flat[0].figure

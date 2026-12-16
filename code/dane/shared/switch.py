@@ -15,7 +15,8 @@ from typing import Iterable, Sequence
 import numpy as np
 import pandas as pd
 
-__all__ = ["trial_outcomes", "switch_table", "switch_rows", "switch_cells", "count_rows", "SIGNAL_NAME"]
+__all__ = ["trial_outcomes", "switch_table", "switch_history", "switch_rows", "switch_cells", "count_rows",
+           "SIGNAL_NAME"]
 
 SIGNAL_NAME = {"latNAcc": "DA", "PL": "NE", "medNAcc": "DA medNAcc", "ME": "ME"}
 
@@ -65,6 +66,37 @@ def switch_table(recs: Iterable[dict]) -> pd.DataFrame:
         x["switch_next"] = x["trial"].map(nxt.astype("float"))
         x["prev_rewarded"] = x["trial"].map(prev_rew.astype("float"))
         out.append(x)
+    return pd.concat(out, ignore_index=True)
+
+
+def switch_history(recs: Iterable[dict]) -> pd.DataFrame:
+    """Per session and responded trial (new, I-9 fix round 2026-12-17; the check's ``common.load``): ``run`` = the
+    responded trials on this side so far (1 = the first trial after a switch; NaN on the session's first response),
+    ``back1`` = a switch to the side chosen 2 responses ago (A-B-A), ``back2`` = a switch to the side chosen 3
+    responses ago that was not chosen 2 ago (A-B-B-A), ``switch_other`` = any other switch (side not chosen in the
+    last 2 responses before the one just left). No-response trials are skipped, as for ``switch``."""
+    out = []
+    for r in recs:
+        o = trial_outcomes(r["trials"])
+        resp = o[o["responded"]]
+        ch = resp["choice"].to_numpy(float)
+        n = len(ch)
+        run = np.full(n, np.nan)
+        for i in range(1, n):
+            run[i] = run[i - 1] + 1 if (ch[i] == ch[i - 1] and np.isfinite(run[i - 1])) else \
+                (1.0 if ch[i] != ch[i - 1] else 2.0)
+        sw = np.r_[np.nan, (ch[1:] != ch[:-1]).astype(float)]
+        ch2 = np.r_[np.full(2, np.nan), ch[:-2]] if n >= 2 else np.full(n, np.nan)
+        ch3 = np.r_[np.full(3, np.nan), ch[:-3]] if n >= 3 else np.full(n, np.nan)
+        ch2, ch3 = ch2[:n], ch3[:n]
+        back1 = np.where(sw == 1, (ch2 == ch).astype(float), 0.0)
+        back2 = np.where(sw == 1, ((ch2 != ch) & (ch3 == ch)).astype(float), 0.0)
+        other = np.where(sw == 1, ((back1 == 0) & (back2 == 0)).astype(float), 0.0)
+        bad = ~np.isfinite(sw)
+        for a in (back1, back2, other):
+            a[bad] = np.nan
+        out.append(pd.DataFrame(dict(ses_idx=r["ses_idx"], trial=resp.index.to_numpy(), run=run, back1=back1,
+                                     back2=back2, switch_other=other)))
     return pd.concat(out, ignore_index=True)
 
 

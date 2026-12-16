@@ -14,6 +14,9 @@ Groups
                      with lick-rate rows (``p6c_*``, ``t5_*``) compared on the rows without the lick rate, the lick
                      rows listed under ``deliberate``.
     ``deliberate``   the numbers that change with the unsmoothed lick rate, old (0.5 s running mean) and new.
+    ``fix round``    the switch section (stage 4) and T8 / T9 (stage 6) rerun after the check into
+                     ``r_figplan/fix_round/``: every table they wrote before identical to the earlier I-9 run; the
+                     tables the fix round added listed as ``new``.
     ``shared``       ``shared.switch.trial_outcomes`` against ``analysis/precue_state.py``'s function before the move
                      (from git), on every session record.
 
@@ -39,6 +42,17 @@ S6N = os.path.join(SCR, "r_figplan/stages/precue_state/supp_tail")
 S4O = os.path.join(SCR, "reorg/outcome_coding/supp")
 S6O = os.path.join(SCR, "reorg/precue_state/supp_tail")
 OUT = os.path.join(ROOT, "docs/dane_reorg/equiv_figplan_analyses.csv")
+S4F = os.path.join(SCR, "r_figplan/fix_round/outcome_coding/supp")      # fix round (switch section only)
+S6F = os.path.join(SCR, "r_figplan/fix_round/precue_state/supp_tail")   # fix round (T8 and T9 only)
+#: tables the fix round added (copied into r_figplan/stages/ after this comparison)
+FIX_NEW = {"switch_check_counts.csv", "switch_check_fits.parquet", "switch_check_summary.csv",
+           "switch_history_fits.parquet", "switch_history_raw.csv", "switch_history_summary.csv", "switch_licks.csv",
+           "switch_matched.parquet", "switch_matched_summary.csv", "switch_next_pooled_mouse.csv",
+           "switch_next_pooled_summary.csv", "t8_me_checks.csv", "t8_me_counts.csv",
+           "t8_switch_precue_me_fits.parquet", "t8_switch_precue_me_summary.csv", "t9_spout_mouse.csv",
+           "t9_spout_summary.csv"}
+#: written by any partial run (counts of the sections run only)
+FIX_SKIP = {"tail_counts.csv"}
 LICK_TABLES = {"p6c_traces", "p6c_summary", "p6c_tests", "t5_traces", "t5_bins", "t5_survivor"}
 
 
@@ -205,6 +219,21 @@ def main():
                              reference=f"paper_panels/fig4b 2026-12-14 (0.5 s running mean): {x['mean']:.4f}",
                              max_abs_diff=abs(y["mean"] - x["mean"]), nan_mismatch=0, other_mismatch=0,
                              kind="deliberate", note=f"new {y['mean']:.4f} ({int(y['mice_positive'])}/{int(y['mice'])})"))
+    # ---- fix round (2026-12-17, after the check): the switch / T8 / T9 sections rerun with the added checks into
+    # r_figplan/fix_round/; every table they wrote before must be unchanged, the new tables are listed ----
+    for folder_f, folder_n, label in ((S4F, S4N, "stage 4 supp"), (S6F, S6N, "stage 6 supp_tail")):
+        for f in sorted(os.listdir(folder_f)):
+            if not f.endswith((".csv", ".parquet")) or f in FIX_SKIP:
+                continue
+            name = f.rsplit(".", 1)[0]
+            a = read(os.path.join(folder_f, f))
+            if f in FIX_NEW:
+                ROWS.append(dict(group="fix round", new=f"{label}: {f}", reference="(new table)",
+                                 shape_new=str(a.shape), shape_ref="", max_abs_diff=np.nan, nan_mismatch=np.nan,
+                                 other_mismatch=np.nan, kind="new", note="added after the check"))
+            else:
+                add("fix round", f"{label}: {f} (fix-round run)", f"I-9 run before the fix round: {f}", a,
+                    read(os.path.join(folder_n, f)))
     # ---- shared: trial_outcomes moved ----
     src = subprocess.run(["git", "show", "6cf5a8a:code/dane/analysis/precue_state.py"], cwd=ROOT,
                          capture_output=True, text=True, check=True).stdout

@@ -254,6 +254,12 @@ class Settings:
     switch_move: Tuple[str, ...] = ("me_post", "me_pre", "licks")   # stage 4's movement set (window ME, pre ME, licks)
     switch_trace_lags: Tuple[float, float] = (-2.0, 4.0)            # s from the outcome, cut at the next go cue
     switch_min_trace_trials: int = 3         # trials of a site x session x outcome x choice type for its trace
+    # checks after the independent check (I-9 fix round, 2026-12-17): Q_chosen bin edges for the matched contrast,
+    # the Q_chosen limit of the "low expected reward" rows for the trials-since-switch terms
+    switch_q_edges: Tuple[float, ...] = (0.03, 0.06, 0.1, 0.15, 0.2, 0.3, 0.5)
+    switch_low_q: float = 0.3
+    switch_min_matched: int = 3              # matched switch trials of a site x session for its matched contrast
+    switch_checks: bool = True               # run the checks (new tables ``switch_check_*`` etc. only)
 
     @property
     def primary_convention(self) -> str:
@@ -1693,6 +1699,28 @@ SWITCH_CONTROL_SETS = {"switch by outcome": ["switch", "switch_x_reward"],
 SWITCH_TERMS = ("reward", "rpe_rew", "rpe_unrew", "switch", "switch_x_reward", "prev_rewarded", "tail_cue")
 
 
+#: checks of the switch x reward term and of the rewarded RPE slope (I-9 fix round, 2026-12-17, after
+#: ``docs/dane_reorg/check_figplan_analyses.md``): the movement set and each of its parts, movement + tail, and the
+#: four models of the rewarded slope (no covariates, tail, switch terms, both); all on the control rows
+def switch_check_sets(s) -> Dict[str, list]:
+    m, sw, tail = list(s.switch_move), ["switch", "switch_x_reward"], ["tail_cue"]
+    return {"no covariates": [], "past-reward tail": tail, "switch by outcome": sw,
+            "switch by outcome + past-reward tail": sw + tail, "switch (no x reward) + past-reward tail":
+                ["switch"] + tail,
+            "switch by outcome + window ME": sw + ["me_post"], "switch by outcome + pre-cue ME": sw + ["me_pre"],
+            "switch by outcome + window licks": sw + ["licks"], "switch by outcome + movement": sw + m,
+            "switch by outcome + movement + past-reward tail": sw + m + tail}
+
+
+SWITCH_CHECK_TERMS = SWITCH_TERMS + ("me_post", "me_pre", "licks")
+#: value checks: trials since the switch (reference: 4th trial on a side or later), switches back to a recent side
+SWITCH_HISTORY_SETS = {
+    "trials since the switch": ["run1", "run2", "run3", "run1_x_reward", "run2_x_reward", "run3_x_reward"],
+    "switch type": ["back1", "back2", "switch_other", "back1_x_reward", "back2_x_reward", "switch_other_x_reward"],
+    "back or not": ["back", "not_back", "back_x_reward", "not_back_x_reward"]}
+SWITCH_HISTORY_TERMS = ("rpe_rew", "rpe_unrew") + tuple(sorted({c for v in SWITCH_HISTORY_SETS.values() for c in v}))
+
+
 def load_record_list(path: str) -> list:
     """M-9's session records as stored (a list; ``common.records``)."""
     import pickle
@@ -1719,14 +1747,14 @@ def _switch_window(d: pd.DataFrame, w: str) -> pd.DataFrame:
 
 
 def switch_outcome_fits(d: pd.DataFrame, s, sets: Optional[Dict[str, list]] = None,
-                        extra_need: Sequence[str] = ()) -> pd.DataFrame:
+                        extra_need: Sequence[str] = (), windows: Optional[Sequence[str]] = None) -> pd.DataFrame:
     """Stage 4's trial model (reward + RPE within each outcome + ``trial_frac``) per site x session with each
     covariate set, windows ``switch_windows``, conventions ``switch_conventions`` (``panel_switch.outcome_fits``).
     Every set of a window is fitted on the same rows (``extra_need``: further columns that must be finite)."""
     sets = switch_covsets(s) if sets is None else sets
     model = trm.Model(expectation=s.expectation)
     out = []
-    for w in s.switch_windows:
+    for w in (s.switch_windows if windows is None else windows):
         dw = _switch_window(d, w).dropna(subset=[w, "pre", s.expectation, "trial_frac"] + list(s.switch_move)
                                          + list(extra_need))
         for name, covs in sets.items():
@@ -1736,8 +1764,8 @@ def switch_outcome_fits(d: pd.DataFrame, s, sets: Optional[Dict[str, list]] = No
     return pd.concat(out, ignore_index=True)
 
 
-def switch_outcome_summary(f: pd.DataFrame) -> pd.DataFrame:
-    cols = [c for c in SWITCH_TERMS if c in f]
+def switch_outcome_summary(f: pd.DataFrame, terms: Sequence[str] = SWITCH_TERMS) -> pd.DataFrame:
+    cols = [c for c in terms if c in f]
     r = trm.summarise(f, ["region", "window", "convention", "covset"], cols)
     x = r["summary"]
     return x[x["n_mice"] > 0]
@@ -1875,6 +1903,184 @@ def switch_next_summary(m: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
+def switch_history_rows(d: pd.DataFrame, recs: list) -> pd.DataFrame:
+    """The rows with the trial history of the switch (``shared.switch.switch_history``) and its terms: ``run1``-
+    ``run3`` (first, second, third trial on the side; reference 4th or later), switch type (``back1``, ``back2``,
+    ``switch_other``; ``back`` = either back, ``not_back``), each also x reward."""
+    h = swr.switch_history(recs)
+    x = d.merge(h, on=["ses_idx", "trial"], how="left")
+    rw = x["rewarded"].astype(float)
+    for k in (1, 2, 3):
+        x[f"run{k}"] = (x["run"] == k).astype(float).where(x["run"].notna())
+    x["back"] = ((x["back1"] + x["back2"]) > 0).astype(float).where(x["back1"].notna())
+    x["not_back"] = x["switch_other"]
+    for c in ("run1", "run2", "run3", "back1", "back2", "switch_other", "back", "not_back"):
+        x[f"{c}_x_reward"] = x[c] * rw
+    return x
+
+
+def switch_matched(d: pd.DataFrame, s) -> pd.DataFrame:
+    """Rewarded trials of the part-1 cells: switch minus stay response (0-2 s; ``post`` and ``change``) matched within
+    site x session on Q_chosen bins (``switch_q_edges``), and on Q_chosen bins x the previous outcome; each stratum
+    with both switch and stay trials, weighted by its switch trials (the effect on the switch trials). One row per
+    site x session and matching rule; cells with >= ``switch_min_matched`` matched switch trials."""
+    w = s.switch_windows[0]
+    x = d[d["rewarded"]].dropna(subset=[w, "pre", "Q_chosen"]).copy()
+    x["q_bin"] = np.digitize(x["Q_chosen"].to_numpy(float), np.asarray(s.switch_q_edges, float))
+    out = []
+    for (reg, subj, site, ses), g in x.groupby(["region", "subject", "site", "ses_idx"]):
+        for rule, keys in (("Q_chosen bins", ["q_bin"]), ("Q_chosen bins x previous outcome",
+                                                          ["q_bin", "prev_rewarded"])):
+            num = {"post": 0.0, "change": 0.0}
+            n_m = 0
+            for _, c in g.dropna(subset=keys).groupby(keys):
+                a, b = c[c["switch"] == 1], c[c["switch"] == 0]
+                if len(a) and len(b):
+                    num["post"] += (a[w].mean() - b[w].mean()) * len(a)
+                    num["change"] += ((a[w] - a["pre"]).mean() - (b[w] - b["pre"]).mean()) * len(a)
+                    n_m += len(a)
+            for conv, v in num.items():
+                out.append(dict(region=reg, subject=subj, site=site, ses_idx=ses, window=w, convention=conv,
+                                covset=f"matched on {rule}", switch_x_reward=v / n_m if n_m >= s.switch_min_matched
+                                else np.nan, switch_trials=int(g["switch"].sum()), matched_switch_trials=n_m))
+    return pd.DataFrame(out)
+
+
+def switch_licks_collinearity(d: pd.DataFrame, s) -> pd.DataFrame:
+    """Rewarded trials of the check rows: window licks and ME, pre-cue ME, expected reward, RPE and tail on switch
+    and stay trials (site-trials pooled, and mean over mice of the mouse means); correlations within rewarded trials
+    of switch, RPE, the held-out tail and licks (site-trials pooled, and mean over mice of the per-mouse r)."""
+    w = s.switch_windows[0]
+    x = _switch_window(d, w).dropna(subset=[w, "pre", s.expectation, "trial_frac", "tail_cue"]
+                                    + list(s.switch_move))
+    x = x[x["rewarded"]]
+    out = []
+    for reg, g in x.groupby("region"):
+        sig = swr.SIGNAL_NAME.get(reg, reg)
+        for c in ("licks", "me_post", "me_pre", "Q_chosen", "RPE_earned", "tail_cue"):
+            for k, flag in (("switch", 1), ("stay", 0)):
+                gg = g[g["switch"] == flag]
+                out.append(dict(region=reg, signal=sig, part="rewarded trials, switch against stay", measure=c,
+                                group=k, pooled=float(gg[c].mean()),
+                                mouse_mean=float(gg.groupby("subject")[c].mean().mean()),
+                                mice=gg["subject"].nunique(), site_trials=len(gg)))
+        for a, b in (("switch", "RPE_earned"), ("tail_cue", "RPE_earned"), ("switch", "tail_cue"),
+                     ("switch", "licks"), ("licks", "RPE_earned")):
+            per = pd.Series({k: np.corrcoef(v[a], v[b])[0, 1] for k, v in g.groupby("subject")})
+            out.append(dict(region=reg, signal=sig, part="rewarded trials, correlation", measure=f"r({a}, {b})",
+                            group="all", pooled=float(np.corrcoef(g[a], g[b])[0, 1]), mouse_mean=float(per.mean()),
+                            mice=int(per.notna().sum()), site_trials=len(g)))
+    return pd.DataFrame(out)
+
+
+def switch_history_raw(x: pd.DataFrame, s) -> pd.DataFrame:
+    """Rewarded rows by trials since the switch (1, 2, 3, >= 4) and by switch type: site-trials, mean Q_chosen, RPE
+    and response (site-trials pooled), all rewarded rows and those with Q_chosen < ``switch_low_q``."""
+    w = s.switch_windows[0]
+    r = x[x["rewarded"] & x["run"].notna()]
+    out = []
+    for reg, g in r.groupby("region"):
+        for lab, gg in (("all rewarded", g),
+                        (f"rewarded, Q_chosen < {s.switch_low_q}", g[g["Q_chosen"] < s.switch_low_q])):
+            run = gg["run"].clip(upper=4)
+            for k, v in gg.groupby(run):
+                out.append(dict(region=reg, rows=lab,
+                                group=f"trial {int(k)} on the side" + (" or later" if k == 4 else ""),
+                                site_trials=len(v), q_chosen=v["Q_chosen"].mean(), rpe=v["RPE_earned"].mean(),
+                                response=v[w].mean()))
+        for c in ("back1", "back2", "switch_other"):
+            v = g[g[c] == 1]
+            out.append(dict(region=reg, rows="all rewarded", group=c, site_trials=len(v),
+                            q_chosen=v["Q_chosen"].mean(), rpe=v["RPE_earned"].mean(), response=v[w].mean()))
+    return pd.DataFrame(out)
+
+
+def switch_next_pooled(d: pd.DataFrame, s) -> pd.DataFrame:
+    """Next switch on all responded trials of a mouse (not split by outcome): per mouse a logistic regression of the
+    next switch on the task terms + response (``pooled``), + this trial's outcome (``pooled + outcome``), and each
+    + movement; same rows, z-scoring and gate (``switch_min_next`` next switches) as ``switch_next_fits``."""
+    import statsmodels.api as sm
+    mv = list(s.switch_move)
+    w = s.switch_windows[0]
+    t = _switch_next_table(d, w, s)
+    out = []
+    for (reg, subj), g in t.groupby(["region", "subject"]):
+        y = g["switch_next"].to_numpy(float)
+        if y.sum() < s.switch_min_next:
+            continue
+        base = [_zscore_v(g[c]) for c in ("Q_chosen", "R1", "R2", "trial_frac")]
+        oc = [g["rewarded"].to_numpy(float)]
+        mov = [_zscore_v(g[c]) for c in mv]
+        for name, extra in (("pooled", []), ("pooled + outcome", oc), ("pooled + movement", mov),
+                            ("pooled + outcome + movement", oc + mov)):
+            X = sm.add_constant(np.column_stack(base + extra + [g["resp"].to_numpy(float)]))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    b = float(sm.Logit(y, X).fit(disp=0, maxiter=200).params[-1])
+                except Exception:
+                    b = np.nan
+            out.append(dict(region=reg, signal=swr.SIGNAL_NAME[reg], mouse=subj, window=w, outcome="both",
+                            model=name, response_coef=b, trials=len(g), switches=int(y.sum()),
+                            switch_rate=float(y.mean())))
+    return pd.DataFrame(out)
+
+
+def run_switch_checks(d: pd.DataFrame, d_sw: pd.DataFrame, recs: list, s, say) -> Dict[str, pd.DataFrame]:
+    """The checks after the independent check (I-9 fix round, 2026-12-17;
+    ``docs/dane_reorg/check_figplan_analyses.md``), new tables only: ``switch_check_counts``, ``switch_check_fits`` /
+    ``switch_check_summary`` (movement, tail and the four rewarded-slope models; window 0-2 s), ``switch_matched`` /
+    ``switch_matched_summary`` (Q-matched contrast), ``switch_history_fits`` / ``switch_history_summary`` (trials
+    since the switch, switch type), ``switch_history_raw``, ``switch_licks`` (licks and collinearity),
+    ``switch_next_pooled_mouse`` / ``switch_next_pooled_summary``."""
+    w0 = [s.switch_windows[0]]
+    d_ctl = d_sw.dropna(subset=["prev_rewarded", "tail_cue"])
+    rows_fit = _switch_window(d_ctl, w0[0]).dropna(subset=[w0[0], "pre", s.expectation, "trial_frac"]
+                                                   + list(s.switch_move))
+    T = {}
+    counts = [swr.count_rows("part 1 cells, rows with the previous outcome and the held-out tail", d_ctl),
+              swr.count_rows(f"  of which with the window response, pre-cue level, ME and licks ({w0[0]}); "
+                             "every check set is fitted on these rows", rows_fit),
+              swr.count_rows("  of which rewarded", rows_fit[rows_fit["rewarded"]])]
+    T["switch_check_fits"] = switch_outcome_fits(d_ctl, s, switch_check_sets(s), windows=w0)
+    T["switch_check_summary"] = switch_outcome_summary(T["switch_check_fits"], SWITCH_CHECK_TERMS)
+    say("switch checks: movement and tail sets")
+    T["switch_licks"] = switch_licks_collinearity(d_ctl, s)
+    m = switch_matched(rows_fit, s)
+    T["switch_matched"] = m
+    T["switch_matched_summary"] = trm.summarise(m, ["region", "window", "convention", "covset"],
+                                                ["switch_x_reward"])["summary"]
+    mm = m[m["convention"] == "post"]
+    for rule, g in mm.groupby("covset"):
+        counts.append(pd.DataFrame([dict(step=f"rewarded switch trials, {rule}: matched (trials) of all "
+                                              f"(site_trials)", region=reg, signal=swr.SIGNAL_NAME.get(reg, reg),
+                                         mice=gg.loc[gg["switch_x_reward"].notna(), "subject"].nunique(),
+                                         sites=gg.loc[gg["switch_x_reward"].notna(), "site"].nunique(),
+                                         sessions=gg.loc[gg["switch_x_reward"].notna(), "ses_idx"].nunique(),
+                                         trials=int(gg["matched_switch_trials"].sum()),
+                                         site_trials=int(gg["switch_trials"].sum()),
+                                         excluded="trials = matched rewarded switch site-trials; site_trials = all "
+                                                  "rewarded switch site-trials")
+                                    for reg, gg in g.groupby("region")]))
+    say("switch checks: matched")
+    x = switch_history_rows(rows_fit, recs).dropna(subset=["run", "back1"])
+    low = x[(x["Q_chosen"] < s.switch_low_q) | ~x["rewarded"]]
+    counts += [swr.count_rows("rows with the switch history (trials since the switch, switch type)", x),
+               swr.count_rows(f"  rewarded rows with Q_chosen < {s.switch_low_q} (unrewarded rows all)", low)]
+    hf = [switch_outcome_fits(x, s, SWITCH_HISTORY_SETS, windows=w0),
+          switch_outcome_fits(low, s, {f"trials since the switch, rewarded Q_chosen < {s.switch_low_q}":
+                                       SWITCH_HISTORY_SETS["trials since the switch"]}, windows=w0)]
+    T["switch_history_fits"] = pd.concat(hf, ignore_index=True)
+    T["switch_history_summary"] = switch_outcome_summary(T["switch_history_fits"], SWITCH_HISTORY_TERMS)
+    T["switch_history_raw"] = switch_history_raw(x, s)
+    say("switch checks: history")
+    T["switch_next_pooled_mouse"] = switch_next_pooled(d, s)
+    T["switch_next_pooled_summary"] = switch_next_summary(T["switch_next_pooled_mouse"])
+    T["switch_check_counts"] = pd.concat(counts, ignore_index=True)
+    say("switch checks: next switch pooled")
+    return T
+
+
 def run_switch(s, say) -> Dict[str, pd.DataFrame]:
     """Tables of the ``switch`` section: ``switch_counts``, ``switch_raw_mouse`` / ``switch_raw``,
     ``switch_outcome_fits`` / ``switch_outcome_summary`` (part 1), ``switch_control_fits`` /
@@ -1914,6 +2120,8 @@ def run_switch(s, say) -> Dict[str, pd.DataFrame]:
                                     f"{s.switch_min_next} switches next", tt))
     T["switch_counts"] = pd.concat([T["switch_counts"]] + extra, ignore_index=True)
     say("switch part 2")
+    if s.switch_checks:
+        T.update(run_switch_checks(d, d_sw, recs, s, say))
     return T
 
 
@@ -2697,7 +2905,8 @@ PLOTS = {
 }
 #: tables written as parquet (long traces and trial rows)
 PARQUET = {"trials", "rachel_traces_site", "rachel_traces_mouse", "thirds_traces", "p6c_traces", "p6d_traces",
-           "gap_traces", "floor_trials", "switch_outcome_fits", "switch_control_fits", "switch_traces"}
+           "gap_traces", "floor_trials", "switch_outcome_fits", "switch_control_fits", "switch_traces",
+           "switch_check_fits", "switch_history_fits", "switch_matched"}
 
 
 # ======================================================================================
