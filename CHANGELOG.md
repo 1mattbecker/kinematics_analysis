@@ -2,6 +2,18 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-16
+
+### Talk figures for readiness and vigor (December deck)
+
+- `readiness_vigor.py` gains three plotting functions that take tables the notebooks already compute:
+  `plot_lc_coupling_counts` and `plot_lc_coupling_per_unit` (`eph_10` §4.1: units coupled to RT and vigor,
+  alone and controlling for the other; per-unit r alone vs controlled) and `plot_reward_history_rt_vigor`
+  (`kin_09` §6.1: reward-history kernels, readiness sign-flipped, and best τ per mouse). Readiness bluish green
+  (#009E73), vigor reddish purple (#CC79A7), text ≥ 14 pt. No analysis changed; both notebooks were rerun and
+  every existing output matches the stored one.
+- PNG and SVG in each notebook's `FIG_DIR`; PNGs copied to `docs/dane_results/figures/deck_2026-12/`.
+
 ## 2026-12-02
 
 ### `eph_12` §8: RT to the first lick instead of the first movement

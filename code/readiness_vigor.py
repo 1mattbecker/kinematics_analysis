@@ -21,13 +21,14 @@ Trials whose outcome is not a task outcome (``extra_reward``: auto or manual wat
 undefined. ``outcome_block`` numbers the stretches between such trials, so trial-over-trial
 differences and reward-history lags can avoid reaching across one.
 
-numpy / pandas only.
+numpy / pandas only, except the talk figures at the end, which import matplotlib inside each function.
 
 Contents
 --------
 :func:`subject_of`, :func:`trial_outcomes`, :func:`spanned_trials`, :func:`engaged_through`,
 :func:`first_movement_trials`, :func:`add_vigor`, :func:`build_trial_table`,
-:func:`inclusion_summary`, :func:`reward_history`, :func:`movement_before_cue`
+:func:`inclusion_summary`, :func:`reward_history`, :func:`movement_before_cue`; talk figures
+:func:`plot_lc_coupling_counts`, :func:`plot_lc_coupling_per_unit`, :func:`plot_reward_history_rt_vigor`
 """
 
 from __future__ import annotations
@@ -324,3 +325,217 @@ def movement_before_cue(movements: pd.DataFrame, table: pd.DataFrame,
         flags.loc[g.index, "move_in_window"] = inside
         flags.loc[g.index, "time_since_last_move"] = since
     return flags
+
+
+# ── Talk figures ──────────────────────────────────────────────────────────────
+# Plain slide versions of results kin_09 and eph_10 already compute. matplotlib is imported inside
+# each function so the module stays numpy / pandas for the analysis code.
+
+TALK_RC = {"font.size": 14, "axes.labelsize": 14, "xtick.labelsize": 14, "ytick.labelsize": 14,
+           "legend.fontsize": 14, "axes.spines.top": False, "axes.spines.right": False,
+           "axes.titlesize": 14}
+_GREY = "#666666"
+
+
+def _talk_fig(figsize, **subplot_kw):
+    import matplotlib.pyplot as plt
+
+    with plt.rc_context(TALK_RC):
+        fig, axes = plt.subplots(figsize=figsize, **subplot_kw)
+    fig.patch.set_facecolor("white")
+    for ax in np.atleast_1d(axes):
+        ax.set_facecolor("white")
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.tick_params(labelsize=14)
+    return fig, axes
+
+
+def plot_lc_coupling_counts(summary: pd.DataFrame, colors, *, tests=(("RT", "RT | vigor"), ("vigor", "vigor | RT")),
+                            group_labels=("reaction time", "vigor"), alpha: float = 0.05, figsize=(6.0, 4.5)):
+    """Number of units coupled to each measure, alone and controlling for the other.
+
+    Parameters
+    ----------
+    summary : pandas.DataFrame
+        One row per test, indexed by test name, with columns ``units p<.05``, ``of`` and ``FDR``
+        (``eph_10`` §4's ``summary``).
+    colors : sequence of str
+        One color per group, in the order of ``tests``.
+    tests : sequence of (str, str)
+        Per group, the test alone and the test controlling for the other measure.
+    group_labels : sequence of str
+        Label under each group.
+    alpha : float
+        Per-unit level; the chance line is ``alpha`` times the number of units.
+    figsize : tuple
+        Figure size (in).
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        Light bar: units with p < ``alpha``; solid bar inside it: units surviving FDR.
+    """
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    fig, ax = _talk_fig(figsize)
+    n_units = int(summary["of"].iloc[0])
+    width, gap = 0.8, 0.6
+    ticks, tick_labels, top = [], [], 0
+    for g, (pair, color, group) in enumerate(zip(tests, colors, group_labels)):
+        xs = [g * (2 + gap), g * (2 + gap) + 1]
+        for x, test in zip(xs, pair):
+            n_sig, n_fdr = int(summary.loc[test, "units p<.05"]), int(summary.loc[test, "FDR"])
+            ax.bar(x, n_sig, width, color=color, alpha=0.3, lw=0)
+            ax.bar(x, n_fdr, width, color=color, lw=0)
+            ax.text(x, n_sig + 0.3, str(n_sig), ha="center", va="bottom", fontsize=14, color=color)
+            if n_fdr >= 3:
+                ax.text(x, n_fdr - 0.3, str(n_fdr), ha="center", va="top", fontsize=14, color="white")
+            else:
+                ax.text(x, n_fdr + 0.3, str(n_fdr), ha="center", va="bottom", fontsize=14, color=color)
+            top = max(top, n_sig)
+        ticks += xs
+        tick_labels += ["alone", "controlling\nfor the other"]
+        ax.annotate(group, xy=(np.mean(xs), 0), xycoords=("data", "axes fraction"), xytext=(0, -46),
+                    textcoords="offset points", ha="center", va="top", fontsize=14, color=color,
+                    fontweight="bold")
+    chance = alpha * n_units
+    ax.axhline(chance, color=_GREY, ls=":", lw=1.5)
+    ax.set_xticks(ticks, tick_labels, fontsize=14)
+    ax.tick_params(axis="x", length=0)
+    ax.set_xlim(ticks[0] - 0.7, ticks[-1] + 0.7)
+    ax.set_ylim(0, top * 1.3)
+    ax.set_ylabel(f"LC neurons coupled (of {n_units})", fontsize=14)
+    level = f"{alpha:g}".lstrip("0")
+    ax.legend(handles=[Patch(facecolor=_GREY, alpha=0.3, lw=0, label=f"p < {level}"),
+                       Patch(facecolor=_GREY, lw=0, label=f"FDR q < {level}"),
+                       Line2D([], [], color=_GREY, ls=":", lw=1.5, label="expected by chance")],
+              loc="upper right", frameon=False, fontsize=14, handlelength=1.4)
+    fig.tight_layout()
+    return fig
+
+
+def plot_lc_coupling_per_unit(coupling: pd.DataFrame, colors, *, tests=(("RT", "RT | vigor"), ("vigor", "vigor | RT")),
+                              names=("reaction time", "vigor"), alpha: float = 0.05, figsize=(9.0, 4.5)):
+    """Per unit, coupling to each measure alone against coupling controlling for the other.
+
+    Parameters
+    ----------
+    coupling : pandas.DataFrame
+        One row per unit with the r of each test and its ``p <test>`` column (``eph_10`` §4's
+        ``coupling``).
+    colors : sequence of str
+        One color per panel, in the order of ``tests``.
+    tests : sequence of (str, str)
+        Per panel, the test alone (x) and the test controlling for the other measure (y).
+    names : sequence of str
+        Measure names for the axis labels; each panel's control is the other name.
+    alpha : float
+        FDR level for the controlled test (Benjamini–Hochberg across units, as in §4).
+    figsize : tuple
+        Figure size (in).
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        Units surviving FDR on the controlled test in color, others grey.
+    """
+    from stats_utils import fdr_bh
+
+    fig, axes = _talk_fig(figsize, ncols=2)
+    for ax, (alone, controlled), color, name, other in zip(axes, tests, colors, names, names[::-1]):
+        x, y = coupling[alone].to_numpy(float), coupling[controlled].to_numpy(float)
+        sig = fdr_bh(coupling[f"p {controlled}"].to_numpy()) < alpha
+        lim = 1.1 * np.nanmax(np.abs(np.r_[x, y]))
+        ax.plot([-lim, lim], [-lim, lim], color=_GREY, ls="--", lw=1)
+        ax.axhline(0, color=_GREY, lw=0.6)
+        ax.axvline(0, color=_GREY, lw=0.6)
+        ax.scatter(x[~sig], y[~sig], s=28, color="#b0b0b0", lw=0)
+        ax.scatter(x[sig], y[sig], s=34, color=color, lw=0)
+        ax.set_xlim(-lim, lim)
+        ax.set_ylim(-lim, lim)
+        ax.set_aspect("equal")
+        ax.set_xlabel(f"r with {name}", fontsize=14)
+        ax.set_ylabel(f"r with {name},\ncontrolling for {other}", fontsize=14)
+        ax.text(0.03, 0.97, f"FDR: {int(sig.sum())} of {len(sig)}", transform=ax.transAxes, ha="left",
+                va="top", fontsize=14, color=color)
+    fig.tight_layout()
+    return fig
+
+
+def _p_text(p: float) -> str:
+    # Two decimals, rounded half up from three significant figures (0.245 -> 0.25).
+    from decimal import Decimal, ROUND_HALF_UP
+
+    if p < 0.01:
+        return f"p = {p:.1g}"
+    return "p = " + str(Decimal(f"{p:.3g}").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def plot_reward_history_rt_vigor(mouse_kernels: dict, best_tau: pd.DataFrame, colors, p_tau: float, *,
+                                 readiness: str = "log_rt", vigor: str = "vigor",
+                                 labels=("readiness (sooner)", "vigor (faster)"),
+                                 figsize=(6.7, 4.5), width_ratios=(1.6, 1)):
+    """Reward-history kernels of readiness and vigor, and each mouse's best reward timescale.
+
+    Parameters
+    ----------
+    mouse_kernels : dict
+        Measure -> array (mice, lags) of reward-history weights in SD (``kin_09`` §4). Readiness is
+        drawn sign-flipped, so up means a sooner response.
+    best_tau : pandas.DataFrame
+        One row per mouse, one column per measure: the reward-history time constant (trials) with
+        the highest R² (``kin_09`` §6).
+    colors : sequence of str
+        Readiness and vigor colors.
+    p_tau : float
+        Paired test of the two time constants across mice (``kin_09`` §6), for the annotation.
+    readiness, vigor : str
+        Keys of ``mouse_kernels`` and columns of ``best_tau``.
+    labels : sequence of str
+        Legend labels.
+    figsize, width_ratios : tuple
+        Figure size (in) and panel width ratio.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+    """
+    from matplotlib.ticker import FixedLocator, NullLocator
+    from plot_utils import plot_mean_sem
+
+    fig, axes = _talk_fig(figsize, ncols=2, gridspec_kw={"width_ratios": width_ratios})
+    ax = axes[0]
+    n_lags = mouse_kernels[readiness].shape[1]
+    lags = np.arange(1, n_lags + 1)
+    ax.axhline(0, color=_GREY, lw=0.8)
+    for kernel, color, label in zip((-mouse_kernels[readiness], mouse_kernels[vigor]), colors, labels):
+        plot_mean_sem(ax, lags, kernel, color, label=label, lw=2.5, alpha=0.25)
+    ax.set_xticks([1, 5, 10] if n_lags >= 10 else lags)
+    ax.set_xlabel("trials back", fontsize=14)
+    ax.set_ylabel("effect of a past reward (SD)", fontsize=14)
+    ax.legend(loc="upper right", frameon=False, fontsize=14, handlelength=1.2)
+
+    ax = axes[1]
+    taus = best_tau[[readiness, vigor]].to_numpy(float)
+    jitter = np.linspace(-0.08, 0.08, len(taus))
+    for (t_r, t_v), j in zip(taus, jitter):
+        ax.plot([j, 1 + j], [t_r, t_v], color="#bbbbbb", lw=0.8, zorder=1)
+    for i, color in enumerate(colors):
+        ax.scatter(i + jitter, taus[:, i], s=36, color=color, lw=0, zorder=2)
+        med = np.median(taus[:, i])
+        ax.hlines(med, i - 0.25, i + 0.25, color="black", lw=3, zorder=3)
+    ax.set_yscale("log", base=2)
+    lo, hi = np.nanmin(taus), np.nanmax(taus)
+    ticks = [2.0 ** k for k in range(int(np.floor(np.log2(lo))), int(np.ceil(np.log2(hi))) + 1)]
+    ax.yaxis.set_major_locator(FixedLocator(ticks))
+    ax.yaxis.set_minor_locator(NullLocator())
+    ax.set_yticklabels([f"{t:g}" for t in ticks])
+    ax.set_ylim(lo / 1.5, hi * 2.2)
+    ax.set_xticks([0, 1], ["readiness", "vigor"], fontsize=14)
+    ax.set_xlim(-0.5, 1.5)
+    ax.set_ylabel("reward timescale (trials)", fontsize=14)
+    ax.text(0.5, 0.97, ("n.s., " if p_tau >= 0.05 else "") + _p_text(p_tau), transform=ax.transAxes,
+            ha="center", va="top", fontsize=14)
+    fig.tight_layout()
+    return fig
