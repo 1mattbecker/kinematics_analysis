@@ -869,7 +869,8 @@ def main(out_dir: str = OUT_DIR, seed: int = SEED, verbose: bool = True, overwri
 #                                        trial, and "how the model works" (h1-h4)
 TAIL_SECTIONS = {"movement_control": ("T1", "supporting"), "psth_by_q": ("T2", "supporting"),
                  "variance": ("T3", "supporting"), "tail_summary": ("T4", "supporting"),
-                 "post_outcome": ("T5", "supporting"), "example": ("T6", "supporting")}
+                 "post_outcome": ("T5", "supporting"), "example": ("T6", "supporting"),
+                 "tail_gain": ("T7", "supporting")}
 RECORDS_PATH = "/root/capsule/scratch/dane/m9/cache/records.pkl"
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 #: the impulse model's knots (stage 6's ``KNOTS``), s
@@ -961,6 +962,18 @@ class Settings:
     example_quantile: float = 0.75
     example_span_s: float = 240.0
     howto_window: Tuple[float, float] = (1019.0, 1265.0)  # s in the example session (the trial picked)
+    # ---- T7 the tail's gain in the post-outcome level (section 5 rows; stage 4's omission-floor model) ----
+    gain_regions: Tuple[str, ...] = ("latNAcc", "PL", "ME")
+    gain_expectation: str = "RPE_earned"
+    gain_ks: Tuple[float, ...] = (0.0, 0.25, 0.5, 0.56, 0.79, 1.0)   # fixed gains of the subtracted start
+    gain_min_fit_trials: int = 20            # rows per site x session x outcome for a fit
+    gain_response: str = "full_0_2"          # post-outcome level (mean 0-2 s)
+    #: split-half reliability of the held-out tail at the outcome + ``outcome_centre_s`` (DA): each fold's
+    #: training sessions split at random into two halves ``reliability_splits`` times (``default_rng(seed)``)
+    reliability_regions: Tuple[str, ...] = ("latNAcc",)
+    reliability_splits: int = 3
+    reliability_seed: int = 1
+    outcome_centre_s: float = 1.0
 
     def lags(self, name: str) -> np.ndarray:
         a, b, step = getattr(self, name)
@@ -1911,6 +1924,200 @@ def example_session(d: pd.DataFrame, s: Settings, region: str = "latNAcc") -> pd
 
 
 # --------------------------------------------------------------------------------------
+# T7 the tail's gain in the post-outcome level, and the tail's reliability
+# --------------------------------------------------------------------------------------
+GAIN_SIGNAL = {"latNAcc": "DA", "PL": "NE", "ME": "ME"}
+
+
+def gain_rows(s5: pd.DataFrame, s: Settings, counts: list) -> pd.DataFrame:
+    """Section 5's rows with every covariate (``s5_ok``) and the post level, the level before the outcome, the
+    held-out tail at the outcome + 1 s (``tail_win``) and the pre-cue level finite (stage 4's omission-floor rows)."""
+    x = s5[s5["region"].isin(s.gain_regions)]
+    _counts_row(counts, "T7", "section 5 rows of DA, NE, ME (stage 4's rows)", x)
+    x = x[x["s5_ok"].fillna(False).astype(bool)]
+    _counts_row(counts, "T7", "  s5_ok (every section 5 covariate)", x)
+    x = x.dropna(subset=["preout", "tail_win", "pre", s.gain_response]).copy()
+    _counts_row(counts, "T7", "  post level, level before the outcome, tail and pre-cue level finite", x)
+    for reg in s.gain_regions:
+        for rw in (True, False):
+            _counts_row(counts, "T7", f"    {GAIN_SIGNAL[reg]} {'rewarded' if rw else 'unrewarded'}",
+                        x[(x.region == reg) & (x.rewarded == rw)])
+    x["subject"] = x["subject"].astype(str)
+    return x
+
+
+def tail_gain(T: dict, s: Settings) -> dict:
+    """T7. RPE slope of the post-outcome level (mean 0-2 s) with the starting level subtracted at fixed gains k
+    (post - k x start ~ 1 + RPE + trial_frac) and with the start as a covariate (its coefficient = the fitted
+    gain), per site x session x outcome (>= ``gain_min_fit_trials`` rows), session -> site -> mouse, Wilcoxon over
+    mice (the fitted gain against 1). Starts: the held-out tail at the outcome + 1 s and the measured pre-cue level.
+    k = 0 is the raw slope, k = 1 section 5(c)'s subtraction. Also the gain at which each mouse's tail-subtracted
+    slope crosses 0. The same model as stage 4's omission floor (``floor_gain``), on the same rows."""
+    counts = []
+    x = gain_rows(T["s5_rows"], s, counts)
+    per, tests, k0 = [], [], []
+    for (reg, rw), g0 in x.groupby(["region", "rewarded"]):
+        sig, oc = GAIN_SIGNAL[reg], "rewarded" if rw else "unrewarded"
+        fits = []
+        for (m, site, ses), g in g0.groupby(["subject", "site", "ses_idx"]):
+            if len(g) < s.gain_min_fit_trials:
+                continue
+            y = g[s.gain_response].to_numpy(float)
+            base = np.column_stack([np.ones(len(g)), g[s.gain_expectation].to_numpy(float),
+                                    g["trial_frac"].to_numpy(float)])
+            r = dict(subject=m, site=site, ses_idx=ses)
+            for start, col in (("tail", "tail_win"), ("precue", "pre")):
+                v = g[col].to_numpy(float)
+                for k in s.gain_ks:
+                    r[f"{start}|k={k:g}"] = np.linalg.lstsq(base, y - k * v, rcond=None)[0][1]
+                b = np.linalg.lstsq(np.column_stack([base, v]), y, rcond=None)[0]
+                r[f"{start}|covariate"], r[f"{start}|fitted gain"] = b[1], b[3]
+            fits.append(r)
+        S = pd.DataFrame(fits)
+        vc = [c for c in S.columns if c not in ("subject", "site", "ses_idx")]
+        M = S.groupby(["subject", "site"])[vc].mean().groupby("subject").mean()
+        for c in vc:
+            start, term = c.split("|")
+            ref = 1.0 if term == "fitted gain" else 0.0
+            v = M[c].dropna()
+            per += [dict(signal=sig, outcome=oc, start=start, term=term, subject=m, value=val) for m, val in v.items()]
+            _, p, n = st.wilcoxon_animals(v.to_numpy() - ref)
+            tests.append(dict(signal=sig, outcome=oc, start=start, term=term, fits=len(S), mean=float(v.mean()),
+                              mice=n, mice_above=int((v > ref).sum()), against=ref, p=p))
+        a, b = M["tail|k=0"], M["tail|k=1"]
+        kk = -a / (b - a)
+        k0.append(dict(signal=sig, outcome=oc, k_zero_median=float(kk.median()), k_zero_min=float(kk.min()),
+                       k_zero_max=float(kk.max()), mice_below_1=int((kk < 1).sum()), mice=len(kk)))
+    return dict(t7_gain=pd.DataFrame(tests), t7_gain_mouse=pd.DataFrame(per), t7_gain_k0=pd.DataFrame(k0),
+                t7_counts=pd.DataFrame(counts))
+
+
+def _reliability_mouse(d, g5, data_dir, s, rng_split, reg, m):
+    """One mouse: impulse kernels on the full training folds and on random halves of them; held-out tails of
+    its section 5 rows at the outcome + ``outcome_centre_s``."""
+    d = d.sort_values(["session", "site", "trial"]).reset_index(drop=True)
+    sessions = d.session.unique()
+    ev, X = {}, np.zeros((len(d), 3 * len(s.knots)))
+    for ses in sessions:
+        raw = pd.read_parquet(os.path.join(data_dir, ses.split("_")[0], ses, "df_trials.parquet"))
+        trial, cue, ev_t, ev_c = outcome_events(raw, s.event_rule)
+        rs = raw.sort_values("trial").reset_index(drop=True)
+        outc = np.where((rs.animal_response < 2).to_numpy(), rs.reward_outcome_time_in_session.to_numpy(float), np.nan)
+        ev[ses] = (trial, cue, ev_t, ev_c, outc)
+        Xs = ib.event_tent_sums(cue - s.ref_before_cue_s, cue - s.cutoff_before_cue_s, ev_t, ev_c, s.knots, s.lmax, 3)
+        ix = np.where(d.session.to_numpy() == ses)[0]
+        pos = pd.Series(np.arange(len(trial)), index=trial).reindex(d.trial.to_numpy()[ix]).to_numpy().astype(int)
+        X[ix] = Xs[pos]
+    codes, uniq = pd.factorize(d.site + "|" + d.session)
+    ng = len(uniq)
+    A = np.column_stack([ib.demean(X, codes, ng), ib.demean(d.trial.to_numpy(float), codes, ng)[:, 0]])
+    y = ib.demean(d.obs.to_numpy(float), codes, ng)[:, 0]
+    fold_of = dict(zip(sessions, np.random.default_rng(0).permutation(len(sessions)) % s.nfold))
+    in5 = set(g5.ses_idx)
+    dses = d.session.to_numpy()
+    out = []
+    for f in range(s.nfold):
+        tr_s = [x for x in sessions if fold_of[x] != f]
+        te_s = [x for x in sessions if fold_of[x] == f and x in in5]
+        if not te_s:
+            continue
+        tr = np.isin(dses, tr_s)
+        kfull = ib.lsq(A[tr], y[tr])[:-1]
+        halves = []
+        for _ in range(s.reliability_splits):
+            perm = rng_split.permutation(len(tr_s))
+            ia = np.isin(dses, list(np.array(tr_s)[perm[: len(tr_s) // 2]]))
+            ibb = tr & ~ia
+            halves.append((ib.lsq(A[ia], y[ia])[:-1], ib.lsq(A[ibb], y[ibb])[:-1]))
+        for ses in te_s:
+            trial, cue, ev_t, ev_c, outc = ev[ses]
+            gg = g5[g5.ses_idx == ses]
+            Xo = ib.event_tent_sums(outc + s.outcome_centre_s, cue - s.cutoff_before_cue_s, ev_t, ev_c, s.knots,
+                                    s.lmax, 3)
+            pos = pd.Series(np.arange(len(trial)), index=trial).reindex(gg.trial.to_numpy()).to_numpy().astype(int)
+            Xg = Xo[pos]
+            t = pd.DataFrame(dict(region=reg, subject=str(m), ses_idx=ses, site=gg.site.to_numpy(),
+                                  trial=gg.trial.to_numpy(), tail_stored=gg.tail_win.to_numpy(), tail_rebuilt=Xg @ kfull))
+            for r, (ka, kb) in enumerate(halves):
+                t[f"A{r}"], t[f"B{r}"] = Xg @ ka, Xg @ kb
+            out.append(t)
+    return out
+
+
+def tail_reliability(T: dict, data_dir: str, s: Settings) -> dict:
+    """T7. Split-half reliability of the held-out tail at the outcome + ``outcome_centre_s`` and the RPE slope
+    corrected for its noise (DA by default). Stage 6's impulse model (tent kernels of the lags to the go cue - 0.5 s,
+    events before the go cue - 1 s, per mouse, demeaned within site x session with a trial trend, ridge least
+    squares) on every impulse row; for each of stage 6's 5 folds by session the training sessions are split at
+    random into two halves ``reliability_splits`` times, a kernel is fitted on each half (and on the full training
+    set: the stored tail, as a check), and each predicts the held-out sessions' section 5 rows at the outcome + 1 s.
+    Reliability per mouse: r of the two half-tails within site x session (mean over splits), Spearman-Brown to full
+    length. Then per mouse x outcome a pooled fit with site x session fixed effects, post ~ RPE + trial_frac + tail,
+    with the tail's within-session variance reduced by (1 - Spearman-Brown reliability) (errors in variables);
+    uncorrected beside it."""
+    ip = T["impulse_preds"]
+    s5 = T["s5_rows"]
+    s5 = s5[s5["s5_ok"].fillna(False).astype(bool)].copy()
+    s5["subject"] = s5["subject"].astype(str)
+    rng_split = np.random.default_rng(s.reliability_seed)
+    tails = []
+    for reg in s.reliability_regions:
+        g5_all = s5[s5.region == reg]
+        for m, d in ip[ip.region == reg].groupby("subject"):
+            tails += _reliability_mouse(d, g5_all[g5_all.subject == str(m)], data_dir, s, rng_split, reg, m)
+    TT = pd.concat(tails, ignore_index=True)
+    ok = TT.tail_stored.notna() & TT.tail_rebuilt.notna()
+    check = pd.DataFrame([dict(what="tail_win rebuilt (full training folds) vs stored", rows=int(ok.sum()),
+                               max_abs_diff=float(np.abs(TT.tail_stored[ok] - TT.tail_rebuilt[ok]).max()))])
+    TT["ss"] = TT.site + "|" + TT.ses_idx
+    rel = []
+    for (reg, m), g in TT.groupby(["region", "subject"]):
+        for r in range(s.reliability_splits):
+            a, b = g[f"A{r}"].to_numpy(), g[f"B{r}"].to_numpy()
+            aw = a - g.groupby("ss")[f"A{r}"].transform("mean").to_numpy()
+            bw = b - g.groupby("ss")[f"B{r}"].transform("mean").to_numpy()
+            rr, rw = np.corrcoef(a, b)[0, 1], np.corrcoef(aw, bw)[0, 1]
+            rel.append(dict(region=reg, subject=m, split=r, r_raw=rr, r_within=rw, sb_raw=2 * rr / (1 + rr),
+                            sb_within=2 * rw / (1 + rw)))
+    REL = pd.DataFrame(rel).groupby(["region", "subject"])[["r_raw", "r_within", "sb_raw", "sb_within"]].mean()
+    REL = REL.reset_index()
+    dis = []
+    for reg in s.reliability_regions:
+        x = s5[s5.region == reg].dropna(subset=["rewarded", s.gain_expectation, "trial_frac", s.gain_response, "tail_win"])
+        lam_of = REL[REL.region == reg].set_index("subject")["sb_within"]
+        for (rw, m), g in x.groupby(["rewarded", "subject"]):
+            Xv = g[[s.gain_expectation, "trial_frac", "tail_win"]].to_numpy(float)
+            yv = g[s.gain_response].to_numpy(float)
+            codes, _ = pd.factorize(g.site + "|" + g.ses_idx)
+            ng = codes.max() + 1
+            Xd, yd = ib.demean(Xv, codes, ng), ib.demean(yv, codes, ng)[:, 0]
+            Sxx, sxy = Xd.T @ Xd / len(yd), Xd.T @ yd / len(yd)
+            r = dict(region=reg, signal=GAIN_SIGNAL[reg], outcome="rewarded" if rw else "unrewarded", subject=m,
+                     rows=len(g), reliability=float(lam_of.get(m, np.nan)))
+            for lab, lam in (("uncorrected", 1.0), ("corrected", r["reliability"])):
+                S2 = Sxx.copy()
+                S2[2, 2] -= (1 - lam) * Sxx[2, 2]
+                b = np.linalg.solve(S2, sxy)
+                r[f"{lab}_rpe"], r[f"{lab}_tail_gain"] = b[0], b[2]
+            dis.append(r)
+    DIS = pd.DataFrame(dis)
+    summ = []
+    for (reg, oc), g in DIS.groupby(["region", "outcome"]):
+        for c, ref in (("uncorrected_rpe", 0.0), ("corrected_rpe", 0.0), ("uncorrected_tail_gain", 1.0),
+                       ("corrected_tail_gain", 1.0)):
+            v = g[c].dropna()
+            _, p, n = st.wilcoxon_animals(v.to_numpy() - ref)
+            summ.append(dict(signal=GAIN_SIGNAL[reg], outcome=oc, what=c, mean=float(v.mean()), mice=n,
+                             mice_above=int((v > ref).sum()), against=ref, p=p, rows=int(g.rows.sum())))
+    for reg, g in REL.groupby("region"):
+        for c in ("r_raw", "r_within", "sb_raw", "sb_within"):
+            summ.append(dict(signal=GAIN_SIGNAL[reg], outcome="all", what=f"reliability {c}", mean=g[c].mean(),
+                             mice=len(g)))
+    return dict(t7_reliability_mouse=REL, t7_disattenuated_mouse=DIS, t7_reliability_summary=pd.DataFrame(summ),
+                t7_reliability_check=check)
+
+
+# --------------------------------------------------------------------------------------
 # run / main
 # --------------------------------------------------------------------------------------
 def run_tail(settings: Settings = Settings(), stage_dir: str = os.path.join(OUT_DIR, NAME),
@@ -1952,7 +2159,12 @@ def run_tail(settings: Settings = Settings(), stage_dir: str = os.path.join(OUT_
         say("T4 tail summary done")
     if "example" in sections:
         out["t6_example_candidates"] = example_session(d, s)
-    counts = [out[k] for k in ("t1_counts", "t2_counts", "t3_counts", "t5_counts") if k in out]
+    if "tail_gain" in sections:
+        out.update(tail_gain(T, s))
+        say("T7 tail gain done")
+        out.update(tail_reliability(T, data_dir, s))
+        say("T7 tail reliability done")
+    counts = [out[k] for k in ("t1_counts", "t2_counts", "t3_counts", "t5_counts", "t7_counts") if k in out]
     _counts_row(c0 := [], "all", "stage 6 section 5 rows read", T["s5_rows"])
     _counts_row(c0, "all", "  s5_ok (every section 5 covariate)", d)
     out["tail_counts"] = pd.concat([pd.DataFrame(c0)] + counts, ignore_index=True)
