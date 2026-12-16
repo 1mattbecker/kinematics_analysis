@@ -463,31 +463,27 @@ def plot_lc_coupling_per_unit(coupling: pd.DataFrame, colors, *, tests=(("RT", "
     return fig
 
 
-def plot_reward_history_rt_vigor(mouse_kernels: dict, tau_shape: dict, tau_peak: dict, colors, *,
+def plot_reward_history_rt_vigor(mouse_kernels: dict, tau_peak: dict, colors, *,
                                  readiness: str = "log_rt", vigor: str = "vigor",
-                                 labels=("readiness (sooner)", "vigor (faster)"),
-                                 figsize=(6.7, 4.5), width_ratios=(1.25, 1)):
-    """Reward-history kernels of readiness and vigor, and how each depends on the reward timescale.
+                                 labels=("readiness (sooner)", "vigor (faster)"), figsize=(6.0, 4.5)):
+    """Reward-history kernels of readiness and vigor, each labeled with its reward timescale.
 
     Parameters
     ----------
     mouse_kernels : dict
         Measure -> array (mice, lags) of reward-history weights in SD (``kin_09`` §4). Readiness is
         drawn sign-flipped, so up means a sooner response.
-    tau_shape : dict
-        Measure -> DataFrame indexed by time constant (trials) with columns ``mean``, ``lo``, ``hi``:
-        the variance reward history explains beyond trial position, as a share of the curve's peak,
-        with its bootstrap band (``kin_09`` §6.1).
     tau_peak : dict
-        Measure -> (peak, lo, hi): the time constant at the peak and its bootstrap interval.
+        Measure -> (peak, lo, hi): the best-fitting reward-history time constant (trials) and its
+        bootstrap interval (``kin_09`` §6.1), written under each legend label.
     colors : sequence of str
         Readiness and vigor colors.
     readiness, vigor : str
-        Keys of the three dicts.
+        Keys of the two dicts.
     labels : sequence of str
         Legend labels.
-    figsize, width_ratios : tuple
-        Figure size (in) and panel width ratio.
+    figsize : tuple
+        Figure size (in).
 
     Returns
     -------
@@ -495,35 +491,17 @@ def plot_reward_history_rt_vigor(mouse_kernels: dict, tau_shape: dict, tau_peak:
     """
     from plot_utils import plot_mean_sem
 
-    fig, axes = _talk_fig(figsize, ncols=2, gridspec_kw={"width_ratios": width_ratios})
-    ax = axes[0]
+    fig, ax = _talk_fig(figsize)
     n_lags = mouse_kernels[readiness].shape[1]
     lags = np.arange(1, n_lags + 1)
     ax.axhline(0, color=_GREY, lw=0.8)
-    for kernel, color, label in zip((-mouse_kernels[readiness], mouse_kernels[vigor]), colors, labels):
-        plot_mean_sem(ax, lags, kernel, color, label=label, lw=2.5, alpha=0.25)
+    for m, sign, color, label in zip((readiness, vigor), (-1, 1), colors, labels):
+        peak, lo, hi = tau_peak[m]
+        plot_mean_sem(ax, lags, sign * mouse_kernels[m], color, lw=2.5, alpha=0.25,
+                      label=f"{label}\ntimescale {peak:g} trials (CI {lo:g}–{hi:g})")
     ax.set_xticks([1, 5, 10] if n_lags >= 10 else lags)
     ax.set_xlabel("trials back", fontsize=14)
     ax.set_ylabel("effect of a past reward (SD)", fontsize=14)
-    ax.legend(loc="upper right", frameon=False, fontsize=14, handlelength=1.2)
-
-    ax = axes[1]
-    for i, (m, color) in enumerate(zip((readiness, vigor), colors)):
-        shape = tau_shape[m]
-        x = np.log2(shape.index.to_numpy(float))
-        ax.fill_between(x, shape["lo"], shape["hi"], color=color, alpha=0.25, lw=0)
-        ax.plot(x, shape["mean"], color=color, lw=2.5)
-        peak, lo, hi = tau_peak[m]
-        y = 1.14 + 0.09 * i
-        ax.plot(np.log2([lo, hi]), [y, y], color=color, lw=2.5, solid_capstyle="butt")
-        ax.plot(np.log2(peak), y, "o", color=color, ms=8)
-    ax.text(0.98, 0.99, "peak, 95% CI", transform=ax.transAxes, ha="right", va="top", fontsize=14, color=_GREY)
-    ticks = (0.5, 2, 8, 32) if 2.0 ** x.max() >= 32 else (1, 4, 16)
-    ticks = [t for t in ticks if x.min() <= np.log2(t) <= x.max()]
-    ax.set_xticks(np.log2(ticks), [f"{t:g}" for t in ticks])
-    ax.set_yticks([0, 0.5, 1])
-    ax.set_ylim(0, 1.42)
-    ax.set_xlabel("reward timescale (trials)", fontsize=14)
-    ax.set_ylabel("reward-history effect\n(share of its peak)", fontsize=14)
+    ax.legend(loc="upper right", frameon=False, fontsize=14, handlelength=1.2, labelspacing=0.8)
     fig.tight_layout()
     return fig
