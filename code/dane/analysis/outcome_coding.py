@@ -1120,7 +1120,7 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
                                          min_trials=s.min_trials, min_per_outcome=s.min_per_outcome)
                     mrows.append(f.assign(method=KERNEL_LABEL[v], nuisance=nname))
             mf = pd.concat(mrows, ignore_index=True)
-            msum, _ = _summ(mf, ["region", "method", "nuisance", "convention"], TERMS)
+            msum, mmouse = _summ(mf, ["region", "method", "nuisance", "convention"], TERMS)
             sl = []
             for (reg, subj, site, ses, rew), g in same.groupby(["region", "subject", "site", "ses_idx", "rewarded"]):
                 rp, wt = g[s.expectation].to_numpy(float), g["w"].to_numpy(float)
@@ -1128,13 +1128,21 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
                     sl.append(dict(region=reg, subject=subj, site=site, ses_idx=ses, convention=conv,
                                    term=TERM_OF[bool(rew)], unmatched=mt.slope(rp, y), matched=mt.slope(rp, y, wt)))
             sl = pd.DataFrame(sl)
-            ms = []
+            ms, mm = [], []
             for term, g in sl.groupby("term"):
-                r, _ = _summ(g, ["region", "convention"], ["unmatched", "matched"])
+                r, rm = _summ(g, ["region", "convention"], ["unmatched", "matched"])
                 ms.append(r.assign(term=r["term"].map({"unmatched": "matching: unmatched slope",
                                                        "matched": "matching: matched slope"}), task_term=term))
+                rm = rm.melt(id_vars=["region", "convention", "subject"], var_name="method", value_name="slope")
+                mm.append(rm.assign(method="matching: " + rm["method"] + " slope", term=term))
             ms = pd.concat(ms, ignore_index=True).rename(columns={"term": "method"}).rename(columns={"task_term": "term"})
             T["methods_summary"] = pd.concat([msum, ms.assign(nuisance="(none: simple slope)")], ignore_index=True)
+            # per-mouse values behind methods_summary (deck 21's dots): one row per region x method x nuisance x
+            # convention x term x mouse
+            mmouse = mmouse.melt(id_vars=["region", "method", "nuisance", "convention", "subject"],
+                                 value_vars=[c for c in TERMS if c in mmouse], var_name="term", value_name="slope")
+            T["methods_mouse"] = pd.concat([mmouse, pd.concat(mm, ignore_index=True).assign(
+                nuisance="(none: simple slope)")], ignore_index=True)
             say("kernel, matching, methods")
 
         if "timecourse" in sections:
