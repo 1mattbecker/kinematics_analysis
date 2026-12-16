@@ -2,6 +2,27 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-16 — branch `remote/dane-r-stage6-supp`: I-2, the WIP tail analyses into stage 6
+
+- Fix round after the independent check (`docs/dane_reorg/check_stage6_supp.md`): T1 movement-tail variants as
+  rerunnable rows (`t1_variants.csv`: lick-bout onsets, ME onsets, licks, events after unrewarded outcomes, events
+  > 15 s after a reward, joint-fit parts, random 24 % and time-shifted controls); the T1 answer rewritten (the movement
+  tail's 56 % is lick counts, i.e. consumption; movement not tied to consumption removes 2-11 % but is a weak tail).
+  T5 drawn to 10 s with coverage by trial and per mouse, 10-15 s only as a labelled long-ITI panel, survivor-bias table
+  (`t5_survivor.csv`). T3 adds leave-one-session-out and within-session time-block rows. T4 alternative-explanation
+  line. `Settings` holds the one-exponential start and bounds; `main` / `main_tail` refuse to overwrite an existing folder
+  under `scratch/dane/reorg` without `--overwrite`; `equiv_stage6_wip.py` counts NaN-vs-number cells. Stage 6's
+  tail-removed RPE statements marked "under revision, pending I-4".
+
+- `code/dane/shared/impulse_basis.py`: the impulse model's `tent`, `demean`, `lsq`, `folds` (moved unchanged from
+  `analysis/precue_state.py`, which imports them) and `event_tent_sums`. Stage 6's 135 tables rerun identical.
+- `code/dane/analysis/precue_state_supp.py`: sections T1–T6 (`Settings`, `run_tail`, `main_tail`, `plot_*`,
+  `--part tail`): value slope with movement covariates and a held-out movement tail of equal form (licks + ME onsets),
+  go-cue traces by Q tercile, variance in sample and cross-validated, what the tail is, post-outcome licking / ME / DA /
+  NE to 20 s, the example session. DA: movement tail removes 56 % of the Q slope against 82 % for the reward tail, at
+  equal held-out R². Results: `docs/dane_results/stage6_precue_state.md` section 8; equivalence with the WIP scripts:
+  `docs/dane_reorg/equiv_stage6_wip.csv`. `fig/wip_2026_12_14/` left in place.
+
 ## 2026-12-15/16 — branch `remote/dane-r-iso-control`: A-1, isosbestic control
 
 - `code/dane/shared/iso.py`: Iso and the uncorrected sensor (bleach-only stage, 3 Hz) of every fibre from the processed

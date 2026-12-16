@@ -34,9 +34,12 @@ minus their ``DETREND_WIN``-trial running median; Spearman r against ``N_SHIFT``
 """
 
 import argparse
+import dataclasses
 import os
 import time
 import warnings
+import zlib
+from typing import Dict, Optional, Sequence, Tuple
 
 import matplotlib
 import matplotlib.axes
@@ -45,9 +48,12 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from shared import config as cfg
+from shared import impulse_basis as ib
 from shared import signal as su
 from shared import stats as st
 from shared import style as sty
+from shared import trial_table as s4
 
 NAME = "precue_state"
 OUT_DIR = "/root/capsule/scratch/dane/reorg"
@@ -798,14 +804,30 @@ TABLES = ["readiness", "readiness_animals", "pre_rt", "pre_rt_summary", "pre_rt_
 INDEXED = ("readiness", "readiness_animals", "pre_rt_sign_counts", "best_tau", "since_outcome_quantiles")
 
 
-def main(out_dir: str = OUT_DIR, seed: int = SEED, verbose: bool = True) -> dict:
+#: stored stage outputs: an existing folder under here is not overwritten unless asked (``overwrite=True``)
+PROTECTED_ROOT = "/root/capsule/scratch/dane/reorg"
+
+
+def _refuse_overwrite(folder: str, overwrite: bool) -> None:
+    """Stop before writing into an existing stage folder under :data:`PROTECTED_ROOT` (the stored outputs
+    other stages and checks read), unless ``overwrite``."""
+    root = os.path.realpath(PROTECTED_ROOT)
+    f = os.path.realpath(folder)
+    if not overwrite and (f == root or f.startswith(root + os.sep)) and os.path.isdir(f) and os.listdir(f):
+        raise SystemExit(f"{folder} exists under {PROTECTED_ROOT}: refusing to overwrite the stored outputs. "
+                         "Write elsewhere with --out-dir, or pass --overwrite (overwrite=True).")
+
+
+def main(out_dir: str = OUT_DIR, seed: int = SEED, verbose: bool = True, overwrite: bool = False) -> dict:
     """Read ``<out_dir>/precue_state/`` (written by ``precue_state.main``), run, and write the
-    tables and figures to ``<out_dir>/precue_state/supp/``."""
+    tables and figures to ``<out_dir>/precue_state/supp/`` (an existing folder under
+    ``scratch/dane/reorg`` only with ``overwrite``)."""
     matplotlib.use("Agg")
     warnings.filterwarnings("ignore", message="Mean of empty slice")
     t0 = time.time()
     src = os.path.join(out_dir, NAME)
     out = os.path.join(src, "supp")
+    _refuse_overwrite(out, overwrite)
     os.makedirs(out, exist_ok=True)
     table = pd.read_parquet(os.path.join(src, "trials.parquet"))
     site = pd.read_parquet(os.path.join(src, "site_trials.parquet"))
@@ -824,17 +846,1870 @@ def main(out_dir: str = OUT_DIR, seed: int = SEED, verbose: bool = True) -> dict
     return res
 
 
+# ======================================================================================
+# Tail sections (I-2, 2026-12-16): the exploratory reward-tail analyses of fig/wip_2026_12_14, promoted
+# ======================================================================================
+# These read the stage 6 tables (``<out>/precue_state/``: s5_rows, impulse_preds, site_trials,
+# impulse_kernels, impulse_taus, ev_kernels_per_mouse), the session record cache (M-9's, with z, ME, licks,
+# ME onsets and the trial table per session) and the asset's ``df_trials.parquet`` (outcome event times).
+# Sections (``run_tail(..., sections=...)``):
+#
+#   T1 ``movement_control``  supporting (primary for the movement conclusion of the pre-cue section)
+#        value slope (Q_chosen) of pre-cue DA and NE under: none; movement covariates; the reward tail;
+#        a movement tail of equal flexibility (licks and ME onsets as events, same knots and folds); both;
+#        held-out R2 of each tail, and how much the two tails overlap (overall and from lags > 15 s)
+#   T2 ``psth_by_q``         supporting  go-cue DA and NE by within-session Q_chosen tercile, no baseline
+#   T3 ``variance``          supporting  R2 of Q, tail, both, Q after the tail: in sample (free gains per
+#                                        site x session, as the WIP) and cross-validated (5 folds by session)
+#   T4 ``tail_summary``      supporting  what the DA tail is: two exponentials on the mean kernel next to the
+#                                        per-mouse fits, rewards in a row, spread of the tail vs phasic peaks
+#   T5 ``post_outcome``      supporting  lick rate, ME, DA and NE after rewarded and unrewarded outcomes to
+#                                        20 s, each trial cut at the next go cue; differences by lag bin
+#   example                  (plots)     the example session's continuous trace with the tail, trial by
+#                                        trial, and "how the model works" (h1-h4)
+TAIL_SECTIONS = {"movement_control": ("T1", "supporting"), "psth_by_q": ("T2", "supporting"),
+                 "variance": ("T3", "supporting"), "tail_summary": ("T4", "supporting"),
+                 "post_outcome": ("T5", "supporting"), "example": ("T6", "supporting")}
+RECORDS_PATH = "/root/capsule/scratch/dane/m9/cache/records.pkl"
+DATA_DIR = "/root/capsule/data/DANE_bilateral"
+#: the impulse model's knots (stage 6's ``KNOTS``), s
+KNOTS = (5, 6, 7, 8.5, 10, 12.5, 15, 20, 27, 36, 50, 70, 100, 140, 200, 300)
+TCOLOR = {"R": "#E69F00", "U": "#999999", "N": "#56B4E9"}
+TLABEL = {"R": "reward", "U": "no reward", "N": "no response"}
+SIGCOL = {"latNAcc": sty.region_color["latNAcc"], "PL": sty.region_color["PL"], "ME": "#444444"}
+SIGNAME = {"latNAcc": "DA", "PL": "NE", "ME": "ME"}
+
+
+@dataclasses.dataclass(frozen=True)
+class Settings:
+    """Every analytic choice of the tail sections (T1-T6). Defaults reproduce the WIP scripts of
+    ``fig/wip_2026_12_14`` where they had a number; the additions are marked."""
+    # ---- T1 value slope ----
+    slope_regions: Tuple[str, ...] = ("latNAcc", "PL")
+    min_rows: int = 50                       # site x session rows an OLS needs
+    move_covs: Tuple[str, ...] = ("me_pre", "log_since_lick", "prev_licks")
+    since_lick_floor_s: float = 0.05         # log(max(s since the last lick, floor))
+    need_prev_trial: bool = True             # the previous trial must be in the table (lick history)
+    nuisance: Tuple[str, ...] = ("trial_frac",)
+    # ---- T1 impulse tails (stage 6's model; the movement tail is new) ----
+    knots: Tuple[float, ...] = KNOTS
+    lmax: float = 300.0
+    ref_before_cue_s: float = 0.5            # lags to the pre-cue window's centre
+    cutoff_before_cue_s: float = 1.0         # events before the pre-cue window only
+    nfold: int = 5
+    event_rule: str = "reward_time"          # stage 6's rule for unresponded rewarded trials
+    lick_refractory_s: float = 0.040         # S-4 v2 licks, choice lick kept
+    tail_regions: Tuple[str, ...] = ("latNAcc", "PL")
+    #: which reward tail the comparison uses: "refit" = refitted on the sessions with ME onsets, the same rows
+    #: and folds as the movement tail (new default); "stored" = stage 6's ``tail_cue`` (all sessions; the WIP's)
+    reward_tail: str = "refit"
+    late_lag_s: float = 15.0                 # "late" part of a tail: events more than this many s back
+    # ---- T1 movement-tail variants (added after the check of I-2, 2026-12-16): which events carry the
+    # movement tail. Each is fitted like the reward tail (same rows, folds, guard), alone and next to it ----
+    move_variants: Tuple[str, ...] = ("bouts", "me", "licks", "after_no_reward", "far_from_reward")
+    bout_gap_s: float = 0.7                  # lick-bout onsets: first lick after a gap > this (bu.lick_bouts' gap)
+    far_from_reward_s: float = 15.0          # "far from reward": no reward event within this many s before
+    #: random control: keep each lick / ME onset with this probability (the share "after_no_reward" keeps,
+    #: 269,026 / 1,108,611 events in the check); one draw per seed, seeded by (seed, session)
+    random_frac: float = 0.2427
+    random_seeds: Tuple[int, ...] = (0, 1)
+    #: shuffle control: all licks and ME onsets of a session shifted together, circularly within the session's
+    #: span, by one uniform draw in ``shuffle_range_s``; draws from ``default_rng(seed)`` over the sorted sessions
+    shuffle_seeds: Tuple[int, ...] = (100, 101, 102, 103, 104)
+    shuffle_range_s: Tuple[float, float] = (60.0, 600.0)
+    # ---- T2 go-cue traces by Q tercile ----
+    psth_lags: Tuple[float, float, float] = (-3.0, 2.0, 0.05)
+    psth_guard_s: float = 3.0                # samples before the previous outcome + guard are dropped
+    n_q_bins: int = 3                        # within site x session, ranks (first) cut in equal counts
+    min_bin_trials: int = 5
+    # ---- T3 variance ----
+    var_regions: Tuple[str, ...] = ("latNAcc", "PL", "ME")
+    var_time_blocks: Tuple[int, ...] = (5, 10)   # held-out contiguous blocks within a session (check of I-2)
+    # ---- T4 tail summary ----
+    exp2_p0: Tuple[float, ...] = (0.8, 6.0, 0.1, 30.0)
+    exp2_lower: Tuple[float, ...] = (0.0, 0.5, 0.0, 10.0)
+    exp2_upper: Tuple[float, ...] = (10.0, 15.0, 2.0, 300.0)
+    #: one exponential on the mouse-mean kernel: start (None = twice the kernel's first knot, 8 s), bounds
+    exp1_p0: Optional[Tuple[float, float]] = None
+    exp1_tau_p0: float = 8.0
+    exp1_lower: Tuple[float, float] = (-20.0, 0.5)
+    exp1_upper: Tuple[float, float] = (20.0, 1000.0)
+    stack_iti_s: float = 7.75                # outcome spacing in the "rewards in a row" read-out
+    stack_cue_to_outcome_s: float = 0.15
+    stack_n_rewards: Tuple[int, ...] = (1, 3, 5)
+    stack_trials: int = 14
+    tail_pct: Tuple[float, ...] = (5, 25, 50, 75, 95)
+    cue_peak_win: Tuple[float, float] = (0.0, 1.0)      # s after the go cue (mid-Q tercile, T2)
+    reward_peak_win: Tuple[float, float] = (0.0, 2.0)   # s after the outcome (rewarded, T5)
+    # ---- T5 post-outcome ----
+    #: traces are computed to the long-ITI horizon and drawn to ``post_draw_s``; beyond 10 s only long
+    #: inter-trial intervals remain (28 % of rewarded trials uncut at 10 s, 8.5 % at 15 s, 3.2 % at 20 s)
+    post_lags: Tuple[float, float, float] = (-2.0, 15.0, 0.05)
+    post_draw_s: float = 10.0                # main panels end here
+    post_long_iti_s: float = 15.0            # the labelled long-ITI panel ends here (never 20 s)
+    lick_smooth_samples: int = 10            # running mean of the lick rate, samples (0.5 s)
+    post_bins: Tuple[float, ...] = (0.0, 2.0, 5.0, 10.0, 15.0)
+    post_cover_at: Tuple[float, ...] = (5.0, 10.0, 15.0, 20.0)   # coverage by trial and session mean
+    #: survivor bias: the first windows after the outcome in trials whose next cue comes after
+    #: ``survivor_long_gap_s`` against all trials with those windows uncut (gap > ``survivor_base_gap_s``)
+    survivor_windows: Tuple[Tuple[float, float], ...] = ((0.0, 2.0), (2.0, 5.0))
+    survivor_base_gap_s: float = 5.0
+    survivor_long_gap_s: float = 15.0
+    # ---- T6 example session ----
+    example_min_trials: int = 250
+    example_min_q_sd: float = 0.25
+    example_quantile: float = 0.75
+    example_span_s: float = 240.0
+    howto_window: Tuple[float, float] = (1019.0, 1265.0)  # s in the example session (the trial picked)
+
+    def lags(self, name: str) -> np.ndarray:
+        a, b, step = getattr(self, name)
+        return np.round(np.arange(a, b + 1e-9, step), 3)
+
+
+#: the WIP scripts' choices: the default except the reward tail of the comparison and T5 drawn to 20 s
+LEGACY_WIP = Settings(reward_tail="stored", post_lags=(-2.0, 20.0, 0.05), post_bins=(0.0, 2.0, 5.0, 10.0, 15.0, 20.0),
+                      post_draw_s=20.0, post_long_iti_s=20.0)
+
+
+def _counts_row(rows, section, step, df, trial_cols=("session", "trial")):
+    rows.append(dict(section=section, step=step, rows=len(df),
+                     trials=df[list(trial_cols)].drop_duplicates().shape[0] if len(df) else 0,
+                     sessions=df["session"].nunique() if len(df) else 0,
+                     sites=df["site"].nunique() if "site" in df and len(df) else np.nan,
+                     mice=df["subject"].nunique() if len(df) else 0))
+
+
+def _wilc(v):
+    v = np.asarray(v, float)
+    v = v[np.isfinite(v)]
+    return stats.wilcoxon(v).pvalue if len(v) > 5 and np.any(v != 0) else np.nan
+
+
+def load_stage_tables(stage_dir: str) -> dict:
+    """Stage 6 tables the tail sections read."""
+    T = dict(s5_rows=pd.read_parquet(os.path.join(stage_dir, "s5_rows.parquet")),
+             impulse_preds=pd.read_parquet(os.path.join(stage_dir, "impulse_preds.parquet"),
+                                           columns=["subject", "session", "site", "trial", "region", "obs",
+                                                    "pred_fir"]),
+             site_trials=pd.read_parquet(os.path.join(stage_dir, "site_trials.parquet"),
+                                         columns=["subject", "session", "trial", "region", "site", "pre"]))
+    for name in ("impulse_kernels", "impulse_taus", "ev_kernels_per_mouse"):
+        T[name] = pd.read_csv(os.path.join(stage_dir, f"{name}.csv"))
+    T["s5_rows"]["subject"] = T["s5_rows"]["subject"].astype(str)
+    for k in ("impulse_preds", "site_trials", "impulse_kernels", "impulse_taus", "ev_kernels_per_mouse"):
+        T[k]["subject"] = T[k]["subject"].astype(str)
+    return T
+
+
+def load_record_cache(path: str = RECORDS_PATH) -> Dict[str, dict]:
+    """{session: record} from M-9's record cache (z, ME, licks, ME onsets, trial table per session)."""
+    import pickle
+    with open(path, "rb") as f:
+        return {r["ses_idx"]: r for r in pickle.load(f)}
+
+
+# --------------------------------------------------------------------------------------
+# T1 events and the impulse tails
+# --------------------------------------------------------------------------------------
+def outcome_events(raw: pd.DataFrame, rule: str = "reward_time"):
+    """Stage 6's outcome events of one session (``precue_state.session_inputs``): 0 = earned or extra
+    reward, 1 = responded unrewarded (both at the outcome time), 2 = no response (at the go cue, or at the
+    reward time when rewarded and ``rule == "reward_time"``). Returns ``(trial, go_cue, ev_t, ev_c)``."""
+    raw = raw.sort_values("trial").reset_index(drop=True)
+    t = s4.trial_flags(raw)
+    cue = t.go_cue.to_numpy(float)
+    resp = (raw.animal_response < 2).to_numpy()
+    rew = (raw.earned_reward.astype(float).fillna(0) + raw.extra_reward.astype(float).fillna(0)).to_numpy() > 0
+    out_t = raw.reward_outcome_time_in_session.to_numpy(float)
+    if rule == "reward_time":
+        rt = raw.reward_time_in_session.to_numpy(float) if "reward_time_in_session" in raw else np.full(len(raw), np.nan)
+        ev_t = np.where(resp, out_t, np.where(rew & np.isfinite(rt), rt, cue))
+    elif rule == "go_cue":
+        ev_t = np.where(resp, out_t, cue)
+    else:
+        raise ValueError(f"event_rule {rule!r}")
+    return t.trial.to_numpy(), cue, ev_t, np.where(rew, 0, np.where(resp, 1, 2))
+
+
+def movement_events(rec: dict, s: Settings):
+    """Licks (type 0; S-4 v2: ``lick_refractory_s`` refractory, each trial's choice lick kept) and ME onsets
+    (type 1; z > 2.5 on the 100 Hz z-scored bottom-camera ME, >= 30 ms, 0.5 s refractory). Returns
+    ``(ev_t, ev_c, n_licks_kept, n_onsets)``."""
+    lt = np.sort(np.asarray(rec["licks"], float))
+    choice = s4.trial_flags(rec["trials"])["choice_time"].to_numpy()
+    lk = lt[s4.refractory_mask(lt, s.lick_refractory_s, s4.choice_licks(lt, choice))]
+    on = np.sort(np.asarray(rec["me_onsets"] if rec.get("me_onsets") is not None else [], float))
+    return np.r_[lk, on], np.r_[np.zeros(len(lk), int), np.ones(len(on), int)], len(lk), len(on)
+
+
+#: T1 movement-tail variants: design key -> label (``Settings.move_variants`` picks; random and shuffled
+#: controls are added per seed)
+VARIANT_LABEL = {"bouts": "lick-bout onsets + ME onsets", "me": "ME onsets only", "licks": "licks only",
+                 "after_no_reward": "licks + ME onsets after an unrewarded / no-response outcome",
+                 "far_from_reward": "licks + ME onsets more than {far:g} s after the last reward"}
+
+
+def variant_events(kind: str, mt, mc, ev_t, ev_c, s: Settings, seed: Optional[int] = None,
+                   shift: Optional[float] = None, span: Optional[Tuple[float, float]] = None):
+    """Events of one movement-tail variant from a session's licks (``mc == 0``) and ME onsets (``mc == 1``)
+    and its outcome events (``ev_c == 0`` reward). Returns ``(t, c, n_types)``.
+
+    bouts: first lick after a gap > ``bout_gap_s`` (type 0) + ME onsets (type 1); me / licks: one kind
+    alone; after_no_reward: licks + ME onsets whose most recent outcome event is not a reward (events
+    before the first outcome dropped); far_from_reward: no reward event in the ``far_from_reward_s``
+    before; random: each event kept with probability ``random_frac`` (``default_rng(seed)``); shuffled: all
+    events moved by ``shift`` s, wrapped circularly within ``span = (start, length)``."""
+    lk, on = mt[mc == 0], mt[mc == 1]
+    if kind == "bouts":
+        lk = np.sort(lk)
+        b = lk[np.r_[True, np.diff(lk) > s.bout_gap_s]] if len(lk) else lk
+        return np.r_[b, on], np.r_[np.zeros(len(b), int), np.ones(len(on), int)], 2
+    if kind == "me":
+        return on, np.zeros(len(on), int), 1
+    if kind == "licks":
+        return lk, np.zeros(len(lk), int), 1
+    if kind in ("after_no_reward", "far_from_reward"):
+        o = np.argsort(ev_t, kind="stable")
+        ot, oc = ev_t[o], ev_c[o]
+        if kind == "after_no_reward":
+            j = np.searchsorted(ot, mt, "right") - 1
+            keep = (j >= 0) & (oc[np.clip(j, 0, None)] != 0)
+        else:
+            rt = np.sort(ot[oc == 0])
+            j = np.searchsorted(rt, mt, "right") - 1
+            last = np.where(j >= 0, rt[np.clip(j, 0, None)], -np.inf)
+            keep = (mt - last) > s.far_from_reward_s
+        return mt[keep], mc[keep], 2
+    if kind == "random":
+        keep = np.random.default_rng(seed).random(len(mt)) < s.random_frac
+        return mt[keep], mc[keep], 2
+    if kind == "shuffled":
+        t0, length = span
+        return t0 + np.mod(mt - t0 + shift, length), mc, 2
+    raise ValueError(f"movement-tail variant {kind!r}")
+
+
+def _design_job(args):
+    ses, raw_path, rec, s, shifts = args
+    raw = pd.read_parquet(raw_path)
+    trial, cue, ev_t, ev_c = outcome_events(raw, s.event_rule)
+    ref, cut = cue - s.ref_before_cue_s, cue - s.cutoff_before_cue_s
+    out = dict(session=ses, trial=trial, go_cue=cue,
+               R=ib.event_tent_sums(ref, cut, ev_t, ev_c, s.knots, s.lmax, 3),
+               R_late=ib.event_tent_sums(ref, cut, ev_t, ev_c, s.knots, s.lmax, 3, min_lag=s.late_lag_s))
+    if rec is not None and rec.get("me_status") == "ok" and rec.get("me_onsets") is not None:
+        mt, mc, nl, no = movement_events(rec, s)
+        out.update(M=ib.event_tent_sums(ref, cut, mt, mc, s.knots, s.lmax, 2),
+                   M_late=ib.event_tent_sums(ref, cut, mt, mc, s.knots, s.lmax, 2, min_lag=s.late_lag_s),
+                   n_licks=nl, n_onsets=no, n_events={"M": len(mt)})
+        allt = np.r_[mt, cue]
+        span = (float(np.nanmin(allt)), float(np.nanmax(allt) - np.nanmin(allt) + 1.0))
+        jobs = [(f"V:{k}", k, None, None) for k in s.move_variants]
+        jobs += [(f"V:random{sd}", "random", [sd, zlib.crc32(ses.encode())], None) for sd in s.random_seeds]
+        jobs += [(f"V:shuffled{sd}", "shuffled", None, shifts.get(sd)) for sd in s.shuffle_seeds]
+        for key, kind, seed, shift in jobs:
+            t, c, nt = variant_events(kind, mt, mc, ev_t, ev_c, s, seed, shift, span)
+            out[key] = ib.event_tent_sums(ref, cut, t, c, s.knots, s.lmax, nt)
+            out["n_events"][key] = len(t)
+    return out
+
+
+def session_designs(sessions, records: Dict[str, dict], data_dir: str, s: Settings, n_jobs: int = 4,
+                    shuffle_sessions=None):
+    """Per session: tent sums of past outcomes (``R``, 3 types x knots) and, where the session has ME
+    onsets in the record cache, of past licks and ME onsets (``M``, 2 types x knots); ``*_late``: events
+    more than ``late_lag_s`` back only; ``V:<variant>``: the movement-tail variants (:func:`variant_events`),
+    ``n_events``: events per block."""
+    jobs = []
+    # shuffle shifts: one uniform draw per session (sorted ``shuffle_sessions``, default the ones given) and seed
+    order = sorted(shuffle_sessions if shuffle_sessions is not None else sessions)
+    shifts = {sd: dict(zip(order, np.random.default_rng(sd).uniform(*s.shuffle_range_s, len(order))))
+              for sd in s.shuffle_seeds}
+    for ses in sorted(sessions):
+        rec = records.get(ses)
+        slim = None if rec is None else {k: rec.get(k) for k in ("licks", "trials", "me_onsets", "me_status")}
+        jobs.append((ses, os.path.join(data_dir, ses.split("_")[0], ses, "df_trials.parquet"), slim, s,
+                     {sd: shifts[sd].get(ses) for sd in s.shuffle_seeds}))
+    if n_jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(n_jobs) as ex:
+            res = list(ex.map(_design_job, jobs, chunksize=4))
+    else:
+        res = [_design_job(j) for j in jobs]
+    return {r["session"]: r for r in res}
+
+
+def _block(designs, sessions, trials, key):
+    """Rows of ``designs[session][key]`` for the given (session, trial) pairs; NaN where missing."""
+    first = next(v[key] for v in designs.values() if key in v)
+    out = np.full((len(sessions), first.shape[1]), np.nan)
+    df = pd.DataFrame(dict(session=sessions, trial=trials))
+    for ses, ix in df.groupby("session", sort=False).indices.items():
+        v = designs.get(ses)
+        if v is None or key not in v:
+            continue
+        pos = pd.Series(np.arange(len(v["trial"])), index=v["trial"]).reindex(df.trial.to_numpy()[ix]).to_numpy()
+        ok = np.isfinite(pos)
+        out[ix[ok]] = v[key][pos[ok].astype(int)]
+    return out
+
+
+def _fold_map(impulse_preds: pd.DataFrame, nfold: int) -> Dict[tuple, dict]:
+    """Stage 6's folds: per region x mouse, sessions of its impulse rows sorted, ``default_rng(0)``
+    permutation mod ``nfold`` (``precue_state.impulse_mouse``)."""
+    out = {}
+    for (reg, subj), g in impulse_preds.groupby(["region", "subject"]):
+        ses = np.sort(g["session"].unique())
+        out[(reg, subj)] = dict(zip(ses, np.random.default_rng(0).permutation(len(ses)) % nfold))
+    return out
+
+
+TAIL_MODELS = {"trend only": (), "reward tail": ("R",), "movement tail": ("M",), "both tails": ("R", "M")}
+
+
+def tail_fits(rows: pd.DataFrame, designs: dict, fold_map: dict, s: Settings, models=TAIL_MODELS,
+              label: str = "") -> dict:
+    """Per region x mouse, the impulse model of the pre-cue level (stage 6's: demeaned within site x session,
+    demeaned trial as a trend, ridge-stabilised least squares) with the blocks of each model; held-out R2
+    over 5 folds by session (stage 6's fold of every session) and the fold kernels (without the trend).
+    ``rows``: ``region, subject, session, site, trial, pre``."""
+    cv, ker = [], {}
+    for (reg, subj), d in rows.groupby(["region", "subject"]):
+        d = d.sort_values(["session", "site", "trial"]).reset_index(drop=True)
+        fold_of = fold_map[(reg, subj)]
+        fold = d.session.map(fold_of).to_numpy()
+        codes, uniq = pd.factorize(d.site + "|" + d.session)
+        ng = len(uniq)
+        y = ib.demean(d.pre.to_numpy(float), codes, ng)[:, 0]
+        trend = ib.demean(d.trial.to_numpy(float), codes, ng)[:, 0]
+        B = {k: ib.demean(_block(designs, d.session.to_numpy(), d.trial.to_numpy(), k), codes, ng)
+             for k in {b for m in models.values() for b in m}}
+        ss = (y ** 2).sum()
+        for m, blocks in models.items():
+            A = np.column_stack([B[b] for b in blocks] + [trend])
+            p = np.full(len(y), np.nan)
+            fk = {}
+            for f in range(s.nfold):
+                tr, te = fold != f, fold == f
+                if te.sum() == 0:
+                    continue
+                b = ib.lsq(A[tr], y[tr])
+                p[te] = A[te] @ b
+                fk[f] = b[:-1]
+            cv.append(dict(fit=label, region=reg, subject=subj, model=m, cv_r2=1 - ((y - p) ** 2).sum() / ss,
+                           rows=len(y), sessions=d.session.nunique(), site_sessions=ng))
+            ker[(m, reg, subj)] = dict(fold_ker=fk, fold_of=fold_of, blocks=blocks, pred=p, y=y,
+                                       keys=d[["session", "site", "trial"]])
+    return dict(cv=pd.DataFrame(cv), kernels=ker)
+
+
+def heldout_tail(d: pd.DataFrame, designs: dict, fits: dict, model: str, blocks=None, s: Settings = None,
+                 part: Optional[slice] = None) -> np.ndarray:
+    """Held-out tail of each row of ``d`` (``region, subject, session, trial``): the raw blocks (not
+    demeaned) times the kernel fitted without that row's session (``precue_state.fold_tails``).
+    ``blocks`` replaces the model's blocks (e.g. the ``*_late`` versions, same kernel); ``part`` takes that
+    slice of the kernel (one block of a joint fit, used alone)."""
+    out = np.full(len(d), np.nan)
+    for (reg, subj), ix in d.groupby(["region", "subject"]).indices.items():
+        f = fits["kernels"].get((model, reg, subj))
+        if f is None:
+            continue
+        bl = blocks or f["blocks"]
+        X = np.column_stack([_block(designs, d.session.to_numpy()[ix], d.trial.to_numpy()[ix], b) for b in bl])
+        fo = d.session.iloc[ix].map(f["fold_of"]).to_numpy()
+        v = np.full(len(ix), np.nan)
+        for k, ker in f["fold_ker"].items():
+            m = fo == k
+            v[m] = X[m] @ (ker if part is None else ker[part])
+        out[ix] = v
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# T1 value slope
+# --------------------------------------------------------------------------------------
+def value_rows(s5: pd.DataFrame, s: Settings, counts: list) -> pd.DataFrame:
+    """Stage 6 section 5's rows (``s5_ok``) with the previous trial's lick history: log s from its last lick
+    to this go cue (``log_since_lick``), its licks from the choice to this go cue (``prev_licks``)."""
+    d = s5.sort_values(["site", "session", "trial"]).copy()
+    _counts_row(counts, "T1", "stage 6 section 5 rows (stage 4's trial set, every signal)", d)
+    g = d.groupby(["site", "session"])
+    for c in ("time_to_next_cue", "last_lick_after_choice", "licks_to_next_cue", "trial"):
+        d["prev_" + c] = g[c].shift(1)
+    # previous trial's choice -> this go cue, minus its choice -> its last lick before this cue
+    d["log_since_lick"] = np.log(np.maximum(d["prev_time_to_next_cue"] - d["prev_last_lick_after_choice"],
+                                            s.since_lick_floor_s))
+    d["prev_licks"] = d["prev_licks_to_next_cue"]
+    d = d[d["s5_ok"]]
+    _counts_row(counts, "T1", "  with every section 5 covariate (s5_ok)", d)
+    if s.need_prev_trial:
+        d = d[d["prev_trial"] == d["trial"] - 1]
+        _counts_row(counts, "T1", "  previous trial in the table", d)
+    d = d.dropna(subset=list(s.move_covs) + ["pre", "Q_chosen", "tail_cue"])
+    _counts_row(counts, "T1", "  movement covariates, pre, Q_chosen, tail finite (= the WIP rows)", d)
+    return d.reset_index(drop=True)
+
+
+def slope_fits(d: pd.DataFrame, sets: Dict[str, Sequence[str]], s: Settings, x: str = "Q_chosen") -> pd.DataFrame:
+    """Per region x site x session (>= ``min_rows``), OLS of ``pre`` on 1 + ``x`` + nuisance + each covariate
+    set; the ``x`` coefficient, every covariate's coefficient and R2 (in sample)."""
+    rows = []
+    for (reg, site, ses, subj), g in d[d["region"].isin(s.slope_regions)].groupby(
+            ["region", "site", "session", "subject"]):
+        if len(g) < s.min_rows:
+            continue
+        y = g["pre"].to_numpy(float)
+        for name, cov in sets.items():
+            X = np.column_stack([np.ones(len(g)), g[x]] + [g[c] for c in s.nuisance] + [g[c] for c in cov])
+            b, *_ = np.linalg.lstsq(X, y, rcond=None)
+            e = y - X @ b
+            r = dict(region=reg, site=site, session=ses, subject=subj, set=name, q=b[1], r2=1 - e.var() / y.var(),
+                     n=len(g))
+            for j, c in enumerate(cov):
+                r["b_" + c] = b[2 + len(s.nuisance) + j]
+            rows.append(r)
+    return pd.DataFrame(rows)
+
+
+def slope_mouse(f: pd.DataFrame) -> pd.DataFrame:
+    """Session -> site -> mouse means of every numeric column."""
+    cols = [c for c in f.columns if c == "q" or c == "r2" or c.startswith("b_")]
+    return (f.groupby(["region", "subject", "site", "set"])[cols].mean()
+            .groupby(["region", "subject", "set"]).mean().reset_index())
+
+
+def slope_summary(m: pd.DataFrame, ref: str = "none") -> pd.DataFrame:
+    """Mean, SEM, mice positive, Wilcoxon over mice of each mouse column; for ``q`` also the change from
+    the ``ref`` set (mice lower, Wilcoxon) and the fraction of the ``ref`` slope removed."""
+    out = []
+    for (reg, name), g in m.groupby(["region", "set"], sort=False):
+        base = m[(m.region == reg) & (m.set == ref)].set_index("subject")["q"]
+        for col in [c for c in g.columns if c not in ("region", "subject", "set")]:
+            v = g[col].dropna().to_numpy(float)
+            if not len(v):
+                continue
+            r = dict(region=reg, set=name, what=col, mean=v.mean(),
+                     sem=v.std(ddof=1) / np.sqrt(len(v)) if len(v) > 1 else np.nan,
+                     mice=len(v), mice_pos=int((v > 0).sum()), p=_wilc(v) if col != "r2" else np.nan)
+            if col == "q" and name != ref:
+                dq = (g.set_index("subject")["q"] - base).dropna()
+                r.update(change=dq.mean(), mice_lower=int((dq < 0).sum()), p_change=_wilc(dq),
+                         frac_removed=-dq.mean() / base.mean())
+            out.append(r)
+    return pd.DataFrame(out)
+
+
+#: covariate sets of T1 (the first four are the WIP's; then the comparison of equal flexibility)
+def slope_sets(s: Settings) -> Dict[str, list]:
+    mv = list(s.move_covs)
+    return {"none": [], "movement": mv, "tail": ["tail_cue"], "tail + movement": ["tail_cue"] + mv,
+            "reward tail": ["rtail"], "movement tail": ["mtail"], "both tails": ["rtail", "mtail"],
+            "movement tail + movement": ["mtail"] + mv, "both tails + movement": ["rtail", "mtail"] + mv,
+            f"reward tail > {s.late_lag_s:g} s": ["rtail_late"], f"movement tail > {s.late_lag_s:g} s": ["mtail_late"]}
+
+
+def _within_r(d, a, b, keys=("region", "subject", "site", "session"), min_rows=50):
+    """Pearson r of columns ``a`` and ``b`` within each site x session, then site -> mouse means."""
+    rows = []
+    for k, g in d.groupby(list(keys)):
+        g = g[[a, b]].dropna()
+        if len(g) >= min_rows and g[a].std() > 0 and g[b].std() > 0:
+            rows.append(dict(zip(keys, k), r=np.corrcoef(g[a], g[b])[0, 1]))
+    r = pd.DataFrame(rows)
+    return r.groupby(["region", "subject", "site"]).r.mean().groupby(["region", "subject"]).mean().reset_index()
+
+
+def movement_control(T: dict, records: dict, data_dir: str, s: Settings, n_jobs: int = 4) -> dict:
+    """T1. Value slope with movement covariates (the WIP's four sets) and with held-out impulse tails of
+    equal flexibility from outcomes (reward tail) and from licks + ME onsets (movement tail)."""
+    counts = []
+    d = value_rows(T["s5_rows"], s, counts)
+    # impulse rows (stage 6's: every site-trial with a pre-cue level) of the tail regions
+    ip = T["impulse_preds"]
+    ip = ip[ip.region.isin(s.tail_regions)]
+    rows = ip[["subject", "session", "site", "trial", "region"]].merge(
+        T["site_trials"][["session", "site", "trial", "pre"]], on=["session", "site", "trial"], how="left")
+    _counts_row(counts, "T1 tails", "impulse rows of the tail regions (stage 6, all sessions)", rows)
+    fold_map = _fold_map(T["impulse_preds"], s.nfold)
+    designs = session_designs(rows.session.unique(), records, data_dir, s, n_jobs,
+                              shuffle_sessions=T["impulse_preds"].session.unique())
+    me_ses = {k for k, v in designs.items() if "M" in v}
+    rows_me = rows[rows.session.isin(me_ses)]
+    _counts_row(counts, "T1 tails", "  sessions with ME onsets in the record cache (fit rows of every tail)", rows_me)
+    for reg in s.tail_regions:
+        _counts_row(counts, "T1 tails", f"    {SIGNAME[reg]}", rows_me[rows_me.region == reg])
+    # stage 6's reward tail rebuilt on all sessions (equivalence with the stored tail_cue / pred_fir)
+    fit_all = tail_fits(rows, designs, fold_map, s, {"reward tail": ("R",)}, label="all sessions")
+    vkeys = [k for k in next(v for v in designs.values() if "M" in v) if k.startswith("V:")]
+    fit_me = tail_fits(rows_me, designs, fold_map, s, {**TAIL_MODELS, **{k: (k,) for k in vkeys}},
+                       label="ME sessions")
+    d["tail_cue_rebuilt"] = heldout_tail(d, designs, fit_all, "reward tail")
+    d["rtail"] = heldout_tail(d, designs, fit_me, "reward tail")
+    d["mtail"] = heldout_tail(d, designs, fit_me, "movement tail")
+    d["rtail_late"] = heldout_tail(d, designs, fit_me, "reward tail", blocks=("R_late",))
+    d["mtail_late"] = heldout_tail(d, designs, fit_me, "movement tail", blocks=("M_late",))
+    nR = 3 * len(s.knots)
+    d["mtail_joint"] = heldout_tail(d, designs, fit_me, "both tails", blocks=("M",), part=slice(nR, None))
+    d["rtail_joint"] = heldout_tail(d, designs, fit_me, "both tails", blocks=("R",), part=slice(0, nR))
+    for k in vkeys:
+        d[k] = heldout_tail(d, designs, fit_me, k)
+    if s.reward_tail == "stored":
+        d["rtail"] = d["tail_cue"]
+    need = ["rtail", "mtail", "rtail_late", "mtail_late"]
+    sub = d[d.region.isin(s.slope_regions)]
+    _counts_row(counts, "T1", f"  {'/'.join(SIGNAME[r] for r in s.slope_regions)} rows", sub)
+    d2 = d.dropna(subset=need)
+    _counts_row(counts, "T1", "  ... with both held-out tails (comparison rows)", d2[d2.region.isin(s.slope_regions)])
+    for reg in s.slope_regions:
+        _counts_row(counts, "T1", f"    {SIGNAME[reg]}", d2[d2.region == reg])
+    fits = slope_fits(d2, slope_sets(s), s)
+    _counts_row(counts, "T1", f"  site x sessions with >= {s.min_rows} rows (fitted)",
+                d2[d2.set_index(["site", "session"]).index.isin(fits.set_index(["site", "session"]).index.unique())
+                   & d2.region.isin(s.slope_regions)])
+    m = slope_mouse(fits)
+    # held-out R2 of each tail (same rows and folds), per mouse
+    cvw = fit_me["cv"].pivot_table(index=["region", "subject"], columns="model", values="cv_r2").reset_index()
+    r2rows = []
+    for reg, g in cvw.groupby("region"):
+        for mod in TAIL_MODELS:
+            r = dict(region=reg, model=mod, cv_r2_mean=g[mod].mean(), cv_r2_median=g[mod].median(), mice=len(g))
+            if mod != "trend only":
+                inc = g[mod] - g["trend only"]
+                r.update(gain_over_trend=inc.mean(), gain_mice_pos=int((inc > 0).sum()), p_gain=_wilc(inc))
+            r2rows.append(r)
+        dd = g["reward tail"] - g["movement tail"]
+        r2rows.append(dict(region=reg, model="reward - movement tail", cv_r2_mean=dd.mean(),
+                           cv_r2_median=dd.median(), mice=len(g), gain_mice_pos=int((dd > 0).sum()), p_gain=_wilc(dd)))
+        for one in ("reward tail", "movement tail"):
+            other = "movement tail" if one == "reward tail" else "reward tail"
+            dd = g["both tails"] - g[one]
+            r2rows.append(dict(region=reg, model=f"{other} added to {one}", cv_r2_mean=dd.mean(),
+                               cv_r2_median=dd.median(), mice=len(g), gain_mice_pos=int((dd > 0).sum()),
+                               p_gain=_wilc(dd)))
+    # overlap of the two tails (within site x session r on the comparison rows, mouse means)
+    ov = []
+    for a, b, what in (("rtail", "mtail", "full tails"), ("rtail_late", "mtail_late", f"events > {s.late_lag_s:g} s back"),
+                       ("rtail", "Q_chosen", "reward tail vs Q_chosen"), ("mtail", "Q_chosen", "movement tail vs Q_chosen")):
+        r = _within_r(d2[d2.region.isin(s.slope_regions)], a, b, min_rows=s.min_rows)
+        r["what"] = what
+        ov.append(r)
+    ov = pd.concat(ov, ignore_index=True)
+    ovs = ov.groupby(["region", "what"]).r.agg(mean="mean", median="median", mice="size").reset_index()
+    # share of each tail's within-session variance from events > late_lag_s back
+    sh = []
+    for col in ("rtail", "mtail"):
+        x = d2[d2.region.isin(s.slope_regions)].copy()
+        for c in (col, col + "_late"):
+            x[c + "_dm"] = x[c] - x.groupby(["site", "session"])[c].transform("mean")
+        v = x.groupby(["region", "subject"]).apply(
+            lambda g: (g[col + "_late_dm"] ** 2).sum() / (g[col + "_dm"] ** 2).sum(), include_groups=False)
+        sh.append(v.rename("late_ss_share").reset_index().assign(tail=col))
+    sh = pd.concat(sh, ignore_index=True)
+    # equivalence of the rebuilt reward tail with stage 6's stored one
+    eq = pd.DataFrame([dict(what="tail_cue rebuilt vs stored (T1 rows)",
+                            max_abs_diff=float(np.nanmax(np.abs(d["tail_cue_rebuilt"] - d["tail_cue"]))),
+                            rows=int(np.isfinite(d["tail_cue_rebuilt"]).sum()))])
+    k = fit_all["kernels"]
+    pr = []
+    for (mod, reg, subj), f in k.items():
+        kk = f["keys"].assign(region=reg, subject=subj, pred_rebuilt=f["pred"])
+        pr.append(kk)
+    pr = pd.concat(pr).merge(T["impulse_preds"], on=["region", "subject", "session", "site", "trial"])
+    eq.loc[1] = dict(what="pred_fir rebuilt vs stored (impulse rows, DA and NE)",
+                     max_abs_diff=float(np.nanmax(np.abs(pr["pred_rebuilt"] - pr["pred_fir"]))), rows=len(pr))
+    ev = pd.DataFrame([dict(session=k_, licks=v["n_licks"], me_onsets=v["n_onsets"]) for k_, v in designs.items()
+                       if "M" in v])
+    counts.append(dict(section="T1 tails", step="licks (S-4 v2) in the fit sessions (events, in rows)",
+                       rows=int(ev.licks.sum()), sessions=len(ev)))
+    counts.append(dict(section="T1 tails", step="ME onsets in the fit sessions (events, in rows)",
+                       rows=int(ev.me_onsets.sum()), sessions=len(ev)))
+    # paired: Q slope with one covariate set minus another, per mouse
+    pw = m.pivot_table(index=["region", "subject"], columns="set", values="q")
+    cmp_ = []
+    for a, b in (("movement tail", "reward tail"), ("both tails", "reward tail"), ("both tails", "movement tail"),
+                 ("movement tail", "movement"), ("tail", "reward tail")):
+        for reg, g in pw.groupby(level="region"):
+            v = (g[a] - g[b]).dropna()
+            cmp_.append(dict(region=reg, a=a, b=b, a_minus_b=v.mean(), mice=len(v), mice_pos=int((v > 0).sum()),
+                             p=_wilc(v), max_abs=float(v.abs().max())))
+    var = movement_variants(d2, designs, fit_me, vkeys, s)
+    return dict(**var, t1_counts=pd.DataFrame(counts), t1_rows=d2, t1_fits=fits, t1_mouse=m,
+                t1_summary=slope_summary(m),
+                t1_compare=pd.DataFrame(cmp_),
+                t1_tail_cv_per_mouse=fit_me["cv"], t1_tail_cv_summary=pd.DataFrame(r2rows),
+                t1_overlap_per_mouse=ov, t1_overlap_summary=ovs, t1_late_share=sh, t1_equivalence=eq,
+                t1_kernels=_kernel_table(fit_me, s), t1_event_counts=ev)
+
+
+def _variant_label(key: str, s: Settings) -> str:
+    k = key[2:] if key.startswith("V:") else key
+    if k.startswith("random"):
+        return f"control: random {s.random_frac:.0%} of licks + ME onsets (seed {k[6:]})"
+    if k.startswith("shuffled"):
+        return (f"control: licks + ME onsets shifted together by {s.shuffle_range_s[0]:g}-{s.shuffle_range_s[1]:g} s "
+                f"(seed {k[8:]})")
+    return VARIANT_LABEL[k].format(far=s.far_from_reward_s)
+
+
+def movement_variants(d2: pd.DataFrame, designs: dict, fit_me: dict, vkeys: Sequence[str], s: Settings) -> dict:
+    """T1 variants of the movement tail: which events carry its removal of the value slope. Each variant's
+    held-out tail (same rows, folds and guard as the reward tail) as the covariate of the value slope, alone
+    and next to the reward tail; the parts of the joint (reward + movement) fit used alone; held-out R2
+    of the pre-cue level; within-session r with the reward tail; events. One row per region x variant."""
+    tails = {"reward tail (refit on these rows)": "rtail", "every lick + ME onset (the movement tail)": "mtail",
+             "movement part of the joint fit with the reward tail, used alone": "mtail_joint",
+             "reward part of the joint fit, used alone": "rtail_joint"}
+    tails.update({_variant_label(k, s): k for k in vkeys})
+    sets = {"none": []}
+    for lab, col in tails.items():
+        sets[lab] = [col]
+        if col != "rtail":
+            sets["reward tail + " + lab] = ["rtail", col]
+    f = slope_fits(d2, sets, s)
+    m = slope_mouse(f)
+    sm = slope_summary(m)
+    sm = sm[sm.what == "q"].set_index(["region", "set"])
+    pw = m.pivot_table(index=["region", "subject"], columns="set", values="q")
+    cv = fit_me["cv"].pivot_table(index=["region", "subject"], columns="model", values="cv_r2")
+    model_of = {"rtail": "reward tail", "mtail": "movement tail", "mtail_joint": "both tails"}
+    ev = {}
+    for v in designs.values():
+        for k, n in v.get("n_events", {}).items():
+            ev[k] = ev.get(k, 0) + n
+    rows = []
+    for reg in s.slope_regions:
+        sub = d2[d2.region == reg]
+        for lab, col in tails.items():
+            r = dict(region=reg, variant=lab, column=col, events=ev.get(col if col.startswith("V:") else
+                                                                         ("M" if col in ("mtail", "mtail_joint") else ""), np.nan))
+            r["events_share"] = r["events"] / ev["M"] if np.isfinite(r["events"]) else np.nan
+            a = sm.loc[(reg, lab)]
+            r.update(slope=a["mean"], removed=a["frac_removed"], mice=int(a["mice"]), mice_lower=int(a["mice_lower"]),
+                     p_change=a["p_change"])
+            if col != "rtail":
+                dd = (pw.loc[reg, lab] - pw.loc[reg, "reward tail (refit on these rows)"]).dropna()
+                r.update(minus_reward_tail=dd.mean(), mice_above_reward_tail=int((dd > 0).sum()),
+                         p_vs_reward_tail=_wilc(dd))
+                b = sm.loc[(reg, "reward tail + " + lab)]
+                r.update(slope_with_reward_tail=b["mean"], removed_with_reward_tail=b["frac_removed"])
+            mod = model_of.get(col, col)
+            if mod in cv.columns and col != "rtail_joint":
+                g = cv.loc[reg]
+                inc = (g[mod] - g["trend only"]).dropna()
+                r.update(cv_r2=g[mod].mean(), cv_r2_trend=g["trend only"].mean(), cv_r2_gain=inc.mean(),
+                         cv_r2_gain_mice_pos=int((inc > 0).sum()), p_cv_r2_gain=_wilc(inc),
+                         cv_r2_is_joint=col == "mtail_joint")
+            if col != "rtail":
+                w = _within_r(sub, "rtail", col, min_rows=s.min_rows)
+                r["r_with_reward_tail"] = w.r.mean()
+            rows.append(r)
+    return dict(t1_variants=pd.DataFrame(rows), t1_variant_mouse=m)
+
+
+def _kernel_table(fit: dict, s: Settings) -> pd.DataFrame:
+    """Mean over folds of each fold kernel, per model x region x mouse x type x knot."""
+    names = {"R": ["reward", "no reward", "no response"], "M": ["lick", "ME onset"]}
+    rows = []
+    nk = len(s.knots)
+    for (mod, reg, subj), f in fit["kernels"].items():
+        if not f["blocks"] or any(b not in names for b in f["blocks"]):   # variants: no kernel table
+            continue
+        kern = np.mean(np.vstack(list(f["fold_ker"].values())), 0)
+        types = [t for b in f["blocks"] for t in names[b]]
+        for j, ty in enumerate(types):
+            for k in range(nk):
+                rows.append(dict(model=mod, region=reg, subject=subj, type=ty, lag=s.knots[k], h=kern[j * nk + k]))
+    return pd.DataFrame(rows)
+
+
+# --------------------------------------------------------------------------------------
+# T2 go-cue traces by Q tercile
+# --------------------------------------------------------------------------------------
+def q_rows(s5: pd.DataFrame, s: Settings) -> pd.DataFrame:
+    """``s5_ok`` rows with session-demeaned pre, tail and Q, the within-site x session Q bin (``q3``), and
+    the previous trial's outcome time (from every section 5 row)."""
+    full = s5.sort_values(["site", "session", "trial"])
+    full = full.assign(prev_outcome=full.groupby(["site", "session"])["outcome"].shift(1),
+                       prev_trial_ok=full.groupby(["site", "session"])["trial"].shift(1) == full["trial"] - 1)
+    d = full[full["s5_ok"]].copy()
+    for c in ("pre", "tail_cue", "Q_chosen"):
+        d[c + "_dm"] = d[c] - d.groupby(["site", "session"])[c].transform("mean")
+    d["q3"] = d.groupby(["site", "session"])["Q_chosen"].transform(
+        lambda x: pd.qcut(x.rank(method="first"), s.n_q_bins, labels=False))
+    return d
+
+
+def psth_by_q(d: pd.DataFrame, records: dict, s: Settings) -> dict:
+    """T2. Go-cue-aligned DA and NE (z, not baseline-subtracted) by Q bin. Samples earlier than the
+    previous outcome + ``psth_guard_s`` are dropped. Site x session mean per bin (>= ``min_bin_trials``)
+    -> site -> mouse."""
+    lags = s.lags("psth_lags")
+    out, counts = [], []
+    x0 = d[d["region"].isin(s.slope_regions)]
+    _counts_row(counts, "T2", "s5_ok rows of DA and NE", x0)
+    miss = set()
+    for (reg, sig, site, ses, subj), g in x0.groupby(["region", "signal", "site", "session", "subject"]):
+        rec = records.get(ses)
+        if rec is None or sig not in rec["z"]:
+            miss.add((ses, sig))
+            continue
+        x = np.asarray(rec["z"][sig], float)
+        cue = g["go_cue"].to_numpy(float)
+        M = s4.peri(x, rec["t0"], rec["fs"], cue, np.full(len(cue), np.inf), lags)
+        start = np.where(g["prev_trial_ok"], g["prev_outcome"].to_numpy(float) + s.psth_guard_s, -np.inf)
+        M[(cue[:, None] + lags[None, :]) < start[:, None]] = np.nan
+        for q in range(s.n_q_bins):
+            gq = g["q3"].to_numpy() == q
+            if gq.sum() < s.min_bin_trials:
+                continue
+            out.append(dict(region=reg, site=site, session=ses, subject=subj, q3=q, n=int(gq.sum()),
+                            trace=np.nanmean(M[gq], 0), cover=np.mean(np.isfinite(M[gq]), 0)))
+    r = pd.DataFrame(out)
+    counts.append(dict(section="T2", step=f"site x sessions without a trace in the record cache: {len(miss)}",
+                       rows=len(miss)))
+    long, summ = [], []
+    for (reg, q), g in r.groupby(["region", "q3"]):
+        site = g.groupby(["subject", "site"])["trace"].apply(lambda v: np.nanmean(np.vstack(v), 0))
+        mouse = site.groupby("subject").apply(lambda v: np.nanmean(np.vstack(v), 0))
+        M = np.vstack(mouse.to_numpy())
+        m, se, n = st.mean_sem(M)
+        for subj, tr in mouse.items():
+            long += [dict(region=reg, q3=q, subject=subj, lag=l_, value=v) for l_, v in zip(lags, tr)]
+        pre = (lags >= -1) & (lags < 0)
+        cw = (lags >= s.cue_peak_win[0]) & (lags <= s.cue_peak_win[1])
+        summ.append(dict(region=reg, q3=q, pre_mean=float(np.nanmean(m[pre])), cue_peak=float(np.nanmax(m[cw])),
+                         mice=int(np.nanmax(n)), sites=g.site.nunique(), sessions=g.session.nunique(),
+                         trials=int(g.n.sum())))
+        counts.append(dict(section="T2", step=f"{SIGNAME[reg]} Q bin {q}: traces kept (>= {s.min_bin_trials} trials)",
+                           rows=len(g), trials=int(g.n.sum()), sessions=g.session.nunique(), sites=g.site.nunique(),
+                           mice=g.subject.nunique()))
+    summ = pd.DataFrame(summ)
+    # pre-cue difference high - low per mouse
+    pm = pd.DataFrame(long)
+    pm = pm[(pm.lag >= -1) & (pm.lag < 0)].groupby(["region", "q3", "subject"]).value.mean().unstack("q3")
+    hl = []
+    for reg, g in pm.groupby(level="region"):
+        v = (g[s.n_q_bins - 1] - g[0]).dropna()
+        hl.append(dict(region=reg, high_minus_low=v.mean(), mice=len(v), mice_pos=int((v > 0).sum()), p=_wilc(v)))
+    return dict(t2_traces=pd.DataFrame(long), t2_summary=summ, t2_high_minus_low=pd.DataFrame(hl),
+                t2_counts=pd.DataFrame(counts))
+
+
+# --------------------------------------------------------------------------------------
+# T3 variance: Q against the tail
+# --------------------------------------------------------------------------------------
+def _r2(y, X):
+    X = np.column_stack([np.ones(len(y))] + list(X))
+    b, *_ = np.linalg.lstsq(X, y, rcond=None)
+    e = y - X @ b
+    return 1 - e.var() / y.var()
+
+
+VAR_COLS = ["Q", "tail", "both", "Q_after_tail", "tail_after_Q"]
+
+
+def variance_insample(d: pd.DataFrame, s: Settings) -> pd.DataFrame:
+    """WIP ``variance_table``: per site x session (in-sample OLS, intercept + trial_frac in every model),
+    the R2 gain over trial_frac of Q_chosen, the tail, both; session -> site -> mouse."""
+    rows_ = []
+    for (reg, site, ses, subj), g in d[d["region"].isin(s.var_regions)].groupby(["region", "site", "session", "subject"]):
+        if len(g) < s.min_rows:
+            continue
+        y = g["pre"].to_numpy(float); tf = g["trial_frac"].to_numpy(float)
+        q = g["Q_chosen"].to_numpy(float); tl = g["tail_cue"].to_numpy(float)
+        r0 = _r2(y, [tf])
+        rq, rt, rb = _r2(y, [tf, q]) - r0, _r2(y, [tf, tl]) - r0, _r2(y, [tf, q, tl]) - r0
+        rows_.append(dict(region=reg, site=site, session=ses, subject=subj, Q=rq, tail=rt, both=rb,
+                          Q_after_tail=rb - rt, tail_after_Q=rb - rq, r_q_tail=np.corrcoef(q, tl)[0, 1] ** 2))
+    v = pd.DataFrame(rows_)
+    cols = VAR_COLS + ["r_q_tail"]
+    return v.groupby(["region", "subject", "site"])[cols].mean().groupby(["region", "subject"]).mean().reset_index()
+
+
+def variance_pooled(d: pd.DataFrame, s: Settings) -> pd.DataFrame:
+    """Per region x mouse, one gain per term for all its site x sessions (rows demeaned within site x
+    session; ``trial_frac`` in every model): R2 in sample and held out (5 folds by session,
+    ``impulse_basis.folds``); gains over ``trial_frac`` alone."""
+    out = []
+    for (reg, subj), g in d[d["region"].isin(s.var_regions)].groupby(["region", "subject"]):
+        n_ss = g.groupby(["site", "session"]).size()
+        g = g[g.set_index(["site", "session"]).index.isin(n_ss.index[n_ss >= s.min_rows])]
+        if not len(g):
+            continue
+        codes, uniq = pd.factorize(g.site + "|" + g.session)
+        ng = len(uniq)
+        y = ib.demean(g["pre"].to_numpy(float), codes, ng)[:, 0]
+        Z = {c: ib.demean(g[c].to_numpy(float), codes, ng)[:, 0] for c in ("trial_frac", "Q_chosen", "tail_cue")}
+        fold = ib.folds(g["session"].to_numpy(), s.nfold)
+        ses = g["session"].to_numpy()
+        ss = (y ** 2).sum()
+        res = {}
+        for name, cols in (("base", ["trial_frac"]), ("Q", ["trial_frac", "Q_chosen"]),
+                           ("tail", ["trial_frac", "tail_cue"]), ("both", ["trial_frac", "Q_chosen", "tail_cue"])):
+            A = np.column_stack([Z[c] for c in cols])
+            b = np.linalg.lstsq(A, y, rcond=None)[0]
+            r_in = 1 - ((y - A @ b) ** 2).sum() / ss
+            p = np.full(len(y), np.nan)
+            for f in range(s.nfold):
+                tr, te = fold != f, fold == f
+                if te.sum() and tr.sum():
+                    p[te] = A[te] @ np.linalg.lstsq(A[tr], y[tr], rcond=None)[0]
+            p1 = np.full(len(y), np.nan)          # leave one session out
+            for u in np.unique(ses):
+                te = ses == u
+                if (~te).sum():
+                    p1[te] = A[te] @ np.linalg.lstsq(A[~te], y[~te], rcond=None)[0]
+            res[name] = (r_in, 1 - ((y - p) ** 2).sum() / ss, 1 - ((y - p1) ** 2).sum() / ss)
+        for k, kind in enumerate(("in sample, one gain per mouse", "cross-validated, one gain per mouse",
+                                  "leave one session out, one gain per mouse")):
+            b0 = res["base"][k]
+            q, t, bo = res["Q"][k] - b0, res["tail"][k] - b0, res["both"][k] - b0
+            out.append(dict(kind=kind, region=reg, subject=subj, Q=q, tail=t, both=bo, Q_after_tail=bo - t,
+                            tail_after_Q=bo - q, rows=len(y), sessions=g.session.nunique()))
+    return pd.DataFrame(out)
+
+
+def variance_time_blocks(d: pd.DataFrame, s: Settings, n_blocks: int) -> pd.DataFrame:
+    """Per site x session, ``n_blocks`` contiguous blocks of trials held out in turn, free gains (and
+    intercept) per session fitted on the other blocks; R2 against the session's variance; gains over
+    ``trial_frac`` alone; session -> site -> mouse. Tests whether Q adds to the tail within a session."""
+    rows_ = []
+    for (reg, site, ses, subj), g in d[d["region"].isin(s.var_regions)].groupby(["region", "site", "session", "subject"]):
+        if len(g) < s.min_rows:
+            continue
+        g = g.sort_values("trial")
+        y = g["pre"].to_numpy(float)
+        n = len(g)
+        blk = np.minimum((np.arange(n) * n_blocks) // n, n_blocks - 1)
+        sst = ((y - y.mean()) ** 2).sum()
+        r = {}
+        for name, cols in (("base", ["trial_frac"]), ("Q", ["trial_frac", "Q_chosen"]),
+                           ("tail", ["trial_frac", "tail_cue"]), ("both", ["trial_frac", "Q_chosen", "tail_cue"])):
+            X = np.column_stack([np.ones(n)] + [g[c].to_numpy(float) for c in cols])
+            p = np.full(n, np.nan)
+            for f in range(n_blocks):
+                tr, te = blk != f, blk == f
+                p[te] = X[te] @ np.linalg.lstsq(X[tr], y[tr], rcond=None)[0]
+            r[name] = 1 - ((y - p) ** 2).sum() / sst
+        q, t, bo = r["Q"] - r["base"], r["tail"] - r["base"], r["both"] - r["base"]
+        rows_.append(dict(region=reg, site=site, session=ses, subject=subj, Q=q, tail=t, both=bo,
+                          Q_after_tail=bo - t, tail_after_Q=bo - q))
+    v = pd.DataFrame(rows_)
+    m = v.groupby(["region", "subject", "site"])[VAR_COLS].mean().groupby(["region", "subject"]).mean().reset_index()
+    return m.assign(kind=f"held out in {n_blocks} contiguous time blocks within session, free gains per session")
+
+
+def variance(d: pd.DataFrame, s: Settings) -> dict:
+    """T3: the WIP's in-sample table (free gains per site x session) and the pooled-gain versions in sample
+    and cross-validated, per mouse and summarised (mean over mice, mice positive, Wilcoxon)."""
+    a = variance_insample(d, s).assign(kind="in sample, free gains per site x session (WIP)")
+    b = variance_pooled(d, s)
+    c = [variance_time_blocks(d, s, nb) for nb in s.var_time_blocks]
+    m = pd.concat([a, b] + c, ignore_index=True)
+    rows = []
+    for (kind, reg), g in m.groupby(["kind", "region"], sort=False):
+        for c in VAR_COLS:
+            v = g[c].to_numpy(float)
+            rows.append(dict(kind=kind, region=reg, what=c, mean=v.mean(), median=np.median(v), mice=len(v),
+                             mice_pos=int((v > 0).sum()), p=_wilc(v)))
+    counts = []
+    _counts_row(counts, "T3", "s5_ok rows of DA, NE, ME", d[d.region.isin(s.var_regions)])
+    ss = d[d.region.isin(s.var_regions)].groupby(["region", "site", "session"]).size()
+    keep = ss.index[ss >= s.min_rows]
+    x = d[d.region.isin(s.var_regions)]
+    x = x[x.set_index(["region", "site", "session"]).index.isin(keep)]
+    _counts_row(counts, "T3", f"  site x sessions with >= {s.min_rows} rows", x)
+    for reg in s.var_regions:
+        _counts_row(counts, "T3", f"    {SIGNAME[reg]}", x[x.region == reg])
+    return dict(t3_variance_per_mouse=m, t3_variance_summary=pd.DataFrame(rows), t3_counts=pd.DataFrame(counts))
+
+
+# --------------------------------------------------------------------------------------
+# T5 post-outcome licking, ME, DA and NE
+# --------------------------------------------------------------------------------------
+def post_outcome(records: dict, s: Settings) -> dict:
+    """T5. Lick rate (S-4 v2 licks, ``lick_smooth_samples`` running mean), bottom-camera ME, DA and NE z
+    after the outcome, rewarded vs unrewarded responded trials (``kept``: no auto water, not after it), each
+    trial cut at the next go cue. Session means -> (site ->) mouse means; the coverage (share of trials not
+    yet cut) per lag; rewarded - unrewarded per mouse in lag bins."""
+    from shared import movement_kernel as mk
+    lags = s.lags("post_lags")
+    rows_, counts, gaps, wins = [], [], [], []
+    for ses, rec in records.items():
+        f = s4.trial_flags(rec["trials"])
+        f = f[f["kept"] & f["responded"]]
+        gap = (f["next_cue"] - f["outcome"]).to_numpy(float)       # inf for a session's last trial (not cut)
+        gaps.append(pd.DataFrame(dict(subject=str(rec["subject"]), session=ses, rewarded=f["rewarded"].to_numpy(bool),
+                                      gap=gap)))
+        sigs = [("lick", f"{rec['subject']}|lick",
+                 pd.Series(mk.lick_rate(rec, s.lick_refractory_s, keep_choice=True)[0])
+                 .rolling(s.lick_smooth_samples, center=True, min_periods=1).mean().to_numpy())]
+        if rec.get("me") is not None and rec.get("me_status", "ok") == "ok":
+            sigs.append(("me", f"{rec['subject']}|ME", np.asarray(rec["me"], float)))
+        for key, z in rec["z"].items():
+            reg = cfg.region_of(key)
+            if reg in ("latNAcc", "PL"):
+                sigs.append((reg, cfg.site_id(rec["subject"], key), np.asarray(z, float)))
+        for var, site, x in sigs:
+            for rw, gg in f.groupby("rewarded"):
+                M = s4.peri(x, rec["t0"], rec["fs"], gg["outcome"].to_numpy(float), gg["next_cue"].to_numpy(float), lags)
+                rows_.append(dict(subject=str(rec["subject"]), session=ses, site=site, var=var, rewarded=bool(rw),
+                                  n=len(gg), mean=np.nanmean(M, 0), cover=np.mean(np.isfinite(M), 0)))
+                # survivor bias: early-window means of each trial with its gap to the next go cue
+                gg_gap = (gg["next_cue"] - gg["outcome"]).to_numpy(float)
+                for a, b in s.survivor_windows:
+                    sel = (lags >= a) & (lags < b)
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", RuntimeWarning)
+                        wm = np.nanmean(M[:, sel], 1)
+                    wins.append(pd.DataFrame(dict(subject=str(rec["subject"]), site=site, var=var, rewarded=bool(rw),
+                                                  win=f"{a:g}-{b:g} s", gap=gg_gap, value=wm)))
+    r = pd.DataFrame(rows_)
+    long, summ = [], []
+    for (var, rw), g in r.groupby(["var", "rewarded"]):
+        site = g.groupby(["subject", "site"])["mean"].apply(lambda v: np.nanmean(np.vstack(v), 0))
+        mouse = site.groupby("subject").apply(lambda v: np.nanmean(np.vstack(v), 0))
+        cov = np.nanmean(np.vstack(g["cover"].to_numpy()), 0)
+        for subj, tr in mouse.items():
+            long += [dict(var=var, rewarded=rw, subject=subj, lag=l_, value=v) for l_, v in zip(lags, tr)]
+        long += [dict(var=var, rewarded=rw, subject="coverage", lag=l_, value=v) for l_, v in zip(lags, cov)]
+        nk = g.drop_duplicates("session")
+        counts.append(dict(section="T5", step=f"{var}, {'rewarded' if rw else 'unrewarded'} (kept, responded)",
+                           rows=len(g), trials=int(nk.n.sum()), sessions=g.session.nunique(), sites=g.site.nunique(),
+                           mice=g.subject.nunique()))
+    L = pd.DataFrame(long)
+    ms = L[L.subject != "coverage"]
+    w = ms.pivot_table(index=["var", "subject", "lag"], columns="rewarded", values="value").reset_index()
+    w["diff"] = w[True] - w[False]
+    edges = list(s.post_bins)
+    edges[-1] += 1e-6                        # the last bin includes its end
+    w["bin"] = pd.cut(w["lag"], edges, right=False).astype(str).str.replace(
+        f"{edges[-1]:.6f}".rstrip("0"), f"{s.post_bins[-1]:.1f}", regex=False)
+    w = w[w["lag"] >= edges[0]]
+    bm = w.groupby(["var", "subject", "bin"])[["diff", True, False]].mean().reset_index()
+    for (var, b), g in bm.groupby(["var", "bin"]):
+        v = g["diff"].dropna()
+        lo = float(b.strip("[)").split(",")[0])
+        summ.append(dict(var=var, bin=b, rewarded=g[True].mean(), unrewarded=g[False].mean(),
+                         rew_minus_unrew=v.mean(), mice=len(v), mice_pos=int((v > 0).sum()), p=_wilc(v),
+                         long_iti_only=lo >= s.post_draw_s))
+    cov = L[L.subject == "coverage"]
+    cvs = cov[cov.lag.isin([5.0, 10.0, 15.0, 20.0])].pivot_table(index=["var", "rewarded"], columns="lag",
+                                                                  values="value").reset_index()
+    # coverage by trial (gap from the outcome to the next go cue) and as the mean of session shares; per mouse
+    G = pd.concat(gaps, ignore_index=True)
+    ct = []
+    for rw, g in G.groupby("rewarded"):
+        for h in s.post_cover_at:
+            ses_share = g.groupby("session").gap.apply(lambda v: np.mean(v > h)).mean()
+            pm = g.assign(u=g.gap > h).groupby("subject").u.sum()
+            ct.append(dict(rewarded=bool(rw), horizon_s=h, trials=len(g), uncut=int((g.gap > h).sum()),
+                           share_of_trials=float(np.mean(g.gap > h)), session_mean_share=float(ses_share),
+                           mice=len(pm), uncut_per_mouse_min=int(pm.min()), uncut_per_mouse_median=float(pm.median()),
+                           uncut_per_mouse_max=int(pm.max()),
+                           drawn="main panel" if h <= s.post_draw_s else
+                           ("long-ITI panel" if h <= s.post_long_iti_s else "not drawn")))
+    W = pd.concat(wins, ignore_index=True)
+    sv = []
+    for (var, rw, win), g in W.groupby(["var", "rewarded", "win"]):
+        base = g[g.gap > s.survivor_base_gap_s].groupby("subject").value.mean()
+        surv = g[g.gap > s.survivor_long_gap_s].groupby("subject").value.mean()
+        j = pd.concat([base, surv], axis=1, keys=["all", "long"]).dropna()
+        dd = j["long"] - j["all"]
+        sv.append(dict(var=var, rewarded=bool(rw), window=win,
+                       all_trials=j["all"].mean(), long_iti_trials=j["long"].mean(), long_minus_all=dd.mean(),
+                       mice=len(dd), mice_higher=int((dd > 0).sum()), p=_wilc(dd),
+                       trials_all=int((g.gap > s.survivor_base_gap_s).sum()),
+                       trials_long=int((g.gap > s.survivor_long_gap_s).sum())))
+    return dict(t5_traces=L, t5_bins=pd.DataFrame(summ), t5_coverage=cvs, t5_coverage_trials=pd.DataFrame(ct),
+                t5_survivor=pd.DataFrame(sv), t5_counts=pd.DataFrame(counts))
+
+
+# --------------------------------------------------------------------------------------
+# T4 what the tail is
+# --------------------------------------------------------------------------------------
+def _exp2(t, a1, t1, a2, t2):
+    return a1 * np.exp(-t / t1) + a2 * np.exp(-t / t2)
+
+
+def _exp1(t, a, ta):
+    return a * np.exp(-t / ta)
+
+
+def tail_summary(T: dict, d: pd.DataFrame, s: Settings, cue_peak: float = np.nan, reward_peak: float = np.nan,
+                 region: str = "latNAcc") -> dict:
+    """T4. (1) Exponentials on the mouse-mean reward kernel (two: the WIP's; one beside) next to stage 6's
+    per-mouse fits (median, IQR); the part licks as events take over (stage 6 section 7). (2) The tail
+    read out at each trial's pre-cue window for 1, 3, 5 rewards ``stack_iti_s`` apart, then omissions.
+    (3) The spread of the held-out tail at the go cue (``s5_ok`` rows) against the phasic peaks (T2's
+    mid-Q cue peak and T5's rewarded outcome peak)."""
+    from scipy.optimize import curve_fit
+    k = T["impulse_kernels"]
+    k = k[(k["model"] == "fir") & (k["region"] == region)]
+    H = {t: k[k["type"] == t].pivot_table(index="subject", columns="lag", values="h") for t in "RUN"}
+    lagk = H["R"].columns.to_numpy(float)
+    mR, seR, nR = st.mean_sem(H["R"].to_numpy(float))
+    mU = np.nanmean(H["U"].to_numpy(float), 0)
+    p, _ = curve_fit(_exp2, lagk, mR, p0=s.exp2_p0, bounds=(list(s.exp2_lower), list(s.exp2_upper)))
+    p0_1 = list(s.exp1_p0) if s.exp1_p0 is not None else [mR[0] * 2, s.exp1_tau_p0]
+    p1, _ = curve_fit(_exp1, lagk, mR, p0=p0_1, bounds=(list(s.exp1_lower), list(s.exp1_upper)))
+    ta = T["impulse_taus"]
+    ta = ta[ta.region == region]
+    fit_rows = [dict(fit="two exponentials, mouse-mean kernel (WIP)", a_fast=p[0], tau_fast=p[1], a_slow=p[2],
+                     tau_slow=p[3], mice=int(np.nanmax(nR))),
+                dict(fit="one exponential, mouse-mean kernel", a_fast=p1[0], tau_fast=p1[1], mice=int(np.nanmax(nR)))]
+    for c, lab in (("kernel_R_exp1_tau", "one exponential on each mouse's kernel (stage 6), median [IQR]"),
+                   ("kernel_R_exp2_tau1", "two exponentials on each mouse's kernel, fast tau, median [IQR]"),
+                   ("kernel_R_exp2_tau2", "two exponentials on each mouse's kernel, slow tau, median [IQR]"),
+                   ("exp1_tau", "one-exponential impulse model fitted to the data (stage 6 exp1), median [IQR]"),
+                   ("exp2_tau1", "two-exponential impulse model fitted to the data (stage 6 exp2), fast tau"),
+                   ("exp2_tau2", "two-exponential impulse model fitted to the data (stage 6 exp2), slow tau")):
+        v = ta[c].dropna()
+        fit_rows.append(dict(fit=lab, tau_fast=v.median(), q25=v.quantile(.25), q75=v.quantile(.75), mice=len(v)))
+    ev = T["ev_kernels_per_mouse"]
+    ev = ev[(ev["subset"] == "all sessions") & (ev["type"] == "R")]
+    base = ev[ev["model"] == "base"].pivot_table(index="subject", columns="lag", values="h").mean().reindex(lagk)
+    lick = ev[ev["model"] == "+lick"].pivot_table(index="subject", columns="lag", values="h").mean().reindex(lagk)
+    kern = pd.DataFrame(dict(lag=lagk, R_mean=mR, R_sem=seR, U_mean=mU, base_ev=base.to_numpy(),
+                             lick_ev=lick.to_numpy(), exp2=_exp2(lagk, *p), exp1=_exp1(lagk, *p1)))
+    hR0 = lambda L: np.interp(np.maximum(L, s.knots[0]), lagk, mR, right=0)
+    hU0 = lambda L: np.interp(np.maximum(L, s.knots[0]), lagk, mU, right=0)
+    stack = []
+    iti = s.stack_iti_s
+    for nrew in s.stack_n_rewards:
+        for j in range(1, s.stack_trials + 1):
+            Tj = j * iti - s.stack_cue_to_outcome_s - s.ref_before_cue_s
+            y = sum((hR0 if i < nrew else hU0)(Tj - i * iti) for i in range(j)
+                    if (j * iti - s.stack_cue_to_outcome_s) - i * iti > s.cutoff_before_cue_s)
+            stack.append(dict(n_rewards=nrew, trial=j, tail=float(y)))
+    v = d[(d.region == region)]["tail_cue"].to_numpy(float)
+    pct = np.percentile(v, list(s.tail_pct))
+    spread = pd.DataFrame([dict(what=f"held-out tail at the go cue, p{q:g}", value=x) for q, x in zip(s.tail_pct, pct)]
+                          + [dict(what="held-out tail, trials", value=len(v)),
+                             dict(what="DA go-cue peak, mid-Q tercile (T2)", value=cue_peak),
+                             dict(what="DA outcome peak, rewarded (T5)", value=reward_peak),
+                             dict(what="tail p5-p95 range / cue peak", value=(pct[-1] - pct[0]) / cue_peak)])
+    return dict(t4_fits=pd.DataFrame(fit_rows), t4_kernel=kern, t4_stack=pd.DataFrame(stack), t4_spread=spread)
+
+
+# --------------------------------------------------------------------------------------
+# T6 the example session
+# --------------------------------------------------------------------------------------
+def example_session(d: pd.DataFrame, s: Settings, region: str = "latNAcc") -> pd.DataFrame:
+    """Candidates and the pick: DA site x sessions with >= ``example_min_trials`` rows and Q_chosen SD >=
+    ``example_min_q_sd``, ranked by within-session r(pre, held-out tail); the pick is at
+    ``example_quantile`` of that ranking."""
+    g = d[d["region"] == region]
+    r = g.groupby(["session", "signal", "subject"]).apply(lambda x: pd.Series(dict(
+        r=np.corrcoef(x["pre"], x["tail_cue"])[0, 1], n=len(x), qsd=x["Q_chosen"].std())),
+        include_groups=False).reset_index()
+    r = r[(r["n"] >= s.example_min_trials) & (r["qsd"] >= s.example_min_q_sd)].sort_values("r").reset_index(drop=True)
+    r["pick"] = False
+    r.loc[int(s.example_quantile * (len(r) - 1)), "pick"] = True
+    return r
+
+
+# --------------------------------------------------------------------------------------
+# run / main
+# --------------------------------------------------------------------------------------
+def run_tail(settings: Settings = Settings(), stage_dir: str = os.path.join(OUT_DIR, NAME),
+             records_path: str = RECORDS_PATH, data_dir: str = DATA_DIR, sections: Optional[Sequence[str]] = None,
+             n_jobs: int = 4, verbose: bool = True) -> dict:
+    """The tail sections T1-T6 on stage 6's stored tables; returns a dict of tidy tables (``tail_counts``
+    holds n before and after every filter). No plotting."""
+    s = settings
+    sections = list(TAIL_SECTIONS) if sections is None else list(sections)
+    t0 = time.time()
+
+    def say(msg):
+        if verbose:
+            print(f"[{time.time() - t0:5.0f} s] {msg}", flush=True)
+    T = load_stage_tables(stage_dir)
+    recs = load_record_cache(records_path)
+    say(f"stage 6 tables and {len(recs)} records read")
+    d = q_rows(T["s5_rows"], s)
+    out = {}
+    if "movement_control" in sections:
+        out.update(movement_control(T, recs, data_dir, s, n_jobs))
+        say("T1 movement control done")
+    if "psth_by_q" in sections or "tail_summary" in sections:
+        out.update(psth_by_q(d, recs, s))
+        say("T2 go-cue traces by Q done")
+    if "variance" in sections:
+        out.update(variance(d, s))
+        say("T3 variance done")
+    if "post_outcome" in sections or "tail_summary" in sections:
+        out.update(post_outcome(recs, s))
+        say("T5 post-outcome done")
+    if "tail_summary" in sections:
+        cue_peak = out["t2_summary"].query("region == 'latNAcc' and q3 == 1")["cue_peak"].iloc[0]
+        tr = out["t5_traces"]
+        tr = tr[(tr["var"] == "latNAcc") & tr["rewarded"] & (tr.subject != "coverage")]
+        mm = tr.groupby("lag").value.mean()
+        reward_peak = float(mm[(mm.index >= s.reward_peak_win[0]) & (mm.index <= s.reward_peak_win[1])].max())
+        out.update(tail_summary(T, d[d.s5_ok], s, cue_peak, reward_peak))
+        say("T4 tail summary done")
+    if "example" in sections:
+        out["t6_example_candidates"] = example_session(d, s)
+    counts = [out[k] for k in ("t1_counts", "t2_counts", "t3_counts", "t5_counts") if k in out]
+    _counts_row(c0 := [], "all", "stage 6 section 5 rows read", T["s5_rows"])
+    _counts_row(c0, "all", "  s5_ok (every section 5 covariate)", d)
+    out["tail_counts"] = pd.concat([pd.DataFrame(c0)] + counts, ignore_index=True)
+    out["_stage"] = T
+    out["_rows"] = d
+    return out
+
+
+def main_tail(out_dir: str = OUT_DIR, settings: Settings = Settings(), stage_dir: Optional[str] = None,
+              records_path: str = RECORDS_PATH, data_dir: str = DATA_DIR, sections=None, n_jobs: int = 4,
+              overwrite: bool = False) -> dict:
+    """Run the tail sections and write ``<out_dir>/precue_state/supp_tail/`` (CSV tables, PNGs,
+    settings.json; an existing folder under ``scratch/dane/reorg`` only with ``overwrite``).
+    ``stage_dir`` defaults to ``<out_dir>/precue_state``."""
+    import json
+    matplotlib.use("Agg")
+    warnings.filterwarnings("ignore", message="Mean of empty slice")
+    stage_dir = stage_dir or os.path.join(out_dir, NAME)
+    out = os.path.join(out_dir, NAME, "supp_tail")
+    _refuse_overwrite(out, overwrite)
+    os.makedirs(out, exist_ok=True)
+    R = run_tail(settings, stage_dir, records_path, data_dir, sections, n_jobs)
+    for k, v in R.items():
+        if k.startswith("_") or not isinstance(v, pd.DataFrame):
+            continue
+        if k == "t1_rows":
+            v.to_parquet(os.path.join(out, f"{k}.parquet"))
+        else:
+            v.to_csv(os.path.join(out, f"{k}.csv"), index=False)
+    for name, fn in TAIL_FIGURES:
+        try:
+            fig = fn(R, settings=settings, records_path=records_path)
+        except KeyError:                      # a section not run
+            continue
+        except Exception:                     # report and go on with the other figures
+            import traceback
+            print(f"figure {name} failed:", flush=True)
+            traceback.print_exc()
+            continue
+        fig.savefig(os.path.join(out, f"{name}.png"), dpi=200, bbox_inches="tight")
+        plt.close(fig)
+    with open(os.path.join(out, "settings.json"), "w") as f:
+        json.dump(dataclasses.asdict(settings), f, indent=1)
+    print(f"wrote {out}", flush=True)
+    return R
+
+
+# --------------------------------------------------------------------------------------
+# tail plots: ``plot_*(tables, ax=None, ...)`` on :func:`run_tail`'s dict; ``fig_*`` assemble them
+# --------------------------------------------------------------------------------------
+_REC_CACHE: Dict[str, dict] = {}
+
+
+def _records(path):
+    if path not in _REC_CACHE:
+        _REC_CACHE.clear()
+        _REC_CACHE[path] = load_record_cache(path)
+    return _REC_CACHE[path]
+
+
+def _ax(ax, size=(4.6, 3.6)):
+    if ax is None:
+        fig, ax = plt.subplots(figsize=size)
+    return ax, ax.figure
+
+
+def _logk(a, lo=5, hi=300):
+    a.set_xscale("log")
+    a.set_xlim(lo, hi)
+    ticks = [t for t in (5, 10, 20, 50, 100, 300) if lo <= t <= hi]
+    a.set_xticks(ticks)
+    a.set_xticklabels([f"{t:g}" for t in ticks])
+
+
+SLOPE_SHOW = [("none", "none"), ("movement", "movement\ncovariates"), ("reward tail", "reward\ntail"),
+              ("movement tail", "movement\ntail"), ("both tails", "both\ntails"),
+              ("both tails + movement", "both tails\n+ movement")]
+
+
+def plot_movement_control(tables, ax=None, region="latNAcc", show=SLOPE_SHOW):
+    """T1: Q_chosen slope of the pre-cue level per mouse under each covariate set (bars: mean ± SEM)."""
+    ax, fig = _ax(ax, (6.5, 3.8))
+    m = tables["t1_mouse"]
+    m = m[m["region"] == region]
+    piv = m.pivot_table(index="subject", columns="set", values="q")
+    sets = [(k, lab) for k, lab in show if k in piv]
+    for i, (k, lab) in enumerate(sets):
+        v = piv[k].to_numpy(float)
+        ax.bar(i, v.mean(), color=SIGCOL[region], alpha=0.65 if "tail" not in k else 0.3, width=0.7)
+        ax.errorbar(i, v.mean(), yerr=v.std(ddof=1) / np.sqrt(len(v)), color="k", capsize=3)
+    for _, r in piv.iterrows():
+        ax.plot(range(len(sets)), [r[k] for k, _ in sets], color="0.6", lw=0.6, marker="o", ms=2.5)
+    sm = tables["t1_summary"]
+    for i, (k, _) in enumerate(sets):
+        x = sm[(sm.region == region) & (sm.set == k) & (sm.what == "q")]
+        if len(x):
+            ax.text(i, 1.0, f"{x['mice_pos'].iloc[0]}/{x['mice'].iloc[0]}", transform=ax.get_xaxis_transform(),
+                    ha="center", va="bottom", fontsize=7)
+    ax.axhline(0, color="k", lw=0.5)
+    ax.set_xticks(range(len(sets)), [lab for _, lab in sets], fontsize=7)
+    ax.set_ylabel(f"pre-cue {SIGNAME[region]} per unit Q_chosen (z)")
+    rows = tables["t1_rows"]
+    rr = rows[rows.region == region]
+    ax.set_title(f"{SIGNAME[region]}: value slope ({len(piv)} mice; {len(rr):,} site-trials, "
+                 f"{rr.session.nunique()} sessions); mice positive above", loc="left", fontsize=8, pad=14)
+    _style_ax(ax)
+    return fig
+
+
+def plot_tail_r2(tables, ax=None, region="latNAcc"):
+    """T1: held-out R2 of the pre-cue level per mouse: trend only, reward tail, movement tail, both."""
+    ax, fig = _ax(ax, (4.2, 3.6))
+    cv = tables["t1_tail_cv_per_mouse"]
+    w = cv[cv.region == region].pivot_table(index="subject", columns="model", values="cv_r2")
+    mods = list(TAIL_MODELS)
+    for i, mo in enumerate(mods):
+        v = w[mo].to_numpy(float)
+        ax.bar(i, v.mean(), color="0.5" if mo != "reward tail" else TCOLOR["R"], alpha=0.5, width=0.7)
+    for _, r in w.iterrows():
+        ax.plot(range(len(mods)), [r[mo] for mo in mods], color="0.5", lw=0.6, marker="o", ms=2.5)
+    ax.set_xticks(range(len(mods)), [m.replace(" ", "\n", 1) for m in mods], fontsize=7)
+    ax.axhline(0, color="k", lw=0.5)
+    ax.set_ylabel("held-out R² of the pre-cue level")
+    n = cv[cv.region == region]
+    ax.set_title(f"{SIGNAME[region]}: {len(w)} mice, {int(n.drop_duplicates('subject').rows.sum()):,} rows, "
+                 "5 folds by session", loc="left", fontsize=8)
+    _style_ax(ax)
+    return fig
+
+
+def plot_tail_kernels(tables, ax=None, region="latNAcc"):
+    """T1: fold-mean kernels of the 'both tails' model, mouse mean: reward / no reward / lick / ME onset."""
+    ax, fig = _ax(ax, (4.6, 3.6))
+    k = tables["t1_kernels"]
+    k = k[(k.model == "both tails") & (k.region == region)]
+    cols = {"reward": TCOLOR["R"], "no reward": TCOLOR["U"], "no response": TCOLOR["N"], "lick": "#7b3294",
+            "ME onset": "#444444"}
+    for ty, c in cols.items():
+        w = k[k.type == ty].pivot_table(index="subject", columns="lag", values="h")
+        if w.empty:
+            continue
+        m, se, n = st.mean_sem(w.to_numpy(float))
+        x = w.columns.to_numpy(float)
+        ax.plot(x, m, color=c, lw=1.8, label=f"{ty} (per event)")
+        ax.fill_between(x, m - se, m + se, color=c, alpha=0.18, lw=0)
+    _logk(ax)
+    ax.axhline(0, color="0.6", lw=0.6, ls=":")
+    ax.set_xlabel("seconds since the event (log)")
+    ax.set_ylabel("added to the pre-cue level")
+    ax.set_title(f"{SIGNAME[region]}: kernels of the joint model (mouse mean ± SEM)", loc="left", fontsize=8)
+    ax.legend(frameon=False, fontsize=7)
+    _style_ax(ax)
+    return fig
+
+
+def plot_movement_variants(tables, ax=None, region="latNAcc"):
+    """T1 variants: share of the value slope each held-out tail removes (bars: mean over mice; dots: mice),
+    with the tail's held-out R2 of the pre-cue level and its events beside each bar."""
+    ax, fig = _ax(ax, (6.5, 5.2))
+    v = tables["t1_variants"]
+    v = v[v.region == region].reset_index(drop=True)
+    pm = tables["t1_variant_mouse"]
+    pw = pm[pm.region == region].pivot_table(index="subject", columns="set", values="q")
+    base = pw["none"]
+    y = np.arange(len(v))[::-1]
+    for yi, (_, r) in zip(y, v.iterrows()):
+        col = (TCOLOR["R"] if r.column in ("rtail", "rtail_joint") else
+               "0.75" if str(r.variant).startswith("control") else SIGCOL[region])
+        ax.barh(yi, r.removed * 100, color=col, alpha=0.7, height=0.7)
+        rm = (1 - pw[r.variant] / base.mean()) * 100        # per mouse, against the mean slope without a tail
+        ax.scatter(np.clip(rm, -10, 100), np.full(len(rm), yi), s=4, color="k", zorder=3)   # clipped to the axis
+        lab = f"R² {r.cv_r2:.3f}" if np.isfinite(r.get("cv_r2", np.nan)) else ""
+        if np.isfinite(r.events):
+            lab += f"  {r.events / 1e6:.2f} M ev"
+        ax.text(104, yi, lab, va="center", fontsize=5.5, color="0.3")
+    ax.set_yticks(y, [str(x).replace("licks + ME onsets", "licks+ME") for x in v.variant], fontsize=5.5)
+    ax.axvline(0, color="k", lw=0.5)
+    ax.set_xlim(-11, 140)
+    ax.set_xlabel(f"% of the {SIGNAME[region]} value slope removed ({base.mean():.3f} without a tail; "
+                  "mice clipped to -10..100)")
+    ax.set_title(f"{SIGNAME[region]}: which events carry the movement tail ({len(pw)} mice)", loc="left",
+                 fontsize=8, color=SIGCOL[region])
+    _style_ax(ax)
+    return fig
+
+
+def fig_movement_control(tables, settings=None, records_path=None):
+    fig, axs = plt.subplots(2, 3, figsize=(16, 7.6), gridspec_kw=dict(width_ratios=[1.7, 1, 1]))
+    for j, reg in enumerate(("latNAcc", "PL")):
+        plot_movement_control(tables, axs[j, 0], reg)
+        plot_tail_r2(tables, axs[j, 1], reg)
+        plot_tail_kernels(tables, axs[j, 2], reg)
+    fig.tight_layout()
+    return fig
+
+
+def fig_movement_variants(tables, settings=None, records_path=None):
+    fig, axs = plt.subplots(1, 2, figsize=(15, 6.0))
+    for a, reg in zip(axs, ("latNAcc", "PL")):
+        plot_movement_variants(tables, a, reg)
+    fig.tight_layout()
+    return fig
+
+
+def plot_psth_by_q(tables, ax=None, region="latNAcc"):
+    """T2: go-cue-aligned level by Q tercile (mouse mean ± SEM), no baseline subtraction."""
+    ax, fig = _ax(ax, (5.4, 4.0))
+    tr = tables["t2_traces"]
+    sm = tables["t2_summary"]
+    shades = {0: "#c6dbef", 1: "#6baed6", 2: "#08306b"}
+    names = {0: "low Q", 1: "mid Q", 2: "high Q"}
+    for q in sorted(tr.q3.unique()):
+        w = tr[(tr.region == region) & (tr.q3 == q)].pivot_table(index="subject", columns="lag", values="value")
+        m, se, n = st.mean_sem(w.to_numpy(float))
+        x = w.columns.to_numpy(float)
+        ax.plot(x, m, color=shades.get(q, "k"), lw=2, label=names.get(q, q))
+        ax.fill_between(x, m - se, m + se, color=shades.get(q, "k"), alpha=0.2, lw=0)
+    ax.axvspan(-1, 0, color="#ffd54f", alpha=0.35, lw=0)
+    ax.axvline(0, color="k", lw=0.7)
+    ax.axhline(0, color="0.6", lw=0.6, ls=":")
+    x = sm[sm.region == region].iloc[0]
+    ax.set_title(f"{SIGNAME[region]}: {x.mice} mice, {x.sites} sites, {x.sessions} sessions", loc="left",
+                 color=SIGCOL[region], fontsize=9)
+    ax.set_xlabel("time from the go cue (s)")
+    ax.set_ylabel("z (no baseline subtraction)")
+    ax.legend(frameon=False, loc="upper left", title="Q tercile (within session)", fontsize=7, title_fontsize=7)
+    _style_ax(ax)
+    return fig
+
+
+def fig_psth_by_q(tables, settings=None, records_path=None):
+    fig, axs = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
+    for a, reg in zip(axs, ("latNAcc", "PL")):
+        plot_psth_by_q(tables, a, reg)
+    fig.tight_layout()
+    return fig
+
+
+def plot_variance(tables, ax=None, region="latNAcc"):
+    """T3: % of within-session variance of the pre-cue level: Q, tail, both, Q after the tail; in sample
+    (free gains per site x session), in sample and held out with one gain per mouse."""
+    ax, fig = _ax(ax, (5.4, 3.8))
+    m = tables["t3_variance_per_mouse"]
+    kinds = list(dict.fromkeys(m["kind"]))
+    cols = ["Q", "tail", "both", "Q_after_tail"]
+    w = 0.8 / len(kinds)
+    shade = ["0.2", "0.45", "0.7", SIGCOL[region], "#009E73", "#CC79A7"]
+    for i, kind in enumerate(kinds):
+        g = m[(m.kind == kind) & (m.region == region)]
+        for j, c in enumerate(cols):
+            v = g[c].to_numpy(float) * 100
+            x = j + (i - (len(kinds) - 1) / 2) * w
+            ax.bar(x, v.mean(), w * 0.9, color=shade[i % 6], alpha=0.55, label=kind if j == 0 else None)
+            ax.scatter(np.full(len(v), x), v, s=5, color=shade[i % 6], zorder=3)
+    ax.set_xticks(range(len(cols)), ["Q alone", "tail alone", "Q + tail", "Q added\nto tail"], fontsize=7)
+    ax.axhline(0, color="k", lw=0.5)
+    ax.set_ylabel("% of within-session variance")
+    n = m[m.region == region].subject.nunique()
+    ax.set_title(f"{SIGNAME[region]} ({n} mice)", loc="left", color=SIGCOL[region], fontsize=9)
+    ax.legend(frameon=False, fontsize=6)
+    _style_ax(ax)
+    return fig
+
+
+def fig_variance(tables, settings=None, records_path=None):
+    fig, axs = plt.subplots(1, 3, figsize=(16, 4.0), sharey=True)
+    for a, reg in zip(axs, ("latNAcc", "PL", "ME")):
+        plot_variance(tables, a, reg)
+    fig.tight_layout()
+    return fig
+
+
+def plot_tail_kernel_fit(tables, ax=None):
+    """T4 (1): mouse-mean DA reward kernel, the two-exponential fit to it, and the licks-as-events part."""
+    ax, fig = _ax(ax, (5.2, 4.0))
+    k = tables["t4_kernel"]
+    f = tables["t4_fits"].set_index("fit")
+    p = f.iloc[0]
+    sel = k.lag <= 60
+    x = np.linspace(5, 60, 300)
+    ax.fill_between(k.lag[sel], k.lick_ev[sel], k.base_ev[sel], color=TCOLOR["R"], alpha=0.18, lw=0,
+                    label="taken by licks as events")
+    ax.errorbar(k.lag[sel], k.R_mean[sel], yerr=k.R_sem[sel], fmt="o", color=SIGCOL["latNAcc"], ms=4, capsize=0,
+                label="reward kernel (mean ± SEM)")
+    ax.plot(x, _exp2(x, p.a_fast, p.tau_fast, p.a_slow, p.tau_slow), color="k", lw=2, label="two exponentials")
+    ax.plot(x, p.a_fast * np.exp(-x / p.tau_fast), color="k", lw=1, ls="--", label=f"fast, τ {p.tau_fast:.1f} s")
+    ax.plot(x, p.a_slow * np.exp(-x / p.tau_slow), color="k", lw=1, ls=":", label=f"slow, τ {p.tau_slow:.0f} s")
+    one = f.iloc[2]
+    ax.axvspan(0, 5, color="0.92", lw=0)
+    ax.text(2.5, 0.22, "not modelled", ha="center", va="center", rotation=90, fontsize=6, color="0.4")
+    ax.axhline(0, color="0.6", lw=0.6, ls=":")
+    ax.set_xlim(0, 60)
+    ax.set_xlabel("seconds after one reward")
+    ax.set_ylabel("added to DA (z)")
+    ax.set_title(f"one reward ({int(p.mice)} mice); per mouse one exponential τ {one.tau_fast:.1f} s "
+                 f"[{one.q25:.1f}–{one.q75:.1f}]", loc="left", fontsize=8)
+    ax.legend(frameon=False, fontsize=6, loc="upper right")
+    _style_ax(ax)
+    return fig
+
+
+def plot_tail_stack(tables, ax=None, settings: Settings = Settings()):
+    """T4 (2): the mean kernels summed for 1, 3, 5 rewards in a row, then omissions."""
+    ax, fig = _ax(ax, (5.2, 4.0))
+    st_ = tables["t4_stack"]
+    cols = {1: "#9ecae1", 3: "#4292c6", 5: "#08306b"}
+    for n, g in st_.groupby("n_rewards"):
+        ax.plot(g["trial"], g["tail"], color=cols.get(n, "k"), lw=2, marker="o", ms=4,
+                label=f"{n} reward{'s' if n > 1 else ''}, then omissions")
+        ax.axvline(n + 0.5, color=cols.get(n, "k"), lw=0.8, ls=":")
+    ax.axhline(0, color="0.6", lw=0.6, ls=":")
+    ax.set_xlabel(f"trial after the first reward (outcomes every {settings.stack_iti_s:.2f} s)")
+    ax.set_ylabel("predicted pre-cue tail (z)")
+    ax.set_title("rewards in a row, then omissions", loc="left", fontsize=8)
+    ax.legend(frameon=False, fontsize=7)
+    _style_ax(ax)
+    return fig
+
+
+def plot_tail_scale(tables, ax=None):
+    """T4 (3): spread of the held-out DA tail at the go cue against the cue and reward peaks."""
+    ax, fig = _ax(ax, (3.2, 4.0))
+    sp = tables["t4_spread"].set_index("what")["value"]
+    p = [sp[i] for i in sp.index if i.startswith("held-out tail at the go cue")]
+    lo, q25, med, q75, hi = p
+    ax.bar(0, hi - lo, bottom=lo, width=0.5, color=SIGCOL["latNAcc"], alpha=0.25)
+    ax.bar(0, q75 - q25, bottom=q25, width=0.5, color=SIGCOL["latNAcc"], alpha=0.6)
+    ax.plot([-0.25, 0.25], [med, med], color="k", lw=1.5)
+    ax.bar(1, sp["DA go-cue peak, mid-Q tercile (T2)"], width=0.5, color="0.6")
+    ax.bar(2, sp["DA outcome peak, rewarded (T5)"], width=0.5, color=TCOLOR["R"])
+    ax.set_xticks([0, 1, 2], ["tail at\nthe cue\n(5–95 %)", "cue\nresponse", "reward\nresponse"], fontsize=7)
+    ax.axhline(0, color="k", lw=0.5)
+    ax.set_ylabel("z")
+    ax.set_title(f"scale ({int(sp['held-out tail, trials']):,} DA site-trials)", loc="left", fontsize=8)
+    _style_ax(ax)
+    return fig
+
+
+def fig_tail_summary(tables, settings: Settings = Settings(), records_path=None):
+    fig, axs = plt.subplots(1, 3, figsize=(14, 4.2), gridspec_kw=dict(width_ratios=[1.25, 1.25, 0.8]))
+    plot_tail_kernel_fit(tables, axs[0])
+    plot_tail_stack(tables, axs[1], settings)
+    plot_tail_scale(tables, axs[2])
+    fig.tight_layout()
+    return fig
+
+
+def plot_post_outcome(tables, ax=None, var="lick", cover_ax=None, xmax: float = 10.0, long_from: Optional[float] = None):
+    """T5: one variable after rewarded and unrewarded outcomes (mouse mean ± SEM), trials cut at the next go
+    cue, drawn to ``xmax`` s; ``cover_ax``: the share of trials not yet cut and the trials per mouse at
+    ``xmax``. ``long_from``: shade lags beyond it as long-ITI trials only (with their share of trials)."""
+    ax, fig = _ax(ax, (5.4, 3.6))
+    L = tables["t5_traces"]
+    L = L[L.lag <= xmax + 1e-9]
+    lab = {"lick": "lick rate (licks/s)", "me": "ME (SD above floor)", "latNAcc": "DA (z)", "PL": "NE (z)"}
+    n_m = 0
+    for rw, col, nm in ((True, TCOLOR["R"], "rewarded"), (False, TCOLOR["U"], "unrewarded")):
+        g = L[(L["var"] == var) & (L["rewarded"] == rw)]
+        w = g[g.subject != "coverage"].pivot_table(index="subject", columns="lag", values="value")
+        m, se, n = st.mean_sem(w.to_numpy(float))
+        x = w.columns.to_numpy(float)
+        n_m = max(n_m, int(np.nanmax(n)))
+        ax.plot(x, m, color=col, lw=2, label=nm)
+        ax.fill_between(x, m - se, m + se, color=col, alpha=0.2, lw=0)
+        if cover_ax is not None:
+            c = g[g.subject == "coverage"]
+            cover_ax.plot(c.lag, c.value * 100, color=col, lw=1.5)
+    ax.axvline(0, color="k", lw=0.7)
+    for k in (5, 10, 15):
+        if k < xmax:
+            ax.axvline(k, color="0.7", lw=0.5, ls=":")
+    ct = tables.get("t5_coverage_trials")
+    if long_from is not None and long_from < xmax:
+        ax.axvspan(long_from, xmax, color="0.9", zorder=0, lw=0)
+        txt = "long-ITI trials only"
+        if ct is not None:
+            r = ct[ct.rewarded & np.isclose(ct.horizon_s, xmax)]
+            if len(r):
+                txt += f"\n({r.share_of_trials.iloc[0]:.1%} of rewarded\ntrials reach {xmax:g} s)"
+        ax.text(long_from + 0.2, 0.97, txt, transform=ax.get_xaxis_transform(), va="top", fontsize=6, color="0.3")
+    ax.set_ylabel(lab.get(var, var))
+    cn = tables["t5_counts"]
+    c = cn[cn.step.str.startswith(f"{var},")]
+    ax.set_title(f"{SIGNAME.get(var, var)}: {n_m} mice, {c.sessions.max()} sessions, "
+                 f"{c.trials.iloc[0]:,} / {c.trials.iloc[-1]:,} trials", loc="left", fontsize=8)
+    ax.set_xlim(-2, xmax)
+    if cover_ax is not None:
+        cover_ax.set_ylim(0, 105)
+        cover_ax.set_xlim(-2, xmax)
+        cover_ax.set_ylabel("% trials\nbefore next cue", fontsize=7)
+        cover_ax.set_xlabel("time from the outcome (s)")
+        if ct is not None:
+            at = max(h for h in ct.horizon_s.unique() if h <= xmax)
+            r = ct[np.isclose(ct.horizon_s, at)].set_index("rewarded")
+            cover_ax.text(0.02, 0.05, "\n".join(
+                f"{'rewarded' if rw else 'unrewarded'} uncut at {at:g} s: {r.loc[rw, 'share_of_trials']:.1%} of trials; "
+                f"per mouse {r.loc[rw, 'uncut_per_mouse_min']}-{r.loc[rw, 'uncut_per_mouse_max']} "
+                f"(median {r.loc[rw, 'uncut_per_mouse_median']:.0f})" for rw in (True, False) if rw in r.index),
+                transform=cover_ax.transAxes, ha="left", va="bottom", fontsize=5.5, color="0.25")
+        _style_ax(cover_ax)
+    _style_ax(ax)
+    return fig
+
+
+def fig_post_outcome(tables, settings: Settings = Settings(), records_path=None, long_iti: bool = False):
+    """T5 to ``post_draw_s`` (default 10 s); ``long_iti``: to ``post_long_iti_s`` (15 s) with the part beyond
+    ``post_draw_s`` shaded and labelled as long-ITI trials only."""
+    s = settings or Settings()
+    xmax = s.post_long_iti_s if long_iti else s.post_draw_s
+    vs = [v for v in ("lick", "me", "latNAcc", "PL") if v in set(tables["t5_traces"]["var"])]
+    fig, axs = plt.subplots(2, len(vs), figsize=(4.4 * len(vs), 4.8), sharex=True,
+                            gridspec_kw=dict(height_ratios=[3, 1]))
+    for j, v in enumerate(vs):
+        plot_post_outcome(tables, axs[0, j], v, axs[1, j], xmax=xmax, long_from=s.post_draw_s if long_iti else None)
+    axs[0, 0].legend(frameon=False)
+    if long_iti:
+        fig.suptitle(f"Long-ITI panel: beyond {s.post_draw_s:g} s only trials whose next go cue came later "
+                     "(a selected subset: larger DA outcome response, more licking at 2-5 s; t5_survivor)",
+                     fontsize=8, x=0.01, ha="left")
+    fig.tight_layout()
+    return fig
+
+
+def fig_post_outcome_long_iti(tables, settings: Settings = Settings(), records_path=None):
+    return fig_post_outcome(tables, settings, records_path, long_iti=True)
+
+
+# ---- the example session (record cache) ----
+def _example(tables, settings: Settings, records_path: str):
+    """The example session's record, rows, the mouse's all-session DA kernels and its outcome events."""
+    c = tables["t6_example_candidates"]
+    pick = c[c.pick].iloc[0]
+    rec = _records(records_path)[pick.session]
+    k = tables["_stage"]["impulse_kernels"]
+    k = k[(k["model"] == "fir") & (k["region"] == "latNAcc") & (k["subject"] == str(rec["subject"]))]
+    W = {t: k[k["type"] == t].sort_values("lag")["h"].to_numpy(float) for t in "RUN"}
+    tr = rec["trials"]
+    resp = (tr["animal_response"] < 2).to_numpy()
+    rew = (tr["earned_reward"].astype(float).fillna(0) + tr["extra_reward"].astype(float).fillna(0)).to_numpy() > 0
+    # stage 6's event rule as in the WIP display: R and U at the outcome, N at the go cue (the record cache has no
+    # reward time; it differs from the model's rule only for unresponded rewarded trials)
+    ev_t = np.where(resp, tr["reward_outcome_time_in_session"].to_numpy(float),
+                    tr["goCue_start_time_in_session"].to_numpy(float))
+    ev_c = np.where(rew, "R", np.where(resp, "U", "N"))
+    d = tables["_rows"]
+    g = d[(d["session"] == pick.session) & (d["signal"] == pick.signal)].sort_values("trial").reset_index(drop=True)
+    z = np.asarray(rec["z"][pick.signal], float)
+    t = rec["t0"] + np.arange(len(z)) / rec["fs"]
+    zs = pd.Series(z).rolling(int(rec["fs"]), center=True, min_periods=1).mean().to_numpy()
+    return dict(pick=pick, rec=rec, W=W, ev_t=ev_t, ev_c=ev_c, g=g, z=z, t=t, zs=zs, subj=str(rec["subject"]),
+                kn=np.asarray(settings.knots, float))
+
+
+def _history(S, cue, s: Settings):
+    T = cue - s.ref_before_cue_s
+    ok = np.isfinite(S["ev_t"]) & (S["ev_t"] < cue - s.cutoff_before_cue_s) & (T - S["ev_t"] <= S["kn"][-1])
+    return T - S["ev_t"][ok], S["ev_c"][ok]
+
+
+def _contrib(S, cue, s):
+    lag, c = _history(S, cue, s)
+    Wt = ib.tent(lag, S["kn"])
+    return lag, c, np.array([Wt[i] @ S["W"][c[i]] for i in range(len(lag))])
+
+
+def _pick_trial(S, s):
+    g = S["g"]
+    tails = np.array([_contrib(S, cue, s)[2].sum() for cue in g["go_cue"]])
+    i = int(np.nanargmax(np.where(g["go_cue"].between(*s.howto_window), tails, -np.inf)))
+    return i, tails, float(np.nanmean(g["pre"].to_numpy(float) - tails))
+
+
+def plot_example_session(tables, ax=None, settings: Settings = Settings(), records_path: str = RECORDS_PATH):
+    """T6 (t4): the example session's continuous DA (1 s mean), outcomes, the summed-kernel tail (the mouse's
+    all-session kernels plus a display offset = session mean of pre - tail), the pre-cue levels; the
+    ``example_span_s`` window with the widest range of the tail at the go cues."""
+    ax, fig = _ax(ax, (11, 3.8))
+    s = settings
+    S = _example(tables, s, records_path)
+    t, z, zs, g, kn = S["t"], S["z"], S["zs"], S["g"], S["kn"]
+    tail = np.zeros_like(t)
+    since = np.full_like(t, np.inf)
+    for et, ec in zip(S["ev_t"], S["ev_c"]):
+        if not np.isfinite(et):
+            continue
+        m = t > et
+        lag = t[m] - et
+        tail[m] += np.where(lag > kn[-1], 0.0, np.interp(np.maximum(lag, kn[0]), kn, S["W"][ec]))
+        since[m] = np.minimum(since[m], lag)
+    cue = g["go_cue"].to_numpy(float)
+    tail_at = np.interp(cue - s.ref_before_cue_s, t, tail)
+    off = np.nanmean(g["pre"].to_numpy(float) - tail_at)
+    rng = [np.ptp(tail_at[(cue >= c0) & (cue <= c0 + s.example_span_s)]) for c0 in cue]
+    c0 = cue[int(np.argmax(rng))]
+    window = (c0 - 5.0, c0 + s.example_span_s)
+    sel = (t >= window[0]) & (t <= window[1])
+    ax.plot(t[sel], z[sel], color=SIGCOL["latNAcc"], lw=0.5, alpha=0.25)
+    ax.plot(t[sel], zs[sel], color=SIGCOL["latNAcc"], lw=1.2, label="DA (1 s mean)")
+    y = tail + off
+    early = since < kn[0]
+    ax.plot(t[sel], np.where(early, np.nan, y)[sel], color="k", lw=2.2, label="tail model (sum of kernels)")
+    ax.plot(t[sel], np.where(early, y, np.nan)[sel], color="k", lw=1.0, ls=":", alpha=0.6)
+    w = (cue >= window[0]) & (cue <= window[1])
+    ax.scatter(cue[w] - s.ref_before_cue_s, g["pre"].to_numpy(float)[w], s=28, color="white",
+               edgecolor=SIGCOL["latNAcc"], zorder=5, lw=1.5, label="pre-cue level")
+    ymin = np.nanmin(z[sel])
+    for et, ec in zip(S["ev_t"], S["ev_c"]):
+        if window[0] <= et <= window[1]:
+            ax.plot([et, et], [ymin - 0.6, ymin - 0.1], color=TCOLOR[ec], lw=2.5 if ec == "R" else 1.5)
+    ax.set_xlim(*window)
+    ax.set_ylim(ymin - 0.7, min(np.nanmax(z[sel]), 6))
+    ax.set_xlabel("time in session (s)")
+    ax.set_ylabel("DA (z)")
+    p = S["pick"]
+    ax.set_title(f"{p.session}, {p.signal}: r(pre, held-out tail) {p.r:.2f}, {int(p.n)} trials "
+                 f"({s.example_quantile:.0%} quantile of {len(tables['t6_example_candidates'])} candidates); "
+                 f"display offset {off:+.2f}", loc="left", fontsize=8)
+    hh = [plt.Line2D([], [], color=TCOLOR[c], lw=2.5) for c in "RU"]
+    h0, l0 = ax.get_legend_handles_labels()
+    ax.legend(h0 + hh, l0 + ["reward", "no reward"], frameon=False, loc="upper right", ncol=5, fontsize=7)
+    _style_ax(ax)
+    return fig
+
+
+def plot_example_trials(tables, ax=None, settings: Settings = Settings(), records_path: str = RECORDS_PATH):
+    """T6 (t4b): the example session trial by trial: pre-cue DA, the held-out tail (stage 6, gain fitted
+    here) and the best line on Q_chosen (in sample), 10-trial running means."""
+    ax, fig = _ax(ax, (11, 3.8))
+    c = tables["t6_example_candidates"]
+    p = c[c.pick].iloc[0]
+    d = tables["_rows"]
+    g = d[(d["session"] == p.session) & (d["signal"] == p.signal)].sort_values("trial")
+    y = g["pre"].to_numpy(float); q = g["Q_chosen"].to_numpy(float); tl = g["tail_cue"].to_numpy(float)
+    X = np.column_stack([np.ones_like(q), q]); qfit = X @ np.linalg.lstsq(X, y, rcond=None)[0]
+    X = np.column_stack([np.ones_like(tl), tl]); tfit = X @ np.linalg.lstsq(X, y, rcond=None)[0]
+    tr = g["trial"].to_numpy(int)
+    sm = lambda v: pd.Series(v).rolling(10, center=True, min_periods=3).mean().to_numpy()
+    ax.scatter(tr, y, s=5, color=SIGCOL["latNAcc"], alpha=0.25, lw=0)
+    ax.plot(tr, sm(y), color=SIGCOL["latNAcc"], lw=1.8, label="pre-cue DA (10-trial mean)")
+    ax.plot(tr, sm(tfit), color="k", lw=1.8, label=f"tail model (held out), r = {np.corrcoef(y, tl)[0, 1]:.2f}")
+    ax.plot(tr, sm(qfit), color="#9e9ac8", lw=1.8, ls="--",
+            label=f"best line on Q (fitted here), r = {np.corrcoef(y, q)[0, 1]:.2f}")
+    ax.set_xlim(tr.min(), tr.max())
+    lo, hi = np.nanpercentile(y, [1, 99])
+    ax.set_ylim(lo, hi)
+    ax.axhline(0, color="0.6", lw=0.6, ls=":")
+    ax.set_xlabel("trial")
+    ax.set_ylabel("pre-cue DA (z)")
+    ax.set_title(f"{p.session}, {p.signal}: {len(g)} section 5 trials", loc="left", fontsize=8)
+    ax.legend(frameon=False, loc="lower left", ncol=3, fontsize=7)
+    _style_ax(ax)
+    return fig
+
+
+def plot_howto_history(tables, ax=None, settings: Settings = Settings(), records_path: str = RECORDS_PATH):
+    """T6 (h1): the example trial: the 90 s before its go cue, past outcomes, the pre-cue window."""
+    ax, fig = _ax(ax, (11, 4.0))
+    s = settings
+    S = _example(tables, s, records_path)
+    i, _, _ = _pick_trial(S, s)
+    g = S["g"]; cue = g.loc[i, "go_cue"]
+    m = (S["t"] >= cue - 90) & (S["t"] <= cue + 1.5)
+    x = S["t"][m] - cue
+    ax.plot(x, S["z"][m], color=SIGCOL["latNAcc"], lw=0.5, alpha=0.25)
+    ax.plot(x, S["zs"][m], color=SIGCOL["latNAcc"], lw=1.3)
+    ax.axvspan(-1, 0, color="#ffd54f", alpha=0.6, lw=0)
+    ax.axvline(0, color="k", lw=0.8)
+    lag, c = _history(S, cue, s)
+    ymin = -2.2
+    for L, ty in zip(lag, c):
+        xe = -s.ref_before_cue_s - L
+        if xe >= -90:
+            ax.plot([xe, xe], [ymin, ymin + 0.5], color=TCOLOR[ty], lw=3 if ty == "R" else 2)
+    for k_, (L, ty) in enumerate(sorted([(L, ty) for L, ty in zip(lag, c) if L <= 40])[:3]):
+        yy = ymin - 0.35 - 0.45 * k_
+        ax.annotate("", xy=(-0.5 - L, yy), xytext=(-0.5, yy), arrowprops=dict(arrowstyle="<->", color="0.35", lw=0.8))
+        ax.text(-0.5 - L / 2, yy + 0.07, f"{L:.0f} s", ha="center", fontsize=6, color="0.25")
+    ax.set_xlim(-90, 1.5); ax.set_ylim(ymin - 1.6, 5.8)
+    ax.set_xlabel("time from this trial's go cue (s)")
+    ax.set_ylabel("DA (z)")
+    ax.set_title(f"{S['pick'].session}, trial {int(g.loc[i, 'trial'])}: past outcomes and the pre-cue window "
+                 "(yellow) being predicted", loc="left", fontsize=8)
+    ax.legend([plt.Line2D([], [], color=TCOLOR[t], lw=3) for t in "RU"], ["reward", "no reward"], frameon=False,
+              loc="upper left", ncol=2, fontsize=7)
+    _style_ax(ax)
+    return fig
+
+
+def plot_howto_basis(tables, axs=None, settings: Settings = Settings(), records_path: str = RECORDS_PATH):
+    """T6 (h2): the tent basis and the mouse's kernels as weights on it."""
+    if axs is None:
+        fig, axs = plt.subplots(1, 2, figsize=(11, 3.9))
+    fig = axs[0].figure
+    S = _example(tables, settings, records_path)
+    kn = S["kn"]
+    xs = np.exp(np.linspace(np.log(kn[0]), np.log(kn[-1]), 600))
+    B = ib.tent(xs, kn)
+    for k in range(len(kn)):
+        axs[0].plot(xs, B[:, k], color="0.45", lw=1)
+    axs[0].plot(kn, np.ones_like(kn), "o", color="k", ms=3)
+    axs[0].set_title(f"{len(kn)} tents, one per node", loc="left", fontsize=8)
+    axs[0].set_ylabel("weight of a lag on each node")
+    for ty in "RUN":
+        axs[1].plot(xs, B @ S["W"][ty], color=TCOLOR[ty], lw=2.2, label=TLABEL[ty])
+        axs[1].plot(kn, S["W"][ty], "o", color=TCOLOR[ty], ms=4)
+    axs[1].axhline(0, color="0.6", lw=0.6, ls=":")
+    axs[1].set_title(f"kernel = fitted value at each node, joined (mouse {S['subj']}, all sessions)", loc="left",
+                     fontsize=8)
+    axs[1].set_ylabel("added to pre-cue DA (z)")
+    axs[1].legend(frameon=False, fontsize=7)
+    for a in axs:
+        _logk(a, kn[0], kn[-1])
+        a.set_xlabel("seconds since the outcome (log)")
+        _style_ax(a)
+    return fig
+
+
+def plot_howto_sum(tables, axs=None, settings: Settings = Settings(), records_path: str = RECORDS_PATH):
+    """T6 (h3): the example trial's prediction: each past outcome's kernel value at its lag, summed."""
+    if axs is None:
+        fig, axs = plt.subplots(1, 2, figsize=(11, 4.0), gridspec_kw=dict(width_ratios=[1.35, 1]))
+    fig = axs[0].figure
+    s = settings
+    S = _example(tables, s, records_path)
+    i, _, off = _pick_trial(S, s)
+    g = S["g"]; cue = g.loc[i, "go_cue"]
+    lag, c, v = _contrib(S, cue, s)
+    kn = S["kn"]
+    xs = np.exp(np.linspace(np.log(kn[0]), np.log(kn[-1]), 600))
+    B = ib.tent(xs, kn)
+    a = axs[0]
+    for ty in "RU":
+        a.plot(xs, B @ S["W"][ty], color=TCOLOR[ty], lw=1.8, alpha=0.8, label=TLABEL[ty] + " kernel")
+    for L, ty, val in zip(lag, c, v):
+        a.plot(max(L, kn[0]), val, "o", color=TCOLOR[ty], ms=7, mec="k", mew=0.6)
+    a.axhline(0, color="0.6", lw=0.6, ls=":")
+    _logk(a, kn[0] - 0.5, kn[-1])
+    a.set_xlabel("seconds from each past outcome to this window (log)")
+    a.set_ylabel("contribution (z)")
+    a.legend(frameon=False, fontsize=7)
+    b = axs[1]
+    order = np.argsort(lag)
+    top = order[:8]
+    labels = [f"{TLABEL[c[j]]}, {lag[j]:.0f} s ago" for j in top]
+    vals = list(v[top])
+    labels += [f"{len(order) - 8} older outcomes", "session offset", "prediction (sum)", "observed"]
+    vals += [v[order[8:]].sum(), off, v.sum() + off, g.loc[i, "pre"]]
+    cols = [TCOLOR[c[j]] for j in top] + ["0.6", "0.8", "k", SIGCOL["latNAcc"]]
+    y = np.arange(len(vals))[::-1]
+    b.barh(y, vals, color=cols, height=0.7)
+    for yy, val in zip(y, vals):
+        b.text(val + (0.02 if val >= 0 else -0.02), yy, f"{val:+.2f}", va="center",
+               ha="left" if val >= 0 else "right", fontsize=6)
+    b.set_yticks(y, labels, fontsize=6)
+    b.axvline(0, color="k", lw=0.6)
+    b.set_xlabel("z")
+    for a_ in axs:
+        _style_ax(a_)
+    return fig
+
+
+def plot_howto_design(tables, axs=None, settings: Settings = Settings(), records_path: str = RECORDS_PATH):
+    """T6 (h4): the design matrix for 40 consecutive trials (type x node columns) and the pre-cue level."""
+    if axs is None:
+        fig, axs = plt.subplots(1, 2, figsize=(11, 4.6), gridspec_kw=dict(width_ratios=[12, 1]))
+    fig = axs[0].figure
+    s = settings
+    S = _example(tables, s, records_path)
+    i, _, _ = _pick_trial(S, s)
+    g = S["g"]
+    kn = S["kn"]
+    nk = len(kn)
+    lo = max(0, i - 30)
+    idx = list(range(lo, min(lo + 40, len(g))))
+
+    def row(cue):
+        lag, c = _history(S, cue, s)
+        Wt = ib.tent(lag, kn)
+        return np.concatenate([Wt[c == ty].sum(0) for ty in "RUN"])
+    X = np.array([row(g.loc[j, "go_cue"]) for j in idx])
+    y = g.loc[idx, "pre"].to_numpy(float)
+    a = axs[0]
+    im = a.imshow(X, aspect="auto", cmap="Greys", vmin=0, vmax=2.0, interpolation="nearest")   # clipped at 2
+    for k, ty in enumerate("RUN"):
+        a.axvline(nk * k - 0.5, color="w" if k else "k", lw=2)
+        a.text(nk * k + nk / 2 - 0.5, -1.6, f"{TLABEL[ty]} nodes", ha="center", color=TCOLOR[ty], fontsize=7)
+    a.set_yticks([0, len(idx) - 1], [f"trial {g.loc[idx[0], 'trial']}", f"trial {g.loc[idx[-1], 'trial']}"])
+    a.set_xlabel("columns: summed tent weights of the past outcomes of each type (5 → 300 s per type)")
+    a.set_ylim(len(idx) - 0.5, -2.5)
+    fig.colorbar(im, ax=a, fraction=0.025, pad=0.01).set_label("summed weight (clipped at 2)")
+    axs[1].imshow(y[:, None], aspect="auto", cmap="RdBu_r", vmin=-1.5, vmax=1.5, interpolation="nearest")
+    axs[1].set_xticks([0], ["pre-cue\nDA"]); axs[1].set_yticks([])
+    axs[1].set_ylim(len(idx) - 0.5, -2.5)
+    return fig
+
+
+def fig_example(tables, settings: Settings = Settings(), records_path: str = RECORDS_PATH):
+    fig, axs = plt.subplots(2, 1, figsize=(11, 7.6))
+    plot_example_session(tables, axs[0], settings, records_path)
+    plot_example_trials(tables, axs[1], settings, records_path)
+    fig.tight_layout()
+    return fig
+
+
+def fig_howto(tables, settings: Settings = Settings(), records_path: str = RECORDS_PATH):
+    fig = plt.figure(figsize=(12, 16))
+    gs = fig.add_gridspec(4, 2, height_ratios=[1, 1, 1, 1.1], width_ratios=[1.35, 1])
+    plot_howto_history(tables, fig.add_subplot(gs[0, :]), settings, records_path)
+    plot_howto_basis(tables, [fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[1, 1])], settings, records_path)
+    plot_howto_sum(tables, [fig.add_subplot(gs[2, 0]), fig.add_subplot(gs[2, 1])], settings, records_path)
+    sub = gs[3, :].subgridspec(1, 2, width_ratios=[12, 1])
+    plot_howto_design(tables, [fig.add_subplot(sub[0]), fig.add_subplot(sub[1])], settings, records_path)
+    fig.tight_layout()
+    return fig
+
+
+TAIL_FIGURES = (("t1_movement_control", fig_movement_control), ("t1_movement_variants", fig_movement_variants),
+                ("t2_psth_by_q", fig_psth_by_q),
+                ("t3_variance", fig_variance), ("t4_tail_summary", fig_tail_summary),
+                ("t5_post_outcome", fig_post_outcome), ("t5_post_outcome_long_iti", fig_post_outcome_long_iti),
+                ("t6_example", fig_example), ("t6_howto", fig_howto))
+
+
 # --------------------------------------------------------------------------------------
 # Usage (from code/dane, after ``python -m analysis.precue_state``):
 #       python -m analysis.precue_state_supp [--out-dir /root/capsule/scratch/dane/reorg]  (--out: alias)
+#           --part fip19   the fip_19 port and step 2 controls only (writes <out>/precue_state/supp/)
+#           --part tail    the tail sections T1-T6 only (writes <out>/precue_state/supp_tail/)
+#           --part all     both (default)
+#           --stage-dir    where precue_state's tables are (default <out>/precue_state)
+#           --sections     tail sections to run (movement_control psth_by_q variance tail_summary post_outcome example)
+#           --legacy-wip   the WIP's reward tail (stage 6's stored tail_cue) in the T1 comparison
 #   Notebook:
 #       sp = importlib.import_module("analysis.precue_state_supp")
 #       res = sp.run(pd.read_parquet(".../trials.parquet"), pd.read_parquet(".../site_trials.parquet"),
 #                    pd.read_csv(".../cue_traces.csv"))
-#   Outputs: <out>/precue_state/supp/<table>.csv and supp_<figure>.png.
+#       R = sp.run_tail(sp.Settings(), stage_dir=".../precue_state", sections=["movement_control"])
+#       fig = sp.plot_movement_control(R, region="latNAcc")
+#   Outputs: <out>/precue_state/supp/<table>.csv and supp_<figure>.png;
+#            <out>/precue_state/supp_tail/<table>.csv, t1_rows.parquet, t*.png, settings.json.
+#   Inputs of the tail part: precue_state's tables, the record cache RECORDS_PATH (M-9's), DATA_DIR's df_trials.
 # --------------------------------------------------------------------------------------
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Stage 6 supporting: pre-cue level, readiness and reward history")
+    ap = argparse.ArgumentParser(description="Stage 6 supporting: pre-cue level, readiness, reward history, tail")
     ap.add_argument("--out-dir", "--out", dest="out_dir", default=OUT_DIR)   # --out kept as an alias
+    ap.add_argument("--part", default="all", choices=["fip19", "tail", "all"])
+    ap.add_argument("--stage-dir", default=None)
+    ap.add_argument("--records", default=RECORDS_PATH)
+    ap.add_argument("--data-dir", default=DATA_DIR)
+    ap.add_argument("--sections", nargs="*", default=None, choices=list(TAIL_SECTIONS))
+    ap.add_argument("--legacy-wip", action="store_true")
+    ap.add_argument("--n-jobs", type=int, default=4)
+    ap.add_argument("--overwrite", action="store_true",
+                    help="allow writing into an existing stage folder under scratch/dane/reorg")
     a = ap.parse_args()
-    main(a.out_dir)
+    if a.part in ("fip19", "all"):
+        main(a.out_dir, overwrite=a.overwrite)
+    if a.part in ("tail", "all"):
+        main_tail(a.out_dir, LEGACY_WIP if a.legacy_wip else Settings(), a.stage_dir, a.records, a.data_dir,
+                  a.sections, a.n_jobs, overwrite=a.overwrite)
