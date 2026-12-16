@@ -634,6 +634,9 @@ Changed readings:
 
 ## 13. Supplementary analysis 2026-12-14: laterality
 
+(2026-12-17, I-9: rerun on Code Ocean, every number below reproduces; the computation is now stage 6's tail
+section T9, `stage6_precue_state.md`.)
+
 The paper averages the left and right lateral-NAc sites of a mouse (9 of 15 DA mice have both; 129 of 251
 sessions have both recorded). `panel_laterality.py` tests whether that is safe and whether a site depends on the
 side of the choice; `figS_laterality.py` draws it. Rows: stage 6 section 5's comparison rows with a left or right
@@ -675,6 +678,8 @@ the late reward response in the six one-site mice.
 
 ## 14. Lick rate around events: no smoothing (2026-12-14)
 
+(2026-12-17, I-9: now the default of stages 4 and 6; panels 4b and 6c read the stored tables.)
+
 The lick rate in the event-aligned panels (Fig 4b, Fig 6c) was a 0.5 s running mean centred on each sample. Averaged
 around the outcome it showed licking from about 0.2 s before the choice, which the raw lick times do not contain
 (no lick in the 1 s before the choice lick on 39,368 responded trials, every third session). Both panels now use
@@ -688,6 +693,11 @@ The whole-session lick trace of Fig 2a (a stage table) and the movement model's 
 unaffected.
 
 ## 15. Switch against stay (2026-12-14)
+
+(2026-12-17, I-9: rerun on Code Ocean, the tables reproduce; the raw percentages in the first paragraph were
+computed outside the script and differ slightly (capsule: 9.1 % of stage 4's trials, 11.8 % after no reward, 6.1 % after a
+reward, Q 0.07 against 0.43). Now stage 4's supporting section "switch against stay" and stage 6's T8, with controls
+for the previous outcome and the past-reward tail.)
 
 `panel_switch.py`, run on the laptop from `s5_rows.parquet` and the session records (not yet on Code Ocean).
 Switch = the choice differs from the last responded trial's (stage 6's `trial_outcomes` rule). Mice switch on

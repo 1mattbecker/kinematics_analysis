@@ -1,5 +1,9 @@
 # Stage 6: what sets the level of DA, NE and movement before the go cue?
 
+> **I-9 (2026-12-17, branch `remote/dane-r-figplan-analyses`):** new supporting tail sections T8 (switch before the go cue)
+> and T9 (laterality); T5's lick rate per 50 ms bin (numbers marked in T5); panel 4b's view added to T5. All other tail
+> tables identical to the stored ones (`docs/dane_reorg/equiv_figplan_analyses.csv`).
+>
 > **Rerun 2026-12-17 (I-5, branch `remote/dane-r-rerun`)** from the integrated `remote/dane-movement`, default settings: main 1,026 s + supporting (`--part all`) 692 s. All 135 stored tables identical; the 43 tail tables (T1–T7) equal the builders' runs (`docs/dane_reorg/compare_rerun_2026_12_17.csv`). Figures unchanged (byte-identical). The numbers below stand.
 
 Entry point: `code/dane/analysis/precue_state.py` (one `run()` with 7 sections; the fip_19 sections are in
@@ -471,7 +475,8 @@ reward 0.078, more than 15 s after a reward 0.093, shifted 0.105–0.108; no var
 every variant leaves a higher slope than the reward tail in 15/15 mice (13/15 for the reward part of the joint fit). Adding
 any movement tail to the reward tail changes nothing (slope 0.096–0.112 against 0.096 for the reward tail alone).
 (ii) **The movement tail's 56 % is lick counts.** Licks alone remove 58 % (held-out R² 0.184, the movement tail's), ME onsets
-2 %, lick-bout onsets + ME onsets 7 %. Lick counts after a reward are consumption (4.5 against 1.1 licks/s in the first 2 s,
+2 %, lick-bout onsets + ME onsets 7 %. Lick counts after a reward are consumption (4.8 against 1.4 licks/s in the first 2 s, unsmoothed; 4.5 against 1.1 with the
+earlier running mean;
 T5), so a tail of lick counts is a readout of the reward weighted by how long the mouse licks.
 (iii) **Movement not tied to consumption removes little**: lick-bout onsets, ME onsets, licks and ME onsets after unrewarded
 outcomes, and those more than 15 s after the last reward remove 2–11 %, less than a random quarter of all events (34 %).
@@ -565,7 +570,11 @@ M-9's record cache (258 sessions with usable ME, 15 mice); `kept` responded tria
 54,025 rewarded / 61,098 unrewarded (DA 24 sites; NE 10 sites, 106 sessions, 9 mice: 22,803 / 25,084). Each trial is cut
 at the next go cue. The traces are drawn to 10 s (`Settings.post_draw_s`); 10–15 s is shown only in a separate, labelled
 long-ITI panel (`supp_t5_post_outcome_long_iti.png`, `post_long_iti_s`), and nothing is drawn to 20 s. Lick rate is S-4 v2
-licks (40 ms refractory, choice lick kept) in a 0.5 s running mean. Session → (site →) mouse.
+licks (40 ms refractory, choice lick kept) per 50 ms bin, not smoothed (since 2026-12-17, I-9: `lick_smooth_samples = 0`;
+`LEGACY_LICK_SMOOTH` and `LEGACY_WIP` keep the earlier 0.5 s centred running mean, which around the outcome shows licks up
+to 0.25 s before the choice lick). Session → (site →) mouse. The same section writes paper panel 4b's view of these
+trials (to 20 s, window means; `t5_p4b_*`, read by `fig/paper_2026_12/panel_4b.py`; equal to that script's own output).
+Lick numbers below are the unsmoothed ones; old values (running mean) in brackets.
 
 ![T5 long-ITI](figures/stage6/supp_t5_post_outcome_long_iti.png)
 
@@ -586,8 +595,8 @@ comes after 15 s against all trials with those windows uncut, gap > 5 s; mouse m
 |---|---|---|---|---|
 | DA 0–2 s (z) | 1.15 | 1.28 | +0.13 | 15/15, p 0.0001 |
 | DA 2–5 s (z) | 0.14 | 0.20 | +0.07 | 15/15, p 0.0001 |
-| lick rate 0–2 s (licks/s) | 4.55 | 4.52 | −0.03 | 8/15, p 0.93 |
-| lick rate 2–5 s (licks/s) | 0.86 | 1.06 | +0.21 | 12/15, p 0.001 |
+| lick rate 0–2 s (licks/s) | 4.84 [4.55] | 4.80 [4.52] | −0.04 [−0.03] | 9/15 [8/15], p 0.93 |
+| lick rate 2–5 s (licks/s) | 0.84 [0.86] | 1.05 [1.06] | +0.21 | 13/15 [12/15], p 0.0006 [0.001] |
 | ME 0–2 s / 2–5 s (SD) | 2.11 / 1.16 | 2.08 / 1.20 | −0.03 / +0.03 | 7/15 / 10/15 (p 0.02) |
 | NE 0–2 s (z) | 0.69 | 0.67 | −0.02 | 3/9, p 0.57 |
 
@@ -599,7 +608,7 @@ Rewarded − unrewarded, mouse means (`t5_bins.csv`; the 10–15 s bin is long-I
 
 | | 0–2 s | 2–5 s | 5–10 s | 10–15 s (long-ITI only) |
 |---|---|---|---|---|
-| licks/s | +3.37 (15/15) | +0.71 (15/15) | +0.24 (14/15) | +0.11 (14/15) |
+| licks/s | +3.42 [3.37] (15/15) | +0.69 [0.71] (15/15) | +0.24 (14/15) | +0.10 [0.11] (14/15) |
 | ME (SD above floor) | +0.93 (15/15) | +0.46 (15/15) | +0.18 (14/15) | +0.04 (11/15, p 0.15) |
 | DA (z) | +1.28 (15/15) | +0.45 (15/15) | +0.28 (15/15) | +0.15 (15/15) |
 | NE (z) | +0.44 (9/9) | +0.24 (7/9, p 0.04) | +0.08 (n.s.) | −0.02 (n.s.) |
@@ -658,6 +667,94 @@ Choices: stage 4's per-outcome model rather than section 5's joint model, so tha
 joint model gives −0.245 / +0.172 at k = 0 / 1, against −0.240 / +0.177; this does not change the reading. The
 reliability is computed for DA only (the check's scope); NE's tail is unreliable anyway (section 2).
 
+### T8. Switch against stay before the go cue (`supp_t8_switch_precue.png`; a control, I-9)
+
+Was the pre-cue part of `fig/paper_2026_12/panel_switch.py` (figure plan section 15); the outcome-response part and the
+next-switch test are stage 4's supporting section "switch against stay", on the same rows (`shared/switch.py`). Run
+`--sections switch_precue` (a few seconds).
+
+**What it controls for.** The pre-cue value slope (Q_chosen, section 8) on all trials includes switch trials, on which
+Q_chosen is low by construction (0.07 against 0.42). Is part of the value slope, or of the tail's account of it, a
+switch effect, and is a pre-cue switch term anything but the previous outcome?
+
+**n** (`t8_counts.csv`): stage 4's trial set DA 111,805 trials / 167,780 site-trials, 251 sessions, 24 sites, 15 mice;
+NE 47,233 / 49,577, 105, 10, 9 → with a switch value DA 111,555 / 167,402, NE 47,128 / 49,467 → site × session cells with
+≥ 5 switches (≥ 2 per outcome) DA 103,381 / 155,314, 230 sessions; NE 43,950 / 45,784, 96 sessions (all sites and mice
+kept) → `s5_ok` with pre-cue level, Q_chosen and the held-out tail DA 102,370 / 153,801; NE 43,520 / 45,342. Fits need ≥ 50
+rows per site × session.
+
+**Result** (per site × session OLS of the pre-cue level on Q_chosen + position + set; session → site → mouse; Wilcoxon over
+mice; `t8_switch_precue_summary.csv`, `t8_switch_precue_control_summary.csv`):
+
+| | Q_chosen slope | switch term |
+|---|---|---|
+| DA, no switch term | 0.53 (15/15) | — |
+| DA, + switch | 0.57 (15/15) | +0.093 (15/15, p 6e-5) |
+| DA, + switch + previous outcome | 0.46 (15/15) | +0.069 (14/15, p 6e-4) |
+| DA, + past-reward tail + switch | 0.105 (14/15) | +0.020 (13/15, p 0.01) |
+| DA, + tail + switch + previous outcome | 0.126 (14/15) | +0.025 (13/15, p 0.01) |
+| NE, no switch term | 0.10 (5/9, p 0.16) | — |
+| NE, + switch | 0.13 (8/9, p 0.008) | +0.082 (8/9, p 0.008) |
+| NE, + switch + previous outcome | 0.08 (8/9) | +0.072 (8/9, p 0.008) |
+| NE, + tail + switch (+ previous outcome) | 0.071 (9/9) | +0.075 (8/9, p 0.012) |
+
+DA is higher before a switch at equal expected reward, but that is mostly the reward history: the chosen side's low value
+on a switch understates the reward rate the past rewards carry (0.093 → 0.020 with the tail). The value slope does not
+depend on the switch term (DA 0.53 → 0.57; with the tail 0.093 → 0.105). NE is 0.07–0.08 z higher before a switch with
+every control (8/9); it is not the previous outcome or the tail. Movement before the cue is not in this model.
+
+What else could explain it: NE before a switch may reflect movement or arousal preceding a change of side (the mouse may
+already orient to the other spout); this model has no pre-cue ME term. Choices: the panel's cells and model; the control
+uses the previous responded trial's earned reward. Alternative: pre-cue ME as a covariate (not done); it could reduce NE's
+switch term.
+
+![T8](figures/stage6/supp_t8_switch_precue.png)
+
+### T9. Laterality: left against right DA site, contra against ipsi choice (`supp_t9_laterality.png`; a control, I-9)
+
+Was `fig/paper_2026_12/panel_laterality.py` (figure plan section 13). Run `--sections laterality` (about 10 s). It reads
+section 5's rows (pre-cue level, response windows, Q, RPE, choice, held-out tail) and the record cache (traces).
+
+**What it controls for.** The paper averages the left and right lateral-NAc sites of a mouse (9 of 15 DA mice have both;
+129 of 251 sessions record both), and pools left and right choices. Does pooling sides, or pooling contra and ipsi choices,
+hide or create any of the main results (the pre-cue value and tail slopes of this stage, the RPE slopes of stage 4)?
+
+**n** (`t9_counts.csv`): section 5 rows DA 111,805 trials / 167,780 site-trials, 251 sessions, 24 sites, 15 mice; NE 47,233
+/ 49,577, 105, 10, 9 → `s5_ok` DA 110,461 / 165,767; NE 46,657 / 48,980 → with a left or right choice: no loss. DA mice
+with both sides: 9 (18 sites), 129 sessions with both. Gates: 50 trials per site × session for a fit on all trials, 30 per
+choice side, 30 trials with both sides for a left-right correlation, 10 per choice side × outcome for a window mean;
+contra and ipsi compared only within sessions that have both.
+
+**Result.**
+- A. The two sides carry the same signal (9 mice): left-right r of the whole-session trace 0.93, of the pre-cue level 0.90,
+  the response 0–2 s 0.96, the response minus the pre-cue level 0.95 (each 9/9 mice above 0.83).
+- B. The main slopes are the same on each side (9 mice, left / right / left − right, p, r across mice): Q slope 0.47 /
+  0.51 / −0.04 (p 0.57, r 0.91); tail slope 0.96 / 0.97 / −0.02 (p 0.43; r −0.19, range 0.8–1.1); Q given the tail 0.07 /
+  0.11 / −0.04 (p 0.50, r 0.69); RPE rewarded −0.53 / −0.59 / +0.06 (p 0.43, r 0.96); RPE unrewarded −0.24 / −0.28 / +0.03
+  (p 0.65, r 0.85).
+- C. Choice side (contra − ipsi, site → mouse): no slope differs in any set of mice (DA all 15 mice p ≥ 0.19; NE 9 mice
+  p ≥ 0.65). DA, 9 mice with both sides: no window differs (pre-cue 0.00; 0–0.5 s +0.05 / +0.01; 0.5–2 s +0.06 / 0.00,
+  rewarded / unrewarded; all p ≥ 0.07). DA, all 15: one nominal difference among 11 measures, the 0.5–2 s response after a
+  reward, +0.17 z after a contra choice (11/15, p 0.018, uncorrected); it comes from the 6 one-site mice (+0.35, 5/6,
+  p 0.09; left sites +0.36, right sites +0.31) and is +0.06 (6/9, p 0.13) in the mice with both sides. NE (8 of 9 mice one
+  site, 9 of 10 sites left): windows −0.01 to +0.04 (p ≥ 0.36).
+
+**Answer.** Pooling sides or choice directions neither hides nor creates any main result: every main slope is the same on
+the left and right site (left − right −0.04 to +0.06, all p ≥ 0.43, 9 mice) and none differs between contra and ipsi
+choices (all p ≥ 0.19, 15 DA mice; p ≥ 0.65, 9 NE mice); the only side effect, +0.17 z in the late reward response after
+contra choices, is carried by the 6 one-site mice and is not a slope.
+
+What else could explain it: in a one-site mouse contra is also one spout and one lick direction, so the late reward
+response difference cannot be told from an individual spout preference with 6 mice. Choices: the panel's gates; the
+per-mouse mean over the two sites removes a spout effect in the 9 both-sided mice. Alternative: a per-trial model with a
+side × choice interaction; with 9 mice it would not change the answer.
+
+![T9](figures/stage6/supp_t9_laterality.png)
+
+**Equivalence (T8, T9 and panel 4b's view of T5):** every table equals the old panel script's output on the capsule
+(largest difference 0; `docs/dane_reorg/equiv_figplan_analyses.csv`), and the laptop's numbers in figure plan sections 13
+and 15 reproduce to the digits given.
+
 ### Equivalence with the WIP scripts (`docs/dane_reorg/equiv_stage6_wip.py` → `equiv_stage6_wip.csv`)
 
 The WIP functions were rerun in process (reading only) and `movement_control_mouse.csv` read as stored. Same code path,
@@ -678,6 +775,10 @@ Deliberate changes, old → new:
 | reward peak | 2.91 (hard-coded; Rachel's bin, 2.89 recomputed) | 2.83 (T5, all rewarded kept trials) | read from this module's output, not from a stage 4 WIP file |
 
 ### Choices I made (T1–T6)
+
+- **Lick rate (I-9)**: per 50 ms bin, not smoothed, in T5 and panel 4b's view (one rule with stage 4's 6c).
+  Alternative: the 0.5 s centred running mean (`LEGACY_LICK_SMOOTH`); it moves T5's lick numbers by ≤ 0.3 licks/s and none
+  of the readings, but shows licks before the choice lick.
 
 - **Movement tail events**: every S-4 v2 lick and every ME onset, each one event. Alternatives, now tried (`t1_variants.csv`):
   lick-bout onsets (gap 0.7 s) + ME onsets remove 7 %, ME onsets alone 2 %, licks alone 58 %, events after unrewarded

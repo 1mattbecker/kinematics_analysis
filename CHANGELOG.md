@@ -2,6 +2,19 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-17 — branch `remote/dane-r-figplan-analyses`: figure-plan analyses into the stages (I-9)
+
+- Reran `panel_ne_partition`, `panel_joint`, `panel_laterality`, `panel_switch`, `panel_su_compare` on the capsule's
+  tables (`scratch/dane/r_figplan/panels_capsule/`): the laptop numbers reproduce except Su comparison part 3 and the
+  raw switch percentages of figure plan section 15 (details in the plan, I-9).
+- Switch against stay: stage 4 supporting section `switch` (`outcome_coding_supp`), with control sets for the previous
+  outcome and the held-out past-reward tail; stage 6 tail section T8 `switch_precue`. Laterality: stage 6 tail section
+  T9 `laterality`. Rows and switch rule in the new `shared/switch.py` (`trial_outcomes` moved from `precue_state.py`).
+- Lick rate around events per 50 ms bin without the 0.5 s running mean in both stages (stage 4 `lick_smooth = 0`, stage 6
+  `lick_smooth_samples = 0`; `LEGACY_LICK_SMOOTH`). Panel 4b's computation moved into stage 6 T5 (`t5_p4b_*`).
+- `panel_switch`, `panel_laterality`, `panel_4b` only read stored tables (`DANE_STAGE4_SUPP`, new `DANE_STAGE6_SUPP_TAIL`);
+  outputs identical. Equivalence: `docs/dane_reorg/equiv_figplan_analyses.py` / `.csv`.
+
 ## 2026-12-17 — `remote/dane-movement`: figure-plan merged, cleanup of merged work branches (I-8, part)
 
 - Merged `remote/dane-figure-plan` (paper figures 2–7, switch against stay, laterality, Su comparison, joint DA panel, deck v8
