@@ -2017,6 +2017,41 @@ class ShiftNull:
         return {m: _cv_r2_grams(G, b, folds, self.F.ysum, self.F.n, cols, self.ridge) for m, cols in models_cols.items()}
 
 
+class MaskedShiftNull:
+    """:class:`ShiftNull` for a :class:`MaskedFit` (fit on a subset of samples, folds = contiguous blocks of that
+    subset); cross-validated R² with the SST around the training mean (``MaskedFit(..., sst="train")``)."""
+
+    def __init__(self, F: "MaskedFit", block: np.ndarray, n_folds: int):
+        self.F, self.nS = F, F.nS
+        self.block = np.asarray(block)
+        self.other = np.setdiff1d(np.arange(F.M.shape[1]), self.block)
+        self.rows = np.array_split(F.idx, n_folds)
+        self.Sf = [F.S[p] for p in self.rows]
+        self.Yf = [F.Y[p] for p in self.rows]
+        self.Of = [F.M[p][:, self.other] for p in self.rows]
+
+    def r2(self, x_shifted_lags: np.ndarray, models_cols: Dict[str, np.ndarray]):
+        nS, bl, ot = self.nS, self.nS + self.block, self.nS + self.other
+        folds = []
+        for part, Sf, Yf, Of, p in zip(self.F.parts, self.Sf, self.Yf, self.Of, self.rows):
+            Df = x_shifted_lags[p]
+            Gf, bf = part[0].copy(), part[1].copy()
+            SD = np.asarray(Sf.T @ Df)
+            DO = Df.T @ Of
+            Gf[np.ix_(np.arange(nS), bl)] = SD
+            Gf[np.ix_(bl, np.arange(nS))] = SD.T
+            Gf[np.ix_(bl, bl)] = Df.T @ Df
+            Gf[np.ix_(bl, ot)] = DO
+            Gf[np.ix_(ot, bl)] = DO.T
+            bf[bl] = Df.T @ Yf
+            folds.append((Gf, bf, part[2], part[3], part[4]))
+        G = sum(f[0] for f in folds)
+        b = sum(f[1] for f in folds)
+        ysum = sum(f[3] for f in folds)
+        return {m: _cv_r2_grams(G, b, folds, ysum, len(self.F.idx), cols, self.F.ridge)
+                for m, cols in models_cols.items()}
+
+
 def _lp_noise(rng, n, fs, cutoff_hz=iso.NOISE_LOWPASS_HZ):
     """Unit-SD Gaussian noise low-passed like the signals (2nd-order Butterworth, zero-phase)."""
     sos = sps.butter(2, cutoff_hz, btype="low", fs=fs, output="sos")
@@ -2108,9 +2143,10 @@ def rev_fairness(rec, u, S, D: "RevDesign", M, Y, settings: Settings) -> List[di
 
 
 def reverse_rigorous_job(i: int) -> List[dict]:
-    """On request only: the pair unit's DA added last and NE added last (whole-session fit) against
-    ``settings.rev_n_shift_last`` circular shifts of the tested signal (the other signal, E and L kept); per shift only
-    the full model is refitted, through :class:`ShiftNull`."""
+    """On request only: the pair unit's DA added last and NE added last, for the whole-session fit and for the fit
+    made and scored between trials only, against ``settings.rev_n_shift_last`` circular shifts of the tested signal
+    (the other signal, E and L kept; the same shifts for both fits); per shift only the full model is refitted,
+    through :class:`ShiftNull` / :class:`MaskedShiftNull`."""
     rec = _G["rrecs"][i]
     settings: Settings = _G["settings"]
     fs, how = settings.fs, settings.r2
@@ -2127,32 +2163,51 @@ def reverse_rigorous_job(i: int) -> List[dict]:
         tokens = ["D", "N"]
         D = RevDesign(settings, tokens)
         M = np.hstack([tm.lagged_columns(rec["z"][u[t]], fs, settings.rev_sig_lags_s) for t in tokens])
-        F = Fitter(S, M, Y, settings, D.icpt, cv=True)
         full = "E+L+D+N"
-        r = {m: (F.r2_in(m, D.cols(m)) if how == "in" else F.r2_cv(D.cols(m))) for m in (full, "E+L+D", "E+L+N")}
+        keep = ("E+L+D", "E+L+N", full)
         nl = len(D.sig_i)
-        for k, t in enumerate(tokens):
-            other = tokens[1 - k]
-            obs = r[full] - r[f"E+L+{other}"]
-            sn = ShiftNull(F, S, M, np.arange(k * nl, (k + 1) * nl), settings)
-            shifts = _rng(settings, rec["ses_idx"], 210 + k).integers(lo, rec["n"] - lo, settings.rev_n_shift_last)
-            nul = np.array([sn.r2(tm.lagged_columns(np.roll(rec["z"][u[t]], sh), fs, settings.rev_sig_lags_s),
-                                  {full: D.cols(full)}, how)[full] - r[f"E+L+{other}"] for sh in shifts])
-            for j, target in enumerate(settings.rev_targets):
-                out.append(dict(subject=rec["subject"], session=rec["ses_idx"], target=REV_TARGET_LABEL[target],
-                                measure=f"{REV_SIG[t]} added last", observed=float(obs[j]),
-                                null_median=float(np.median(nul[:, j])), null_p95=float(np.quantile(nul[:, j], 0.95)),
-                                null_max=float(nul[:, j].max()),
-                                p=(1 + int(np.sum(nul[:, j] >= obs[j]))) / (1.0 + len(nul)), n_shifts=len(nul)))
+        # fit (a): whole session (the reverse section's fit); fit (b): fit and scored between trials only (the
+        # fairness row "between trials": MaskedFit on the lag-valid between-trial set, SST around the training mean)
+        Fa = Fitter(S, M, Y, settings, D.icpt, cv=True)
+        between = window_sets(rec, settings.rev_window_span, settings)[1]["between"]
+        Fb = MaskedFit(S, M, Y, between, settings.n_folds, settings.ridge, sst="train")
+        fits = {"whole session": (Fa, {m: (Fa.r2_in(m, D.cols(m)) if how == "in" else Fa.r2_cv(D.cols(m)))
+                                       for m in keep}),
+                "between trials": (Fb, {m: Fb.r2_cv(D.cols(m)) for m in keep})}
+        for fit, (F, r) in fits.items():
+            for k, t in enumerate(tokens):
+                other = tokens[1 - k]
+                obs = r[full] - r[f"E+L+{other}"]
+                blk = np.arange(k * nl, (k + 1) * nl)
+                sn = ShiftNull(F, S, M, blk, settings) if fit == "whole session" else \
+                    MaskedShiftNull(F, blk, settings.n_folds)
+                shifts = _rng(settings, rec["ses_idx"], 210 + k).integers(lo, rec["n"] - lo,
+                                                                          settings.rev_n_shift_last)
+                nul = []
+                for sh in shifts:
+                    x = tm.lagged_columns(np.roll(rec["z"][u[t]], sh), fs, settings.rev_sig_lags_s)
+                    v = sn.r2(x, {full: D.cols(full)}, how) if fit == "whole session" else sn.r2(x, {full: D.cols(full)})
+                    nul.append(v[full] - r[f"E+L+{other}"])
+                nul = np.array(nul)
+                for j, target in enumerate(settings.rev_targets):
+                    out.append(dict(subject=rec["subject"], session=rec["ses_idx"], target=REV_TARGET_LABEL[target],
+                                    fit=fit, n_fit_samples=int(rec["n"] if fit == "whole session" else between.sum()),
+                                    measure=f"{REV_SIG[t]} added last", observed=float(obs[j]),
+                                    null_median=float(np.median(nul[:, j])),
+                                    null_p95=float(np.quantile(nul[:, j], 0.95)), null_max=float(nul[:, j].max()),
+                                    p=(1 + int(np.sum(nul[:, j] >= obs[j]))) / (1.0 + len(nul)), n_shifts=len(nul)))
     return out
 
 
 def reverse_rigorous_tables(rows: pd.DataFrame, settings: Settings) -> Dict[str, pd.DataFrame]:
     """Per target and measure: sessions above every shift and with p < 0.05 (counts), the smallest possible p."""
     summ = []
-    for (target, measure), g in rows.groupby(["target", "measure"], sort=False):
+    for (fit, target, measure), g in rows.groupby(["fit", "target", "measure"], sort=False):
         ns = int(g["n_shifts"].iloc[0])
-        summ.append(dict(target=target, measure=measure, n_shifts=ns, smallest_possible_p=1 / (1 + ns),
+        m = g.groupby("subject")["observed"].mean()
+        summ.append(dict(fit=fit, target=target, measure=measure, n_shifts=ns,
+                         mouse_mean=float(m.mean()), mouse_sem=float(m.std(ddof=1) / np.sqrt(len(m))),
+                         mice_positive=int((m > 0).sum()), smallest_possible_p=1 / (1 + ns),
                          n_sessions=len(g), n_mice=g["subject"].nunique(),
                          sessions_above_every_shift=int((g["p"] <= 1 / (1 + ns) + 1e-12).sum()),
                          sessions_p_lt_05=int((g["p"] < 0.05).sum()), sessions_p_lt_01=int((g["p"] < 0.01).sum()),
