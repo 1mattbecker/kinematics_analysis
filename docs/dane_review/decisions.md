@@ -14,6 +14,7 @@ results and go into the fix batch on `remote/dane-r-review-fixes`. Items marked 
 | FIG3-2 | "Predicts most of NE"; name NE's early excess (+0.11 at 0–2 s) | text |
 | FIG5-1 | "Past rewards and the licking that consumes them" | text |
 | FIG6-1 | "Movement accounts for a fifth to a third of the rewarded slope; the unrewarded slope depends on the baseline" | text |
+| FIGS-1 | Move the Su et al. comparison into stage 4 supp with a results section (or mark it exploratory); one panel folder for every figure | code move, no result change |
 | FIG6-2 | Rerun `panel_6c.py` (a copy, no computation) and redraw Fig 6; point Fig 6b at `outcome_coding/supp/rachel_*` | figure (stale lick trace) |
 
 ## Data and inclusion rules (*rerun*)
