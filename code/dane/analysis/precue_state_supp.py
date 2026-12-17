@@ -3570,6 +3570,12 @@ def main_tail(out_dir: str = OUT_DIR, settings: Settings = Settings(), stage_dir
     _refuse_overwrite(out, overwrite)
     os.makedirs(out, exist_ok=True)
     R = run_tail(settings, stage_dir, records_path, data_dir, sections, n_jobs)
+    counts_path = os.path.join(out, "tail_counts.csv")
+    if sections is not None and os.path.exists(counts_path):
+        # a run of some sections keeps the stored count rows of the sections it did not run
+        stored = pd.read_csv(counts_path)
+        kept = stored[~stored["section"].isin(R["tail_counts"]["section"].unique())]
+        R["tail_counts"] = pd.concat([R["tail_counts"], kept], ignore_index=True)
     for k, v in R.items():
         if k.startswith("_") or not isinstance(v, pd.DataFrame):
             continue

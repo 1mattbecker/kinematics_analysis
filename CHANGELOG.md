@@ -2,6 +2,15 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-17 — `remote/dane-movement`: I-10 merged and rerun into the stored outputs
+
+- Merged `remote/dane-r-tail-movement` (with its check branch) as `6f19b58`; `precue_state_supp --part tail --sections
+  tail_movement --overwrite` rerun into `scratch/dane/reorg/precue_state/supp_tail/` (78 s, log
+  `rerun_i10_precue_state_supp.log`): 37 new files, the 34 `t10_*` tables equal the builder's, no earlier table changed
+  (`settings.json` gains the `tm_*` fields).
+- Fix: a run of some tail sections (`--sections`) rewrote `tail_counts.csv` with only the rows of the sections it ran;
+  `main_tail` now keeps the stored count rows of the other sections. The stored table is byte-identical to before.
+
 ## 2026-12-17 — branch `remote/dane-r-tail-movement`: stage 6 T10, is the reward tail movement? (I-10)
 
 - New supporting section `tail_movement` (T10) in `code/dane/analysis/precue_state_supp.py` (`--part tail --sections

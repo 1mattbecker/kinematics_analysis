@@ -1,6 +1,6 @@
 # Stage 6: what sets the level of DA, NE and movement before the go cue?
 
-> **I-10 (2026-12-17, branch `remote/dane-r-tail-movement`):** new supporting tail section T10 `tail_movement` (is the reward tail movement?); no earlier table changed. Revised the same day after the independent check (matched A primary, R1 adjusted, C with the held-out reward prediction, C2 marked unstable; only rows and tables added). Outputs in `scratch/dane/r_tail_movement/` (not yet in `reorg/`).
+> **I-10 (2026-12-17, branch `remote/dane-r-tail-movement`):** new supporting tail section T10 `tail_movement` (is the reward tail movement?); no earlier table changed. Revised the same day after the independent check (matched A primary, R1 adjusted, C with the held-out reward prediction, C2 marked unstable; only rows and tables added). Merged as `6f19b58` and rerun into `scratch/dane/reorg/precue_state/supp_tail/` (`t10_*`; equal to the builder's tables in `scratch/dane/r_tail_movement/`).
 >
 > **I-9 (2026-12-17, branch `remote/dane-r-figplan-analyses`):** new supporting tail sections T8 (switch before the go cue;
 > with pre-cue ME after the check, NE's switch term does not survive) and T9 (laterality; spout against contra added); T5's lick rate per 50 ms bin (numbers marked in T5); panel 4b's view added to T5. All other tail
