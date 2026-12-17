@@ -2,6 +2,25 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-17 — branch `remote/dane-r-tail-movement`: stage 6 T10, is the reward tail movement? (I-10)
+
+- New supporting section `tail_movement` (T10) in `code/dane/analysis/precue_state_supp.py` (`--part tail --sections
+  tail_movement`, ~50 s) and `code/dane/shared/tail_movement.py` (window counts and means, reward-free mask, lagged movement
+  design, within-session thirds, circular shifts). New `Settings` fields `tm_*`; no existing table changes (the section is
+  added to the registry and the figure list; `tail_counts` does not include it).
+- R0/R1 raw movement after the outcome; A tail on still trials; B dose within rewarded trials; C movement weights fitted
+  without reward applied to all movement (C1 with stage 6's reward terms, C2 far from rewards, 10 shifted controls).
+  Results: `docs/dane_results/stage6_precue_state.md` T10; figures `supp_t10_tail_movement.png`, `supp_t10_raw.png`;
+  outputs `scratch/dane/r_tail_movement/`. Ledger row I-10 in `docs/dane_movement_plan.md`.
+- Revised after the independent check (merged from `remote/dane-r-check-tail-movement`): matched A (pre-cue ME matched
+  within mouse × bin, with and without no late lick; unique-trial cells) as A's primary form (83–96 % kept); R1 adjusted for
+  the previous outcome, reward-tail load, Q_chosen and trial position, with the split by previous outcome; C with stage 6's
+  held-out reward prediction as covariate or offset (11–15 %) and the reward-free-only row; C2 with the checker's
+  earned-reward rule reproduces its 38–43 % (mine 18–32 %), so C2 is marked unstable; B gains the pre-cue ME dose and a
+  joint dose model. Earlier `t10_*` tables unchanged apart from added rows; new tables `t10_a_matched*`,
+  `t10_r1_adjusted*`, `t10_r1_composition`, `t10_r1_match`, `t10_b_joint`, `t10_c_reward_coef`. Main figure redrawn,
+  second figure `supp_t10_supp.png`; T10 text and Answer-in-brief item 6 rewritten as three converging estimates.
+
 ## 2026-12-17 — `remote/dane-movement`: Fig 4b to 12 s, Fig 5d with movement given the reward model's form
 
 - Fig 4b (`fig4.py`, `B_XMAX = 12`): post-outcome traces drawn to 12 s in the original four-panel style (Matt). Stored

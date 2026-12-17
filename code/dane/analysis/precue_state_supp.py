@@ -53,6 +53,7 @@ from shared import impulse_basis as ib
 from shared import signal as su
 from shared import stats as st
 from shared import style as sty
+from shared import tail_movement as tmv
 from shared import trial_table as s4
 
 NAME = "precue_state"
@@ -875,11 +876,15 @@ def main(out_dir: str = OUT_DIR, seed: int = SEED, verbose: bool = True, overwri
 #                                        ``switch`` section); read by fig/paper_2026_12/panel_switch.py
 #   T9 ``laterality``        supporting  a control (I-9): left against right DA site, contra against ipsi choice
 #                                        (section 5 rows); read by fig/paper_2026_12/panel_laterality.py
+#   T10 ``tail_movement``    supporting  is the reward tail movement? (I-10) Three tests where reward and movement
+#                                        come apart: A the tail on still trials (no late lick, low pre-cue ME);
+#                                        B dose (post-outcome licking, ME) within rewarded trials; C (primary) the
+#                                        DA that movement predicts when fitted without reward, applied to all movement
 TAIL_SECTIONS = {"movement_control": ("T1", "supporting"), "psth_by_q": ("T2", "supporting"),
                  "variance": ("T3", "supporting"), "tail_summary": ("T4", "supporting"),
                  "post_outcome": ("T5", "supporting"), "example": ("T6", "supporting"),
                  "tail_gain": ("T7", "supporting"), "switch_precue": ("T8", "supporting"),
-                 "laterality": ("T9", "supporting")}
+                 "laterality": ("T9", "supporting"), "tail_movement": ("T10", "supporting")}
 RECORDS_PATH = "/root/capsule/scratch/dane/m9/cache/records.pkl"
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 #: the impulse model's knots (stage 6's ``KNOTS``), s
@@ -1000,6 +1005,45 @@ class Settings:
     lat_min_side_trials: int = 30            # trials of one choice side for a fit on that side
     lat_min_pair_trials: int = 30            # trials with both sides for a trial-by-trial correlation
     lat_min_cell: int = 10                   # trials of a choice side (and outcome) for a session mean
+    # ---- T10 is the reward tail movement? (``tail_movement``, I-10, 2026-12-17). The tail: pre-cue level of trial t
+    # after a rewarded minus after an unrewarded (responded) trial t-1, by the time from t-1's outcome to t's go cue;
+    # stage 6's tail rows (included, previous trial responded), mouse means of trials (stage 6's fig1_raw) ----
+    tm_regions: Tuple[str, ...] = ("latNAcc", "PL")
+    tm_bins: Tuple[float, ...] = (5.0, 8.0, 13.0, 20.0, 60.0)
+    tm_fine_bins: Tuple[float, ...] = (5.0, 6.0, 7.0, 8.0, 10.0, 13.0, 20.0, 60.0)   # stage 6's ``tail_bins``
+    tm_overall: Tuple[float, float] = (5.0, 20.0)   # "overall": per mouse mean of the tm_bins inside this span
+    tm_min_cell: int = 20                    # trials of a mouse x previous outcome x bin cell (stage 6's ``min_bin``)
+    tm_post_s: float = 5.0                   # the previous trial's post-outcome window (lick count, ME), s
+    tm_choice_guard_s: float = 0.02          # post-outcome licks: after the choice lick + this (choice lick not counted)
+    tm_still_me_s: float = 3.0               # A: mean ME over this many s before the go cue ...
+    tm_still_frac: float = 1 / 3             # ... in the lowest this fraction of the session's trials
+    tm_still_me_alt_s: Tuple[float, ...] = (2.0, 5.0)   # A sensitivity: other ME windows
+    tm_share_min_obs: float = 0.05           # a per-mouse share needs |denominator| >= this (z)
+    tm_r1_lags: Tuple[float, float, float] = (-2.0, 12.0, 0.05)
+    #: R1: unrewarded trials by licks in the post-outcome window (choice lick not counted), inclusive ranges
+    tm_r1_lick_groups: Tuple[Tuple[int, int], ...] = ((0, 0), (1, 2), (3, 5), (6, 1000))
+    tm_r1_windows: Tuple[Tuple[float, float], ...] = ((0.0, 2.0), (2.0, 5.0), (5.0, 10.0))
+    tm_dose_n: int = 3                       # B: dose bins within session (equal counts)
+    #: C: lag bins of the movement design, s before the go cue (bin [a, b) covers [cue - b, cue - a); 0-1 s is
+    #: stage 6's pre-cue window itself)
+    tm_lag_edges: Tuple[float, ...] = (0.0, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 20.0, 30.0)
+    tm_free_after_reward_s: float = 15.0     # C1: movement less than this after a reward is left out of the fit
+    tm_c2_no_reward_s: Tuple[float, ...] = (30.0, 20.0)   # C2: fit only on cues with no reward this far back
+    tm_c2_min_rows: int = 100                # C2: a mouse needs this many fit rows
+    tm_shift_seeds: Tuple[int, ...] = tuple(range(200, 210))
+    tm_shift_range_s: Tuple[float, float] = (60.0, 600.0)
+    # ---- T10 fix round (after the check, docs/dane_reorg/check_tail_movement.md); new tables / rows only ----
+    #: A matched: after-no-reward rows weighted to the after-reward distribution of pre-cue ME in this many quantile
+    #: bins (of the after-reward rows) within mouse x time bin; the cells need tm_min_cell unique trials
+    tm_match_bins: int = 5
+    tm_match_me_s: Tuple[float, ...] = (3.0, 5.0)
+    #: R1 adjusted: DA mean over this window after the outcome (cut at the next go cue, >= tm_r1_adj_min_s of it),
+    #: per mouse OLS on the lick groups within site x session with covariates; the reward-tail load at outcome +
+    #: tm_r1_probe_s from the held-out reward-only kernel of C; lick rate and ME compared over tm_r1_match_window
+    tm_r1_adj_window: Tuple[float, float] = (5.0, 10.0)
+    tm_r1_adj_min_s: float = 1.0
+    tm_r1_probe_s: float = 7.5
+    tm_r1_match_window: Tuple[float, float] = (2.0, 10.0)
 
     def lags(self, name: str) -> np.ndarray:
         a, b, step = getattr(self, name)
@@ -2582,6 +2626,870 @@ def tail_reliability(T: dict, data_dir: str, s: Settings) -> dict:
 
 
 # --------------------------------------------------------------------------------------
+# T10 is the reward tail movement? (I-10, 2026-12-17). Three tests that use the places where reward and movement come
+# apart: A the tail on still trials, B dose within rewarded trials, C (primary) the DA that movement predicts when its
+# weights are fitted without reward, applied to all movement. Raw first: R0 distributions, R1 traces.
+# --------------------------------------------------------------------------------------
+def _t10_group_label(a: int, b: int) -> str:
+    if a == b:
+        return f"no reward, {a} licks"
+    return f"no reward, {a}+ licks" if b >= 1000 else f"no reward, {a}-{b} licks"
+
+
+def _t10_session_job(args):
+    """One session: the previous-trial movement measures of every trial (keyed by the next trial), the C designs at
+    every go cue (outcome tent sums ``R``; lag bins of licks and mean ME, all (``MA``) and reward-free (``MF``), and
+    their circular shifts), the no-reward flags, and R1's outcome-aligned session means."""
+    from shared import movement_kernel as mk
+    ses, raw_path, rec, s, shifts = args
+    raw = pd.read_parquet(raw_path)
+    trial, cue, ev_t, ev_c = outcome_events(raw, s.event_rule)
+    ref, cut = cue - s.ref_before_cue_s, cue - s.cutoff_before_cue_s
+    rew_t = ev_t[(ev_c == 0) & np.isfinite(ev_t)]
+    t0, fs, n = rec["t0"], rec["fs"], rec["n"]
+    me = np.asarray(rec["me"], float)
+    lt = np.sort(np.asarray(rec["licks"], float))
+    f = s4.trial_flags(rec["trials"])
+    lk = lt[s4.refractory_mask(lt, s.lick_refractory_s, s4.choice_licks(lt, f["choice_time"].to_numpy()))]
+    edges = list(s.tm_lag_edges)
+    grid = t0 + np.arange(n) / fs
+    # ---- C designs ----
+    LA, MA = tmv.lag_design(cue, lk, me, t0, fs, edges)
+    free_l, free_m = (tmv.reward_free(lk, rew_t, s.tm_free_after_reward_s),
+                      tmv.reward_free(grid, rew_t, s.tm_free_after_reward_s))
+    LF, MF = tmv.lag_design(cue, lk, me, t0, fs, edges, free_l, free_m)
+    nrw = np.column_stack([tmv.window_counts(rew_t, cue - w, cue) == 0 for w in s.tm_c2_no_reward_s]).astype(float)
+    out = dict(session=ses, trial=trial, go_cue=cue,
+               R=ib.event_tent_sums(ref, cut, ev_t, ev_c, s.knots, s.lmax, 3),
+               MA=np.hstack([LA, MA]), MF=np.hstack([LF, MF]), MA_L=LA, MA_M=MA, NR=nrw,
+               n_licks=len(lk), n_free_licks=int(free_l.sum()), me_free_share=float(np.mean(free_m)))
+    # fix round: "no reward" counted on earned rewards only (responded, rewarded outcome times; extra / auto-water
+    # rewards not counted), the checker's rule for its far-from-reward fits
+    earned_t = f.loc[f["responded"] & f["rewarded"], "outcome"].to_numpy(float)
+    out["NRE"] = np.column_stack([tmv.window_counts(earned_t, cue - w, cue) == 0
+                                  for w in s.tm_c2_no_reward_s]).astype(float)
+    # R1 probe: outcome tent sums at outcome + tm_r1_probe_s from events before the trial's own outcome
+    fo = f.set_index("trial")["outcome"].reindex(trial).to_numpy(float)
+    out["R_probe"] = ib.event_tent_sums(fo + s.tm_r1_probe_s, fo, ev_t, ev_c, s.knots, s.lmax, 3)
+    length = n / fs
+    for sd in s.tm_shift_seeds:
+        sh = shifts[sd]
+        lk_s = np.sort(tmv.shift_times(lk, sh, t0, length))
+        me_s = tmv.shift_trace(me, sh, fs)
+        la, ma = tmv.lag_design(cue, lk_s, me_s, t0, fs, edges)
+        lf, mf = tmv.lag_design(cue, lk_s, me_s, t0, fs, edges, tmv.reward_free(lk_s, rew_t, s.tm_free_after_reward_s),
+                                free_m)
+        out[f"MA{sd}"] = np.hstack([la, ma])
+        out[f"MF{sd}"] = np.hstack([lf, mf])
+    # ---- the previous trial's movement, keyed by the next trial ----
+    r = f[f["responded"]]
+    o, ch, nc = r["outcome"].to_numpy(float), r["choice_time"].to_numpy(float), r["next_cue"].to_numpy(float)
+    post_end = np.minimum(o + s.tm_post_s, nc)
+    pm = dict(session=ses, trial=r["trial"].to_numpy() + 1, prev_outcome=o, next_cue=nc,
+              lick_post=tmv.window_counts(lk, ch + s.tm_choice_guard_s, post_end),
+              last_lick=tmv.window_last(lk, ch - 2e-3, nc) - o,
+              late_licks=tmv.window_counts(lk, o + s.tm_post_s, nc),
+              licks_pre1=tmv.window_counts(lk, nc - 1.0, nc),
+              me_post=tmv.window_means(me, t0, fs, o, post_end),
+              me_pre1=tmv.window_means(me, t0, fs, nc - 1.0, nc))
+    for w in (s.tm_still_me_s,) + tuple(s.tm_still_me_alt_s):
+        pm[f"me_pre{w:g}"] = tmv.window_means(me, t0, fs, nc - w, nc)
+    out["prev"] = pd.DataFrame(pm)
+    # ---- R1: outcome-aligned session means, kept responded trials, unrewarded by post-outcome licks ----
+    lags = s.lags("tm_r1_lags")
+    k = f[f["kept"] & f["responded"]]
+    o_k, nc_k = k["outcome"].to_numpy(float), k["next_cue"].to_numpy(float)
+    nl = tmv.window_counts(lk, k["choice_time"].to_numpy(float) + s.tm_choice_guard_s,
+                           np.minimum(o_k + s.tm_post_s, nc_k))
+    grp = np.full(len(k), "", object)
+    rw = k["rewarded"].to_numpy(bool)
+    grp[rw] = "rewarded"
+    for a, b in s.tm_r1_lick_groups:
+        grp[~rw & (nl >= a) & (nl <= b)] = _t10_group_label(a, b)
+    sigs = [("lick", f"{rec['subject']}|lick", mk.lick_rate(rec, s.lick_refractory_s, keep_choice=True)[0]),
+            ("ME", f"{rec['subject']}|ME", me)]
+    for key, z in rec["z"].items():
+        reg = cfg.region_of(key)
+        if reg in s.tm_regions:
+            sigs.append((reg, cfg.site_id(rec["subject"], key), np.asarray(z, float)))
+    tr = []
+    for var, site, x in sigs:
+        for g in np.unique(grp[grp != ""]):
+            sel = grp == g
+            M = s4.peri(x, t0, fs, o_k[sel], nc_k[sel], lags)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                tr.append(dict(subject=str(rec["subject"]), session=ses, site=site, var=var, group=g, n=int(sel.sum()),
+                               mean=np.nanmean(M, 0), n_at=np.isfinite(M).sum(0)))
+    out["r1"] = tr
+    # fix round: R1 per trial (window means cut at the next go cue), previous outcome, value and position
+    fa = f.reset_index(drop=True)
+    prev_cat = np.where(fa["responded"].shift(1, fill_value=False) & fa["rewarded"].shift(1, fill_value=False), "rewarded",
+                        np.where(fa["responded"].shift(1, fill_value=False), "unrewarded", "no response"))
+    prev_cat[0] = "none"
+    pc = pd.Series(prev_cat, index=fa["trial"]).reindex(k["trial"]).to_numpy()
+    a, b = s.tm_r1_adj_window
+    end = np.minimum(o_k + b, nc_k)
+    ok = (end - (o_k + a)) >= s.tm_r1_adj_min_s
+    la_, lb_ = s.tm_r1_match_window
+    mend = np.minimum(o_k + lb_, nc_k)
+    base = dict(session=ses, subject=str(rec["subject"]), trial=k["trial"].to_numpy(), group=grp, prev=pc,
+                Q_chosen=k["Q_chosen"].to_numpy(float), position=k["trial"].to_numpy(float) / max(len(f), 1),
+                lick_rate_match=tmv.window_counts(lk, o_k + la_, mend) / np.maximum(mend - (o_k + la_), 1e-9),
+                me_match=tmv.window_means(me, t0, fs, o_k + la_, mend), window_ok=ok)
+    rows1 = []
+    for var, site, x in sigs:
+        if var in ("lick", "ME"):
+            continue
+        rows1.append(pd.DataFrame(dict(base, region=var, site=site, value=tmv.window_means(x, t0, fs, o_k + a, end))))
+    out["r1_trials"] = pd.concat(rows1, ignore_index=True) if rows1 else pd.DataFrame()
+    return out
+
+
+def _t10_designs(sessions, records, data_dir, s: Settings, n_jobs: int):
+    """:func:`_t10_session_job` over sessions; shifts: one uniform draw per session (sorted) and seed."""
+    order = sorted(sessions)
+    shifts = {sd: dict(zip(order, np.random.default_rng(sd).uniform(*s.tm_shift_range_s, len(order))))
+              for sd in s.tm_shift_seeds}
+    jobs = []
+    for ses in order:
+        rec = records[ses]
+        slim = {k: rec.get(k) for k in ("licks", "trials", "me", "z", "t0", "fs", "n", "subject")}
+        jobs.append((ses, os.path.join(data_dir, ses.split("_")[0], ses, "df_trials.parquet"), slim, s,
+                     {sd: shifts[sd][ses] for sd in s.tm_shift_seeds}))
+    if n_jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(n_jobs) as ex:
+            res = list(ex.map(_t10_session_job, jobs, chunksize=2))
+    else:
+        res = [_t10_session_job(j) for j in jobs]
+    return {r["session"]: r for r in res}
+
+
+def t10_tail_rows(site_trials: pd.DataFrame, trials4: pd.DataFrame, s: Settings, counts: list) -> pd.DataFrame:
+    """Stage 6's last-outcome tail rows (``precue_state.tail_rows`` without the response size): included site-trials of
+    ``tm_regions`` whose previous trial was responded; ``dt1`` = go cue - previous outcome, ``R`` = previous trial
+    rewarded."""
+    d = site_trials
+    _counts_row(counts, "T10", "site-trials in stage 6's site_trials", d)
+    d = d[d["include"] & d["region"].isin(s.tm_regions)].copy()
+    _counts_row(counts, "T10", f"  included (fip_19 rule), {', '.join(SIGNAME[r] for r in s.tm_regions)}", d)
+    t = trials4[["ses_idx", "trial", "go_cue", "outcome", "responded", "rewarded"]].sort_values(["ses_idx", "trial"])
+    g = t.groupby("ses_idx")
+    t["out1"] = g["outcome"].shift(1)
+    t["resp1"] = g["responded"].shift(1).astype(float)
+    t["rew1"] = g["rewarded"].shift(1).astype(float)
+    d = d.merge(t[["ses_idx", "trial", "go_cue", "out1", "resp1", "rew1"]], left_on=["session", "trial"],
+                right_on=["ses_idx", "trial"])
+    d["dt1"] = d["go_cue"] - d["out1"]
+    d = d[(d["resp1"] == 1) & np.isfinite(d["dt1"]) & np.isfinite(d["pre"])].copy()
+    _counts_row(counts, "T10", "  previous trial responded, finite pre-cue level and dt1 (stage 6's tail rows)", d)
+    d["R"] = (d["rew1"] == 1).astype(float)
+    return d.reset_index(drop=True)
+
+
+def _t10_bin(dt, bins):
+    lab = [f"{a:g}-{b:g} s" for a, b in zip(bins[:-1], bins[1:])]
+    return pd.cut(dt, list(bins), labels=lab).astype(object)
+
+
+def t10_tail_mouse(d: pd.DataFrame, col: str, bins, s: Settings, by: Sequence[str] = (),
+                   ref: Optional[pd.DataFrame] = None) -> pd.DataFrame:
+    """Per region x bin x mouse (x ``by``): mean of ``col`` after a reward (``R == 1``) minus after no reward
+    (``R == 0``), trials pooled per mouse (stage 6's ``fig1_raw``), each cell >= ``tm_min_cell`` trials. ``ref``:
+    the after-no-reward cells come from these rows (B's thirds) instead of ``d``'s."""
+    by = list(by)
+
+    def cells(x, keys):
+        x = x.assign(tbin=_t10_bin(x["dt1"], bins)).dropna(subset=["tbin", col])
+        c = x.groupby(["region", "tbin", "subject"] + keys, observed=True)[col].agg(["mean", "size"]).reset_index()
+        return c[c["size"] >= s.tm_min_cell]
+    a = cells(d[d["R"] == 1], by)
+    r = ref if ref is not None else d
+    b = cells(r[r["R"] == 0], [])
+    m = a.merge(b, on=["region", "tbin", "subject"], suffixes=("_rew", "_unrew"))
+    m["diff"] = m["mean_rew"] - m["mean_unrew"]
+    return m.rename(columns={"size_rew": "n_rew", "size_unrew": "n_unrew"})
+
+
+def _t10_add_overall(m: pd.DataFrame, s: Settings, keys: Sequence[str] = ()) -> pd.DataFrame:
+    """Append the overall bin: per mouse the mean of the ``tm_bins`` values inside ``tm_overall`` (all needed)."""
+    lo, hi = s.tm_overall
+    inside = [f"{a:g}-{b:g} s" for a, b in zip(s.tm_bins[:-1], s.tm_bins[1:]) if a >= lo and b <= hi]
+    x = m[m["tbin"].isin(inside)]
+    keys = ["region", "subject"] + list(keys)
+    cols = [c for c in m.columns if c not in keys + ["tbin"] and pd.api.types.is_numeric_dtype(m[c])]
+    g = x.groupby(keys)
+    o = g[cols].mean()
+    o = o[g.size() == len(inside)].reset_index()
+    o["tbin"] = f"{lo:g}-{hi:g} s"
+    return pd.concat([m, o], ignore_index=True)
+
+
+def _t10_summary(m: pd.DataFrame, col: str = "diff", keys: Sequence[str] = ()) -> pd.DataFrame:
+    rows = []
+    for k, g in m.groupby(["region", "tbin"] + list(keys), sort=False):
+        r = dict(zip(["region", "tbin"] + list(keys), k))
+        r["signal"] = SIGNAME[r["region"]]
+        v = g[col].dropna()
+        r.update(mean=v.mean(), sem=v.sem(), mice=len(v), mice_pos=int((v > 0).sum()), p=_wilc(v),
+                 n_rew=int(g["n_rew"].sum()), n_unrew=int(g["n_unrew"].sum()))
+        rows.append(r)
+    return pd.DataFrame(rows)
+
+
+def _t10_share(num: pd.Series, den: pd.Series, s: Settings) -> dict:
+    """Share num / den: per mouse where |den| >= ``tm_share_min_obs`` (median, mean, mice), and the ratio of means
+    over the mice with both."""
+    j = pd.concat([num, den], axis=1, keys=["num", "den"]).dropna()
+    ok = j[j["den"].abs() >= s.tm_share_min_obs]
+    sh = ok["num"] / ok["den"]
+    return dict(share_ratio_of_means=j["num"].mean() / j["den"].mean() if len(j) else np.nan,
+                share_mouse_median=sh.median(), share_mouse_mean=sh.mean(), share_mice=len(sh), share_of_mice=len(j))
+
+
+def t10_raw(tri: pd.DataFrame, s: Settings) -> dict:
+    """R0: the previous trial's movement by its outcome, over the unique trials of the analysis rows."""
+    meas = {"lick_post": f"licks 0-{s.tm_post_s:g} s after the outcome (choice lick not counted)",
+            "last_lick": "s from the outcome to the last lick before the next go cue",
+            "no_late_lick": f"share without a lick from {s.tm_post_s:g} s after the outcome to the go cue",
+            "me_post": f"mean ME 0-{s.tm_post_s:g} s after the outcome (SD above floor)",
+            f"me_pre{s.tm_still_me_s:g}": f"mean ME in the {s.tm_still_me_s:g} s before the next go cue (SD above floor)",
+            "licks_pre1": "licks in the pre-cue window (1 s before the go cue)"}
+    rows, hist = [], []
+    x = tri.assign(no_late_lick=(tri["late_licks"] == 0).astype(float), tbin=_t10_bin(tri["dt1"], s.tm_bins))
+    for c, lab in meas.items():
+        for R, g in x.groupby("R"):
+            pv = "reward" if R == 1 else "no reward"
+            v = g[c].dropna()
+            mm = g.groupby("subject")[c].mean()
+            rows.append(dict(measure=c, label=lab, prev=pv, tbin="all", trials=len(v), mice=len(mm),
+                             mouse_mean=mm.mean(), mouse_sem=mm.sem(),
+                             **{f"p{q}": np.percentile(v, q) if len(v) else np.nan for q in (5, 25, 50, 75, 95)}))
+            for tb, gb in g.groupby("tbin"):
+                mb = gb.groupby("subject")[c].mean()
+                rows.append(dict(measure=c, label=lab, prev=pv, tbin=tb, trials=int(gb[c].notna().sum()), mice=len(mb),
+                                 mouse_mean=mb.mean(), mouse_sem=mb.sem()))
+            if c != "no_late_lick":
+                hi = {"lick_post": 30.5, "last_lick": 60.0, "licks_pre1": 8.5}.get(c, 8.0)
+                ed = np.arange(-0.5, hi + 1e-9, 1.0) if c in ("lick_post", "licks_pre1") else np.linspace(0, hi, 61)
+                h, _ = np.histogram(v.clip(upper=hi - 1e-9), ed)
+                hist += [dict(measure=c, prev=pv, lo=a, hi=b, share=k / max(len(v), 1))
+                         for a, b, k in zip(ed[:-1], ed[1:], h)]
+    return dict(t10_r0_dist=pd.DataFrame(rows), t10_r0_hist=pd.DataFrame(hist))
+
+
+def t10_r1(designs: dict, s: Settings) -> dict:
+    """R1: outcome-aligned DA, NE, lick rate and ME; unrewarded trials by post-outcome licks, rewarded as reference.
+    Session means -> site -> mouse; window means per mouse; differences against the 1-2-lick group."""
+    lags = s.lags("tm_r1_lags")
+    x = pd.DataFrame([r for v in designs.values() for r in v["r1"]])
+    long, cnt = [], []
+    for (var, grp), g in x.groupby(["var", "group"]):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            site = g.groupby(["subject", "site"])["mean"].apply(lambda v: np.nanmean(np.vstack(v.to_numpy()), 0))
+            mouse = site.groupby("subject").apply(lambda v: np.nanmean(np.vstack(v.to_numpy()), 0))
+        nat = g.drop_duplicates("session").groupby("subject")["n_at"].apply(lambda v: np.sum(np.vstack(v.to_numpy()), 0))
+        for subj, tr in mouse.items():
+            long.append(pd.DataFrame(dict(var=var, group=grp, subject=subj, lag=lags, value=tr, trials_at=nat[subj])))
+        nk = g.drop_duplicates("session")
+        cnt.append(dict(section="T10 R1", step=f"{var}, {grp} (kept, responded)", rows=len(g),
+                        trials=int(nk["n"].sum()), sessions=g["session"].nunique(), sites=g["site"].nunique(),
+                        mice=g["subject"].nunique()))
+    L = pd.concat(long, ignore_index=True)
+    win = []
+    for (var, grp, subj), g in L.groupby(["var", "group", "subject"]):
+        for a, b in s.tm_r1_windows:
+            sel = (g["lag"] >= a) & (g["lag"] < b)
+            win.append(dict(var=var, group=grp, subject=subj, window=f"{a:g}-{b:g} s", value=g.loc[sel, "value"].mean()))
+    W = pd.DataFrame(win)
+    ref = _t10_group_label(*s.tm_r1_lick_groups[1])
+    summ = []
+    for (var, w), g in W.groupby(["var", "window"]):
+        p = g.pivot_table(index="subject", columns="group", values="value")
+        for grp in p.columns:
+            v = p[grp].dropna()
+            r = dict(var=var, window=w, group=grp, mean=v.mean(), sem=v.sem(), mice=len(v))
+            if grp != ref and ref in p:
+                dd = (p[grp] - p[ref]).dropna()
+                r.update(ref=ref, minus_ref=dd.mean(), minus_ref_sem=dd.sem(), ref_mice=len(dd),
+                         ref_mice_pos=int((dd > 0).sum()), ref_p=_wilc(dd))
+            summ.append(r)
+    return dict(t10_r1_traces=L, t10_r1_windows=pd.DataFrame(summ), _t10_r1_counts=pd.DataFrame(cnt))
+
+
+def t10_still(d: pd.DataFrame, s: Settings, counts: list) -> dict:
+    """A: the tail on trials without a lick from ``tm_post_s`` after the previous outcome to the go cue and with the
+    mean ME of the ``tm_still_me_s`` before the cue in the session's lowest ``tm_still_frac``; unrestricted beside it;
+    each condition alone and other ME windows as sensitivity; balance of pre-cue licks and ME on the restricted rows."""
+    no_late = (d["late_licks"] == 0).to_numpy()
+    w0 = f"{s.tm_still_me_s:g}"
+    variants = {f"both (ME {w0} s)": no_late & d[f"low_me{w0}"].to_numpy()}
+    for w in s.tm_still_me_alt_s:
+        variants[f"both (ME {w:g} s)"] = no_late & d[f"low_me{w:g}"].to_numpy()
+    variants["no late lick only"] = no_late
+    variants[f"low ME only ({w0} s)"] = d[f"low_me{w0}"].to_numpy()
+    base = {"bins": _t10_add_overall(t10_tail_mouse(d, "pre", s.tm_bins, s), s),
+            "fine": t10_tail_mouse(d, "pre", s.tm_fine_bins, s)}
+    mouse, nrows, bal = [], [], []
+    bal_cols = ["licks_pre1", "me_pre1", f"me_pre{w0}", "lick_post", "me_post"]
+    for vn, mask in [("unrestricted", np.ones(len(d), bool))] + list(variants.items()):
+        x = d[mask]
+        if vn != "unrestricted":
+            _counts_row(counts, "T10 A", f"  {vn}", x)
+        for nm, b in (("bins", s.tm_bins), ("fine", s.tm_fine_bins)):
+            m = t10_tail_mouse(x, "pre", b, s)
+            if nm == "bins":
+                m = _t10_add_overall(m, s)
+            m = m.merge(base[nm][["region", "tbin", "subject", "diff"]].rename(columns={"diff": "diff_unrestricted"}),
+                        on=["region", "tbin", "subject"], how="left")
+            mouse.append(m.assign(variant=vn, binning=nm))
+        xb = x.assign(tbin=_t10_bin(x["dt1"], s.tm_bins)).dropna(subset=["tbin"])
+        for (reg, tb, R), g in xb.groupby(["region", "tbin", "R"]):
+            nrows.append(dict(variant=vn, region=reg, tbin=tb, prev="reward" if R == 1 else "no reward",
+                              site_trials=len(g), sessions=g["session"].nunique(), mice=g["subject"].nunique()))
+        for c in bal_cols:
+            bm = _t10_add_overall(t10_tail_mouse(x.assign(**{c: x[c].astype(float)}), c, s.tm_bins, s), s)
+            bal.append(bm.assign(variant=vn, measure=c))
+    M = pd.concat(mouse, ignore_index=True)
+    summ = []
+    for (vn, nm), g in M.groupby(["variant", "binning"], sort=False):
+        sm = _t10_summary(g)
+        for i, r in sm.iterrows():
+            gg = g[(g["region"] == r["region"]) & (g["tbin"] == r["tbin"])].set_index("subject")
+            sm.loc[i, "unrestricted_same_mice"] = gg["diff_unrestricted"].mean()
+            for k, v in _t10_share(gg["diff"], gg["diff_unrestricted"], s).items():
+                sm.loc[i, k] = v
+        summ.append(sm.assign(variant=vn, binning=nm))
+    B = pd.concat(bal, ignore_index=True)
+    bs = []
+    for (vn, c), g in B.groupby(["variant", "measure"], sort=False):
+        sm = _t10_summary(g)
+        mr = g.groupby(["region", "tbin"])[["mean_rew", "mean_unrew"]].mean()
+        sm = sm.join(mr, on=["region", "tbin"])
+        bs.append(sm.assign(variant=vn, measure=c))
+    return dict(t10_a_mouse=M, t10_a_summary=pd.concat(summ, ignore_index=True), t10_a_n=pd.DataFrame(nrows),
+                t10_a_balance=pd.concat(bs, ignore_index=True))
+
+
+T10_DOSES = {"lick_post": "licks 0-5 s after the outcome", "last_lick": "time of the last lick before the go cue",
+             "me_post": "mean ME 0-5 s after the outcome",
+             "me_pre3": "mean ME in the 3 s before the go cue (concurrent; fix round)"}
+
+
+def t10_dose(d: pd.DataFrame, s: Settings, counts: list) -> dict:
+    """B: within previous-rewarded rows, (1) per mouse the slope of the pre-cue level on each dose (z within session),
+    with time-bin and site x session fixed effects and a trial trend; (2) the tail by within-session thirds of each
+    dose, against the after-no-reward cells of the same bins."""
+    rew = d[d["R"] == 1].copy()
+    rew = rew.assign(tbin=_t10_bin(rew["dt1"], s.tm_bins)).dropna(subset=["tbin"])
+    _counts_row(counts, "T10 B", f"previous trial rewarded, {s.tm_bins[0]:g}-{s.tm_bins[-1]:g} s", rew)
+    tri = rew.drop_duplicates(["session", "trial"])[["session", "trial"] + list(T10_DOSES)].copy()
+    for c in T10_DOSES:
+        g = tri.groupby("session")[c]
+        tri[f"z_{c}"] = (tri[c] - g.transform("mean")) / g.transform("std")
+        tri[f"third_{c}"] = tmv.within_thirds(tri[c].to_numpy(), tri["session"].to_numpy(), s.tm_dose_n)
+    rew = rew.merge(tri.drop(columns=list(T10_DOSES)), on=["session", "trial"], how="left")
+    slopes = []
+    for c in T10_DOSES:
+        x = rew.dropna(subset=[f"z_{c}", "pre"])
+        for (reg, subj), g in x.groupby(["region", "subject"]):
+            codes, uniq = pd.factorize(g["site"] + "|" + g["session"])
+            dummies = pd.get_dummies(g["tbin"]).to_numpy(float)[:, 1:]
+            A = ib.demean(np.column_stack([g[f"z_{c}"].to_numpy(float), g["trial"].to_numpy(float), dummies]),
+                          codes, len(uniq))
+            y = ib.demean(g["pre"].to_numpy(float), codes, len(uniq))[:, 0]
+            b = ib.lsq(A, y)
+            b0 = ib.lsq(A[:, :2], y)
+            slopes.append(dict(dose=c, label=T10_DOSES[c], region=reg, subject=subj, slope=b[0], slope_no_bins=b0[0],
+                               rows=len(g), sessions=g["session"].nunique(), dose_mean=g[c].mean(),
+                               dose_sd_within=g.groupby("session")[c].std().mean()))
+    S = pd.DataFrame(slopes)
+    ss = []
+    for (c, reg), g in S.groupby(["dose", "region"]):
+        for col in ("slope", "slope_no_bins"):
+            v = g[col]
+            ss.append(dict(dose=c, label=T10_DOSES[c], region=reg, signal=SIGNAME[reg], measure=col, mean=v.mean(),
+                           sem=v.sem(), mice=len(v), mice_pos=int((v > 0).sum()), p=_wilc(v), rows=int(g["rows"].sum()),
+                           dose_mean=g["dose_mean"].mean(), dose_sd_within=g["dose_sd_within"].mean()))
+    thirds = []
+    for c in T10_DOSES:
+        x = rew.dropna(subset=[f"third_{c}"]).rename(columns={f"third_{c}": "third"})
+        m = t10_tail_mouse(x, "pre", s.tm_bins, s, by=["third"], ref=d)
+        dv = (x.assign(tbin=_t10_bin(x["dt1"], s.tm_bins)).groupby(["region", "tbin", "subject", "third"])[c]
+              .mean().rename("dose_value").reset_index())
+        m = _t10_add_overall(m.merge(dv, on=["region", "tbin", "subject", "third"], how="left"), s, keys=["third"])
+        thirds.append(m.assign(dose=c))
+    TH = pd.concat(thirds, ignore_index=True)
+    ts = []
+    for (c, third), g in TH.groupby(["dose", "third"]):
+        sm = _t10_summary(g)
+        sm = sm.join(g.groupby(["region", "tbin"])["dose_value"].mean(), on=["region", "tbin"])
+        ts.append(sm.assign(dose=c, third=third))
+    hl = []
+    for (c, reg, tb), g in TH.groupby(["dose", "region", "tbin"]):
+        p = g.pivot_table(index="subject", columns="third", values="diff")
+        if 1 in p and s.tm_dose_n in p:
+            v = (p[s.tm_dose_n] - p[1]).dropna()
+            hl.append(dict(dose=c, region=reg, signal=SIGNAME[reg], tbin=tb, high_minus_low=v.mean(), sem=v.sem(),
+                           mice=len(v), mice_pos=int((v > 0).sum()), p=_wilc(v)))
+    return dict(t10_b_slopes_mouse=S, t10_b_slopes=pd.DataFrame(ss), t10_b_thirds_mouse=TH,
+                t10_b_thirds=pd.concat(ts, ignore_index=True), t10_b_high_minus_low=pd.DataFrame(hl))
+
+
+def _t10_kernels(fit: dict, model: str, start: int, s: Settings, label: str) -> pd.DataFrame:
+    """Movement weights of a fit (mean over its folds per mouse): lick counts and mean ME per lag bin."""
+    edges = list(s.tm_lag_edges)
+    nb = len(edges) - 1
+    rows = []
+    for (m, reg, subj), f in fit["kernels"].items():
+        if m != model or not f["fold_ker"]:
+            continue
+        w = np.mean([k[start:start + 2 * nb] for k in f["fold_ker"].values()], 0)
+        for j in range(nb):
+            lag = dict(lag=f"{edges[j]:g}-{edges[j + 1]:g} s", lag_lo=edges[j], lag_hi=edges[j + 1])
+            rows.append(dict(fit=label, region=reg, subject=subj, kind="lick", unit="z per lick", weight=w[j], **lag))
+            rows.append(dict(fit=label, region=reg, subject=subj, kind="ME", unit="z per SD of ME (bin mean)",
+                             weight=w[nb + j], **lag))
+    return pd.DataFrame(rows)
+
+
+def t10_transfer(T: dict, site: pd.DataFrame, d: pd.DataFrame, designs: dict, s: Settings, counts: list) -> dict:
+    """C: (C1) per mouse, held-out (stage 6's 5 folds by session) pre-cue level ~ outcome tent sums (stage 6's reward
+    tail terms) + lag bins of reward-free licks and ME + trend, within site x session; the movement weights applied to
+    all movement give the DA movement predicts; its tail (after reward - after no reward) against the observed tail.
+    (C2) movement weights fitted only on cues with no reward in the preceding ``tm_c2_no_reward_s``, no reward terms.
+    Control: C1 with movement shifted circularly within session (``tm_shift_seeds``)."""
+    ip = T["impulse_preds"]
+    rows = ip[ip["region"].isin(s.tm_regions)][["subject", "session", "site", "trial", "region"]].merge(
+        site[["session", "site", "trial", "pre"]], on=["session", "site", "trial"], how="left")
+    _counts_row(counts, "T10 C", "impulse rows of DA and NE (stage 6: every site-trial with a pre-cue level)", rows)
+    rows = rows[rows["session"].isin(designs) & rows["pre"].notna()].reset_index(drop=True)
+    _counts_row(counts, "T10 C", "  in sessions with ME and licks in the record cache (C1 fit rows)", rows)
+    fold_map = _fold_map(ip, s.nfold)
+    nR = 3 * len(s.knots)
+    nb = len(s.tm_lag_edges) - 1
+    models = {"reward only": ("R",), "C1": ("R", "MF")}
+    models.update({f"shift{sd}": ("R", f"MF{sd}") for sd in s.tm_shift_seeds})
+    fit1 = tail_fits(rows, designs, fold_map, s, models, label="C1")
+    pred = {"C1": heldout_tail(rows, designs, fit1, "C1", blocks=("MA",), part=slice(nR, None)),
+            "C1, reward-free movement only": heldout_tail(rows, designs, fit1, "C1", blocks=("MF",),
+                                                          part=slice(nR, None)),
+            "C1, licks only": heldout_tail(rows, designs, fit1, "C1", blocks=("MA_L",), part=slice(nR, nR + nb)),
+            "C1, ME only": heldout_tail(rows, designs, fit1, "C1", blocks=("MA_M",), part=slice(nR + nb, nR + 2 * nb)),
+            "C1, reward terms": heldout_tail(rows, designs, fit1, "C1", blocks=("R",), part=slice(0, nR)),
+            "reward-only model": heldout_tail(rows, designs, fit1, "reward only")}
+    for sd in s.tm_shift_seeds:
+        pred[f"shift{sd}"] = heldout_tail(rows, designs, fit1, f"shift{sd}", blocks=(f"MA{sd}",), part=slice(nR, None))
+    kern = [_t10_kernels(fit1, "C1", nR, s, "C1")]
+    cv = [fit1["cv"]]
+    nr = _block(designs, rows["session"].to_numpy(), rows["trial"].to_numpy(), "NR")
+    c2n = []
+    all_n = rows.groupby(["region", "subject"]).size()
+    nre = _block(designs, rows["session"].to_numpy(), rows["trial"].to_numpy(), "NRE")
+    c2_specs = [(nr, j, w, f"C2 (no reward {w:g} s)", "no reward") for j, w in enumerate(s.tm_c2_no_reward_s)]
+    c2_specs += [(nre, j, w, f"C2 (no earned reward {w:g} s)", "no earned reward (extra / auto-water rewards not counted)")
+                 for j, w in enumerate(s.tm_c2_no_reward_s)]
+    for flag, j, w, nm, what in c2_specs:
+        sub = rows[flag[:, j] == 1]
+        _counts_row(counts, "T10 C", f"  C2 fit rows: {what} in the {w:g} s before the go cue", sub)
+        per = sub.groupby(["region", "subject"]).size().reindex(all_n.index, fill_value=0)
+        c2n.append(pd.DataFrame(dict(rows=per, all_rows=all_n)).reset_index().assign(fit=nm))
+        keep = per[per >= s.tm_c2_min_rows].index
+        sub = sub[sub.set_index(["region", "subject"]).index.isin(keep)]
+        _counts_row(counts, "T10 C", f"    mice with >= {s.tm_c2_min_rows} such rows", sub)
+        f2 = tail_fits(sub, designs, fold_map, s, {nm: ("MA",)}, label=nm)
+        pred[nm] = heldout_tail(rows, designs, f2, nm)
+        kern.append(_t10_kernels(f2, nm, 0, s, nm))
+        cv.append(f2["cv"])
+    P = rows[["region", "subject", "session", "site", "trial"]].copy()
+    codes, uniq = pd.factorize(P["site"] + "|" + P["session"])
+    for k, v in pred.items():
+        ok = np.isfinite(v)
+        dm = np.full(len(v), np.nan)
+        if ok.any():
+            c2, u2 = pd.factorize(codes[ok])
+            dm[ok] = ib.demean(v[ok], c2, len(u2))[:, 0]
+        P[k] = dm
+    P["pre_demeaned"] = ib.demean(rows["pre"].to_numpy(float), codes, len(uniq))[:, 0]
+    # fix round: the stage's held-out reward prediction as the reward part (covariate or offset)
+    hr = t10_transfer_heldout_reward(T, rows, d, designs, fold_map, s)
+    extra = [c for c in hr["P"].columns if c.startswith("C1, held-out")]
+    P = P.merge(hr["P"], on=["region", "subject", "session", "site", "trial"], how="left")
+    kern.append(hr["kernels"])
+    x = d.merge(P, on=["region", "subject", "session", "site", "trial"], how="inner").dropna(subset=["C1"])
+    _counts_row(counts, "T10 C", "analysis rows with a held-out C1 prediction", x)
+    mm = []
+    for c in ["pre", "pre_demeaned"] + list(pred) + extra:
+        m = t10_tail_mouse(x.dropna(subset=[c]), c, s.tm_bins, s)
+        mm.append(_t10_add_overall(m, s).assign(quantity=c))
+    M = pd.concat(mm, ignore_index=True)
+    obs = M[M["quantity"] == "pre"].set_index(["region", "tbin", "subject"])["diff"]
+    summ = []
+    for (q, reg, tb), g in M.groupby(["quantity", "region", "tbin"], sort=False):
+        v = g.set_index("subject")["diff"]
+        r = dict(quantity=q, region=reg, signal=SIGNAME[reg], tbin=tb, tail_mean=v.mean(), tail_sem=v.sem(),
+                 mice=len(v), mice_pos=int((v > 0).sum()), p=_wilc(v), n_rew=int(g["n_rew"].sum()),
+                 n_unrew=int(g["n_unrew"].sum()))
+        if q != "pre":
+            o = obs.xs((reg, tb), level=["region", "tbin"]).reindex(v.index)
+            r.update(_t10_share(v, o, s))
+            dd = (v - o).dropna()
+            r.update(pred_minus_obs=dd.mean(), pred_minus_obs_mice_pos=int((dd > 0).sum()), pred_minus_obs_p=_wilc(dd))
+        summ.append(r)
+    S = pd.DataFrame(summ)
+    sh = S[S["quantity"].str.startswith("shift")]
+    shs = (sh.groupby(["region", "tbin"], sort=False)
+           .agg(tail_mean=("tail_mean", "mean"), tail_min=("tail_mean", "min"), tail_max=("tail_mean", "max"),
+                share_ratio_of_means=("share_ratio_of_means", "mean"), share_min=("share_ratio_of_means", "min"),
+                share_max=("share_ratio_of_means", "max"), seeds=("quantity", "size")).reset_index())
+    K = pd.concat(kern, ignore_index=True)
+    ks = (K.groupby(["fit", "region", "kind", "lag", "lag_lo", "unit"], sort=False)["weight"]
+          .agg(mean="mean", sem="sem", mice="size", mice_pos=lambda v: int((v > 0).sum()), p=_wilc).reset_index())
+    ks["signal"] = ks["region"].map(SIGNAME)
+    CV = pd.concat(cv, ignore_index=True)
+    cvw = CV.pivot_table(index=["region", "subject"], columns="model", values="cv_r2").reset_index()
+    cvs = []
+    for reg, g in cvw.groupby("region"):
+        for mod in [c for c in cvw.columns if c not in ("region", "subject")]:
+            v = g[mod].dropna()
+            r = dict(region=reg, signal=SIGNAME[reg], model=mod, cv_r2_mean=v.mean(), cv_r2_median=v.median(),
+                     mice=len(v))
+            if mod != "reward only" and not mod.startswith("C2"):
+                inc = (g[mod] - g["reward only"]).dropna()
+                r.update(gain_over_reward_only=inc.mean(), gain_mice_pos=int((inc > 0).sum()), gain_p=_wilc(inc))
+            cvs.append(r)
+    # the movement inputs after a reward and after no reward (what the weights multiply), DA rows
+    lagnames = [f"{a:g}-{b:g} s" for a, b in zip(s.tm_lag_edges[:-1], s.tm_lag_edges[1:])]
+    xi = x[x["region"] == s.tm_regions[0]]
+    MAx = _block(designs, xi["session"].to_numpy(), xi["trial"].to_numpy(), "MA")
+    xi = xi.assign(**{f"L{j}": MAx[:, j] for j in range(nb)}, **{f"M{j}": MAx[:, nb + j] for j in range(nb)})
+    inp = []
+    for j in range(nb):
+        for kind, col in (("lick", f"L{j}"), ("ME", f"M{j}")):
+            m = _t10_add_overall(t10_tail_mouse(xi, col, s.tm_bins, s), s)
+            for tb, g in m.groupby("tbin", sort=False):
+                inp.append(dict(kind=kind, lag=lagnames[j], tbin=tb, after_reward=g["mean_rew"].mean(),
+                                after_no_reward=g["mean_unrew"].mean(), diff=g["diff"].mean(), mice=len(g)))
+    return dict(t10_c_mouse=M, t10_c_summary=S, t10_c_shift_summary=shs, t10_c_weights_mouse=K, t10_c_weights=ks,
+                t10_c_cv_mouse=CV, t10_c_cv=pd.DataFrame(cvs), t10_c2_rows=pd.concat(c2n, ignore_index=True),
+                t10_c_inputs=pd.DataFrame(inp), t10_c_reward_coef=hr["coefs"], _fit1=fit1)
+
+
+def _t10_cells_w(x: pd.DataFrame, col: str, bins, s: Settings, w: Optional[str] = None) -> pd.DataFrame:
+    """Per region x bin x mouse: mean of ``col`` after a reward minus the (``w``-weighted) mean after no reward; cells
+    need ``tm_min_cell`` unique trials (not site-trial rows)."""
+    x = x.assign(tbin=_t10_bin(x["dt1"], bins)).dropna(subset=["tbin", col])
+    x = x.assign(_w=x[w].to_numpy(float) if w else 1.0, _wy=lambda z: z["_w"] * z[col])
+    x = x[x["_w"] > 0].assign(_uid=lambda z: z["session"] + "|" + z["trial"].astype(str))
+    g = x.groupby(["region", "tbin", "subject", "R"], observed=True)
+    c = pd.DataFrame(dict(sw=g["_w"].sum(), swy=g["_wy"].sum(), rows=g.size(), trials=g["_uid"].nunique())).reset_index()
+    c["mean"] = c["swy"] / c["sw"]
+    c = c[(c["trials"] >= s.tm_min_cell) & (c["sw"] > 0)]
+    a, b = c[c["R"] == 1], c[c["R"] == 0]
+    m = a.merge(b, on=["region", "tbin", "subject"], suffixes=("_rew", "_unrew"))
+    m["diff"] = m["mean_rew"] - m["mean_unrew"]
+    return m.rename(columns={"trials_rew": "n_rew", "trials_unrew": "n_unrew"})[
+        ["region", "tbin", "subject", "mean_rew", "mean_unrew", "n_rew", "n_unrew", "diff"]]
+
+
+def _t10_match_weights(x: pd.DataFrame, me_col: str, bins, s: Settings) -> np.ndarray:
+    """Weights that give the after-no-reward rows of each region x mouse x time bin the after-reward rows'
+    distribution of ``me_col`` (``tm_match_bins`` quantile bins of the after-reward rows); after-reward rows 1."""
+    x = x.assign(tbin=_t10_bin(x["dt1"], bins))
+    w = np.zeros(len(x))
+    pos = np.arange(len(x))
+    for _, ix in x.groupby(["region", "subject", "tbin"]).indices.items():
+        g = x.iloc[ix]
+        v = g[me_col].to_numpy(float)
+        r = g["R"].to_numpy() == 1
+        fin = np.isfinite(v)
+        if (r & fin).sum() < 2 or (~r & fin).sum() < 2:
+            continue
+        edges = np.quantile(v[r & fin], np.linspace(0, 1, s.tm_match_bins + 1)[1:-1])
+        k = np.searchsorted(edges, v, "right")
+        pr = np.bincount(k[r & fin], minlength=s.tm_match_bins) / (r & fin).sum()
+        pu = np.bincount(k[~r & fin], minlength=s.tm_match_bins) / (~r & fin).sum()
+        wu = np.where(pu > 0, pr / np.where(pu > 0, pu, 1), 0.0)
+        ww = np.where(r, 1.0, wu[np.clip(k, 0, s.tm_match_bins - 1)])
+        w[pos[ix]] = np.where(fin, ww, 0.0)
+    return w
+
+
+def t10_matched(d: pd.DataFrame, s: Settings, counts: list) -> dict:
+    """A, matched (fix round, K3): the tail with the after-no-reward rows weighted to the after-reward distribution of
+    pre-cue ME, with and without the no-late-lick rule on both sides; the thresholded A and the unrestricted tail beside
+    it, every cell counted in unique trials. Balance: weighted pre-cue ME after reward minus after no reward."""
+    no_late = d["late_licks"] == 0
+    w0 = f"{s.tm_still_me_s:g}"
+    var = {"unrestricted": (d, None)}
+    for me_s in s.tm_match_me_s:
+        c = f"me_pre{me_s:g}"
+        var[f"ME-matched ({me_s:g} s) + no late lick"] = (d[no_late].assign(_w=_t10_match_weights(d[no_late], c,
+                                                                                                  s.tm_bins, s)), "_w")
+        var[f"ME-matched ({me_s:g} s)"] = (d.assign(_w=_t10_match_weights(d, c, s.tm_bins, s)), "_w")
+    var[f"thresholded: no late lick + lowest ME third ({w0} s)"] = (d[no_late & d[f"low_me{w0}"]], None)
+    base = _t10_add_overall(_t10_cells_w(d, "pre", s.tm_bins, s), s)
+    mouse, bal = [], []
+    for vn, (x, w) in var.items():
+        if vn != "unrestricted":
+            _counts_row(counts, "T10 A matched", f"  {vn} (rows with weight > 0)", x if w is None else x[x[w] > 0])
+        m = _t10_add_overall(_t10_cells_w(x, "pre", s.tm_bins, s, w), s)
+        m = m.merge(base[["region", "tbin", "subject", "diff"]].rename(columns={"diff": "diff_unrestricted"}),
+                    on=["region", "tbin", "subject"], how="left")
+        mouse.append(m.assign(variant=vn))
+        for mc in (f"me_pre{w0}", "me_pre1", "licks_pre1", "lick_post"):
+            bm = _t10_add_overall(_t10_cells_w(x.assign(**{mc: x[mc].astype(float)}), mc, s.tm_bins, s, w), s)
+            bal.append(bm.assign(variant=vn, measure=mc))
+    M = pd.concat(mouse, ignore_index=True)
+    summ = []
+    for vn, g in M.groupby("variant", sort=False):
+        sm = _t10_summary(g)
+        for i, r in sm.iterrows():
+            gg = g[(g["region"] == r["region"]) & (g["tbin"] == r["tbin"])].set_index("subject")
+            sm.loc[i, "unrestricted_same_mice"] = gg["diff_unrestricted"].mean()
+            for k, v in _t10_share(gg["diff"], gg["diff_unrestricted"], s).items():
+                sm.loc[i, k] = v
+        summ.append(sm.assign(variant=vn))
+    B = pd.concat(bal, ignore_index=True)
+    bs = []
+    for (vn, mc), g in B.groupby(["variant", "measure"], sort=False):
+        sm = _t10_summary(g).join(g.groupby(["region", "tbin"])[["mean_rew", "mean_unrew"]].mean(), on=["region", "tbin"])
+        bs.append(sm.assign(variant=vn, measure=mc))
+    return dict(t10_a_matched_mouse=M, t10_a_matched=pd.concat(summ, ignore_index=True),
+                t10_a_matched_balance=pd.concat(bs, ignore_index=True))
+
+
+def t10_r1_adjusted(designs: dict, fit_reward, s: Settings, counts: list) -> dict:
+    """R1 adjusted (fix round, K2): per mouse OLS of DA (and NE) mean over ``tm_r1_adj_window`` after the outcome on the
+    lick groups (reference: no reward, 1-2 licks) within site x session, with covariates: previous outcome; previous
+    outcome + reward-tail load at outcome + ``tm_r1_probe_s`` (held-out reward-only kernel of C, events before the
+    trial's own outcome) + Q_chosen + trial position; and split by previous outcome. Composition by previous outcome;
+    lick rate and ME over ``tm_r1_match_window``, 6+ licks minus rewarded, within previous outcome."""
+    X = pd.concat([v["r1_trials"] for v in designs.values()], ignore_index=True)
+    X = X[X["group"] != ""].reset_index(drop=True)
+    _counts_row(counts, "T10 R1 adjusted", "kept responded trials in a lick group, DA and NE site rows", X)
+    X["load"] = heldout_tail(X, designs, fit_reward, "reward only", blocks=("R_probe",))
+    X = X[X["window_ok"] & np.isfinite(X["value"])].reset_index(drop=True)
+    _counts_row(counts, "T10 R1 adjusted", f"  >= {s.tm_r1_adj_min_s:g} s of the {s.tm_r1_adj_window[0]:g}-"
+                f"{s.tm_r1_adj_window[1]:g} s window before the next go cue", X)
+    ref = _t10_group_label(*s.tm_r1_lick_groups[1])
+    groups = [g for g in [_t10_group_label(a, b) for a, b in s.tm_r1_lick_groups] + ["rewarded"] if g != ref]
+    tri = X.drop_duplicates(["session", "trial"])
+    comp = (tri.groupby(["group", "prev"]).size().rename("trials").reset_index()
+            .assign(share=lambda z: z["trials"] / z.groupby("group")["trials"].transform("sum")))
+    for g in [ref] + groups:
+        for reg in s.tm_regions:
+            _counts_row(counts, "T10 R1 adjusted", f"    {SIGNAME[reg]}, {g}", X[(X["group"] == g) & (X["region"] == reg)])
+    sets = {"site x session only": [], "+ previous outcome": ["prev"],
+            "+ previous outcome + reward-tail load + Q_chosen + trial position": ["prev", "load", "Q_chosen", "position"]}
+    splits = {"all": None, "previous trial rewarded only": "rewarded", "previous trial unrewarded only": "unrewarded"}
+    fits = []
+    for (reg, subj), g0 in X.groupby(["region", "subject"]):
+        for sp_name, sp in splits.items():
+            for set_name, covs in sets.items():
+                if sp is not None and covs:
+                    continue
+                g = g0 if sp is None else g0[g0["prev"] == sp]
+                g = g.dropna(subset=[c for c in covs if c != "prev"])
+                if not len(g) or (g["group"] == ref).sum() < s.tm_min_cell:
+                    continue
+                cols = [(g["group"] == k).to_numpy(float) for k in groups]
+                names = list(groups)
+                if "prev" in covs:
+                    for p in ("rewarded", "no response", "none"):
+                        cols.append((g["prev"] == p).to_numpy(float))
+                        names.append(f"prev {p}")
+                for c in covs:
+                    if c != "prev":
+                        cols.append(g[c].to_numpy(float))
+                        names.append(c)
+                codes, uniq = pd.factorize(g["site"] + "|" + g["session"])
+                A = ib.demean(np.column_stack(cols), codes, len(uniq))
+                keep = A.std(0) > 0
+                y = ib.demean(g["value"].to_numpy(float), codes, len(uniq))[:, 0]
+                b = np.full(len(names), np.nan)
+                b[keep] = ib.lsq(A[:, keep], y)
+                for k in groups:
+                    n_k = int(g[g["group"] == k][["session", "trial"]].drop_duplicates().shape[0])
+                    if n_k < s.tm_min_cell:
+                        continue
+                    fits.append(dict(region=reg, subject=subj, split=sp_name, covariates=set_name, group=k,
+                                     coef=b[names.index(k)], trials=n_k,
+                                     ref_trials=int(g[g["group"] == ref][["session", "trial"]].drop_duplicates().shape[0])))
+    F = pd.DataFrame(fits)
+    S = (F.groupby(["region", "split", "covariates", "group"], sort=False)["coef"]
+         .agg(mean="mean", sem="sem", mice="size", mice_pos=lambda v: int((v > 0).sum()), p=_wilc).reset_index())
+    tr = F.groupby(["region", "split", "covariates", "group"], sort=False)[["trials", "ref_trials"]].sum().reset_index()
+    S = S.merge(tr, on=["region", "split", "covariates", "group"])
+    S["signal"] = S["region"].map(SIGNAME)
+    # lick rate and ME, 6+ licks minus rewarded, by previous outcome (one row per trial: DA region's trials)
+    hi = _t10_group_label(*s.tm_r1_lick_groups[-1])
+    mt = []
+    for sp_name, sp in splits.items():
+        t = tri if sp is None else tri[tri["prev"] == sp]
+        for c in ("lick_rate_match", "me_match"):
+            p = t[t["group"].isin([hi, "rewarded"])].pivot_table(index="subject", columns="group", values=c)
+            if hi in p and "rewarded" in p:
+                v = (p[hi] - p["rewarded"]).dropna()
+                mt.append(dict(split=sp_name, measure=c, window=f"{s.tm_r1_match_window[0]:g}-{s.tm_r1_match_window[1]:g} s",
+                               six_plus=p[hi].mean(), rewarded=p["rewarded"].mean(), diff=v.mean(), sem=v.sem(),
+                               mice=len(v), mice_pos=int((v > 0).sum()), p=_wilc(v),
+                               trials_six_plus=int((t["group"] == hi).sum()), trials_rewarded=int((t["group"] == "rewarded").sum())))
+    return dict(t10_r1_adjusted=S, t10_r1_adjusted_mouse=F, t10_r1_composition=comp, t10_r1_match=pd.DataFrame(mt))
+
+
+def t10_transfer_heldout_reward(T: dict, rows: pd.DataFrame, d: pd.DataFrame, designs: dict, fold_map: dict,
+                                s: Settings) -> dict:
+    """C with the stage's held-out reward prediction (``impulse_preds.pred_fir``) as the reward part (fix round, K4):
+    per region x mouse, pre-cue level ~ reward-free movement lag bins + trend + ``pred_fir`` as a covariate, or with
+    ``pred_fir`` subtracted (offset); same folds; held-out movement weights applied to all movement and to the
+    reward-free movement alone; tails and shares on the analysis rows."""
+    nb = len(s.tm_lag_edges) - 1
+    ip = T["impulse_preds"][["session", "site", "trial", "pred_fir"]]
+    r = rows.merge(ip, on=["session", "site", "trial"], how="left")
+    r = r[np.isfinite(r["pred_fir"])].reset_index(drop=True)
+    out = {k: np.full(len(r), np.nan) for k in ("covariate", "covariate, reward-free movement only", "offset",
+                                                 "offset, reward-free movement only")}
+    coefs, kern = [], []
+    for (reg, subj), ix in r.groupby(["region", "subject"]).indices.items():
+        g = r.iloc[ix]
+        codes, uniq = pd.factorize(g["site"] + "|" + g["session"])
+        ng = len(uniq)
+        fold = g["session"].map(fold_map[(reg, subj)]).to_numpy()
+        MF = _block(designs, g["session"].to_numpy(), g["trial"].to_numpy(), "MF")
+        MA = _block(designs, g["session"].to_numpy(), g["trial"].to_numpy(), "MA")
+        y = ib.demean(g["pre"].to_numpy(float), codes, ng)[:, 0]
+        pf = ib.demean(g["pred_fir"].to_numpy(float), codes, ng)[:, 0]
+        tr = ib.demean(g["trial"].to_numpy(float), codes, ng)[:, 0]
+        MFd = ib.demean(MF, codes, ng)
+        for kind in ("covariate", "offset"):
+            A = np.column_stack([MFd, tr] + ([pf] if kind == "covariate" else []))
+            yy = y - pf if kind == "offset" else y
+            ws = []
+            for f in range(s.nfold):
+                trn, te = fold != f, fold == f
+                if te.sum() == 0:
+                    continue
+                b = ib.lsq(A[trn], yy[trn])
+                out[kind][ix[te]] = MA[te] @ b[:2 * nb]
+                out[f"{kind}, reward-free movement only"][ix[te]] = MF[te] @ b[:2 * nb]
+                ws.append(b[:2 * nb])
+                if kind == "covariate":
+                    coefs.append(dict(region=reg, subject=subj, fold=f, reward_coef=b[-1]))
+            w = np.mean(ws, 0)
+            for j in range(nb):
+                lag = f"{s.tm_lag_edges[j]:g}-{s.tm_lag_edges[j + 1]:g} s"
+                kern.append(dict(fit=f"C1, held-out reward prediction as {kind}", region=reg, subject=subj, kind="lick",
+                                 unit="z per lick", lag=lag, lag_lo=s.tm_lag_edges[j], weight=w[j]))
+                kern.append(dict(fit=f"C1, held-out reward prediction as {kind}", region=reg, subject=subj, kind="ME",
+                                 unit="z per SD of ME (bin mean)", lag=lag, lag_lo=s.tm_lag_edges[j], weight=w[nb + j]))
+    P = r[["region", "subject", "session", "site", "trial"]].copy()
+    codes, uniq = pd.factorize(P["site"] + "|" + P["session"])
+    for k, v in out.items():
+        ok = np.isfinite(v)
+        dm = np.full(len(v), np.nan)
+        c2, u2 = pd.factorize(codes[ok])
+        dm[ok] = ib.demean(v[ok], c2, len(u2))[:, 0]
+        P[f"C1, held-out reward prediction as {k}"] = dm
+    return dict(P=P, coefs=pd.DataFrame(coefs), kernels=pd.DataFrame(kern), rows=len(r))
+
+
+def t10_dose_joint(d: pd.DataFrame, s: Settings) -> pd.DataFrame:
+    """B joint (fix round, K5): within previous-rewarded rows, per mouse OLS of the pre-cue level on post-reward lick
+    count, post-reward ME and pre-cue ME (each z within session) together, bin and site x session effects, trial trend."""
+    rew = d[d["R"] == 1].copy()
+    rew = rew.assign(tbin=_t10_bin(rew["dt1"], s.tm_bins)).dropna(subset=["tbin"])
+    cols = ["lick_post", "me_post", f"me_pre{s.tm_still_me_s:g}"]
+    tri = rew.drop_duplicates(["session", "trial"])[["session", "trial"] + cols].copy()
+    for c in cols:
+        g = tri.groupby("session")[c]
+        tri[f"z_{c}"] = (tri[c] - g.transform("mean")) / g.transform("std")
+    rew = rew.merge(tri[["session", "trial"] + [f"z_{c}" for c in cols]], on=["session", "trial"], how="left")
+    rows = []
+    x = rew.dropna(subset=[f"z_{c}" for c in cols] + ["pre"])
+    for (reg, subj), g in x.groupby(["region", "subject"]):
+        codes, uniq = pd.factorize(g["site"] + "|" + g["session"])
+        dummies = pd.get_dummies(g["tbin"]).to_numpy(float)[:, 1:]
+        A = ib.demean(np.column_stack([g[[f"z_{c}" for c in cols]].to_numpy(float), g["trial"].to_numpy(float),
+                                       dummies]), codes, len(uniq))
+        y = ib.demean(g["pre"].to_numpy(float), codes, len(uniq))[:, 0]
+        b = ib.lsq(A, y)
+        for j, c in enumerate(cols):
+            rows.append(dict(region=reg, subject=subj, dose=c, slope=b[j], rows=len(g)))
+    R = pd.DataFrame(rows)
+    return (R.groupby(["region", "dose"], sort=False)["slope"]
+            .agg(mean="mean", sem="sem", mice="size", mice_pos=lambda v: int((v > 0).sum()), p=_wilc).reset_index()
+            .assign(signal=lambda z: z["region"].map(SIGNAME), model="lick_post + me_post + me_pre3 together"))
+
+
+def tail_movement(T: dict, records: dict, data_dir: str, stage_dir: str, s: Settings, n_jobs: int = 4,
+                  table_dir: str = s4.TABLE_DIR, say=print) -> dict:
+    """T10. Is the reward tail movement? R0 raw distributions, R1 traces, A matched stillness, B dose, C transfer."""
+    counts = []
+    site = pd.read_parquet(os.path.join(stage_dir, "site_trials.parquet"),
+                           columns=["subject", "session", "trial", "region", "site", "pre", "include"])
+    site["subject"] = site["subject"].astype(str)
+    trials4, _ = s4.load(table_dir)
+    d = t10_tail_rows(site, trials4, s, counts)
+    # stage 6's stored raw tail (all sessions, its bins) rebuilt from these rows
+    eqs = _t10_summary(t10_tail_mouse(d, "pre", s.tm_fine_bins, s))
+    stored = os.path.join(stage_dir, "tail_raw_rew_minus_unrew.csv")
+    if os.path.exists(stored):
+        st_ = pd.read_csv(stored)
+        st_["tbin"] = st_["tbin"].str.strip("(]").str.replace(", ", "-") + " s"
+        eqs = eqs.merge(st_[["region", "tbin", "mean", "mice"]].rename(columns={"mean": "stored_mean",
+                                                                                "mice": "stored_mice"}),
+                        on=["region", "tbin"], how="left")
+        eqs["abs_diff"] = (eqs["mean"] - eqs["stored_mean"]).abs()
+    sessions = sorted(set(d["session"]) & {k for k, v in records.items()
+                                           if v.get("me_status", "ok") == "ok" and v.get("me") is not None})
+    say(f"T10: {len(sessions)} sessions with ME and licks; per-session designs on {n_jobs} workers")
+    designs = _t10_designs(sessions, records, data_dir, s, n_jobs)
+    say("T10: designs built")
+    prev = pd.concat([v["prev"] for v in designs.values()], ignore_index=True)
+    d = d[d["session"].isin(designs)]
+    _counts_row(counts, "T10", "  sessions with ME and licks in the record cache", d)
+    d = d.merge(prev, on=["session", "trial"], how="left")
+    d = d[d["lick_post"].notna() & ((d["next_cue"] - d["go_cue"]).abs() <= 1e-3)].copy()
+    _counts_row(counts, "T10", "  previous-trial movement found (its next go cue is this go cue)", d)
+    d = d[(d["dt1"] > s.tm_bins[0]) & (d["dt1"] <= s.tm_bins[-1])].copy()
+    _counts_row(counts, "T10", f"  {s.tm_bins[0]:g}-{s.tm_bins[-1]:g} s after the previous outcome (analysis rows)", d)
+    for reg in s.tm_regions:
+        for R in (1.0, 0.0):
+            _counts_row(counts, "T10", f"    {SIGNAME[reg]}, previous trial {'rewarded' if R else 'unrewarded'}",
+                        d[(d["region"] == reg) & (d["R"] == R)])
+    # stillness: the lowest fraction of the session's pre-cue ME, over its unique trials
+    tri = d.drop_duplicates(["session", "trial"]).copy()
+    for w in (s.tm_still_me_s,) + tuple(s.tm_still_me_alt_s):
+        tri[f"low_me{w:g}"] = tmv.lowest_fraction(tri[f"me_pre{w:g}"].to_numpy(), tri["session"].to_numpy(),
+                                                  s.tm_still_frac)
+    d = d.merge(tri[["session", "trial"] + [c for c in tri if c.startswith("low_me")]], on=["session", "trial"],
+                how="left")
+    out = dict(t10_tail_equivalence=eqs)
+    out.update(t10_raw(tri, s))
+    r1 = t10_r1(designs, s)
+    out.update({k: v for k, v in r1.items() if not k.startswith("_")})
+    say("T10: R0 and R1 done")
+    out.update(t10_still(d, s, counts))
+    out.update(t10_matched(d, s, counts))
+    say("T10: A (stillness, matched) done")
+    out.update(t10_dose(d, s, counts))
+    say("T10: B (dose) done")
+    out["t10_b_joint"] = t10_dose_joint(d, s)
+    out.update(t10_transfer(T, site, d, designs, s, counts))
+    say("T10: C (transfer) done")
+    out.update(t10_r1_adjusted(designs, out.pop("_fit1"), s, counts))
+    say("T10: R1 adjusted done")
+    out["t10_counts"] = pd.concat([pd.DataFrame(counts), r1["_t10_r1_counts"]], ignore_index=True)
+    out["t10_design_counts"] = pd.DataFrame([dict(session=k, licks=v["n_licks"], reward_free_licks=v["n_free_licks"],
+                                                  me_reward_free_share=v["me_free_share"])
+                                             for k, v in designs.items()])
+    return out
+
+
+# --------------------------------------------------------------------------------------
 # run / main
 # --------------------------------------------------------------------------------------
 def run_tail(settings: Settings = Settings(), stage_dir: str = os.path.join(OUT_DIR, NAME),
@@ -2636,6 +3544,9 @@ def run_tail(settings: Settings = Settings(), stage_dir: str = os.path.join(OUT_
     if "laterality" in sections:
         out.update(laterality(T, recs, s))
         say("T9 laterality done")
+    if "tail_movement" in sections:
+        out.update(tail_movement(T, recs, data_dir, stage_dir, s, n_jobs, say=say))
+        say("T10 is the reward tail movement? done")
     counts = [out[k] for k in ("t1_counts", "t2_counts", "t3_counts", "t5_counts", "t7_counts") if k in out]
     _counts_row(c0 := [], "all", "stage 6 section 5 rows read", T["s5_rows"])
     _counts_row(c0, "all", "  s5_ok (every section 5 covariate)", d)
@@ -3448,12 +4359,272 @@ def fig_laterality(tables, settings=None, records_path=None):
     return plot_laterality(tables)
 
 
+# ---- T10 is the reward tail movement? ----
+T10_BINS_SHOW = ["5-8 s", "8-13 s", "13-20 s", "20-60 s", "5-20 s"]
+T10_GROUP_COLOR = {"no reward, 0 licks": "#d9d9d9", "no reward, 1-2 licks": "#a6a6a6", "no reward, 3-5 licks": "#6e6e6e",
+                   "no reward, 6+ licks": "#2b2b2b", "rewarded": TCOLOR["R"]}
+T10_R1_YLABEL = {"latNAcc": "DA (z)", "PL": "NE (z)", "lick": "lick rate (licks/s)", "ME": "ME (SD above floor)"}
+
+
+def _t10_xticks(a, bins):
+    a.set_xticks(range(len(bins)))
+    a.set_xticklabels([b.replace(" s", "") for b in bins], fontsize=7)
+    a.set_xlabel("s from the previous outcome to the go cue", fontsize=8)
+    a.axhline(0, color="k", lw=0.5)
+
+
+def plot_t10_r1(tables, ax=None, var="latNAcc", xmax=12.0):
+    """R1: outcome-aligned trace of ``var``, unrewarded trials by post-outcome licks, rewarded for reference."""
+    ax, fig = _ax(ax)
+    L = tables["t10_r1_traces"]
+    L = L[(L["var"] == var) & (L["lag"] <= xmax)]
+    for grp, col in T10_GROUP_COLOR.items():
+        g = L[L["group"] == grp]
+        if not len(g):
+            continue
+        m = g.groupby("lag")["value"].agg(["mean", "sem"])
+        ax.plot(m.index, m["mean"], color=col, lw=1.6 if grp == "rewarded" else 1.2,
+                label=f"{grp} ({g.subject.nunique()} mice)")
+        ax.fill_between(m.index, m["mean"] - m["sem"], m["mean"] + m["sem"], color=col, alpha=0.2, lw=0)
+    ax.axvline(0, color="k", lw=0.5, ls=":")
+    ax.set_xlabel("s from the outcome (each trial cut at the next go cue)", fontsize=8)
+    ax.set_ylabel(T10_R1_YLABEL.get(var, var), fontsize=8)
+    ax.set_title(f"R1 {SIGNAME.get(var, var)}: no reward, by licks 0-5 s", fontsize=9)
+    if var == "latNAcc":
+        ax.legend(fontsize=6, frameon=False)
+    return fig
+
+
+def plot_t10_still(tables, ax=None, region="latNAcc"):
+    """A: the tail by time bin, unrestricted and on still trials (and each condition alone)."""
+    ax, fig = _ax(ax)
+    S = tables["t10_a_summary"]
+    S = S[(S["region"] == region) & (S["binning"] == "bins")]
+    vs = [v for v in S["variant"].unique() if v == "unrestricted" or v.startswith("both (ME 3") or "only" in v]
+    cols = {"unrestricted": "k", "no late lick only": "#56B4E9", "low ME only (3 s)": "#999999"}
+    for i, vn in enumerate(vs):
+        g = S[S["variant"] == vn].set_index("tbin").reindex(T10_BINS_SHOW)
+        x = np.arange(len(T10_BINS_SHOW)) + (i - (len(vs) - 1) / 2) * 0.17
+        c = cols.get(vn, SIGCOL[region])
+        ax.errorbar(x, g["mean"], g["sem"], fmt="o", ms=4, color=c, lw=1,
+                    label=f"{vn} ({int(np.nanmax(g['mice']))} mice)")
+    _t10_xticks(ax, T10_BINS_SHOW)
+    ax.set_ylabel(f"{SIGNAME[region]} pre-cue level, after reward - after no reward (z)", fontsize=7)
+    ax.set_title("A: tail on still trials", fontsize=9)
+    ax.legend(fontsize=6, frameon=False)
+    return fig
+
+
+def plot_t10_dose(tables, ax=None, region="latNAcc", dose="lick_post"):
+    """B: the tail by within-session third of a post-outcome dose (previous trial rewarded)."""
+    ax, fig = _ax(ax)
+    S = tables["t10_b_thirds"]
+    S = S[(S["region"] == region) & (S["dose"] == dose)]
+    shades = {1.0: "#f3d28f", 2.0: "#E69F00", 3.0: "#8a5f00"}
+    for i, th in enumerate(sorted(S["third"].unique())):
+        g = S[S["third"] == th].set_index("tbin").reindex(T10_BINS_SHOW)
+        x = np.arange(len(T10_BINS_SHOW)) + (i - 1) * 0.2
+        dv = g.loc["5-20 s", "dose_value"]
+        ax.errorbar(x, g["mean"], g["sem"], fmt="o", ms=4, color=shades.get(th, "k"), lw=1,
+                    label=f"third {int(th)} (mean {dv:.2f})")
+    _t10_xticks(ax, T10_BINS_SHOW)
+    sl = tables["t10_b_slopes"]
+    sl = sl[(sl["region"] == region) & (sl["dose"] == dose) & (sl["measure"] == "slope")].iloc[0]
+    ax.set_ylabel(f"{SIGNAME[region]} tail (z)", fontsize=8)
+    ax.set_title(f"B: {T10_DOSES[dose]}\nslope {sl['mean']:+.3f} z/SD, {sl['mice_pos']}/{sl['mice']} mice, "
+                 f"p {sl['p']:.2g}", fontsize=8)
+    ax.legend(fontsize=6, frameon=False)
+    return fig
+
+
+T10_C_MAIN = [("pre", "observed", "k"),
+              ("C1", "transfer, joint fit with reward terms", SIGCOL["latNAcc"]),
+              ("C1, held-out reward prediction as covariate", "transfer, stage's held-out reward prediction as covariate",
+               "#56B4E9"),
+              ("C1, held-out reward prediction as offset", "transfer, held-out reward prediction as offset", "#9ecae1")]
+T10_C_ALL = T10_C_MAIN + [("C1, reward-free movement only", "joint-fit weights on reward-free movement only", "#CC79A7"),
+                          ("C2 (no reward 30 s)", "C2 (unstable): no reward in 30 s", "#009E73"),
+                          ("C2 (no earned reward 30 s)", "C2 (unstable): no earned reward in 30 s", "#7fcfb5")]
+
+
+def plot_t10_transfer(tables, ax=None, region="latNAcc", show=None, title="C: tail predicted by movement"):
+    """C: observed tail against the tail of the DA that movement predicts (variants in ``show``) and the shifted
+    control (range over 10 shifts)."""
+    ax, fig = _ax(ax)
+    show = T10_C_MAIN if show is None else show
+    S = tables["t10_c_summary"]
+    S = S[S["region"] == region]
+    items = show + [("shift", "joint fit, movement shifted 60-600 s (10 shifts, range)", "#999999")]
+    n = len(items)
+    for i, (q, lab, c) in enumerate(items):
+        x = np.arange(len(T10_BINS_SHOW)) + (i - (n - 1) / 2) * 0.8 / n
+        if q == "shift":
+            g = S[S["quantity"].str.startswith("shift")].groupby("tbin")["tail_mean"].agg(["mean", "min", "max"])
+            g = g.reindex(T10_BINS_SHOW)
+            ax.errorbar(x, g["mean"], [g["mean"] - g["min"], g["max"] - g["mean"]], fmt="s", ms=3, color=c, lw=1,
+                        label=lab)
+            continue
+        g = S[S["quantity"] == q].set_index("tbin").reindex(T10_BINS_SHOW)
+        sh = g.loc["5-20 s", "share_ratio_of_means"] if q != "pre" else np.nan
+        ax.errorbar(x, g["tail_mean"], g["tail_sem"], fmt="o", ms=4, color=c, lw=1,
+                    label=f"{lab}" + (f": {100 * sh:.0f} % at 5-20 s" if np.isfinite(sh) else "")
+                    + f" ({int(np.nanmax(g['mice']))} mice)")
+    _t10_xticks(ax, T10_BINS_SHOW)
+    ax.set_ylabel(f"{SIGNAME[region]} tail (z)", fontsize=8)
+    ax.set_title(title, fontsize=9)
+    ax.legend(fontsize=6, frameon=False)
+    return fig
+
+
+def plot_t10_still_matched(tables, ax=None, region="latNAcc"):
+    """A: the tail unrestricted, with pre-cue ME matched (with and without the no-late-lick rule on both sides) and
+    thresholded (no late lick + lowest ME third); cells in unique trials."""
+    ax, fig = _ax(ax)
+    S = tables["t10_a_matched"]
+    S = S[S["region"] == region]
+    items = [("unrestricted", "unrestricted", "k"),
+             ("ME-matched (3 s)", "pre-cue ME matched", "#56B4E9"),
+             ("ME-matched (3 s) + no late lick", "ME matched + no late lick", SIGCOL[region]),
+             ("thresholded: no late lick + lowest ME third (3 s)", "thresholded: no late lick + lowest ME third", "#999999")]
+    for i, (vn, lab, c) in enumerate(items):
+        g = S[S["variant"] == vn].set_index("tbin").reindex(T10_BINS_SHOW)
+        x = np.arange(len(T10_BINS_SHOW)) + (i - 1.5) * 0.17
+        sh = g.loc["5-20 s", "share_ratio_of_means"]
+        ax.errorbar(x, g["mean"], g["sem"], fmt="o", ms=4, color=c, lw=1,
+                    label=f"{lab}: {100 * sh:.0f} % at 5-20 s ({int(g.loc['5-20 s', 'mice'])} mice)")
+    _t10_xticks(ax, T10_BINS_SHOW)
+    ax.set_ylabel(f"{SIGNAME[region]} tail (z)", fontsize=8)
+    ax.set_title("A: tail with pre-cue movement matched or thresholded", fontsize=9)
+    ax.legend(fontsize=6, frameon=False)
+    return fig
+
+
+def plot_t10_r1_adjusted(tables, ax=None, region="latNAcc"):
+    """R1 adjusted: DA 5-10 s after the outcome, each lick group and rewarded trials minus unrewarded 1-2-lick trials,
+    under each covariate set (mean +- SEM over mice)."""
+    ax, fig = _ax(ax)
+    S = tables["t10_r1_adjusted"]
+    S = S[(S["region"] == region) & (S["split"] == "all")]
+    groups = ["no reward, 0 licks", "no reward, 3-5 licks", "no reward, 6+ licks", "rewarded"]
+    sets = [("site x session only", "#bbbbbb"), ("+ previous outcome", "#56B4E9"),
+            ("+ previous outcome + reward-tail load + Q_chosen + trial position", SIGCOL[region])]
+    for i, (cs, c) in enumerate(sets):
+        g = S[S["covariates"] == cs].set_index("group").reindex(groups)
+        x = np.arange(len(groups)) + (i - 1) * 0.22
+        ax.errorbar(x, g["mean"], g["sem"], fmt="o", ms=4, color=c, lw=1, label=cs)
+    ax.set_xticks(range(len(groups)))
+    ax.set_xticklabels([g.replace("no reward, ", "no reward\n") for g in groups], fontsize=7)
+    ax.axhline(0, color="k", lw=0.5)
+    ax.set_ylabel(f"{SIGNAME[region]} 5-10 s after the outcome,\nminus no reward with 1-2 licks (z)", fontsize=8)
+    ax.set_title("R1: licking without reward, adjusted", fontsize=9)
+    ax.legend(fontsize=6, frameon=False)
+    return fig
+
+
+def plot_t10_weights(tables, ax=None, region="latNAcc", kind="lick"):
+    """C: movement weights by lag (z per lick, or per SD of ME): joint fit and held-out reward prediction as covariate,
+    mean +- SEM over mice."""
+    ax, fig = _ax(ax)
+    K = tables["t10_c_weights"]
+    K = K[(K["region"] == region) & (K["kind"] == kind)]
+    cols = {"C1": SIGCOL[region], "C1, held-out reward prediction as covariate": "#56B4E9"}
+    for i, (fit, c) in enumerate(cols.items()):
+        g = K[K["fit"] == fit]
+        lags = list(g["lag"])
+        x = np.arange(len(lags)) + (i - 1) * 0.2
+        ax.errorbar(x, g["mean"], g["sem"], fmt="o-", ms=3, color=c, lw=1, label=f"{fit} ({int(g['mice'].max())} mice)")
+    ax.set_xticks(range(len(lags)))
+    ax.set_xticklabels([l.replace(" s", "") for l in lags], fontsize=7, rotation=45)
+    ax.set_xlabel("lag bin, s before the go cue (0-1 = pre-cue window)", fontsize=8)
+    ax.set_ylabel(f"{SIGNAME[region]} z per lick" if kind == "lick" else f"{SIGNAME[region]} z per SD of ME", fontsize=8)
+    ax.axhline(0, color="k", lw=0.5)
+    ax.set_title(f"C: {kind} weights", fontsize=9)
+    ax.legend(fontsize=6, frameon=False)
+    return fig
+
+
+def plot_t10_raw_hist(tables, ax=None, measure="lick_post"):
+    """R0: distribution of a previous-trial movement measure after a reward and after no reward (share of trials)."""
+    ax, fig = _ax(ax)
+    H = tables["t10_r0_hist"]
+    D = tables["t10_r0_dist"]
+    H = H[H["measure"] == measure]
+    for pv, c in (("no reward", TCOLOR["U"]), ("reward", TCOLOR["R"])):
+        g = H[H["prev"] == pv]
+        d = D[(D["measure"] == measure) & (D["prev"] == pv) & (D["tbin"] == "all")].iloc[0]
+        ax.step(g["lo"], g["share"], where="post", color=c, lw=1.4,
+                label=f"after {pv}: mouse mean {d['mouse_mean']:.2f} ({int(d['trials'])} trials, {int(d['mice'])} mice)")
+    lab = D[D["measure"] == measure]["label"].iloc[0]
+    ax.set_xlabel(lab, fontsize=7)
+    ax.set_ylabel("share of trials", fontsize=8)
+    ax.legend(fontsize=6, frameon=False)
+    return fig
+
+
+def plot_t10_no_late_lick(tables, ax=None):
+    """R0: share of trials without a lick from 5 s after the outcome to the go cue, by time bin."""
+    ax, fig = _ax(ax)
+    D = tables["t10_r0_dist"]
+    D = D[(D["measure"] == "no_late_lick") & (D["tbin"] != "all")]
+    bins = T10_BINS_SHOW[:4]
+    for i, (pv, c) in enumerate((("no reward", TCOLOR["U"]), ("reward", TCOLOR["R"]))):
+        g = D[D["prev"] == pv].set_index("tbin").reindex(bins)
+        ax.errorbar(np.arange(len(bins)) + (i - 0.5) * 0.2, g["mouse_mean"], g["mouse_sem"], fmt="o", color=c, ms=4,
+                    label=f"after {pv}")
+    _t10_xticks(ax, bins)
+    ax.set_ylim(0, 1.05)
+    ax.set_ylabel("share without a late lick (mouse mean)", fontsize=8)
+    ax.legend(fontsize=6, frameon=False)
+    return fig
+
+
+def fig_t10_raw(tables, settings=None, records_path=None):
+    fig, axs = plt.subplots(2, 3, figsize=(14, 7.5))
+    for a, m in zip(axs.flat, ["lick_post", "last_lick", "me_post", "me_pre3", "licks_pre1"]):
+        plot_t10_raw_hist(tables, a, m)
+    plot_t10_no_late_lick(tables, axs.flat[5])
+    fig.suptitle("T10 R0: movement after the previous outcome (unique trials of the analysis rows, 258 sessions)",
+                 fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
+def fig_t10_tail_movement(tables, settings=None, records_path=None):
+    """T10 main: R1 traces and the adjusted comparison; A matched against thresholded; C transfer; the weights."""
+    fig, axs = plt.subplots(2, 4, figsize=(21, 9.5))
+    for a, v in zip(axs[0, :3], ["latNAcc", "lick", "ME"]):
+        plot_t10_r1(tables, a, v)
+    plot_t10_r1_adjusted(tables, axs[0, 3])
+    plot_t10_still_matched(tables, axs[1, 0])
+    plot_t10_transfer(tables, axs[1, 1])
+    plot_t10_weights(tables, axs[1, 2], kind="lick")
+    plot_t10_weights(tables, axs[1, 3], kind="ME")
+    fig.suptitle("T10: is the DA reward tail movement? (DA latNAcc, 15 mice)", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def fig_t10_supp(tables, settings=None, records_path=None):
+    """T10 supporting: B dose panels, the thresholded A variants, every C variant (C2 labelled unstable)."""
+    fig, axs = plt.subplots(2, 3, figsize=(17, 9.5))
+    plot_t10_dose(tables, axs[0, 0], dose="lick_post")
+    plot_t10_dose(tables, axs[0, 1], dose="me_post")
+    plot_t10_dose(tables, axs[0, 2], dose="me_pre3")
+    plot_t10_dose(tables, axs[1, 0], dose="last_lick")
+    plot_t10_still(tables, axs[1, 1])
+    plot_t10_transfer(tables, axs[1, 2], show=T10_C_ALL, title="C: every variant (C2 unstable)")
+    fig.suptitle("T10 supporting: dose within rewarded trials (B), thresholded stillness (A), C variants", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
 TAIL_FIGURES = (("t1_movement_control", fig_movement_control), ("t1_movement_variants", fig_movement_variants),
                 ("t2_psth_by_q", fig_psth_by_q),
                 ("t3_variance", fig_variance), ("t4_tail_summary", fig_tail_summary),
                 ("t5_post_outcome", fig_post_outcome), ("t5_post_outcome_long_iti", fig_post_outcome_long_iti),
                 ("t6_example", fig_example), ("t6_howto", fig_howto),
-                ("t8_switch_precue", fig_switch_precue), ("t9_laterality", fig_laterality))
+                ("t8_switch_precue", fig_switch_precue), ("t9_laterality", fig_laterality),
+                ("t10_tail_movement", fig_t10_tail_movement), ("t10_supp", fig_t10_supp), ("t10_raw", fig_t10_raw))
 
 
 # --------------------------------------------------------------------------------------
@@ -3464,7 +4635,7 @@ TAIL_FIGURES = (("t1_movement_control", fig_movement_control), ("t1_movement_var
 #           --part all     both (default)
 #           --stage-dir    where precue_state's tables are (default <out>/precue_state)
 #           --sections     tail sections to run (movement_control psth_by_q variance tail_summary post_outcome example
-#                          tail_gain switch_precue laterality)
+#                          tail_gain switch_precue laterality tail_movement)
 #           --legacy-lick-smooth   the lick rate before 2026-12-17 (0.5 s running mean) in T5 and panel 4b's view
 #           --legacy-wip   the WIP's reward tail (stage 6's stored tail_cue) in the T1 comparison
 #   Notebook:
