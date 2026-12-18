@@ -11,7 +11,10 @@ results and go into the fix batch on `remote/dane-r-review-fixes`. Items marked 
 - **L-1:** one lick rate everywhere (I-9's: 40 ms refractory, per 50 ms bin). Any smoothing must be causal (no
   acausal filter, nothing leaking backwards in time).
 - **FIG3-1:** session median (see its row).
-- **F-1, M-1, T-2:** questions asked, not yet decided.
+- **F-1, M-1:** ok: gaps > 1 s (FIP) and bins without video (ME) become missing, and missing samples are removed from
+  fits and scores (not set to 0 by `nan_to_num`).
+- **T-2:** keep `data_A` with its p values; the text says it is chosen on these data.
+- **Imputation audit (asked):** every place in the repo where a value is filled in where no data exist.
 - **Every other item:** as recommended.
 
 ## Figures (text and one stale table)
