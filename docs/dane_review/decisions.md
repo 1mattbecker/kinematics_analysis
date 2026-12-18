@@ -6,6 +6,9 @@ results and go into the fix batch on `remote/dane-r-review-fixes`. Items marked 
 
 ## Answers (Matt 2026-12-18)
 
+All items are decided. **Fixes are held** until they are coordinated with the figure changes in progress elsewhere
+(Matt 2026-12-18); nothing in `code/dane` has changed for them yet.
+
 - **FIGS-1:** the Su et al. comparison is exploratory for now; it moves to a code folder for exploratory analyses
   (not a stage). One panel folder for every figure.
 - **L-1:** one lick rate everywhere (I-9's: 40 ms refractory, per 50 ms bin). Any smoothing must be causal (no
