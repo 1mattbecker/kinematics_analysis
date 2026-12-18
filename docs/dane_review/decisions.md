@@ -14,7 +14,8 @@ results and go into the fix batch on `remote/dane-r-review-fixes`. Items marked 
 - **F-1, M-1:** ok: gaps > 1 s (FIP) and bins without video (ME) become missing, and missing samples are removed from
   fits and scores (not set to 0 by `nan_to_num`).
 - **T-2:** keep `data_A` with its p values; the text says it is chosen on these data.
-- **Imputation audit (asked):** every place in the repo where a value is filled in where no data exist.
+- **Imputation audit (asked):** done 2026-12-18, ledger IMP-1 to IMP-6. Rule applied: no value is invented where no
+  data exist; missing samples are removed from fits and scores.
 - **Every other item:** as recommended.
 
 ## Figures (text and one stale table)
