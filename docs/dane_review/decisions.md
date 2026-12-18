@@ -4,6 +4,16 @@ One line per item: what it is, my recommendation, and what changes if you take i
 `ledger.md` under the same ID. Answer per item ("ok", "no", or your own rule). Items marked *rerun* change stored
 results and go into the fix batch on `remote/dane-r-review-fixes`. Items marked *text* only change wording.
 
+## Answers (Matt 2026-12-18)
+
+- **FIGS-1:** the Su et al. comparison is exploratory for now; it moves to a code folder for exploratory analyses
+  (not a stage). One panel folder for every figure.
+- **L-1:** one lick rate everywhere (I-9's: 40 ms refractory, per 50 ms bin). Any smoothing must be causal (no
+  acausal filter, nothing leaking backwards in time).
+- **FIG3-1:** session median (see its row).
+- **F-1, M-1, T-2:** questions asked, not yet decided.
+- **Every other item:** as recommended.
+
 ## Figures (text and one stale table)
 
 | ID | Recommendation | Changes |
