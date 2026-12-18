@@ -10,7 +10,7 @@ results and go into the fix batch on `remote/dane-r-review-fixes`. Items marked 
 |---|---|---|
 | FIG1-1 | Add the matched still-time column to Fig 1b–d (it is stored) | figure only; DA's ITI movement response then reads +0.04 over still, not +0.09 |
 | FIG2-1 | Say "outside lick bouts DA–NE coupling is weak and its sign differs by mouse", not "absent" | text |
-| FIG3-1 | Per-mouse R² in Fig 3e as the median over sessions (or flag sessions with task R² < −1) | stage 3 table + figure (*rerun* of the summary only) |
+| FIG3-1 | **Decided (Matt 2026-12-18): session median per site for every measure of the stage 3 fit-set summary (`fitset_mouse`, `kernel_fit_sets`); no caption note.** Preview: NE clean-set R² 0.19 (7/9, p 0.16) → 0.33 (9/9, p 0.004); nothing else changes. The poor fit of 818586's two sessions is a to-do (plan §7, item 11) | stage 3 summary + Fig 3e (*rerun* of the summary only) |
 | FIG3-2 | "Predicts most of NE"; name NE's early excess (+0.11 at 0–2 s) | text |
 | FIG5-1 | "Past rewards and the licking that consumes them" | text |
 | FIG6-1 | "Movement accounts for a fifth to a third of the rewarded slope; the unrewarded slope depends on the baseline" | text |

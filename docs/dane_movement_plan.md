@@ -330,3 +330,9 @@ agreed with the group.
 9. **Fig 5 / Fig 6 split and authorship:** raise with the group before the outline is locked.
 10. **Open checks (Matt 2026-12-09, keep as to-do):** M-8: NE loses its reward-history dependence when ME is controlled — important; separate "explained by movement" from "shared with movement" (ME also has a reward-history kernel). M-8: Stefano's kernels with the baseline as a regressor, once his code is available. M-11's negative out-of-fold R² within outcome (why, and
     which score to use); M-17's 816212 left DA fiber (couples less with NE and movement, task model explains less).
+11. **Stage 3 clean-set kernel fails in a few sessions (Matt 2026-12-18, to-do).** With the clean fit set
+    (outcome + 6.4 s to next cue − 1.4 s), NE task R² is −7.0 and −8.2 in 818586 2026-01-29 and 2026-02-04
+    (default 0.54, 0.49), and −1.46 in 800886 2025-09-08. Those fits have 9–15 lick bins and task ME up to
+    2.6 × the fit range; the prediction sits 1.4–2.2 z below the recording. Find out which term (ME or lick
+    kernel) carries the offset (refit with the prediction split by term) and whether drift contributes.
+    Figure 3e now uses the session median per site (review decision FIG3-1), so this no longer moves a mouse.
