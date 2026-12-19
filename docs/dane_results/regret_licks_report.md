@@ -71,7 +71,83 @@ cause, and the report says so.
 
 ## 1. Task facts and lick data
 
-_To come._
+Established from the raw trial and event files of all 296 sessions (15 mice, 143,839 trials, of which
+134,512 were answered), before anything was defined. Figures:
+`events/fig/1_task_timing.png`, `2_lick_qc.png`, `3_example_rasters.png`, `4_first_other_lick.png`.
+
+**The task.** Every session is the "Uncoupled Baiting" task: each spout has its own reward probability
+(0.1, 0.4 or 0.7) that changes on its own schedule, about every 29 trials. *Baiting* means that once a
+side has a reward armed it stays armed until the mouse chooses that side. After an unrewarded choice the
+other side was armed in 85.9 % of cases (n = 68,036), so going to the other side next is usually the
+paying move. This is the background for everything below: a lick to the other spout after a failure is a
+lick towards where the reward most likely is.
+
+**When the failure becomes knowable.** In 283 of the 296 sessions earned water arrives 1.7 ms after the
+choice lick (median; 1st to 99th percentile 1.1 to 5.6 ms; 61,262 water events). One lick cycle is about
+165 ms (median interval between licks in a train; 5th to 95th percentile 126 to 247 ms). So the absence of
+water is knowable at the choice lick itself, certainly by the next lick (under 0.2 s). The other 13
+sessions (5 mice) deliver earned water after a random delay (0 to 1 s in 6 sessions, 1 to 8 s in 7); there
+the mouse cannot know at the choice lick that nothing is coming, and these sessions are left out by
+default (a choice of mine; 4,002 answered trials; see "Choices I made").
+
+**Timing between trials.** After the choice lick comes a 3 s reward-consumption period, then the
+inter-trial interval (programmed; median 3.1 s, at least 1 s), then a 1 s delay, then the next go cue. The
+time from the choice lick to the next go cue is at least about 5 s (median 7.6 s; 5th to 95th percentile
+5.2 to 16.5 s; 7.3 s after failures, 7.8 s after successes).
+
+**Licking has one consequence: it can postpone the next cue.** A lick during the 1 s delay window before
+a go cue restarts the whole inter-trial interval and then the delay (one such lick postpones the cue by a
+median of about 3.2 s; this rule reproduces 143,652 of the 143,839 recorded go-cue times to within 50 ms).
+Licks during the consumption period or the inter-trial interval change nothing. No water is delivered for
+any lick other than the choice lick after a failure. Consequences for this analysis: 7.5 % of failures and
+17.7 % of successes have at least one postponing lick; 5 % of first other-spout licks after failures fall
+in a delay window and so postponed the cue themselves. The time in which a regret lick can occur
+therefore depends partly on the mouse's own late licking. Licks in the first 3 s never affect it, and
+every trial offers at least about 5 s.
+
+**Auto water** (water given by the experimenter or the training program, 19 ms after the go cue, before
+the choice lick): 1,247 trials (1,161 answered). By default auto-water trials and the trial after one are
+in neither the failure nor the success set (settings; sensitivity checks are given with each headline).
+
+**The lick data.** Left and right contacts less than 1 ms apart (1,856 pairs, concentrated in three mice)
+are electrical cross-talk, not two licks. The project's lick rule (drop a contact that follows the
+previous kept contact on either spout by less than 40 ms; always keep the choice lick) removes them and
+keeps the earlier contact. On top of it, a single contact lying between two licks on the other spout that
+are less than 0.25 s apart (one lick cycle) is not counted as a separate lick. Spout identity is the
+spout of the kept contact. The rule hardly matters for counting: failures with an other-spout lick
+before the next cue number 11,765 under the default rule, 11,772 with the 40 ms rule alone, 11,293 with a
+stricter rule (0.40 s), of 68,086.
+
+What cannot be settled from contact times alone is whether a *single* other-spout contact is a deliberate
+lick. An independent look at 30 randomly drawn first other-spout licks after failures judged 11 clearly
+real (two or more other-spout licks in rhythm), none cross-talk, and 19 unclear (5 a single contact inside
+a regular train on the chosen spout, 8 an isolated single lick, 6 a single lick right after a train on the
+chosen spout). 44.5 % of trials with an other-spout lick have exactly one. Every headline below is
+therefore also given for the stricter rule and for "two or more other-spout licks".
+
+**Trial sets used throughout** (answered trials; a session's last trial has no next go cue and is left
+out):
+
+| Set | Sessions | Mice | Trials |
+|---|---|---|---|
+| All trials | 296 | 15 | 143,839 |
+| Answered | 296 | 15 | 134,512 |
+| Unrewarded / rewarded (water delivered) | 296 | 15 | 70,735 / 63,777 |
+| Auto water on the trial / trial after one | 258 / 259 | 15 | 1,161 / 1,176 |
+| In the 13 reward-delay sessions | 13 | 5 | 4,002 |
+| **Failure** (default) | 283 | 15 | 68,086 |
+| **Success** (default) | 283 | 15 | 59,949 |
+| Failure with behavioural-model values | 273 | 15 | 65,695 |
+| Failure in sessions with NE (prelimbic) | 124 | 10 | 29,751 |
+| Failure in sessions with DA (lateral accumbens) | 283 | 15 | 68,086 |
+| Failure in sessions with video (motion energy) | 249 | 15 | 59,608 |
+
+*Checked independently:* a second agent rebuilt the trial and lick tables from the raw files of all 296
+sessions with its own code and found no mismatch in trial rows, outcomes, times, lick flags (1,213,122
+licks), next-trial and history columns or model values; it reproduced every task fact above.
+
+*What else could explain it:* nothing here is an inference; the open point is the single-contact
+question above.
 
 ## 2. Question 1: what regret licks are and when they occur
 
