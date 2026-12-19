@@ -283,7 +283,10 @@ def on_grid(rec: dict, cache_dir: str = CACHE_DIR, channels: Optional[Iterable[s
             ) -> Dict[str, Dict[str, np.ndarray]]:
     """The cached traces of a :mod:`shared.fip_sessions` record on its grid (``t0 + i / fs``), interpolated as the
     reader interpolates ``data`` (``np.interp`` from the asset's finite rows); ``{channel: {iso, g_unc, g_cor}}``
-    in dF/F. Channels not cached are left out."""
+    in dF/F. Channels not cached are left out. Grid samples inside a gap of more than
+    :data:`shared.fip_sessions.FIP_GAP_MAX_S` between the rows are NaN, as in the reader (review IMP-3, F-1)."""
+    from shared.fip_sessions import FIP_GAP_MAX_S
+    from shared.signal import in_gaps
     cached = load_session(rec["ses_idx"], cache_dir) or {}
     t = rec["t0"] + np.arange(rec["n"]) / rec["fs"]
     out = {}
@@ -291,17 +294,19 @@ def on_grid(rec: dict, cache_dir: str = CACHE_DIR, channels: Optional[Iterable[s
         if ch not in cached:
             continue
         c = cached[ch]
-        out[ch] = {k: np.interp(t, c["t"], c[k]).astype(np.float32).astype(float) for k in TRACES}
+        gap = in_gaps(t, c["t"], FIP_GAP_MAX_S)
+        out[ch] = {k: np.where(gap, np.nan, np.interp(t, c["t"], c[k]).astype(np.float32).astype(float))
+                   for k in TRACES}
     return out
 
 
 def signal_sds(traces: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
     """Each trace minus its mean, divided by the SD of ``g_cor`` (ddof=1, as ``signal.zscore``): the
     corrected trace becomes the stage's z, Iso and the uncorrected trace are on the same axis."""
-    sd = float(np.std(traces["g_cor"], ddof=1))
-    return {k: (v - v.mean()) / sd for k, v in traces.items()}
+    sd = float(np.nanstd(traces["g_cor"], ddof=1))
+    return {k: (v - np.nanmean(v)) / sd for k, v in traces.items()}
 
 
 def self_z(x: np.ndarray) -> np.ndarray:
     """``x`` z-scored by its own SD (secondary display only: Iso's own SD is mostly noise)."""
-    return (x - x.mean()) / x.std(ddof=1)
+    return (x - np.nanmean(x)) / np.nanstd(x, ddof=1)
