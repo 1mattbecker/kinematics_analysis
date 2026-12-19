@@ -1,4 +1,5 @@
-"""Regret licks, Phase 2 workstream D2 (work in progress): trial-level tests of the DA / NE dip around regret licks.
+"""Regret licks, supporting module of ``analysis/regret_licks.py``: trial-level tests of the DA / NE dip around regret
+licks (Phase 2, workstream D2).
 
 A *regret lick* is the first lick on the spout NOT chosen after an unrewarded choice, before the next go cue
 (``shared.regret_events``). Early = first other-spout lick < 1.0 s after the choice lick; late = 1.0 s or later.
@@ -23,6 +24,15 @@ shows a very large negative reward prediction error around regret licks. Builder
               And the simple version: the early dip (0.2-0.7 s) predicting an other-spout lick later than 0.7 s.
 ``section6``  Is the DA dip at a floor? Dip by RPE tercile, single-trial minima against the session's lowest values,
               dip against the starting level, and the level at early / late lick times against the floor.
+``sectionA``  Early regret licks: is anything locked to the lick or to the outcome? Choice-lick-aligned traces of
+              failures with the first other-spout lick in latency bins (0.2-0.4 ... 0.8-1.0 s, plus 0-0.2 and 1.0-1.5 s)
+              against matched failures without one; minimum / maximum of each bin's difference within 0-2.5 s, the slope
+              of their time against the bin's lick latency (1 = locked to the lick, 0 = to the outcome), and which
+              alignment (choice or lick) makes the bins' difference traces agree (mean squared deviation between bins).
+``sectionB``  Early other-spout licks after a SUCCESS against matched rewarded trials without one: reward response,
+              chosen-spout licking (did the mouse drink?), where the other-spout lick sits in the train, ME; also
+              matched on the number of chosen-spout licks before the lick.
+``sectionD``  NE and movement: raw and ME-adjusted values for late other-spout bout starts and regret trials.
 ``section4``  A second omission? The lick-aligned R+ minus matched R- difference (after window 0 to +1 s) split by the
               other spout's model value (``Q_unchosen``) and, because that value is near 0 on most trials under the
               forgetting model, by how recently the other spout last paid; and by the number of other-spout licks.
@@ -37,7 +47,7 @@ Wilcoxon signed-rank across mice, mice negative / n, t-interval.
 
 Usage (from ``code/dane`` with the job's environment variables)::
 
-    from analysis import _regret_wip_trialtests as tt
+    from analysis import regret_licks_supp_trials as tt
     out = tt.main()                      # writes tables, fig/*.png and settings.json to controls/trialtests/
 """
 from __future__ import annotations
@@ -63,7 +73,7 @@ from shared import stats as sst
 from shared import style as sty
 
 OUT_DIR = os.path.join(rev._paths.SCRATCH, "controls", "trialtests")
-VERSION = "trialtests 2026-12-20 v1"
+VERSION = "trialtests 2026-12-20 v2: sections A, B, D; pre-lick and min2 bout starts"
 SIGNAL_NAME = {"latNAcc": "DA latNAcc", "PL": "NE PL"}
 KINDS = ("default", "min2", "single")
 
@@ -130,6 +140,20 @@ class TrialTestSettings:
         Session percentiles of the whole trace used as "the session's lowest values".
     outcome_lags_s : tuple
         Outcome-aligned trace for the floor figure.
+    a_lat_edges, a_main_bins, a_choice_lags_s, a_lick_lags_s : tuple
+        Section A latency bins (s from the choice lick; bins 1-4 = 0.2-1.0 s are the main ones, 0 and 5 extra rows) and
+        the choice- and lick-aligned views.
+    a_extreme_window_s, a_msd_choice_window_s, a_msd_lick_window_s : tuple
+        Section A: where the difference's minimum / maximum is sought (from the choice lick), and the windows over
+        which the bins' difference traces are compared under each alignment (equal length, 2.5 s).
+    a_min_trials : int
+        A mouse x bin enters the extremes and the slope with at least this many regret trials; a mouse enters the
+        slope with at least three main bins and the alignment comparison with at least two.
+    b_bout_gap_s, b_train_s : float
+        Section B: the first chosen-spout bout ends at a gap longer than this; an other-spout lick is "inside a
+        train" with a chosen-spout lick within ``b_train_s`` before AND after it.
+    pre_rise_window_s : tuple
+        Section 5 (C): the pre-lick window of the rise.
     n_jobs : int
         Worker processes (2: the machine is shared).
     ci : float
@@ -179,20 +203,34 @@ class TrialTestSettings:
     min_window_s: tuple = (0.2, 2.0)
     floor_pcts: tuple = (1.0, 5.0)
     outcome_lags_s: tuple = (-1.0, 6.0)
+    a_lat_edges: tuple = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.5)
+    a_main_bins: tuple = (1, 2, 3, 4)
+    a_choice_lags_s: tuple = (-1.0, 4.0)
+    a_lick_lags_s: tuple = (-1.5, 2.5)
+    a_extreme_window_s: tuple = (0.0, 2.5)
+    a_msd_choice_window_s: tuple = (0.0, 2.5)
+    a_msd_lick_window_s: tuple = (-0.5, 2.0)
+    a_min_trials: int = 5
+    b_bout_gap_s: float = 0.7
+    b_train_s: float = 0.25
+    pre_rise_window_s: tuple = (-0.3, 0.0)
     n_jobs: int = 2
     ci: float = 0.95
     fs: float = 20.0
 
 
-#: section 5 event types: name -> (outcome, spout, min latency or None, first other-spout lick only)
+#: section 5 event types: name -> (outcome, spout, min latency or None, first other-spout lick only, two or more
+#: licks on the event's spout within min2.run_window_s)
 BOUT_TYPES = {
-    "fail_other": ("failure", "other", None, False),
-    "fail_chosen": ("failure", "chosen", None, False),
-    "succ_other": ("success", "other", None, False),
-    "succ_chosen": ("success", "chosen", None, False),
-    "fail_other_first": ("failure", "other", None, True),
-    "fail_other_3s": ("failure", "other", 3.0, False),
-    "fail_chosen_3s": ("failure", "chosen", 3.0, False),
+    "fail_other": ("failure", "other", None, False, False),
+    "fail_chosen": ("failure", "chosen", None, False, False),
+    "succ_other": ("success", "other", None, False, False),
+    "succ_chosen": ("success", "chosen", None, False, False),
+    "fail_other_first": ("failure", "other", None, True, False),
+    "fail_other_3s": ("failure", "other", 3.0, False, False),
+    "fail_chosen_3s": ("failure", "chosen", 3.0, False, False),
+    "fail_other_min2": ("failure", "other", None, False, True),
+    "succ_other_min2": ("success", "other", None, False, True),
 }
 MAIN_BOUT_TYPES = ("fail_other", "fail_chosen", "succ_other", "succ_chosen")
 
@@ -653,13 +691,15 @@ def _w_s5(g, rec, ltk, chans, me, s, lk_int: pd.DataFrame, raw_t: np.ndarray):
     srcs = list(chans) + (["ME"] if me else []) + ["lick_chosen", "lick_other"]
     ev_rows, tr_rows = [], []
     for base in MAIN_BOUT_TYPES:
-        oc, sp, _, _ = BOUT_TYPES[base]
+        oc, sp = BOUT_TYPES[base][:2]
         eb = e[(outc[e.pos.to_numpy()] == oc) & (e.same_spout.to_numpy(bool) == (sp == "chosen"))]
         if eb.empty:
             continue
         ip = eb.pos.to_numpy()
         L = eb.t_from_choice.to_numpy()
         first = (sp == "other") & np.isclose(L, anyL[ip], atol=1e-9)
+        side = ch[ip] if sp == "chosen" else 1 - ch[ip]
+        run2 = _spout_count(ltk, side, tc[ip] + L, tc[ip] + L + s.min2.run_window_s) >= 2
         pool = np.where(outc == oc)[0]
         cands = {"full": [], "latency": []}
         for i, Li in zip(ip, L):
@@ -688,15 +728,18 @@ def _w_s5(g, rec, ltk, chans, me, s, lk_int: pd.DataFrame, raw_t: np.ndarray):
                 vals = dict(d_trough=_wm(D, lags, *s.trough_window_s, s.min_coverage),
                             d_after=_wm(D, lags, 0.0, 1.0, s.min_coverage),
                             d_before=_wm(D, lags, -0.5, 0.0, s.min_coverage),
+                            d_pre03=_wm(D, lags, *s.pre_rise_window_s, s.min_coverage),
                             rp_after=_wm(A, lags, 0.0, 1.0, s.min_coverage),
                             rp_before=_wm(A, lags, -0.5, 0.0, s.min_coverage))
                 ev_rows.append(pd.DataFrame(dict(ses_idx=d.ses_idx.iat[0], trial=d.trial.to_numpy()[ip], base=base,
-                                                 matching=mt, source=src, L=L, first_other=first,
+                                                 matching=mt, source=src, L=L, first_other=first, run2=run2,
                                                  n_cand=[len(c) for c in cl], **vals)))
-                for tname, (toc, tsp, tmin, tfirst) in BOUT_TYPES.items():
+                for tname, (toc, tsp, tmin, tfirst, trun2) in BOUT_TYPES.items():
                     if toc != oc or tsp != sp:
                         continue
                     msk = has.copy()
+                    if trun2:
+                        msk &= run2
                     if tmin is not None:
                         msk &= L >= tmin
                     if tfirst:
@@ -711,6 +754,172 @@ def _w_s5(g, rec, ltk, chans, me, s, lk_int: pd.DataFrame, raw_t: np.ndarray):
     return (pd.concat(ev_rows, ignore_index=True) if ev_rows else pd.DataFrame()), pd.DataFrame(tr_rows)
 
 
+def _full_cands(i: int, Li: float, anyL, cens, rb, tb, pv, margin: float, extra=None) -> np.ndarray:
+    """Matched comparison trials for trial ``i`` with event latency ``Li`` (report section 0): no other-spout lick
+    and no cue before Li + margin, same RPE tercile (finite), session third and previous outcome; ``extra`` (bool
+    array) narrows further."""
+    m = (anyL >= Li + margin) & (cens >= Li + margin) & (rb == rb[i]) & (tb == tb[i]) & (pv == pv[i]) & (rb[i] >= 0)
+    if extra is not None:
+        m &= extra
+    m[i] = False
+    return np.where(m)[0]
+
+
+def _pairs(cl: List[np.ndarray]) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    has = np.array([len(c) > 0 for c in cl], bool)
+    if not has.any():
+        return has, np.array([], int), np.array([], int)
+    ii = np.concatenate([np.full(len(c), k) for k, c in enumerate(cl)]).astype(int)
+    jj = np.concatenate(cl).astype(int)
+    return has, ii, jj
+
+
+def _wmax(m: np.ndarray, lags: np.ndarray, a: float, b: float, cov: float) -> np.ndarray:
+    """Row maxima over lags in [a, b); NaN unless ``cov`` of the window's samples are present."""
+    sel = (lags >= a - 1e-9) & (lags < b - 1e-9)
+    x = m[:, sel]
+    n = np.isfinite(x).sum(1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        mx = np.nanmax(x, axis=1)
+    return np.where(n >= cov * sel.sum(), mx, np.nan)
+
+
+def _w_A(g, rec, ltk, chans, me, s):
+    """Section A: failures with the event lick in latency bins (``a_lat_edges``) against matched failures without one;
+    session-mean R+, R- and difference traces aligned to the choice lick and to the (pseudo-)lick."""
+    f = g[(g.outcome == "failure") & g.in_default].reset_index(drop=True)
+    if f.empty:
+        return pd.DataFrame()
+    fs = rec["fs"]
+    tc, nc, ch = f.t_choice.to_numpy(), f.next_cue.to_numpy(), f.choice.to_numpy(int)
+    anyL, cens = f.anyL.to_numpy(float), f.censor_s.to_numpy(float)
+    rb, tb, pv = f.rpe_bin.to_numpy(), f.tbin.to_numpy(), f.prev.to_numpy()
+    edges = np.asarray(s.a_lat_edges, float)
+    lc, ll = _lags(*s.a_choice_lags_s, fs), _lags(*s.a_lick_lags_s, fs)
+    srcs = list(chans) + (["ME"] if me else []) + ["lick_chosen", "lick_other"]
+    rows = []
+    for kind in ("default", "min2"):
+        L = f[f"L_{kind}"].to_numpy(float)
+        rp = np.where(np.isfinite(L) & (L < edges[-1]) & (cens > L + s.after_margin_s))[0]
+        if not len(rp):
+            continue
+        cl = [_full_cands(i, L[i], anyL, cens, rb, tb, pv, s.after_margin_s) for i in rp]
+        has, ii, jj = _pairs(cl)
+        if not has.any():
+            continue
+        Lr = L[rp]
+        bins = np.searchsorted(edges, Lr, "right") - 1
+        for src in srcs:
+            for align, lags, tA, tB in (("choice", lc, tc[rp], tc[jj]), ("lick", ll, tc[rp] + Lr, tc[jj] + Lr[ii])):
+                A = _matrix(src, rec, ltk, tA, lags, nc[rp], ch[rp])
+                Bm = _group_mean(_matrix(src, rec, ltk, tB, lags, nc[jj], ch[jj]), ii, len(rp))
+                D = A - Bm
+                for b in np.unique(bins):
+                    msk = (bins == b) & has
+                    if not msk.any():
+                        continue
+                    for which, X in (("R+", A[msk]), ("R-", Bm[msk]), ("diff", D[msk])):
+                        mu, nl = _nanmean0(X)
+                        rows.append(dict(ses_idx=f.ses_idx.iat[0], kind=kind, bin=int(b), aligned_to=align, source=src,
+                                         which=which, n_events=int(msk.sum()), mean_L=float(Lr[msk].mean()),
+                                         trace=mu.astype(np.float32), n_lag=nl.astype(np.int32)))
+    return pd.DataFrame(rows)
+
+
+def _lick_measures(tc, nc, ch, ltk, s) -> Dict[str, np.ndarray]:
+    """Per trial: chosen-spout licks (kept, choice lick not counted) in [0, 1) and [0, 3) s from the choice lick, no
+    chosen-spout lick within 1 s, and the time of the last lick of the first chosen-spout bout (from the choice lick,
+    0 = only the choice lick; ends at a gap > ``b_bout_gap_s``; other-spout licks do not end it)."""
+    n = len(tc)
+    lk01 = _spout_count(ltk, ch, tc, tc + 1.0)
+    lk03 = _spout_count(ltk, ch, tc, np.minimum(tc + 3.0, nc))
+    bout_end = np.zeros(n)
+    for k in range(n):
+        arr = ltk[ch[k]]
+        t = arr[np.searchsorted(arr, tc[k], "right"):np.searchsorted(arr, nc[k], "left")] - tc[k]
+        last = 0.0
+        for x in t:
+            if x - last > s.b_bout_gap_s:
+                break
+            last = x
+        bout_end[k] = last
+    return dict(lk01=lk01, lk03=lk03, none1=(lk01 == 0).astype(float), bout_end=bout_end)
+
+
+def _w_B(g, rec, ltk, chans, me, s):
+    """Section B: rewarded trials with an early (< early_max_s) other-spout lick against matched rewarded trials
+    without one (``full``), and also matched on the number of chosen-spout licks before the lick (``full_lk``).
+
+    Returns (per R+ trial x kind x matching x source: lick measures, reward-response peaks and lick-aligned windows,
+    R+ and mean R-), (session-mean traces aligned to the choice and to the lick)."""
+    d = g[(g.outcome == "success") & g.in_default].reset_index(drop=True)
+    if d.empty:
+        return pd.DataFrame(), pd.DataFrame()
+    fs = rec["fs"]
+    tc, nc, ch = d.t_choice.to_numpy(), d.next_cue.to_numpy(), d.choice.to_numpy(int)
+    anyL, cens = d.anyL.to_numpy(float), d.censor_s.to_numpy(float)
+    rb, tb, pv = d.rpe_bin.to_numpy(), d.tbin.to_numpy(), d.prev.to_numpy()
+    lc, ll = _lags(*s.a_choice_lags_s, fs), _lags(*s.a_lick_lags_s, fs)
+    srcs = list(chans) + (["ME"] if me else []) + ["lick_chosen", "lick_other"]
+    meas = _lick_measures(tc, nc, ch, ltk, s)
+    C = {src: _matrix(src, rec, ltk, tc, lc, nc, ch) for src in srcs}
+    tv = {src: dict(peak05=_wmax(C[src], lc, 0.0, 0.5, s.min_coverage), peak1=_wmax(C[src], lc, 0.0, 1.0, s.min_coverage),
+                    mean01=_wm(C[src], lc, 0.0, 1.0, s.min_coverage)) for src in srcs}
+    ev_rows, tr_rows = [], []
+    for kind in ("default", "min2"):
+        L = d[f"L_{kind}"].to_numpy(float)
+        rp = np.where(np.isfinite(L) & (L < s.early_max_s) & (cens > L + s.after_margin_s))[0]
+        if not len(rp):
+            continue
+        Lr = L[rp]
+        te = tc[rp] + Lr
+        inside = (_spout_count(ltk, ch[rp], te - s.b_train_s, te) > 0) & \
+                 (_spout_count(ltk, ch[rp], te + 1e-6, te + s.b_train_s + 1e-6) > 0)
+        nb_rp = _spout_count(ltk, ch[rp], tc[rp], te)
+        for mt in ("full", "full_lk"):
+            cl = []
+            for k, i in enumerate(rp):
+                extra = None
+                if mt == "full_lk":
+                    extra = _spout_count(ltk, ch, tc, tc + L[i]) == nb_rp[k]
+                cl.append(_full_cands(i, L[i], anyL, cens, rb, tb, pv, s.after_margin_s, extra))
+            has, ii, jj = _pairs(cl)
+            if not has.any():
+                continue
+            base = dict(ses_idx=d.ses_idx.iat[0], trial=d.trial.to_numpy()[rp], kind=kind, matching=mt, L=Lr,
+                        inside_train=inside, multi=d.multi.to_numpy(bool)[rp], n_cand=[len(c) for c in cl],
+                        n_chosen_before=nb_rp)
+            for name, arr in meas.items():
+                base[f"rp_{name}"] = arr[rp]
+                base[f"rm_{name}"] = _group_mean(arr[jj][:, None], ii, len(rp))[:, 0]
+                base[f"rm_{name}"][~has] = np.nan
+            for src in srcs:
+                row = dict(base, source=src)
+                for name, arr in tv[src].items():
+                    row[f"rp_{name}"] = arr[rp]
+                    rm = _group_mean(arr[jj][:, None], ii, len(rp))[:, 0]
+                    rm[~has] = np.nan
+                    row[f"rm_{name}"] = rm
+                A2 = _matrix(src, rec, ltk, te, ll, nc[rp], ch[rp])
+                B2 = _group_mean(_matrix(src, rec, ltk, tc[jj] + Lr[ii], ll, nc[jj], ch[jj]), ii, len(rp))
+                for wn, a, b in s.windows:
+                    row[f"rp_lick_{wn}"] = _wm(A2, ll, a, b, s.min_coverage)
+                    rm = _wm(B2, ll, a, b, s.min_coverage)
+                    rm[~has] = np.nan
+                    row[f"rm_lick_{wn}"] = rm
+                ev_rows.append(pd.DataFrame(row))
+                A1 = C[src][rp]
+                B1 = _group_mean(C[src][jj], ii, len(rp))
+                for align, Ap, Bp in (("choice", A1, B1), ("lick", A2, B2)):
+                    for which, X in (("R+", Ap[has]), ("R-", Bp[has]), ("diff", (Ap - Bp)[has])):
+                        mu, nl = _nanmean0(X)
+                        tr_rows.append(dict(ses_idx=d.ses_idx.iat[0], kind=kind, matching=mt, aligned_to=align, source=src,
+                                            which=which, n_events=int(has.sum()), trace=mu.astype(np.float32),
+                                            n_lag=nl.astype(np.int32)))
+    return (pd.concat(ev_rows, ignore_index=True) if ev_rows else pd.DataFrame()), pd.DataFrame(tr_rows)
+
+
 def session_work(job) -> dict:
     """One session: every section's extraction. ``job = (ses, subject, chans, g, ltk, lk_int, raw_t, me_ok, s)``."""
     ses, subj, chans, g, ltk, lk_int, raw_t, me_ok, s = job
@@ -721,6 +930,8 @@ def session_work(job) -> dict:
     out = dict(s2trial=s2t, s2sig=s2s, diptr=dtr, haz=_w_s3(g, rec, ltk, chans, me, s),
                s4=_w_s4(g, rec, ltk, chans, me, s))
     out["s5ev"], out["s5tr"] = _w_s5(g, rec, ltk, chans, me, s, lk_int, raw_t)
+    out["Atr"] = _w_A(g, rec, ltk, chans, me, s)
+    out["Bev"], out["Btr"] = _w_B(g, rec, ltk, chans, me, s)
     for k, v in out.items():
         if len(v):
             v.insert(0, "subject", subj) if "subject" not in v else None
@@ -847,14 +1058,16 @@ def section5(st: dict, s: TrialTestSettings) -> dict:
     win_rows, adj_rows = [], []
     for reg in s.signals:
         e = _region_rows(ev, st, reg)
-        for typ, (oc, sp, tmin, tfirst) in BOUT_TYPES.items():
+        for typ, (oc, sp, tmin, tfirst, trun2) in BOUT_TYPES.items():
             m = (e.base == f"{'fail' if oc == 'failure' else 'succ'}_{sp}")
             if tmin is not None:
                 m &= e.L >= tmin
             if tfirst:
                 m &= e.first_other.astype(bool)
+            if trun2:
+                m &= e.run2.astype(bool)
             et = e[m]
-            for val in ("d_trough", "d_after", "d_before"):
+            for val in ("d_trough", "d_after", "d_before", "d_pre03"):
                 for sk, es in ((k, et[_sig(et.source)] if k == "signal" else et[et.source == k])
                                for k in ("signal", "ME", "lick_chosen", "lick_other")):
                     if es.empty:
@@ -866,38 +1079,47 @@ def section5(st: dict, s: TrialTestSettings) -> dict:
             mev = et[et.source == "ME"][["ses_idx", "trial", "matching", "d_after", "d_before"]] \
                 .rename(columns={"d_after": "dme_after", "d_before": "dme_before"})
             j = sig.merge(mev, on=["ses_idx", "trial", "matching"])
-            for (mt, subj, chn), gs in j.groupby(["matching", "subject", "channel"]):
-                gs = gs[np.isfinite(gs[["d_trough", "dme_after"]]).all(1)]
-                if len(gs) < 10:
-                    continue
-                X = np.c_[np.ones(len(gs)), gs.dme_after.to_numpy()]
-                b = np.linalg.lstsq(X, gs.d_trough.to_numpy(), rcond=None)[0]
-                adj_rows.append(dict(region=reg, type=typ, matching=mt, subject=subj, channel=chn, value=b[0],
-                                     me_slope=b[1], n_trials=len(gs), n_sessions=gs.ses_idx.nunique()))
+            for (mt, subj, chn), gs0 in j.groupby(["matching", "subject", "channel"]):
+                for val in ("d_trough", "d_after"):
+                    gs = gs0[np.isfinite(gs0[[val, "dme_after"]]).all(1)]
+                    if len(gs) < 10:
+                        continue
+                    X = np.c_[np.ones(len(gs)), gs.dme_after.to_numpy()]
+                    b = np.linalg.lstsq(X, gs[val].to_numpy(), rcond=None)[0]
+                    adj_rows.append(dict(region=reg, type=typ, matching=mt, quantity=val, subject=subj, channel=chn,
+                                         value=b[0], me_slope=b[1], n_trials=len(gs),
+                                         n_sessions=gs.ses_idx.nunique()))
             cnt.append(dict(region=reg, type=typ, events=int(sig[sig.matching == "full"].drop_duplicates(
                 ["ses_idx", "trial"]).shape[0]), sessions=sig.ses_idx.nunique(), mice=sig.subject.nunique()))
     win = pd.concat(win_rows, ignore_index=True)
     adj = pd.DataFrame(adj_rows)
-    adjm = sites_to_mouse(adj, "value", ["region", "type", "matching"]) if len(adj) else pd.DataFrame()
+    adjm = sites_to_mouse(adj, "value", ["region", "type", "matching", "quantity"]) if len(adj) else pd.DataFrame()
     summ = [summarize(win, ["region", "type", "matching", "source_kind", "quantity"]).assign(measure="window")]
     if len(adjm):
-        summ.append(summarize(adjm, ["region", "type", "matching"]).assign(measure="d_trough_ME_adjusted",
-                                                                           source_kind="signal",
-                                                                           quantity="d_trough"))
+        summ.append(summarize(adjm, ["region", "type", "matching", "quantity"]).assign(measure="ME_adjusted",
+                                                                                       source_kind="signal"))
     tmm = tm.melt(id_vars=["region", "type", "matching", "source_kind", "subject"],
                   value_vars=["trough", "trough_t", "peak", "peak_t"], var_name="quantity")
     summ.append(summarize(tmm, ["region", "type", "matching", "source_kind", "quantity"]).assign(
         measure="mouse_trace_extreme"))
-    # contrasts: other vs chosen after failures; failure-other vs success-other (fixed trough window, signal)
+    # contrasts between types, paired per mouse: windows (signal, ME), the mouse-trace pre-lick peak and trough,
+    # and the ME-adjusted values
     con = []
-    ws = win[(win.source_kind == "signal") & (win.quantity == "d_trough")]
-    for a, b in (("fail_other", "fail_chosen"), ("fail_other", "succ_other"), ("fail_other", "succ_chosen"),
-                 ("fail_other_3s", "fail_chosen_3s"), ("fail_chosen", "succ_chosen")):
-        for (reg, mt), g in ws.groupby(["region", "matching"]):
+    pairs = (("fail_other", "fail_chosen"), ("succ_other", "succ_chosen"), ("fail_other", "succ_other"),
+             ("fail_other", "succ_chosen"), ("fail_other_3s", "fail_chosen_3s"), ("fail_chosen", "succ_chosen"),
+             ("fail_other_min2", "fail_chosen"), ("succ_other_min2", "succ_chosen"))
+    sources = [("window", win[win.source_kind.isin(["signal", "ME"])], ["source_kind", "quantity"]),
+               ("mouse_trace_extreme", tmm[tmm.source_kind.isin(["signal", "ME"])], ["source_kind", "quantity"])]
+    if len(adjm):
+        sources.append(("ME_adjusted", adjm.assign(source_kind="signal"), ["source_kind", "quantity"]))
+    for measure, tab, keys in sources:
+        for key, g in tab.groupby(["region", "matching"] + keys):
             p = g.pivot_table(index="subject", columns="type", values="value")
-            if a in p and b in p:
-                v = (p[a] - p[b]).dropna()
-                con.append(dict(region=reg, matching=mt, contrast=f"{a} - {b}", **mouse_test(v.to_numpy(), s.ci)))
+            for a, b in pairs:
+                if a in p and b in p:
+                    v = (p[a] - p[b]).dropna()
+                    con.append(dict(zip(["region", "matching"] + keys, key), measure=measure, contrast=f"{a} - {b}",
+                                    **mouse_test(v.to_numpy(), s.ci)))
     return dict(lags=lags, mouse_traces=mtr, trough_mouse=tm, window_mouse=win, adj_mouse=adjm,
                 summary=pd.concat(summ, ignore_index=True), contrasts=pd.DataFrame(con), counts=pd.DataFrame(cnt))
 
@@ -1211,7 +1433,9 @@ def section6(st: dict, s: TrialTestSettings, dips_from: Optional[pd.DataFrame] =
     mouse = pd.concat(sm, ignore_index=True)
     summ = pd.concat([summarize(mouse, ["region", "quantity"]).assign(table="session"),
                       summarize(head, ["region", "cls", "quantity"]).assign(table="headroom")], ignore_index=True)
-    return dict(session=ses, mouse=mouse, headroom_mouse=head, summary=summ,
+    lat = s4.drop_duplicates(["ses_idx", "trial"]).groupby(["region", "cls"]).L.agg(["mean", "median", "size"]) \
+        .reset_index()
+    return dict(session=ses, mouse=mouse, headroom_mouse=head, summary=summ, lick_latency=lat,
                 trial_min_pct=d[["region", "subject", "channel", "ses_idx", "min_pct", "min_raw", "min_t", "preout",
                                  "dip_mean", "rpe"]])
 
@@ -1273,6 +1497,223 @@ def section4(st: dict, s: TrialTestSettings) -> dict:
 # --------------------------------------------------------------------------------------
 # run
 # --------------------------------------------------------------------------------------
+def _mouse_trace_table(tr: pd.DataFrame, st: dict, s: TrialTestSettings, keys: Sequence[str],
+                       with_lat: bool = False) -> pd.DataFrame:
+    """Session-mean traces -> site -> mouse per region and ``keys``; ``n_events`` counted once per session (every
+    channel of a session has the same trials); optionally the event-weighted mean latency ``mean_L``."""
+    rows = []
+    for reg in s.signals:
+        d = _region_rows(tr, st, reg)
+        if d.empty:
+            continue
+        d["source_kind"] = np.where(_sig(d.source), "signal", d.source)
+        for key, gg in d.groupby(list(keys) + ["source_kind", "subject"]):
+            site = [_nanmean0(np.stack(x.trace.to_numpy()))[0] for _, x in gg.groupby("channel")]
+            one = gg.drop_duplicates("ses_idx")
+            r = dict(zip(list(keys) + ["source_kind", "subject"], key), region=reg,
+                     trace=_nanmean0(np.stack(site))[0], n_sessions=gg.ses_idx.nunique(),
+                     n_sites=gg.channel.nunique(), n_events=int(one.n_events.sum()))
+            if with_lat:
+                r["mean_L"] = float(np.average(one.mean_L, weights=one.n_events))
+            rows.append(r)
+    return pd.DataFrame(rows)
+
+
+def sectionA(st: dict, s: TrialTestSettings) -> dict:
+    """Section A: early regret licks, locked to the lick or to the outcome?
+
+    Returns dict: ``mouse_traces`` (region, kind, bin, align, source_kind, which, subject, trace, n_events, mean_L),
+    ``extremes`` (per mouse x bin: time and value of the minimum and maximum of the choice-aligned difference in
+    ``a_extreme_window_s``), ``slopes`` (per mouse: slope of those times on the bin's mean latency over the main bins),
+    ``slope_summary`` (mean, interval, Wilcoxon against 0 and against 1), ``alignment`` (per mouse: mean squared
+    deviation between the bins' difference traces aligned to the choice and to the lick) and its summary, ``counts``.
+    """
+    lc, ll = _lags(*s.a_choice_lags_s, s.fs), _lags(*s.a_lick_lags_s, s.fs)
+    A = st["Atr"]
+    mtr = _mouse_trace_table(A, st, s, ["kind", "bin", "aligned_to", "which"], with_lat=True)
+    d = mtr[(mtr.which == "diff") & (mtr.aligned_to == "choice")]
+    w = (lc >= s.a_extreme_window_s[0] - 1e-9) & (lc <= s.a_extreme_window_s[1] + 1e-9)
+    ext = []
+    for r in d.itertuples():
+        x = np.where(w, r.trace, np.nan)
+        if not np.isfinite(x).any():
+            continue
+        i, j = np.nanargmin(x), np.nanargmax(x)
+        ext.append(dict(region=r.region, kind=r.kind, bin=r.bin, source_kind=r.source_kind, subject=r.subject,
+                        n_events=r.n_events, mean_L=r.mean_L, t_min=lc[i], v_min=x[i], t_max=lc[j], v_max=x[j],
+                        enough=r.n_events >= s.a_min_trials))
+    ext = pd.DataFrame(ext)
+    slopes = []
+    for key, g in ext[ext.enough & ext.bin.isin(s.a_main_bins)].groupby(["region", "kind", "source_kind", "subject"]):
+        if len(g) < 3:
+            continue
+        r = dict(zip(["region", "kind", "source_kind", "subject"], key), n_bins=len(g), n_events=int(g.n_events.sum()))
+        for q in ("t_min", "t_max", "v_min", "v_max"):
+            r[f"slope_{q}"] = np.polyfit(g.mean_L.to_numpy(), g[q].to_numpy(), 1)[0]
+        slopes.append(r)
+    slopes = pd.DataFrame(slopes)
+    ss = []
+    for key, g in slopes.groupby(["region", "kind", "source_kind"]):
+        for q in ("t_min", "t_max", "v_min", "v_max"):
+            v = g[f"slope_{q}"].to_numpy()
+            r0 = mouse_test(v, s.ci)
+            r1 = mouse_test(v - 1.0, s.ci)
+            ss.append(dict(zip(["region", "kind", "source_kind"], key), quantity=f"slope_{q}", **r0,
+                           p_vs1=r1["p"] if q.startswith("t_") else np.nan,
+                           n_below1=r1["n_neg"] if q.startswith("t_") else np.nan))
+    # alignment comparison: mean squared deviation between the main bins' difference traces
+    wc = (lc >= s.a_msd_choice_window_s[0] - 1e-9) & (lc < s.a_msd_choice_window_s[1] - 1e-9)
+    wl = (ll >= s.a_msd_lick_window_s[0] - 1e-9) & (ll < s.a_msd_lick_window_s[1] - 1e-9)
+    al = []
+    dd = mtr[(mtr.which == "diff") & mtr.bin.isin(s.a_main_bins) & (mtr.n_events >= s.a_min_trials)]
+    for key, g in dd.groupby(["region", "kind", "source_kind", "subject"]):
+        gc, gl = g[g.aligned_to == "choice"], g[g.aligned_to == "lick"]
+        common = sorted(set(gc.bin) & set(gl.bin))
+        if len(common) < 2:
+            continue
+        Xc = np.stack([gc[gc.bin == b].trace.iat[0][wc] for b in common])
+        Xl = np.stack([gl[gl.bin == b].trace.iat[0][wl] for b in common])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            msd_c = float(np.nanmean(np.nanvar(Xc, axis=0)))
+            msd_l = float(np.nanmean(np.nanvar(Xl, axis=0)))
+        al.append(dict(zip(["region", "kind", "source_kind", "subject"], key), n_bins=len(common), msd_choice=msd_c,
+                       msd_lick=msd_l, value=msd_c - msd_l))
+    al = pd.DataFrame(al)
+    al_sum = summarize(al, ["region", "kind", "source_kind"]) if len(al) else pd.DataFrame()
+    if len(al_sum):
+        al_sum = al_sum.rename(columns={"mean": "mean_msd_choice_minus_lick", "n_neg": "n_mice_choice_better"})
+        m = al.groupby(["region", "kind", "source_kind"])[["msd_choice", "msd_lick"]].mean().reset_index()
+        al_sum = al_sum.merge(m, on=["region", "kind", "source_kind"])
+    # counts per bin (choice-aligned diff rows, signal)
+    cnt = []
+    for reg in s.signals:
+        x = _region_rows(A[(A.which == "diff") & (A.aligned_to == "choice")], st, reg)
+        x = x[_sig(x.source)]
+        for (kind, b), g in x.groupby(["kind", "bin"]):
+            one = g.drop_duplicates("ses_idx")
+            e = ext[(ext.region == reg) & (ext.kind == kind) & (ext.bin == b) & (ext.source_kind == "signal")]
+            cnt.append(dict(region=reg, kind=kind, bin=b, lo=s.a_lat_edges[b], hi=s.a_lat_edges[b + 1],
+                            trials=int(one.n_events.sum()), sessions=g.ses_idx.nunique(),
+                            sites=g.drop_duplicates(["subject", "channel"]).shape[0], mice=g.subject.nunique(),
+                            mice_enough=int(e.enough.sum()), mean_L=float(np.average(one.mean_L, weights=one.n_events))))
+    ext_sum = summarize(ext[ext.enough].melt(id_vars=["region", "kind", "bin", "source_kind", "subject"],
+                                             value_vars=["t_min", "v_min", "t_max", "v_max", "mean_L"],
+                                             var_name="quantity"), ["region", "kind", "bin", "source_kind", "quantity"])
+    return dict(lags_choice=lc, lags_lick=ll, mouse_traces=mtr, extremes=ext, extremes_summary=ext_sum,
+                slopes=slopes, slope_summary=pd.DataFrame(ss), alignment=al, alignment_summary=al_sum,
+                counts=pd.DataFrame(cnt))
+
+
+B_LICK = ("lk01", "lk03", "none1", "bout_end")
+B_SIG = ("peak05", "peak1", "mean01", "lick_before", "lick_after")
+
+
+def sectionB(st: dict, s: TrialTestSettings) -> dict:
+    """Section B: early other-spout licks after a success against matched rewarded trials (``full``; ``full_lk`` also
+    matched on chosen-spout licks before the lick). Per mouse: R+, R- and R+ - R- of the lick measures (from the
+    ``lick_chosen`` rows) and of the signal / ME measures; latency distribution and the share inside a drinking train
+    (overall and per mouse); mouse traces."""
+    ev = st["Bev"]
+    rows, lat = [], []
+    for reg in s.signals:
+        e = _region_rows(ev, st, reg)
+        for q in B_LICK + B_SIG:
+            e[f"d_{q}"] = e[f"rp_{q}"] - e[f"rm_{q}"]
+        for sk in ("signal", "ME", "lick_chosen"):
+            es = e[_sig(e.source)] if sk == "signal" else e[e.source == sk]
+            qs = B_LICK if sk == "lick_chosen" else B_SIG
+            for q in qs:
+                for part in ("rp", "rm", "d"):
+                    m = trials_to_mouse(es, f"{part}_{q}", ["kind", "matching"])
+                    rows.append(m.assign(region=reg, source_kind=sk, quantity=q, part=part))
+        one = e[e.source == "lick_chosen"].drop_duplicates(["ses_idx", "trial", "kind", "matching"])
+        one = one[one.matching == "full"]
+        for kind, g in one.groupby("kind"):
+            q = np.quantile(g.L, [0.1, 0.25, 0.5, 0.75, 0.9])
+            pm = g.groupby("subject").agg(inside=("inside_train", "mean"), single=("multi", lambda v: 1 - v.mean()),
+                                          n=("trial", "size"))
+            lat.append(dict(region=reg, kind=kind, trials=len(g), sessions=g.ses_idx.nunique(),
+                            mice=g.subject.nunique(), trials_matched=int((g.n_cand > 0).sum()),
+                            L_q10=q[0], L_q25=q[1], L_q50=q[2], L_q75=q[3], L_q90=q[4],
+                            share_inside_train=g.inside_train.mean(), share_single=1 - g.multi.mean(),
+                            inside_train_mouse_mean=pm.inside.mean(), single_mouse_mean=pm.single.mean(),
+                            share_lat_below_0p2=float((g.L < 0.2).mean())))
+        for mt in ("full_lk",):
+            o2 = e[(e.source == "lick_chosen") & (e.matching == mt)].drop_duplicates(["ses_idx", "trial", "kind"])
+            for kind, g in o2.groupby("kind"):
+                lat.append(dict(region=reg, kind=kind, matching=mt, trials=len(g), trials_matched=int((g.n_cand > 0).sum()),
+                                sessions=g.ses_idx.nunique(), mice=g.subject.nunique()))
+    mouse = pd.concat(rows, ignore_index=True)
+    summ = summarize(mouse, ["region", "kind", "matching", "source_kind", "quantity", "part"])
+    mtr = _mouse_trace_table(st["Btr"], st, s, ["kind", "matching", "aligned_to", "which"])
+    return dict(mouse=mouse, summary=summ, latency=pd.DataFrame(lat), mouse_traces=mtr,
+                lags_choice=_lags(*s.a_choice_lags_s, s.fs), lags_lick=_lags(*s.a_lick_lags_s, s.fs))
+
+
+def sectionD(st: dict, s: TrialTestSettings, t5: dict) -> pd.DataFrame:
+    """NE (and DA) and movement, one table: raw and ME-adjusted values for (a) late other-spout bout starts after
+    failure and other minus chosen (section 5, windows 0.4-0.7 s and 0-1 s; adjustment = intercept of a per-site OLS of
+    the event's signal difference on its ME difference over 0-1 s, sessions with video), and (b) regret minus matched
+    no-regret trials, after window 0 to +1 s, early and late (section 4 pairs, ``full`` matching; same adjustment)."""
+    rows = []
+    summ, con = t5["summary"], t5["contrasts"]
+    for reg in s.signals:
+        for q, wname in (("d_trough", "0.4-0.7 s"), ("d_after", "0-1 s")):
+            for typ in ("fail_other", "fail_other_min2"):
+                r = summ[(summ.region == reg) & (summ.type == typ) & (summ.matching == "full") & (summ.quantity == q)
+                         & (summ.source_kind == "signal")]
+                for meas, lab in (("window", "raw"), ("ME_adjusted", "ME-adjusted")):
+                    x = r[r.measure == meas]
+                    if len(x):
+                        rows.append(dict(region=reg, comparison=f"bout start, other spout after failure ({typ})",
+                                         window=wname, version=lab, **x.iloc[0][["n_mice", "mean", "ci_lo", "ci_hi", "p",
+                                                                                   "n_neg", "n_trials"]].to_dict()))
+            for a in ("fail_other", "fail_other_min2"):
+                c = con[(con.region == reg) & (con.matching == "full") & (con.quantity == q)
+                        & (con.contrast == f"{a} - fail_chosen") & (con.source_kind == "signal")]
+                for meas, lab in (("window", "raw"), ("ME_adjusted", "ME-adjusted")):
+                    x = c[c.measure == meas]
+                    if len(x):
+                        rows.append(dict(region=reg, comparison=f"bout start, {a} minus chosen spout after failure",
+                                         window=wname, version=lab, **x.iloc[0][["n_mice", "mean", "ci_lo", "ci_hi",
+                                                                                   "p", "n_neg"]].to_dict()))
+    # regret minus matched no-regret (section 4 rows)
+    d = st["s4"][st["s4"].matching == "full"].copy()
+    d["cls"] = np.where(d.L < s.early_max_s, "early", "late")
+    d["d_after"] = d.rp_after - d.rm_after
+    for reg in s.signals:
+        x = _region_rows(d, st, reg)
+        sig = x[_sig(x.source)]
+        me = x[x.source == "ME"][["ses_idx", "trial", "kind", "d_after"]].rename(columns={"d_after": "dme"})
+        j = sig.merge(me, on=["ses_idx", "trial", "kind"])
+        for (kind, cls), g in sig.groupby(["kind", "cls"]):
+            if kind not in ("default", "min2"):
+                continue
+            m = trials_to_mouse(g, "d_after", [])
+            rows.append(dict(region=reg, comparison=f"regret minus matched no-regret, {cls}, {kind}", window="0-1 s",
+                             version="raw", **{k: v for k, v in mouse_test(m.value.to_numpy(), s.ci).items()},
+                             n_trials=int(m.n_trials.sum())))
+            jj = j[(j.kind == kind) & (j.cls == cls)]
+            jv = trials_to_mouse(jj, "d_after", [])
+            rows.append(dict(region=reg, comparison=f"regret minus matched no-regret, {cls}, {kind}", window="0-1 s",
+                             version="raw, video sessions", **mouse_test(jv.value.to_numpy(), s.ci),
+                             n_trials=int(jv.n_trials.sum())))
+            site = []
+            for (subj, chn), gs in jj.groupby(["subject", "channel"]):
+                gs = gs[np.isfinite(gs[["d_after", "dme"]]).all(1)]
+                if len(gs) < 10:
+                    continue
+                b = np.linalg.lstsq(np.c_[np.ones(len(gs)), gs.dme.to_numpy()], gs.d_after.to_numpy(), rcond=None)[0]
+                site.append(dict(subject=subj, channel=chn, value=b[0], n_trials=len(gs)))
+            if site:
+                sm = sites_to_mouse(pd.DataFrame(site), "value", [])
+                rows.append(dict(region=reg, comparison=f"regret minus matched no-regret, {cls}, {kind}",
+                                 window="0-1 s", version="ME-adjusted", **mouse_test(sm.value.to_numpy(), s.ci),
+                                 n_trials=int(sm.n_trials.sum())))
+    return pd.DataFrame(rows)
+
+
 def counts_table(st: dict, s: TrialTestSettings) -> pd.DataFrame:
     """n at the shared filters: trial sets, sites, sessions processed, events by kind and class."""
     tf = st["tf"]
@@ -1308,6 +1749,10 @@ def run(s: TrialTestSettings = TrialTestSettings(), st: Optional[dict] = None, o
         t0 = time.time()
         out[name] = fn(st, s)
         print(f"{name} done in {time.time() - t0:.0f} s", flush=True)
+    out["sA"] = sectionA(st, s)
+    out["sB"] = sectionB(st, s)
+    out["sD"] = dict(table=sectionD(st, s, out["s5"]))
+    print("A, B, D done", flush=True)
     return out
 
 
@@ -1328,11 +1773,13 @@ def _band(ax, x, M, color, label, lw=1.4, alpha=0.2):
 
 
 TYPE_COLOR = {"fail_other": "#009E73", "fail_chosen": "#7f7f7f", "succ_other": "#CC79A7", "succ_chosen": "#E69F00",
-              "fail_other_first": "#0072B2", "fail_other_3s": "#56B4E9", "fail_chosen_3s": "#000000"}
+              "fail_other_first": "#0072B2", "fail_other_3s": "#56B4E9", "fail_chosen_3s": "#000000",
+              "fail_other_min2": "#009E73", "succ_other_min2": "#CC79A7"}
 TYPE_LABEL = {"fail_other": "other spout, after failure", "fail_chosen": "chosen spout, after failure",
               "succ_other": "other spout, after success", "succ_chosen": "chosen spout, after success",
               "fail_other_first": "first other-spout lick, failure", "fail_other_3s": "other, failure, >= 3 s",
-              "fail_chosen_3s": "chosen, failure, >= 3 s"}
+              "fail_chosen_3s": "chosen, failure, >= 3 s", "fail_other_min2": "other spout, failure, 2+ licks",
+              "succ_other_min2": "other spout, success, 2+ licks"}
 
 
 def plot_s5_traces(t5: dict, matching: str = "full", types=MAIN_BOUT_TYPES, fig=None):
@@ -1403,7 +1850,8 @@ def plot_s5_trough(t5: dict, matching: str = "full", fig=None):
                 ax.plot(x, v.v, "o", ms=3.5, color=TYPE_COLOR[typ], alpha=0.8)
                 ax.errorbar(k + 0.3, v.v.mean(), yerr=sst.mean_sem(v.v.to_numpy())[1], fmt="s", color="k", ms=4)
                 if j == 1 and len(adj):
-                    a = adj[(adj.region == reg) & (adj.type == typ) & (adj.matching == matching)]
+                    a = adj[(adj.region == reg) & (adj.type == typ) & (adj.matching == matching)
+                            & (adj.quantity == "d_trough")]
                     if len(a):
                         ax.errorbar(k + 0.42, a.value.mean(), yerr=sst.mean_sem(a.value.to_numpy())[1], fmt="D",
                                     color="0.55", ms=4)
@@ -1536,8 +1984,10 @@ def plot_s6(t6: dict, diptr: pd.DataFrame, s: TrialTestSettings, fig=None):
         h = head[(head.region == reg)]
         for cls, mk in (("early", "v"), ("late", "^")):
             v = h[(h.cls == cls) & (h.quantity == "rp_before")].value
-            ax.plot([0.35 if cls == "early" else 2.5], [v.mean()], mk, color="k", ms=7,
-                    label=f"level before {cls} regret licks")
+            lt = t6["lick_latency"]
+            xl = lt[(lt.region == reg) & (lt.cls == cls)]["median"]
+            ax.plot([float(xl.iloc[0]) if len(xl) else np.nan], [v.mean()], mk, color="k", ms=7,
+                    label=f"0.5 s before {cls} regret licks (at their median latency)")
         ax.set_xlabel("time from the choice lick (s)")
         ax.set_ylabel("z")
         ax.legend(fontsize=6.5)
@@ -1624,6 +2074,112 @@ def plot_summary(out: dict, fig=None):
     return fig
 
 
+def plot_A(tA: dict, kind: str = "default", fig=None):
+    """Section A: per signal, choice-aligned R+ (solid) and matched R- (dashed) per latency bin, the difference per bin
+    (mouse mean +- SEM, bin's mean lick time marked), and the difference re-aligned to the lick."""
+    import matplotlib.pyplot as plt
+    from matplotlib import cm
+    mt = tA["mouse_traces"]
+    s = TrialTestSettings()
+    lc, ll = tA["lags_choice"], tA["lags_lick"]
+    edges = s.a_lat_edges
+    bins = list(range(len(edges) - 1))
+    colors = {b: cm.viridis(0.9 * b / (len(bins) - 1)) for b in bins}
+    panels = [("latNAcc", "signal", "DA latNAcc (z)"), ("PL", "signal", "NE PL (z)"), ("latNAcc", "ME", "ME (floor/SD)")]
+    fig, axs = plt.subplots(len(panels), 3, figsize=(17, 4.2 * len(panels)), squeeze=False)
+    cnt = tA["counts"]
+    for i, (reg, sk, lab) in enumerate(panels):
+        for b in bins:
+            g = mt[(mt.region == reg) & (mt.source_kind == sk) & (mt.kind == kind) & (mt.bin == b)]
+            if g.empty:
+                continue
+            c = cnt[(cnt.region == reg) & (cnt.kind == kind) & (cnt.bin == b)]
+            ntr = int(c.trials.iloc[0]) if len(c) else 0
+            lab_b = f"{edges[b]:g}-{edges[b + 1]:g} s ({g.subject.nunique()} mice, {ntr} tr)"
+            main = b in s.a_main_bins
+            lw = 1.4 if main else 0.8
+            for which, ls in (("R+", "-"), ("R-", "--")):
+                x = g[(g.aligned_to == "choice") & (g.which == which)]
+                if len(x):
+                    m, _, _ = sst.mean_sem(np.stack(x.trace.to_numpy()))
+                    axs[i, 0].plot(lc, m, ls, color=colors[b], lw=lw, label=lab_b if which == "R+" else None)
+            for col, al, lags in ((1, "choice", lc), (2, "lick", ll)):
+                x = g[(g.aligned_to == al) & (g.which == "diff")]
+                if len(x):
+                    _band(axs[i, col], lags, np.stack(x.trace.to_numpy()), colors[b], None, lw=lw, alpha=0.12)
+            ml = float(np.average(g[g.which == "diff"].mean_L, weights=g[g.which == "diff"].n_events))
+            axs[i, 1].axvline(ml, color=colors[b], lw=0.8, ls=":")
+        for col, title in ((0, "regret (solid) and matched (dashed), from the choice lick"),
+                           (1, "difference, from the choice lick (dotted: bin's mean lick time)"),
+                           (2, "difference, re-aligned to the (pseudo-)lick")):
+            ax = axs[i, col]
+            ax.axvline(0, color="k", lw=0.6)
+            if col:
+                ax.axhline(0, color="k", lw=0.6)
+            ax.set_xlabel("time from the choice lick (s)" if col < 2 else "time from the other-spout lick (s)")
+            ax.set_ylabel(lab)
+            ax.set_title(f"{SIGNAL_NAME.get(reg, reg) if sk == 'signal' else sk}: {title}", fontsize=8.5)
+        axs[i, 0].legend(fontsize=6.5)
+    fig.suptitle(f"Early regret licks by latency ({kind}): failure trials vs matched failures without an other-spout "
+                 f"lick (mean over mice)", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def plot_B(tB: dict, kind: str = "default", fig=None):
+    """Section B: rewarded trials with an early other-spout lick vs matched rewarded trials: choice-aligned DA, NE,
+    ME and chosen-spout lick rate (mouse mean +- SEM), and the per-mouse chosen-spout lick measures."""
+    import matplotlib.pyplot as plt
+    mt, mo = tB["mouse_traces"], tB["mouse"]
+    lc = tB["lags_choice"]
+    panels = [("latNAcc", "signal", "DA latNAcc (z)"), ("PL", "signal", "NE PL (z)"), ("latNAcc", "ME", "ME (floor/SD)"),
+              ("latNAcc", "lick_chosen", "chosen-spout licks (Hz)"), ("latNAcc", "lick_other", "other-spout licks (Hz)")]
+    fig, axs = plt.subplots(2, len(panels), figsize=(4.2 * len(panels), 8))
+    for j, (reg, sk, lab) in enumerate(panels):
+        ax = axs[0, j]
+        for mtc, ls in (("full", "-"), ("full_lk", ":")):
+            for which, col in (("R+", "#CC79A7"), ("R-", "#7f7f7f")):
+                g = mt[(mt.region == reg) & (mt.source_kind == sk) & (mt.kind == kind) & (mt.matching == mtc)
+                       & (mt.aligned_to == "choice") & (mt.which == which)]
+                if g.empty:
+                    continue
+                _band(ax, lc, np.stack(g.trace.to_numpy()), col,
+                      f"{'other-spout lick < 1 s' if which == 'R+' else 'matched'} [{mtc}] ({g.subject.nunique()} mice, "
+                      f"{int(g.n_events.sum())} tr)", lw=1.2 if mtc == "full" else 0.9, alpha=0.12 if mtc == "full" else 0)
+                ax.lines[-1].set_linestyle(ls)
+        ax.axvline(0, color="k", lw=0.6)
+        ax.set_xlabel("time from the choice lick (s)")
+        ax.set_ylabel(lab)
+        ax.set_title(f"{SIGNAL_NAME.get(reg, reg) if sk == 'signal' else sk}, after rewarded choices", fontsize=9)
+        if j == 0:
+            ax.legend(fontsize=6)
+    for j, q in enumerate(B_LICK):
+        ax = axs[1, j]
+        g = mo[(mo.region == "latNAcc") & (mo.kind == kind) & (mo.matching == "full") & (mo.source_kind == "lick_chosen")
+               & (mo.quantity == q)]
+        p = g.pivot_table(index="subject", columns="part", values="value")
+        if "rp" in p and "rm" in p:
+            for _, r in p.iterrows():
+                ax.plot([0, 1], [r.rp, r.rm], "-o", color="0.5", ms=3, lw=0.7)
+            ax.plot([0, 1], [p.rp.mean(), p.rm.mean()], "-s", color="k", ms=5)
+        ax.set_xticks([0, 1])
+        ax.set_xticklabels(["other-spout lick < 1 s", "matched"])
+        ax.set_title({"lk01": "chosen-spout licks, 0-1 s", "lk03": "chosen-spout licks, 0-3 s",
+                      "none1": "share with no chosen lick in 1 s", "bout_end": "end of first chosen bout (s)"}[q],
+                     fontsize=9)
+    ax = axs[1, 4]
+    g = mo[(mo.region == "latNAcc") & (mo.kind == kind) & (mo.source_kind == "signal") & (mo.part == "d")
+           & mo.quantity.isin(["peak05", "peak1", "lick_before", "lick_after"])]
+    cats = [(f"{q} [{m}]", dict(quantity=q, matching=m)) for q in ("peak05", "peak1", "lick_before", "lick_after")
+            for m in ("full", "full_lk")]
+    _dots(ax, g, cats, sty.region_color["latNAcc"])
+    ax.set_title("DA: R+ minus matched (per mouse)", fontsize=9)
+    fig.suptitle(f"Early other-spout licks after a SUCCESS ({kind}) vs matched rewarded trials (DA sessions for the "
+                 f"lick panels; dotted = also matched on chosen licks before the lick)", fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
 # --------------------------------------------------------------------------------------
 # main
 # --------------------------------------------------------------------------------------
@@ -1649,7 +2205,7 @@ def main(out_dir: str = OUT_DIR, s: TrialTestSettings = TrialTestSettings(), reb
     with open(os.path.join(out_dir, "settings.json"), "w") as fh:
         json.dump(dict(version=VERSION, settings=_settings_dict(s)), fh, indent=1, default=str)
     _write(out["counts"], os.path.join(out_dir, "counts.csv"))
-    for sec in ("s2", "s3", "s4", "s5", "s6"):
+    for sec in ("s2", "s3", "s4", "s5", "s6", "sA", "sB", "sD"):
         for k, v in out[sec].items():
             if isinstance(v, pd.DataFrame) and len(v):
                 big = k in ("mouse_traces", "site", "trial_min_pct", "window_mouse", "simple_site")
@@ -1664,7 +2220,14 @@ def main(out_dir: str = OUT_DIR, s: TrialTestSettings = TrialTestSettings(), reb
             ("4_s3_hazard.png", lambda: plot_s3(out["s3"])),
             ("5_s6_floor.png", lambda: plot_s6(out["s6"], st["diptr"], s)),
             ("6_s4_second_omission.png", lambda: plot_s4(out["s4"])),
-            ("7_summary.png", lambda: plot_summary(out))]
+            ("7_summary.png", lambda: plot_summary(out)),
+            ("1d_s5_bout_start_traces_min2.png",
+             lambda: plot_s5_traces(out["s5"], types=("fail_other_min2", "fail_chosen", "succ_other_min2",
+                                                      "succ_chosen"))),
+            ("8_sA_early_latency_bins_default.png", lambda: plot_A(out["sA"], "default")),
+            ("8b_sA_early_latency_bins_min2.png", lambda: plot_A(out["sA"], "min2")),
+            ("9_sB_success_other_lick.png", lambda: plot_B(out["sB"], "default")),
+            ("9b_sB_success_other_lick_min2.png", lambda: plot_B(out["sB"], "min2"))]
     for name, fn in figs:
         try:
             f = fn()
@@ -1676,7 +2239,7 @@ def main(out_dir: str = OUT_DIR, s: TrialTestSettings = TrialTestSettings(), reb
 
 
 if __name__ == "__main__":
-    # python -m analysis._regret_wip_trialtests [--rebuild] [--sessions a,b]
+    # python -m analysis.regret_licks_supp_trials [--rebuild] [--sessions a,b]
     import argparse
     ap = argparse.ArgumentParser(description="Regret licks D2: trial-level tests")
     ap.add_argument("--rebuild", action="store_true")
