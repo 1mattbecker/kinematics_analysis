@@ -71,6 +71,8 @@ TRIAL_COLS = [
     "trial", "goCue_start_time_in_session", "goCue_start_time_raw",
     "reward_outcome_time_in_session", "animal_response", "earned_reward",
     "Q_sum", "RPE_earned",
+    # auto water and its time (review H-1 / TM-1: delivered auto water counts as a reward)
+    "extra_reward", "reward_time_in_session",
 ]
 
 #: Behavioural-model columns: read when asked for, and an all-NaN column when the session's

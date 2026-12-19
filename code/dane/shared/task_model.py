@@ -35,6 +35,7 @@ import numpy as np
 import pandas as pd
 from scipy.sparse import csr_matrix, hstack
 
+from shared import behavior as bh
 from shared import signal as su
 
 #: Event regressors :func:`task_events` can build. The first four are :func:`event_design`'s
@@ -116,7 +117,7 @@ def trial_measures(pair: dict, windows: Dict[str, Tuple[float, float]],
         tr[f"{sig}_lat"] = lat
         tr[f"{sig}_peak"] = peak
     tr["responded"] = tr["animal_response"] < 2
-    tr["rewarded"] = tr["earned_reward"].astype(bool) & tr["responded"]
+    tr["rewarded"] = bh.reward_delivered(tr) & tr["responded"].to_numpy()   # water delivered (review H-1)
     tr["trial_frac"] = np.arange(len(tr)) / max(len(tr) - 1, 1)
     tr["subject"] = pair["subject"]
     tr["session"] = pair["session"]
@@ -204,7 +205,10 @@ def task_events(pair: dict, names: Sequence[str] = TASK_EVENTS[:4],
         From :data:`TASK_EVENTS`. ``go cue × Q_sum`` weights each go cue by that trial's
         ``Q_sum`` (no-response trials, where the model leaves it NaN, get the session mean, i.e.
         weight 0). ``rewarded/unrewarded outcome × RPE`` weight each outcome by ``RPE_earned``,
-        centred within that outcome class.
+        centred within that outcome class. Rewarded = water delivered (:func:`shared.behavior.reward_delivered`,
+        review TM-1): an auto-water trial's outcome is a rewarded outcome, at :func:`shared.behavior.reward_event_times`
+        (the outcome time, or the water's time without a response); its RPE weight is 0 (``RPE_earned`` is the
+        earned reward's error, not the auto water's).
     rng : numpy.random.Generator, optional
         If given, the trial values of the ``×`` events are permuted among their trials (a null
         that keeps event times and the value distribution and breaks the pairing).
@@ -216,9 +220,13 @@ def task_events(pair: dict, names: Sequence[str] = TASK_EVENTS[:4],
     """
     tr = pair["trials"]
     responded = (tr["animal_response"] < 2).to_numpy()
-    rewarded = tr["earned_reward"].astype(bool).to_numpy() & responded
+    rewarded = bh.reward_delivered(tr)                      # water delivered, responded or not (review TM-1)
+    auto = pd.to_numeric(tr["extra_reward"], errors="coerce").fillna(0).to_numpy(float) > 0
     cue = tr["goCue_start_time_in_session"].to_numpy()
-    out = tr["reward_outcome_time_in_session"].to_numpy()
+    out = bh.reward_event_times(tr)
+    rpe = tr["RPE_earned"].to_numpy(float).copy() if "RPE_earned" in tr else None
+    if rpe is not None:
+        rpe[auto] = np.nan                                  # weight 0 after centring
 
     def centred(v, keep):
         v = np.asarray(v, float)[keep]
@@ -233,9 +241,8 @@ def task_events(pair: dict, names: Sequence[str] = TASK_EVENTS[:4],
         "unrewarded outcome": lambda: (out[responded & ~rewarded], None),
         "lick": lambda: (pair["licks"], None),
         "go cue × Q_sum": lambda: (cue, centred(tr["Q_sum"], every)),
-        "rewarded outcome × RPE": lambda: (out[rewarded], centred(tr["RPE_earned"], rewarded)),
-        "unrewarded outcome × RPE": lambda: (out[responded & ~rewarded],
-                                             centred(tr["RPE_earned"], responded & ~rewarded)),
+        "rewarded outcome × RPE": lambda: (out[rewarded], centred(rpe, rewarded)),
+        "unrewarded outcome × RPE": lambda: (out[responded & ~rewarded], centred(rpe, responded & ~rewarded)),
     }
     if rng is None:
         return [builders[nm]() for nm in names]

@@ -7,7 +7,8 @@ modules filter on the flags and on the site rule):
     ``subject, ses_idx, trial``; times (``go_cue``, ``outcome``, ``next_cue``, s, session clock);
     flags ``responded`` (``animal_response < 2``), ``auto_water`` (``extra_reward > 0``),
     ``after_auto_water`` (the trial after one), ``kept`` (responded and neither of the other
-    two); ``rewarded`` (``earned_reward > 0``), ``choice`` (``animal_response``: 0 left, 1 right,
+    two); ``rewarded`` (water delivered: ``earned_reward > 0`` or auto water, :func:`shared.behavior.reward_delivered`,
+    review H-1 since 2026-12-19), ``earned`` (``earned_reward > 0``, the old ``rewarded``), ``choice`` (``animal_response``: 0 left, 1 right,
     2 none); value ``Q_chosen, Q_unchosen, Q_sum, Q_chosen_minus_unchosen`` (the asset's
     ``Q_Delta``), ``Q_right_minus_left``, ``RPE_earned``; ``rt`` (go cue to first lick =
     the choice); ``rt_me`` (go cue to the first bottom-camera ME onset in [go cue, choice],
@@ -67,6 +68,7 @@ import numpy as np
 import pandas as pd
 
 from shared import paths as _paths
+from shared import behavior as bh
 from shared import config as cfg
 from shared import fip_sessions as fsn
 from shared import motion_energy as me_mod
@@ -137,7 +139,8 @@ def trial_flags(tr: pd.DataFrame) -> pd.DataFrame:
         next_cue=np.r_[cue[1:], np.inf],
         responded=resp, auto_water=resp & auto, after_auto_water=resp & ~auto & after,
         kept=resp & ~auto & ~after,
-        rewarded=tr["earned_reward"].astype(float).to_numpy() > 0,
+        rewarded=bh.reward_delivered(tr),                       # water delivered (review H-1)
+        earned=tr["earned_reward"].astype(float).to_numpy() > 0,
         choice=tr["animal_response"].to_numpy(),
     ))
     for c in ("Q_chosen", "Q_unchosen", "Q_sum", "RPE_earned"):

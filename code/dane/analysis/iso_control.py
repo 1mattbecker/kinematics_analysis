@@ -225,7 +225,7 @@ def context_events(rec, s: Settings):
     tr = rec["trials"]
     cues = tr["goCue_start_time_in_session"].to_numpy(float)
     resp = (tr["animal_response"] < 2).to_numpy()
-    rewarded = tr["earned_reward"].fillna(0).astype(bool).to_numpy() & resp
+    rewarded = bu.reward_delivered(tr) & resp            # water delivered (review H-1)
     auto = tr["extra_reward"].fillna(0).astype(float).to_numpy() > 0
     span = (np.nanmin(cues), np.nanmax(cues) + s.span_post_s)
     if s.events_in_grid:

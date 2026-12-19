@@ -52,6 +52,7 @@ from scipy.ndimage import uniform_filter1d
 from scipy.stats import spearmanr, wilcoxon
 
 from shared import paths as _paths
+from shared import behavior as bh
 from shared import config as cfg
 from shared import fip_sessions as fsn
 from shared import motion_energy as mem
@@ -711,7 +712,7 @@ def rachel_sessions(data_dir_3ch, s, counts=None):
     T = pd.concat(tabs, ignore_index=True)
     T["responded"] = T["animal_response"] < 2
     T["extra"] = T["extra_reward"].fillna(0).astype(bool)
-    T["rewarded"] = T["earned_reward"].fillna(0).astype(bool) & T["responded"]
+    T["rewarded"] = bh.reward_delivered(T) & T["responded"].to_numpy()   # water delivered (review H-1)
     trials = T[T["responded"] & ~T["extra"]].copy()
     if counts is not None:
         counts.append(dict(section="rachel_check", step="responded trials without extra water", trials=len(trials),

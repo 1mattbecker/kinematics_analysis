@@ -68,6 +68,7 @@ from scipy.optimize import curve_fit  # noqa: E402
 from scipy.stats import spearmanr, wilcoxon  # noqa: E402
 
 from shared import paths as _paths
+from shared import behavior as bh
 from shared import config as cfg  # noqa: E402
 from shared import fip_sessions as fsn  # noqa: E402
 from shared.impulse_basis import demean, folds, lsq, tent  # noqa: E402,F401  (moved to shared 2026-12-16)
@@ -485,7 +486,7 @@ def rachel_streaks(raw: pd.DataFrame) -> pd.DataFrame:
     out = pd.DataFrame(dict(trial=t.trial.to_numpy()))
     out["streak"] = t.num_reward_past.shift(1).to_numpy()
     resp = (t.animal_response < 2).to_numpy()
-    rew = (t.earned_reward.astype(float) + t.extra_reward.astype(float)).to_numpy() > 0
+    rew = bh.reward_delivered(t)            # water delivered (review H-1)
     k = np.full(len(t), np.nan)
     run = 0
     for i in range(len(t)):
@@ -512,7 +513,7 @@ def session_inputs(rec, s: Settings) -> dict:
     t = s4.trial_flags(raw)
     cue = t.go_cue.to_numpy(float)
     resp = (raw.animal_response < 2).to_numpy()
-    rew = (raw.earned_reward.astype(float).fillna(0) + raw.extra_reward.astype(float).fillna(0)).to_numpy() > 0
+    rew = bh.reward_delivered(raw)            # water delivered (review H-1)
     out_t = raw.reward_outcome_time_in_session.to_numpy(float)
     if s.event_rule == "reward_time":
         rt = raw.reward_time_in_session.to_numpy(float) if "reward_time_in_session" in raw else np.full(len(raw), np.nan)

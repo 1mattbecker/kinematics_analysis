@@ -49,6 +49,7 @@ import pandas as pd
 from scipy import stats
 
 from shared import paths as _paths
+from shared import behavior as bh
 from shared import config as cfg
 from shared import impulse_basis as ib
 from shared import signal as su
@@ -1106,7 +1107,7 @@ def outcome_events(raw: pd.DataFrame, rule: str = "reward_time"):
     t = s4.trial_flags(raw)
     cue = t.go_cue.to_numpy(float)
     resp = (raw.animal_response < 2).to_numpy()
-    rew = (raw.earned_reward.astype(float).fillna(0) + raw.extra_reward.astype(float).fillna(0)).to_numpy() > 0
+    rew = bh.reward_delivered(raw)            # water delivered (review H-1)
     out_t = raw.reward_outcome_time_in_session.to_numpy(float)
     if rule == "reward_time":
         rt = raw.reward_time_in_session.to_numpy(float) if "reward_time_in_session" in raw else np.full(len(raw), np.nan)
@@ -4002,7 +4003,7 @@ def _example(tables, settings: Settings, records_path: str):
     W = {t: k[k["type"] == t].sort_values("lag")["h"].to_numpy(float) for t in "RUN"}
     tr = rec["trials"]
     resp = (tr["animal_response"] < 2).to_numpy()
-    rew = (tr["earned_reward"].astype(float).fillna(0) + tr["extra_reward"].astype(float).fillna(0)).to_numpy() > 0
+    rew = bh.reward_delivered(tr)            # water delivered (review H-1)
     # stage 6's event rule as in the WIP display: R and U at the outcome, N at the go cue (the record cache has no
     # reward time; it differs from the model's rule only for unresponded rewarded trials)
     ev_t = np.where(resp, tr["reward_outcome_time_in_session"].to_numpy(float),

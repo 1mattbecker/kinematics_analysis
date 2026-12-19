@@ -15,6 +15,8 @@ from typing import Iterable, Sequence
 import numpy as np
 import pandas as pd
 
+from shared import behavior as bh
+
 __all__ = ["trial_outcomes", "switch_table", "switch_history", "switch_rows", "switch_cells", "count_rows",
            "SIGNAL_NAME"]
 
@@ -28,7 +30,7 @@ def _flag(series):
 
 def trial_outcomes(trials):
     """One row per trial of a session (``readiness_vigor.trial_outcomes``): ``go_cue_time``,
-    ``responded``, ``rewarded`` (earned), ``extra_reward``, ``reward_before_choice``, ``choice``,
+    ``responded``, ``rewarded`` (water delivered, review H-1), ``extra_reward``, ``reward_before_choice``, ``choice``,
     ``switch``, ``outcome_unusable``, ``after_unusable``, ``outcome_block``; indexed by trial."""
     t = trials if "trial" in trials.columns else trials.rename_axis("trial").reset_index()
     t = t.sort_values("trial")
@@ -36,7 +38,8 @@ def trial_outcomes(trials):
     out = pd.DataFrame({
         "go_cue_time": t["goCue_start_time_in_session"].to_numpy(float),
         "responded": responded,
-        "rewarded": _flag(t["earned_reward"]).to_numpy() & responded,
+        "rewarded": bh.reward_delivered(t) & responded,    # water delivered (review H-1); auto-water trials
+                                                             # stay out as outcome_unusable
         "extra_reward": _flag(t["extra_reward"]).to_numpy(),
         "reward_before_choice": (_flag(t["reward_before_choice"]).to_numpy()
                                  if "reward_before_choice" in t else False),

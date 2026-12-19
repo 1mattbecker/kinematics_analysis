@@ -634,7 +634,7 @@ def movement_events(rec, settings, with_anchors=False):
         raise ValueError(f"instructed_baseline must be 'go_cue' or 'bout', not {settings.instructed_baseline!r}")
     tr = rec["trials"]
     cues = tr["goCue_start_time_in_session"].to_numpy()
-    rewarded = (tr["earned_reward"].fillna(0).astype(bool) & (tr["animal_response"] < 2)).to_numpy()
+    rewarded = bu.reward_delivered(tr) & (tr["animal_response"] < 2).to_numpy()   # water delivered (review H-1)
     auto = tr["extra_reward"].fillna(0).astype(float).to_numpy() > 0
     span = (np.nanmin(cues), np.nanmax(cues) + settings.span_post_s)
     if settings.events_in_grid:
@@ -986,7 +986,7 @@ def context_events(rec, settings, with_controls=False):
     tr = rec["trials"]
     cues = tr["goCue_start_time_in_session"].to_numpy(float)
     resp = (tr["animal_response"] < 2).to_numpy()
-    rewarded = tr["earned_reward"].fillna(0).astype(bool).to_numpy() & resp
+    rewarded = bu.reward_delivered(tr) & resp            # water delivered (review H-1)
     auto = tr["extra_reward"].fillna(0).astype(float).to_numpy() > 0
     span = (np.nanmin(cues), np.nanmax(cues) + settings.span_post_s)
     if settings.events_in_grid:
@@ -1310,9 +1310,8 @@ def _last_trial_type(trials, t):
     finishes at its outcome, an ignored one at its go cue."""
     tr = trials
     resp = (tr["animal_response"] < 2).to_numpy()
-    rew = tr["earned_reward"].fillna(0).astype(bool).to_numpy() & resp
-    end = np.where(resp, tr["reward_outcome_time_in_session"].to_numpy(float),
-                   tr["goCue_start_time_in_session"].to_numpy(float))
+    rew = bu.reward_delivered(tr)                        # water delivered, responded or not (review H-1)
+    end = np.where(resp | rew, bu.reward_event_times(tr), tr["goCue_start_time_in_session"].to_numpy(float))
     code = np.where(rew, 1, np.where(resp, 2, 3))
     ok = np.isfinite(end)
     end, code = end[ok], code[ok]
@@ -1508,7 +1507,7 @@ def load_me_sessions(inv, settings, me_root=ME_ROOT, n_jobs=4):
         s["me_n"] = {cam: (None if x is None else mem.normalise_me(x, settings.me_norm)) for cam, x in s["me"].items()}
         tr = s["trials"]
         tr["responded"] = tr["animal_response"] != 2
-        tr["rewarded"] = tr["earned_reward"].fillna(0) > 0
+        tr["rewarded"] = bu.reward_delivered(tr)          # water delivered (review H-1); auto water left out below
         tr["auto_water"] = tr["extra_reward"].fillna(0) > 0
         tr["next_cue"] = tr["goCue_start_time_in_session"].shift(-1)
     return sessions

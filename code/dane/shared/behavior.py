@@ -109,12 +109,43 @@ def classify_bout_times(
     return bout_times[go_resp_mask], bout_times[iti_mask]
 
 
+def _flag(x) -> np.ndarray:
+    return pd.to_numeric(x, errors="coerce").fillna(0).to_numpy(float) > 0
+
+
+def reward_delivered(trials: pd.DataFrame) -> np.ndarray:
+    """Whether the mouse got water on each trial: an earned reward or auto water (``extra_reward``), responded or not.
+
+    The one definition of "rewarded" for reward history and the task model's outcome events (review H-1 / TM-1,
+    Matt 2026-12-18: auto water that was delivered counts as a reward). Trial sets that leave auto-water trials out
+    (``kept``) are unchanged by it. Raises if ``extra_reward`` is absent, so a table without it is never read as
+    "no auto water"."""
+    if "extra_reward" not in trials:
+        raise KeyError("reward_delivered needs extra_reward (auto water) in the trial table")
+    return _flag(trials["earned_reward"]) | _flag(trials["extra_reward"])
+
+
+def reward_event_times(trials: pd.DataFrame) -> np.ndarray:
+    """Time of each trial's outcome event (session clock): the outcome time of a responded trial; for a trial
+    without a response that got water (auto water), the water's time (``reward_time_in_session``, else the go cue);
+    NaN for an ignored trial without water. Stage 6's rule (``precue_state.session_inputs``, ``event_rule
+    "reward_time"``), shared since review TM-1."""
+    resp = (trials["animal_response"] < 2).to_numpy()
+    out = trials["reward_outcome_time_in_session"].to_numpy(float)
+    cue = trials["goCue_start_time_in_session"].to_numpy(float)
+    rt = trials["reward_time_in_session"].to_numpy(float) if "reward_time_in_session" in trials \
+        else np.full(len(trials), np.nan)
+    water = np.where(np.isfinite(rt), rt, cue)
+    return np.where(resp, out, np.where(reward_delivered(trials), water, np.nan))
+
+
 def label_context(times, trials: pd.DataFrame, licks, outcome_win: Tuple[float, float] = (0.0, 1.5),
                   cue_win: Tuple[float, float] = (0.0, 1.5), lick_win_s: float = 1.0) -> np.ndarray:
     """Task context of each event time.
 
     In order of precedence: ``rewarded`` / ``unrewarded`` (within ``outcome_win`` after that
-    outcome), ``cue, no response`` (within ``cue_win`` after the go cue of an ignored trial),
+    outcome; rewarded = :func:`reward_delivered`, at :func:`reward_event_times`, so auto water counts),
+    ``cue, no response`` (within ``cue_win`` after the go cue of an ignored trial),
     ``licking`` (a lick within ±``lick_win_s``), ``quiet`` (none of these).
 
     Parameters
@@ -122,15 +153,15 @@ def label_context(times, trials: pd.DataFrame, licks, outcome_win: Tuple[float, 
     times : array_like
         Event times (session clock).
     trials : pandas.DataFrame
-        ``animal_response`` (2 = no response), ``earned_reward``,
-        ``reward_outcome_time_in_session``, ``goCue_start_time_in_session``.
+        ``animal_response`` (2 = no response), ``earned_reward``, ``extra_reward``,
+        ``reward_outcome_time_in_session``, ``goCue_start_time_in_session`` (``reward_time_in_session``).
     licks : array_like
         Sorted lick times (either side).
     """
     times = np.asarray(times, float)
     responded = (trials["animal_response"] < 2).to_numpy()
-    rewarded = trials["earned_reward"].fillna(0).astype(bool).to_numpy() & responded
-    out = trials["reward_outcome_time_in_session"].to_numpy(float)
+    rewarded = reward_delivered(trials)
+    out = reward_event_times(trials)
     cue = trials["goCue_start_time_in_session"].to_numpy(float)
 
     def within(ev, win):
@@ -146,7 +177,7 @@ def label_context(times, trials: pd.DataFrame, licks, outcome_win: Tuple[float, 
     labels = np.full(len(times), "quiet", dtype=object)
     _, lag = nearest_partner(times, licks)
     labels[np.abs(lag) <= lick_win_s] = "licking"
-    labels[within(cue[~responded], cue_win)] = "cue, no response"
+    labels[within(cue[~responded & ~rewarded], cue_win)] = "cue, no response"
     labels[within(out[responded & ~rewarded], outcome_win)] = "unrewarded"
     labels[within(out[rewarded], outcome_win)] = "rewarded"
     return labels
