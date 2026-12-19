@@ -438,7 +438,8 @@ def load(settings: Settings, sel: dict, data_dir: str = DATA_DIR, me_root: str =
     if sessions is not None:
         rows = rows[rows["ses_idx"].isin(set(sessions))]
     groups = [g for _, g in rows.groupby("ses_idx", sort=True)]
-    key = (grid, tuple(sorted(rows["ses_idx"].unique())), settings.fs, settings.camera, settings.me_norm)
+    key = (grid, tuple(sorted(rows["ses_idx"].unique())), settings.fs, settings.camera, settings.me_norm,
+           fsn.cache_fingerprint())                         # review F-3: module constants in the key
     path = None
     if cache_dir:
         path = os.path.join(cache_dir, f"records_{grid}_{zlib.crc32(repr(key).encode()):08x}.pkl")

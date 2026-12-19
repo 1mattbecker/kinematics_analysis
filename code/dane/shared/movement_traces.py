@@ -66,7 +66,8 @@ def _load_chunk(args):
     for ses, sel in rows.groupby("ses_idx", sort=True):
         names = me_names.get(ses, ())
         key = (ses, tuple(sorted(sel["channel"])), tuple(roots), fs,
-               window if isinstance(window, str) else tuple(window), me_root, tuple(names))
+               window if isinstance(window, str) else tuple(window), me_root, tuple(names),
+               fsn.cache_fingerprint())                     # review F-3: module constants in the key
         path = None
         if cache_dir:
             h = hashlib.md5(repr(key).encode()).hexdigest()[:16]

@@ -62,7 +62,7 @@ from shared import motion_energy as me_mod
 from shared import signal as su
 
 __all__ = ["TRIAL_COLS", "VALUE_COLS", "LICK_EVENTS", "FIP_GAP_MAX_S", "session_paths", "load_sessions",
-           "load_report", "missing_report"]
+           "load_report", "missing_report", "cache_fingerprint"]
 
 #: Trial columns read from ``df_trials`` (those present). ``goCue_start_time_raw`` places ME
 #: on the session clock. ``Q_sum`` / ``RPE_earned`` weight the value events of
@@ -87,6 +87,12 @@ Window = Union[str, Tuple[float, float]]
 #: Grid samples inside a longer gap are NaN (review F-1, Matt 2026-12-18: no value is invented where
 #: no data exist). The asset's normal row spacing is 0.05 s; 3 sessions have gaps of 74-452 s.
 FIP_GAP_MAX_S = 1.0
+
+
+def cache_fingerprint() -> tuple:
+    """Module constants a cache of records depends on beyond the reader's arguments (review F-3):
+    :func:`shared.motion_energy.cache_fingerprint` plus :data:`FIP_GAP_MAX_S` and the missing-data rule."""
+    return me_mod.cache_fingerprint() + (("FIP_GAP_MAX_S", FIP_GAP_MAX_S), ("fip_gaps", "nan"))
 
 
 # --------------------------------------------------------------------------------------
@@ -234,7 +240,8 @@ def load_sessions(
         ``df_trials`` columns to read (those present; a repeat is read once, at its last
         place). A :data:`VALUE_COLS` column the session lacks is all NaN.
     cache_path : str, optional
-        Pickle cache, keyed on the sessions, their channels and every setting above.
+        Pickle cache, keyed on the sessions, their channels, every setting above and the module
+        constants (:func:`cache_fingerprint`, review F-3).
     on_missing : ``"raise"`` or ``"skip"``
         A session with no folder under ``roots`` raises, or is skipped and reported.
     verbose : bool
@@ -260,7 +267,7 @@ def load_sessions(
     key = (
         tuple((s, p, tuple(channels_of[s])) for s, p in zip(paths["ses_idx"], paths["path"])),
         fs, tuple(window) if not isinstance(window, str) else window,
-        me_root, camera, me_norm, onset_fs, tuple(trial_cols),
+        me_root, camera, me_norm, onset_fs, tuple(trial_cols), cache_fingerprint(),
     )
     if cache_path and os.path.exists(cache_path):
         with open(cache_path, "rb") as fh:

@@ -34,7 +34,8 @@ from shared.selection import session_table_from_asset
 from shared.sites import select_sites_with_me
 
 __all__ = ["count_row", "poor_fit_sessions", "site_rule_me", "trial_set", "signal_frame", "load_inputs",
-           "load_records", "read_record", "REGIONS", "LICK_MEASURES", "ALL_WINDOWS", "LABEL", "OUTCOME_NAME"]
+           "load_records", "read_record", "REGIONS", "LICK_MEASURES", "ALL_WINDOWS", "LABEL", "OUTCOME_NAME",
+           "records_key", "read_records_cache", "read_m9_records", "write_records_cache", "build_m9_records", "StaleCache"]
 
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
@@ -165,25 +166,104 @@ def load_inputs(s, data_dir: str = DATA_DIR, me_root: str = ME_ROOT, table_dir: 
                 counts=counts, log=log)
 
 
+class StaleCache(ValueError):
+    """A record cache without a key file, or whose key differs from the current one (review F-3)."""
+
+
+def records_key(kind: str, data_dir: str, me_root: Optional[str]) -> dict:
+    """The key of a record cache (review F-3): what the records are (``kind``: ``"m9"`` for M-9's records,
+    ``"stage4"`` for :func:`read_record`'s), the inputs, the grid settings and the module constants
+    (:func:`shared.fip_sessions.cache_fingerprint`). Stored beside the pickle as ``<cache>.key.json``, so
+    the pickle keeps the plain list that ``fig/paper_2026_12/common.records`` reads."""
+    return dict(kind=kind, data_dir=str(data_dir), me_root=str(me_root), fs=s4.FS, me_norm=s4.ME_NORM,
+                trial_cols=list(s4.TRIAL_COLS), fingerprint=repr(fsn.cache_fingerprint()))
+
+
+def read_records_cache(path: str, key: dict) -> list:
+    """The records list of a cache whose key file matches ``key``; :class:`StaleCache` otherwise."""
+    import json
+    kp = path + ".key.json"
+    if not os.path.exists(kp):
+        raise StaleCache(f"{path} has no key file ({kp}): built before the cache keys (review F-3); rebuild it")
+    with open(kp) as fh:
+        stored = json.load(fh)
+    if stored != json.loads(json.dumps(key)):
+        diff = sorted(k for k in set(stored) | set(key) if stored.get(k) != json.loads(json.dumps(key)).get(k))
+        raise StaleCache(f"{path}: cache key differs from the current one in {diff}; rebuild it")
+    with open(path, "rb") as fh:
+        return pickle.load(fh)
+
+
+def write_records_cache(path: str, recs: list, key: dict) -> None:
+    """Write the records list and its key file (:func:`read_records_cache`)."""
+    import json
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "wb") as fh:
+        pickle.dump(recs, fh)
+    with open(path + ".key.json", "w") as fh:
+        json.dump(key, fh, indent=1)
+
+
+def _read_m9(args):
+    """M-9's record (``analysis.iti_kernel_prediction._read``, unchanged): the kept channels' z, bottom-camera
+    ME, ME onsets at 100 Hz, licks, df_trials."""
+    sel, data_dir, me_root, chans = args
+    rec = fsn.load_sessions(sel, [data_dir], fs=s4.FS, window="stored", me_root=me_root,
+                            camera="BottomCamera", me_norm=s4.ME_NORM, onset_fs=100.0,
+                            trial_cols=s4.TRIAL_COLS, verbose=False)[0]
+    keep = [c for c in rec["z"] if c in set(cfg.fip_key(c) for c in chans)]
+    return dict(ses_idx=rec["ses_idx"], subject=str(rec["subject_id"]), t0=rec["t0"], n=rec["n"],
+                fs=rec["fs"], z={c: np.asarray(rec["z"][c], float) for c in keep},
+                me=None if rec["me"] is None else np.asarray(rec["me"], float),
+                me_status=rec["me_status"], me_onsets=rec["me_onsets"], licks=rec["licks"],
+                trials=rec["trials"])
+
+
+def build_m9_records(path: str, data_dir: str = DATA_DIR, me_root: str = ME_ROOT, n_jobs: int = 4) -> list:
+    """Build M-9's record cache at ``path`` (``analysis.iti_kernel_prediction.load``'s rule: the site rule with
+    usable bottom-camera ME, every region; sessions with ME and a kept site), with its key file. Returns the
+    records."""
+    table = session_table_from_asset(data_dir)
+    me_ok = me_sessions(me_root, "BottomCamera")
+    _, load_rows, chans = select_sites_with_me(table, me_ok, need_me=True, regions=list(cfg.REGION_ORDER))
+    jobs = [(g, data_dir, me_root, chans[s_]) for s_, g in load_rows.groupby("ses_idx") if s_ in chans]
+    with ProcessPoolExecutor(n_jobs) as ex:
+        recs = list(ex.map(_read_m9, jobs))
+    recs = [r for r in recs if r["me_status"] == "ok" and r["z"]]
+    write_records_cache(path, recs, records_key("m9", data_dir, me_root))
+    return recs
+
+
+def read_m9_records(path: str, data_dir: str = DATA_DIR, me_root: str = ME_ROOT) -> list:
+    """M-9's record cache at ``path`` after the key check (:func:`read_records_cache`; raises
+    :class:`StaleCache`). For readers that take the cache as it is (stage 4 supp, stage 6 supp)."""
+    return read_records_cache(path, records_key("m9", data_dir, me_root))
+
+
 def load_records(s, keep: pd.DataFrame, table: pd.DataFrame, data_dir: str, me_root: Optional[str],
                  cache: str, n_jobs: int = 4) -> list:
     """Session records (S-4's grid: z-scored FIP on the stored rows, bottom-camera ME, licks,
-    df_trials with S-4's columns). Read from ``s.records_cache`` (M-9's) or built and cached at ``cache``.
-    Only records with usable bottom-camera ME (``me_status == "ok"``) are returned."""
+    df_trials with S-4's columns). Read from ``s.records_cache`` (M-9's) when its key matches
+    (:func:`read_records_cache`, review F-3), else from ``cache`` when its key matches, else built and
+    cached at ``cache``. Only records with usable bottom-camera ME (``me_status == "ok"``) are returned."""
+    recs = None
     if s.records_cache and os.path.exists(s.records_cache):
-        with open(s.records_cache, "rb") as fh:
-            recs = pickle.load(fh)
-    else:
+        try:
+            recs = read_records_cache(s.records_cache, records_key("m9", data_dir, me_root))
+        except StaleCache as e:
+            print(f"records cache not used: {e}")
+    if recs is None:
+        key = records_key("stage4", data_dir, me_root)
         if os.path.exists(cache):
-            with open(cache, "rb") as fh:
-                return pickle.load(fh)
+            try:
+                return read_records_cache(cache, key)
+            except StaleCache as e:
+                print(f"records cache not used: {e}")
         jobs = [(table[table["ses_idx"] == ses][["ses_idx", "subject_id", "channel"]], data_dir, me_root)
                 for ses in sorted(keep["ses_idx"].unique())]
         with ProcessPoolExecutor(n_jobs) as ex:
             recs = list(ex.map(read_record, jobs))
-        os.makedirs(os.path.dirname(cache), exist_ok=True)
-        with open(cache, "wb") as fh:
-            pickle.dump(recs, fh)
+        write_records_cache(cache, recs, key)
     return [r for r in recs if r.get("me_status") == "ok"]
 
 
@@ -210,3 +290,16 @@ def guard_stored(out: str, overwrite: bool = False) -> None:
     if (p == root or p.startswith(root + os.sep)) and os.path.isdir(p) and os.listdir(p) and not overwrite:
         raise SystemExit(f"{out} holds stored outputs; pass --overwrite (overwrite=True) to replace them, "
                          "or write elsewhere with --out / --out-dir")
+
+
+if __name__ == "__main__":
+    # python -m shared.stage4_trials --build-records PATH [--data-dir ...] [--me-root ...] [--n-jobs 4]
+    import argparse
+    ap = argparse.ArgumentParser(description="Build M-9's session record cache with its key (review F-3)")
+    ap.add_argument("--build-records", required=True)
+    ap.add_argument("--data-dir", default=DATA_DIR)
+    ap.add_argument("--me-root", default=ME_ROOT)
+    ap.add_argument("--n-jobs", type=int, default=4)
+    a = ap.parse_args()
+    r = build_m9_records(a.build_records, a.data_dir, a.me_root, a.n_jobs)
+    print(f"wrote {len(r)} records to {a.build_records}")

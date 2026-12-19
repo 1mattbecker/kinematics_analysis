@@ -33,7 +33,7 @@ from shared import signal as su
 __all__ = [
     "ME_TABLE_NAME", "VIDEO_SCREEN_CSV", "ME_TASK_PAD_S", "ME_ONSET_KW", "ME_FLOOR_PCT",
     "ME_NORMS", "MotionEnergyRefused", "load_me_index", "me_sessions", "load_me",
-    "motion_energy_to_session", "normalise_me", "me_on_grid", "me_onsets",
+    "motion_energy_to_session", "normalise_me", "me_on_grid", "me_onsets", "cache_fingerprint",
 ]
 
 #: Folder name of the ME table on Code Ocean (``/data/<ME_TABLE_NAME>``).
@@ -62,6 +62,17 @@ ME_FLOOR_PCT = 1.0
 ME_NORMS = ("zscore", "sd", "floor_sd")
 
 _ME_INDEX: Dict[Tuple[str, bool], pd.DataFrame] = {}
+
+
+def cache_fingerprint() -> tuple:
+    """What a cache of ME read through this module depends on beyond its arguments (review F-3): the module
+    constants :data:`ME_ONSET_KW`, :data:`ME_TASK_PAD_S`, :data:`ME_FLOOR_PCT` and the content (md5) of the
+    video screen :data:`VIDEO_SCREEN_CSV`. Put it in every cache key, so a change to any of them rebuilds."""
+    import hashlib
+    with open(VIDEO_SCREEN_CSV, "rb") as fh:
+        screen = hashlib.md5(fh.read()).hexdigest()
+    return (("ME_ONSET_KW", tuple(sorted(ME_ONSET_KW.items()))), ("ME_TASK_PAD_S", ME_TASK_PAD_S),
+            ("ME_FLOOR_PCT", ME_FLOOR_PCT), ("VIDEO_SCREEN_CSV", screen), ("empty_me_bins", "nan"))
 
 
 class MotionEnergyRefused(ValueError):

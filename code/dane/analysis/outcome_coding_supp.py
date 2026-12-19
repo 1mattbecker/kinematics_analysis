@@ -1723,10 +1723,8 @@ SWITCH_HISTORY_TERMS = ("rpe_rew", "rpe_unrew") + tuple(sorted({c for v in SWITC
 
 
 def load_record_list(path: str) -> list:
-    """M-9's session records as stored (a list; ``common.records``)."""
-    import pickle
-    with open(path, "rb") as fh:
-        return pickle.load(fh)
+    """M-9's session records as stored (a list; ``common.records``), after the cache key check (review F-3)."""
+    return s4t.read_m9_records(path)
 
 
 def switch_inputs(s) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list]:

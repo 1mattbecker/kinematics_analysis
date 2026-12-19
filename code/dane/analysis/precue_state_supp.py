@@ -1089,10 +1089,10 @@ def load_stage_tables(stage_dir: str) -> dict:
 
 
 def load_record_cache(path: str = RECORDS_PATH) -> Dict[str, dict]:
-    """{session: record} from M-9's record cache (z, ME, licks, ME onsets, trial table per session)."""
-    import pickle
-    with open(path, "rb") as f:
-        return {r["ses_idx"]: r for r in pickle.load(f)}
+    """{session: record} from M-9's record cache (z, ME, licks, ME onsets, trial table per session), after the
+    cache key check (review F-3)."""
+    from shared.stage4_trials import read_m9_records
+    return {r["ses_idx"]: r for r in read_m9_records(path)}
 
 
 # --------------------------------------------------------------------------------------
