@@ -2,6 +2,35 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-19 — `remote/dane-r-regret-licks`: regret licks (other-spout licks after unrewarded choices)
+
+Branch from `remote/dane-r-review-fixes` (`1022f20`), not merged. Report: `docs/dane_results/regret_licks_report.md`
+(HTML with figures: `scratch/dane/regret_licks/regret_licks_report.html`). Outputs only under `scratch/dane/regret_licks/`.
+
+- New `shared/regret_events.py`: one trial table and one lick table for all 296 sessions built from the raw trial and
+  event files (`build_tables` / `load_tables`), session records with the 20 Hz DA / NE / ME traces, the trial-set rule
+  (`TrialSetRule`: auto-water trials and the trial after one, the 13 reward-delay sessions and two sessions with crossed
+  sensor and valve are explicit settings, excluded by default), the regret-lick definition (`RegretDefinition`,
+  `first_other_lick`, `licks_in_window`), `peri_event`. Additive; no existing shared module changed.
+- New `analysis/regret_licks.py` (one frozen `Settings`, section registry): task facts and lick QC; incidence, timing
+  with censoring by the next cue, lick sequence, mice / sessions / task states; next-choice prediction by window beyond
+  history and model values on held-out sessions, failures and successes side by side; DA and NE around regret licks
+  against matched trials (outcome- and lick-aligned, same-spout and after-reward controls, default and two-or-more
+  licks); spout-identity evidence; single contacts; robustness (opt-in section).
+- New `analysis/regret_licks_supp.py` (joint event model with both alignments and ME, recovery and separation checks,
+  lick-kernel span check) and `analysis/regret_licks_supp_trials.py` (bout starts on either spout, dip against the
+  model's prediction error, discrete-time hazard, floor, second omission, latency split, early other-spout licks after
+  rewards).
+- Findings (details and n in the report): early other-spout licks (< 1 s) follow 10.3 % of failures against 2.2 % of
+  successes (15/15 mice); later ones are not specific to failures. An other-spout lick in any window, after either
+  outcome, predicts a switch beyond the model with the same odds ratio; the early window adds nothing once later licks
+  are known. No large negative DA or NE deflection around regret licks (DA after the lick +0.02 z, at most −0.05 to
+  −0.10 z; NE positive); the small DA rise before and trough after a lick are the same at chosen-spout bout starts.
+  For early licks the DA minimum is at the signal's floor, so only the mean could be tested.
+- Open: `analysis/regret_licks.py` is 5,878 lines (above the README guidance; its neural and prediction sections could
+  move to supp files); the joint model was not recomputed by a second agent; two sessions of mouse 816883 need the rig
+  records (lick channels or valve lines crossed).
+
 ## 2026-12-19 — `remote/dane-r-review-fixes`: review group 2 (code; rerun 2 not yet run)
 
 - H-1 / TM-1: delivered auto water counts as a reward everywhere "rewarded" is derived (`behavior.reward_delivered`,
