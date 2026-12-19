@@ -1267,10 +1267,11 @@ def effector_job(i: int) -> dict:
 # --------------------------------------------------------------------------------------
 # summaries
 # --------------------------------------------------------------------------------------
-def site_mouse(df: pd.DataFrame, cols: Sequence[str], keys=("region",)):
-    """Session rows -> site means -> mouse means within ``keys`` (M-9's ``site_mouse``)."""
+def site_mouse(df: pd.DataFrame, cols: Sequence[str], keys=("region",), site_stat: str = "mean"):
+    """Session rows -> site means (``site_stat="median"``: session medians) -> mouse means within ``keys``
+    (M-9's ``site_mouse``)."""
     keys = list(keys)
-    site = df.groupby(keys + ["subject", "site"])[list(cols)].mean()
+    site = df.groupby(keys + ["subject", "site"])[list(cols)].agg(site_stat)
     return site, site.groupby(level=keys + ["subject"]).mean()
 
 
@@ -1483,7 +1484,9 @@ def kernel_tables_m9(out: List[dict], side_chans: dict) -> dict:
     if fs_rows:
         fsd = pd.DataFrame(fs_rows)
         fsd["fit_min"] = fsd["fit_s"] / 60.0
-        _, fmouse = site_mouse(fsd, FITSET_COLS, ("fit_set", "variant", "region"))
+        # review FIG3-1 (Matt 2026-12-18): the session median per site for every fit-set measure, so one runaway
+        # session fit (818586: task R^2 -8.2, -7.0) does not set a mouse's value; until 2026-12-19 the session mean
+        _, fmouse = site_mouse(fsd, FITSET_COLS, ("fit_set", "variant", "region"), site_stat="median")
         res.update(kernel_fit_sets_sessions=fsd,
                    kernel_fit_sets=summarise(fmouse, FITSET_COLS, ("fit_set", "variant", "region")),
                    _fitset_mouse=fmouse)
