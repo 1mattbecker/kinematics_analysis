@@ -104,7 +104,7 @@ class Settings:
     min_amp_pairs: int = 20
     # -- go-cue check (M-14 rows and masks)
     effector_traces: Tuple[str, ...] = ("lick", "wpad", "side", "bottom")
-    lick_sigma_s: float = 0.1
+    lick_sigma_s: float = 0.0          #: must be 0 (review L-1: until 2026-12-19 a Gaussian SD 0.1 s, all licks)
     bout_gap_s: float = 0.7
     bout_pad_s: float = 0.025
     outside_guard_s: float = 0.5
