@@ -12,7 +12,9 @@ of the session table (rows ``ses_idx, subject_id, channel``), it opens each sess
 
 The grid and the z-score window
 -------------------------------
-Every channel of a session is interpolated onto one ``fs``-Hz grid and z-scored over that grid.
+Every channel of a session is interpolated onto one ``fs``-Hz grid and z-scored over that grid (its
+finite samples). Grid samples inside a gap of more than :data:`FIP_GAP_MAX_S` between the channel's
+rows are NaN (review F-1); :func:`missing_report` counts them per session.
 ``window`` sets the grid:
 
 ``"stored"`` (default)
@@ -59,7 +61,8 @@ from shared import config as cfg
 from shared import motion_energy as me_mod
 from shared import signal as su
 
-__all__ = ["TRIAL_COLS", "VALUE_COLS", "LICK_EVENTS", "session_paths", "load_sessions", "load_report"]
+__all__ = ["TRIAL_COLS", "VALUE_COLS", "LICK_EVENTS", "FIP_GAP_MAX_S", "session_paths", "load_sessions",
+           "load_report", "missing_report"]
 
 #: Trial columns read from ``df_trials`` (those present). ``goCue_start_time_raw`` places ME
 #: on the session clock. ``Q_sum`` / ``RPE_earned`` weight the value events of
@@ -79,6 +82,11 @@ VALUE_COLS = ("Q_sum", "RPE_earned")
 LICK_EVENTS = ("left_lick_time", "right_lick_time")
 
 Window = Union[str, Tuple[float, float]]
+
+#: Longest gap (s) between consecutive finite FIP rows that the grid bridges by linear interpolation.
+#: Grid samples inside a longer gap are NaN (review F-1, Matt 2026-12-18: no value is invented where
+#: no data exist). The asset's normal row spacing is 0.05 s; 3 sessions have gaps of 74-452 s.
+FIP_GAP_MAX_S = 1.0
 
 
 # --------------------------------------------------------------------------------------
@@ -147,7 +155,13 @@ def _read_one(ses_idx, subject_id, path, channels, fs, window, trial_cols, me_ro
     cues = trials["goCue_start_time_in_session"].dropna().to_numpy()
     t0, t = _grid(traces, cues, fs, window)
     n = len(t)
-    dff = {ch: np.interp(t, tt, yy).astype(np.float32) for ch, (tt, yy) in traces.items()}
+    dff = {}
+    for ch, (tt, yy) in traces.items():
+        x = np.interp(t, tt, yy).astype(np.float32)
+        # review F-1 (Matt 2026-12-18): grid samples inside a timestamp gap > FIP_GAP_MAX_S are missing,
+        # not a straight line; shorter gaps (dropped frames) are still interpolated
+        x[su.in_gaps(t, tt, FIP_GAP_MAX_S)] = np.nan
+        dff[ch] = x
 
     lick_events = events[events["event"].isin(LICK_EVENTS)]
     rec = dict(
@@ -270,6 +284,23 @@ def load_sessions(
         with open(cache_path, "wb") as fh:
             pickle.dump(dict(key=key, records=records), fh)
     return records
+
+
+def missing_report(records: Sequence[dict]) -> pd.DataFrame:
+    """Per session and trace: grid samples, missing (NaN) samples, and the seconds missing, for every FIP
+    channel (``z``) and ME (``me``) of the records; only rows with a missing sample. Review F-1 / M-1:
+    the count of what the missing-data rule removes."""
+    rows = []
+    for r in records:
+        traces = [(c, x) for c, x in r.get("z", {}).items()]
+        if r.get("me") is not None:
+            traces.append(("ME", r["me"]))
+        for name, x in traces:
+            bad = int((~np.isfinite(np.asarray(x, float))).sum())
+            if bad:
+                rows.append(dict(ses_idx=r["ses_idx"], subject_id=str(r.get("subject_id", r.get("subject"))),
+                                 trace=name, n_grid=len(x), n_missing=bad, s_missing=bad / r["fs"]))
+    return pd.DataFrame(rows, columns=["ses_idx", "subject_id", "trace", "n_grid", "n_missing", "s_missing"])
 
 
 def load_report(records: Sequence[dict]) -> pd.Series:

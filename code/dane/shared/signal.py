@@ -26,7 +26,7 @@ ones): :func:`norm_xcorr`, :func:`circular_xcorr`, :func:`circular_shifts`,
 
 from __future__ import annotations
 
-from typing import Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy import signal as sps
@@ -35,7 +35,7 @@ __all__ = [
     "zscore", "floor_scale", "threshold_onsets", "bin_to_grid", "grid_index",
     "peri_event_grid", "window_mean_grid", "nearest_partner", "near_any", "norm_xcorr",
     "circular_xcorr", "circular_shifts", "band_corr_with_null", "rank_corr_shift_null",
-    "running_median_detrend",
+    "running_median_detrend", "in_gaps", "sosfiltfilt_runs", "finite_runs",
 ]
 
 
@@ -278,16 +278,67 @@ def circular_xcorr(a, b) -> np.ndarray:
     """Circular normalised cross-correlation at every shift (FFT).
 
     ``out[k] = mean_t(a[t + k] * b[t])``, indices mod ``n``, with ``a`` and ``b`` z-scored
-    (ddof 0; no NaNs allowed), so index ``k`` matches :func:`norm_xcorr`'s lag ``k``. ``out[0]``
-    is the zero-lag Pearson r, and ``out[s]`` is that r after shifting ``b`` back by ``s``
-    samples.
+    (ddof 0), so index ``k`` matches :func:`norm_xcorr`'s lag ``k``. ``out[0]`` is the zero-lag
+    Pearson r, and ``out[s]`` is that r after shifting ``b`` back by ``s`` samples.
+
+    Missing samples (NaN; review F-1 / IMP-2): each trace is z-scored over its finite samples and
+    the mean at shift ``k`` is over the pairs where both are finite (NaN where none is), as
+    :func:`norm_xcorr` skips them. Without NaN the result is the plain FFT formula, unchanged.
     """
     a = np.asarray(a, float)
     b = np.asarray(b, float)
-    a = (a - a.mean()) / a.std()
-    b = (b - b.mean()) / b.std()
     n = len(a)
-    return np.fft.irfft(np.fft.rfft(a) * np.conj(np.fft.rfft(b)), n) / n
+    fa, fb = np.isfinite(a), np.isfinite(b)
+    if fa.all() and fb.all():
+        a = (a - a.mean()) / a.std()
+        b = (b - b.mean()) / b.std()
+        return np.fft.irfft(np.fft.rfft(a) * np.conj(np.fft.rfft(b)), n) / n
+    a = np.where(fa, (a - np.nanmean(a)) / np.nanstd(a), 0.0)
+    b = np.where(fb, (b - np.nanmean(b)) / np.nanstd(b), 0.0)
+    num = np.fft.irfft(np.fft.rfft(a) * np.conj(np.fft.rfft(b)), n)
+    cnt = np.rint(np.fft.irfft(np.fft.rfft(fa.astype(float)) * np.conj(np.fft.rfft(fb.astype(float))), n))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(cnt > 0, num / np.where(cnt > 0, cnt, 1.0), np.nan)
+
+
+def in_gaps(t, t_samples, max_gap_s: float) -> np.ndarray:
+    """True for each time in ``t`` that lies strictly inside a gap longer than ``max_gap_s`` between
+    consecutive (sorted, finite) ``t_samples``. Times outside the samples' span are not in a gap.
+
+    Used to mark grid samples that interpolation would bridge with a straight line as missing
+    (review F-1, IMP-3)."""
+    t = np.asarray(t, float)
+    ts = np.asarray(t_samples, float)
+    ts = ts[np.isfinite(ts)]
+    out = np.zeros(len(t), bool)
+    if len(ts) < 2:
+        return out
+    k = np.flatnonzero(np.diff(ts) > max_gap_s)
+    for i in k:
+        out |= (t > ts[i]) & (t < ts[i + 1])
+    return out
+
+
+def finite_runs(x) -> List[Tuple[int, int]]:
+    """``[(start, stop), ...]`` of the runs of finite samples of ``x`` (stop exclusive)."""
+    f = np.isfinite(np.asarray(x, float)).astype(np.int8)
+    d = np.diff(np.r_[0, f, 0])
+    return list(zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)))
+
+
+def sosfiltfilt_runs(sos, x) -> np.ndarray:
+    """``scipy.signal.sosfiltfilt`` of ``x``; with missing samples (NaN), of each finite run on its
+    own, so no filter runs across a gap (review F-1). A run too short for the filter's padding stays
+    NaN. Without NaN this is ``sosfiltfilt(sos, x)``."""
+    x = np.asarray(x, float)
+    if np.isfinite(x).all():
+        return sps.sosfiltfilt(sos, x)
+    out = np.full(len(x), np.nan)
+    pad = 3 * (2 * len(sos) + 1 - min((sos[:, 2] == 0).sum(), (sos[:, 5] == 0).sum()))
+    for a, z in finite_runs(x):
+        if z - a > pad:
+            out[a:z] = sps.sosfiltfilt(sos, x[a:z])
+    return out
 
 
 def circular_shifts(n: int, fs: float, n_shift: int, min_shift_s: float,
@@ -331,7 +382,7 @@ def band_corr_with_null(a, b, fs: float, bands: Sequence[Tuple[float, float]],
     null = np.full((len(bands), n_null), np.nan)
     for k, (f_lo, f_hi) in enumerate(bands):
         sos = sps.butter(2, [f_lo, f_hi], btype="band", fs=fs, output="sos")
-        cc = circular_xcorr(sps.sosfiltfilt(sos, a), sps.sosfiltfilt(sos, b))
+        cc = circular_xcorr(sosfiltfilt_runs(sos, a), sosfiltfilt_runs(sos, b))
         r[k] = cc[0]
         null[k] = cc[shifts]
     return r, null
