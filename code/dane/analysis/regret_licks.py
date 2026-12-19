@@ -1560,7 +1560,7 @@ def plot_definitions(tables: dict, axs=None):
 
 
 # --------------------------------------------------------------------------------------
-# run / main
+# run (the behaviour group, in order; run below calls it)
 # --------------------------------------------------------------------------------------
 BEHAVIOR_SECTIONS = {"incidence": section_incidence, "timing": section_timing, "sequence": section_sequence,
             "mice": section_mice, "states": section_states, "next_choice": section_next_choice,
@@ -1594,20 +1594,6 @@ def behavior_run(settings: BehaviorSettings = BehaviorSettings(), sections: Opti
     res["_events"], res["_licks"] = events, licks
     return res
 
-
-# --------------------------------------------------------------------------------------
-# Usage. From code/dane, with the job's environment (DANE_SCRATCH=/root/capsule/scratch/dane/regret_licks, one BLAS
-# thread):
-#
-#     python -m analysis._regret_wip_behavior                       # every section -> <DANE_SCRATCH>/behavior/
-#     python -m analysis._regret_wip_behavior --sections timing definitions
-#
-#     from analysis import _regret_wip_behavior as rb
-#     res = rb.run()                                   # dict of tidy tables (no plotting); res["_settings"]
-#     rb.main()                                        # tables, PNGs, settings.json
-#
-# Importing this module defines functions only.
-# --------------------------------------------------------------------------------------
 
 
 # ======================================================================================
@@ -2567,10 +2553,6 @@ def plot_calibration(tables, rowset="failure", ax=None):
     ax.legend(fontsize=7, frameon=False)
     return ax
 
-
-# --------------------------------------------------------------------------------------
-# main
-# --------------------------------------------------------------------------------------
 
 
 # ======================================================================================
@@ -3731,7 +3713,7 @@ def same_spout_summary(ss: dict, inp: dict, s: NeuralSettings, regions: Sequence
 
 
 # --------------------------------------------------------------------------------------
-# run / main
+# run (the neural group; run_neural below calls it)
 # --------------------------------------------------------------------------------------
 def neural_run(s: NeuralSettings = NeuralSettings(), inp: Optional[dict] = None, regions: Optional[Sequence[str]] = None,
         log=print) -> dict:
