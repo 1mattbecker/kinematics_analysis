@@ -2,6 +2,21 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-19 — `remote/dane-r-review-fixes`: review group 1 (missing-data rule and safe items)
+
+- Missing data (Matt 2026-12-18: nothing is invented where no data exist): FIP gaps over 1 s are NaN
+  (`fip_sessions.FIP_GAP_MAX_S`, F-1; the Iso grid follows, IMP-3); ME bins without video stay NaN (M-1);
+  `task_model.lagged_columns` gives NaN for lags off the grid (IMP-1); fits in stages 2–6 and `fig/paper_2026_12/common.py`
+  drop rows with a missing sample instead of `nan_to_num` (IMP-2) and count them (`n_samples_missing`, `missing_*`,
+  count rows); no interpolation or zero-fill over empty ME bins (IMP-5); stage 6 drops a trial with no
+  previous-outcome response (IMP-4). Code paths are unchanged when nothing is missing.
+- Safe items: `config.channels_in` removed (C-1); `build_site_inventory` raises on an unmapped channel (G-1); switch
+  history NaN where unknown (SW-1); cache keys hold the ME constants, the gap rule and the video-screen file, and the
+  record caches are key-checked (F-3).
+- New `shared/paths.py`: every stage output and cache default follows `DANE_SCRATCH` (Iso cache `DANE_ISO_CACHE`), so a
+  rerun can write elsewhere without touching `scratch/dane/reorg/`.
+- Ledger statuses in `docs/dane_review/ledger.md`. Not applied: `fig/wip_2026_12_14/rpe_psth.py` (outside the task).
+
 ## 2026-12-17 — `remote/dane-movement`: I-10 merged and rerun into the stored outputs
 
 - Merged `remote/dane-r-tail-movement` (with its check branch) as `6f19b58`; `precue_state_supp --part tail --sections
