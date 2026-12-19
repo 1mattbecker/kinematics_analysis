@@ -194,7 +194,8 @@ def residualize(df: pd.DataFrame, y: str, covariates: Sequence[str],
 # ── task model on the session grid ────────────────────────────────────────────
 
 def task_events(pair: dict, names: Sequence[str] = TASK_EVENTS[:4],
-                rng: Optional[np.random.Generator] = None) -> List[Tuple[np.ndarray, Optional[np.ndarray]]]:
+                rng: Optional[np.random.Generator] = None,
+                missing_value: str = "zero") -> List[Tuple[np.ndarray, Optional[np.ndarray]]]:
     """Event times (and weights) for :func:`event_design`, by name.
 
     Parameters
@@ -212,6 +213,12 @@ def task_events(pair: dict, names: Sequence[str] = TASK_EVENTS[:4],
     rng : numpy.random.Generator, optional
         If given, the trial values of the ``×`` events are permuted among their trials (a null
         that keeps event times and the value distribution and breaks the pairing).
+    missing_value : {"zero", "nan"}
+        A ``×`` event without a model value (auto water; any NaN ``RPE_earned`` / ``Q_sum``). ``"zero"``
+        (the old behaviour): weight 0 after centring, i.e. "at the class mean". ``"nan"`` (review CHK-5,
+        2026-12-19): the weight stays NaN, centring and the shuffle use the finite values only (the NaN
+        events keep their places), and the caller removes the samples those events reach
+        (:func:`value_design`).
 
     Returns
     -------
@@ -228,10 +235,20 @@ def task_events(pair: dict, names: Sequence[str] = TASK_EVENTS[:4],
     if rpe is not None:
         rpe[auto] = np.nan                                  # weight 0 after centring
 
+    if missing_value not in ("zero", "nan"):
+        raise ValueError(f"missing_value must be 'zero' or 'nan', not {missing_value!r}")
+
     def centred(v, keep):
         v = np.asarray(v, float)[keep]
-        v = np.nan_to_num(v - np.nanmean(v)) if np.isfinite(v).any() else np.zeros(len(v))
-        return rng.permutation(v) if rng is not None else v
+        if missing_value == "zero":
+            v = np.nan_to_num(v - np.nanmean(v)) if np.isfinite(v).any() else np.zeros(len(v))
+            return rng.permutation(v) if rng is not None else v
+        fin = np.isfinite(v)                                # review CHK-5: missing stays missing
+        v = v - np.nanmean(v) if fin.any() else v
+        if rng is not None:
+            v = v.copy()
+            v[fin] = rng.permutation(v[fin])
+        return v
 
     every = np.ones(len(tr), bool)
     # built lazily so a session without Q_sum / RPE_earned still gets the plain events
@@ -309,6 +326,41 @@ def event_design(pair: dict, kernel_s: Tuple[float, float] = (-1.0, 4.0),
     rows = np.concatenate(rows)
     cols = np.concatenate(cols)
     return csr_matrix((np.concatenate(vals), (rows, cols)), shape=(n, n_col + 1))
+
+
+def value_design(pair: dict, kernel_s: Tuple[float, float],
+                 events: Sequence[Tuple[np.ndarray, Optional[np.ndarray]]]):
+    """:func:`event_design` for events whose weights may be NaN (``task_events(..., missing_value="nan")``,
+    review CHK-5): the NaN-weight events enter with weight 0 and every sample their kernel reaches is
+    returned as missing, for the caller to drop from its fits.
+
+    Returns
+    -------
+    S : scipy.sparse.csr_matrix
+        As :func:`event_design`.
+    missing : numpy.ndarray of bool
+        ``(n_samples,)``: samples reached (within ``kernel_s``) by an event with a non-finite weight.
+    n_events : int
+        Events with a non-finite weight (finite time).
+    """
+    n = len(pair["da"])
+    fs, t0 = pair["fs"], pair["t0"]
+    lag_i = np.arange(int(round(kernel_s[0] * fs)), int(round(kernel_s[1] * fs)))
+    missing = np.zeros(n, bool)
+    clean, n_events = [], 0
+    for times, weights in events:
+        if weights is None:
+            clean.append((times, None))
+            continue
+        times = np.asarray(times, float)
+        weights = np.asarray(weights, float)
+        bad = ~np.isfinite(weights) & np.isfinite(times)
+        n_events += int(bad.sum())
+        for k in su.grid_index(times[bad], t0, fs):
+            ii = k + lag_i
+            missing[ii[(ii >= 0) & (ii < n)]] = True
+        clean.append((times, np.where(np.isfinite(weights), weights, 0.0)))
+    return event_design(pair, kernel_s, clean), missing, n_events
 
 
 def lagged_columns(x: np.ndarray, fs: float, lags_s: Tuple[float, float],

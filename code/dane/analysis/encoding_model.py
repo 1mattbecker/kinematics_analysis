@@ -227,6 +227,10 @@ class Settings:
     n_shift_me: int = 10                      #: ME circular shifts per session (R² and covariance nulls)
     min_shift_me_s: float = 60.0
     n_perm_rpe: int = 10                      #: RPE shuffles per session (supporting RPE increment)
+    #: review CHK-5 (2026-12-19, the coordinator's default for Matt's review): an outcome without a model RPE
+    #: (auto water) in a session with RPE. "mask": the samples its "× RPE" kernel reaches are dropped from every
+    #: fit of the variance section (its models are compared on identical rows); "zero": weight 0 (until 2026-12-19)
+    rpe_missing: str = "mask"
     # --- covariance, timescales ---
     bands: Tuple[Tuple[float, float], ...] = BANDS
     n_null_band: int = 200                    #: circular shifts of NE per band null
@@ -716,7 +720,8 @@ def site_draws(recs: List[dict], settings: Settings) -> Dict[str, tuple]:
         r1 = g if g is not None else _rng(settings, rec["ses_idx"], 0)
         r2 = g if g is not None else _rng(settings, rec["ses_idx"], 1)
         shifts = r1.integers(lo, rec["n"] - lo, settings.n_shift_me)
-        shuffled = [tm.task_events(pair, SITE_EVENTS, rng=r2) for _ in range(settings.n_perm_rpe)]
+        miss = _missing_value(rec, settings)
+        shuffled = [tm.task_events(pair, SITE_EVENTS, rng=r2, missing_value=miss) for _ in range(settings.n_perm_rpe)]
         out[rec["ses_idx"]] = (shifts, shuffled)
     return out
 
@@ -798,6 +803,14 @@ def _r2_all(F: Fitter, D: Design, models: Sequence[str], how: str) -> Dict[str, 
     return {m: (F.r2_in(m, D.cols(m)) if how == "in" else F.r2_cv(D.cols(m))) for m in models}
 
 
+def _missing_value(rec: dict, settings: Settings) -> str:
+    """``task_events``' ``missing_value`` for a session: ``"nan"`` (CHK-5 mask) only in sessions with RPE; a
+    session without any model fit keeps zero weights (its RPE measures are NaN anyway)."""
+    if settings.rpe_missing not in ("mask", "zero"):
+        raise ValueError(f"rpe_missing must be 'mask' or 'zero', not {settings.rpe_missing!r}")
+    return "nan" if settings.rpe_missing == "mask" and has_rpe(rec) else "zero"
+
+
 def site_job(i: int) -> dict:
     """Variance section of one session: R² of every model (in sample and cross-validated) for each
     kept site, M-3's measures with their nulls, the lead and span variants, the kernels."""
@@ -811,9 +824,15 @@ def site_job(i: int) -> dict:
         pair = session_pair(rec, settings)
         rpe = has_rpe(rec)
         D = Design(settings, SITE_EVENTS)
-        S = tm.event_design(pair, settings.kernel_s, tm.task_events(pair, SITE_EVENTS))
+        miss = _missing_value(rec, settings)
+        S, no_value, n_no_value = tm.value_design(
+            pair, settings.kernel_s, tm.task_events(pair, SITE_EVENTS, missing_value=miss))
         M = tm.lagged_columns(rec["me"], fs, settings.me_lags_s)
         Y = np.column_stack([rec["z"][c] for c in chans])
+        # review CHK-5: samples reached by an outcome without a model RPE are missing for every model of this
+        # section (they are compared on identical rows); the Fitter drops rows with a non-finite signal
+        n_no_value_rows = int((no_value & np.isfinite(Y).all(1) & np.isfinite(M).all(1)).sum())
+        Y[no_value] = np.nan
         F = Fitter(S, M, Y, settings, D.icpt, cv=True)
         r2_in = _r2_all(F, D, SITE_MODELS, "in")
         r2_cv = _r2_all(F, D, SITE_MODELS, "cv")
@@ -829,8 +848,9 @@ def site_job(i: int) -> dict:
         q_null = []
         if rpe:
             for ev in shuffled:
-                Fq = Fitter(tm.event_design(pair, settings.kernel_s, ev), M, Y, settings, D.icpt,
-                            cv=how == "cv")
+                Sq, nv_q, _ = tm.value_design(pair, settings.kernel_s, ev)
+                assert np.array_equal(nv_q, no_value)       # shuffles keep the missing events in place
+                Fq = Fitter(Sq, M, Y, settings, D.icpt, cv=how == "cv")
                 q_null.append(_r2_all(Fq, D, RPE_MODELS, how))
         betas = {m: F.beta(m, D.cols(m)) for m in KERNEL_MODELS}
         # share of the movement blocks' fitted variance carried by leads beyond the limit
@@ -858,7 +878,7 @@ def site_job(i: int) -> dict:
     for j, ch in enumerate(chans):
         row = dict(subject=rec["subject"], session=rec["ses_idx"], site=cfg.site_id(rec["subject"], ch),
                    channel=ch, region=cfg.region_of(ch), has_rpe=rpe, n_samples=rec["n"],
-                   n_samples_missing=F.n_dropped)
+                   n_samples_missing=F.n_dropped, n_no_rpe_events=n_no_value, n_no_rpe_rows=n_no_value_rows)
         for m in SITE_MODELS:
             row[f"R2in[{m}]"] = r2_in[m][j]
             row[f"R2cv[{m}]"] = r2_cv[m][j]

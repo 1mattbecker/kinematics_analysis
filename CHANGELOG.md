@@ -20,6 +20,10 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
   `key.json`; record fingerprints hold `TRIAL_COLS`); rerun-1 summary and crossings corrected.
 - BAND-1 (coordinator's default pending Matt): stage 3 band correlation by multitaper
   (`signal.band_corr_multitaper`); iso bands and `slow_example` filtered on a mirrored extension.
+- CHK-5 (coordinator's default pending Matt): an auto-water outcome has no model RPE, so the samples its
+  "rewarded × RPE" kernel reaches are missing in stage 3's variance section (all its models, compared on identical
+  rows): 1,067 events, 221 of 251 RPE sessions, 104,800 samples (0.475 %). `task_events(missing_value=)`,
+  `task_model.value_design`, `encoding_model.Settings.rpe_missing`. P-2 stage 4 stays on the ME trial set (open for Matt).
 
 ## 2026-12-19 — `remote/dane-r-review-fixes`: review group 1 (missing-data rule and safe items)
 
