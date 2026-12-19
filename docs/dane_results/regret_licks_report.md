@@ -151,7 +151,127 @@ question above.
 
 ## 2. Question 1: what regret licks are and when they occur
 
-_To come._
+Trial sets from here on: 67,646 failures and 59,611 successes in 281 sessions of 15 mice (section 1's
+sets minus two sessions of mouse 816883 in which nearly all post-reward licks are on the spout not
+chosen, so that spout identity cannot be trusted; see "Choices I made"). Mouse values are means over the
+mouse's sessions; tests are Wilcoxon signed-rank across the 15 mice.
+
+### 2.1 How often, and when (figures `behavior/fig/1_incidence.png`, `2_timing.png`)
+
+| First other-spout lick | After failure | After success | Mice failure > success | p |
+|---|---|---|---|---|
+| any time before the next go cue | 17.1 % of trials (mouse mean 0.178) | 9.7 % (0.113) | 13 / 15 | 0.0009 |
+| **early: less than 1.0 s after the choice lick** | **10.3 % (0.103)** | **2.2 % (0.024)** | **15 / 15** | **0.00006** |
+| late: 1.0 s or later | 6.8 % (0.075) | 7.5 % (0.088) | 5 / 15 | 0.14 |
+
+The time to the first other-spout lick was treated as censored by the next go cue (a trial stops
+counting once its cue arrives). The rate of first other-spout licks per trial still at risk (the hazard)
+after a failure peaks 0.3 to 0.4 s after the choice lick, at 0.36 per second, about 15 times the rate
+after a success at the same latency (above the success rate in 15/15 mice from 0.2 to 0.5 s). It falls
+back to the success level by 1.0 s (ratio 1.45 at 0.9 to 1.0 s, 1.14 at 1.0 to 1.1 s). From 1 s on, both
+outcomes show the same flat rate, 0.013 first other-spout licks per trial per second: licking between
+trials that has nothing to do with the outcome. Seen from the other end, the last 4.5 s before the next
+cue hold the same number of first other-spout licks after failures and successes (0.031 per trial), and
+almost none fall in the last second (a lick there postpones the cue, section 1).
+
+So the licks that are specific to failures are **early**: within about a second of the unrewarded lick,
+most of them two or three lick cycles after it. This is the working definition used below: an **early
+regret lick** is the first lick on the other spout less than 1.0 s after the choice lick of a failure
+trial. The 1.0 s boundary is where the failure-to-success ratio of the hazard returns to 1; it is a
+convention read from the data, not a sharp edge (1.5 s is carried as a sensitivity value). Because every
+trial has at least 5 s before the next cue and licks in the first 3 s never move the cue, censoring and
+cue postponement do not touch the early class. "Late" other-spout licks are reported beside it
+throughout, but they are not regret licks in any sense the data can support: they are as common after
+rewards.
+
+Putting auto-water trials and the trial after one back changes nothing (any: 17.2 % vs 10.3 %, 13/15
+mice). Leaving out any one mouse leaves the early difference at 0.069 to 0.083 (at least 14/15 mice,
+p at most 0.0001).
+
+*What else could explain it:* the early excess could be motor overflow, a lick train that is stopped by
+the absence of water and whose last lick strays to the other spout, and not a visit to the other spout.
+Two observations bear on this (2.2 and 2.3) without settling it.
+
+### 2.2 What the lick sequence looks like (figure `behavior/fig/3_sequence.png`, `8_example_rasters.png`)
+
+After a failure most mice stop licking almost at once: the commonest sequences of the first six licks
+are the choice lick alone (32.5 %), two licks on the chosen spout (19.9 %) and three (9.2 %). After a
+success 92 % of trials have six licks in a row on the chosen spout.
+
+An early regret lick comes after 0 (38 %) or 1 (50 %) further licks on the chosen spout, a median of
+0.21 s after the previous lick, which is one lick cycle (0.17 s between licks on the same spout): it
+continues the rhythm of the lick train on the other spout and does not start a new bout. On average 2.1
+other-spout licks follow in a row, and in 42 % of these trials the mouse licks the chosen spout again
+before the next cue.
+
+By what surrounds it (classes depend on two thresholds, a 0.5 s window for "followed by" and 0.35 s for
+"inside a train"; shares are descriptive):
+
+| Class of early first other-spout lick | Share of early regret licks | Incidence, failure ÷ success | P(switch next) |
+|---|---|---|---|
+| followed by another other-spout lick within 0.5 s | 40 % | 4.3 | 0.41 |
+| single contact after the chosen-spout licking has stopped | 34 % | 7.9 | 0.33 |
+| single contact inside a continuing chosen-spout train | 16 % | 1.9 | 0.24 |
+| isolated single lick | 8 % | 7.8 | 0.29 |
+| (failure trials with no other-spout lick) | | | 0.08 |
+
+The contacts inside a continuing train on the chosen spout are the least specific to failures and the
+least tied to the next choice; they are the ones most likely to be the tongue brushing the other spout.
+A stricter lick rule removes about half of them, and "two or more other-spout licks" keeps only the
+first class. Both variants are shown with every later result; neither changes a conclusion in this
+section (early incidence 9.5 % vs 1.6 % under the stricter rule, 4.5 % vs 0.9 % with two or more licks,
+both 15/15 mice).
+
+### 2.3 Which mice, sessions and task states (figures `behavior/fig/4_mice_sessions.png`, `5_task_states.png`)
+
+- **Mice.** Early regret licks follow 4 % to 25 % of failures depending on the mouse; all 15 mice show
+  them more after failures than after successes.
+- **Sessions.** They become rarer over a mouse's sessions (mean Spearman correlation with session order
+  −0.48, negative in 12/15 mice, p = 0.0009). Other-spout licks after successes decline as much (−0.44),
+  so this is not specific to regret licks, and session order cannot be separated here from training,
+  habituation or the rig. Within a session the rate is flat.
+- **Side.** Slightly fewer after right than after left choices (−0.013, p = 0.06) and fewer after
+  choosing the session's preferred side (−0.029, p = 0.02): a small side effect, not excluded.
+- **Knowing the outcome.** In the 7 sessions where water comes 1 to 8 s after the choice lick (3 mice;
+  882 failures, 775 successes), early other-spout licks are no more frequent after failures (0.19) than
+  after successes (0.22). Where the mouse cannot yet know that nothing is coming, the early excess is
+  absent. This fits a reaction to the known absence of water, on few mice.
+- **Task state** (65,255 failures with model values, 271 sessions). Early regret licks are most frequent
+  after choices the behavioural model rated unlikely: by fifths of the model's probability of the
+  choice just made, 19 %, 11 %, 9 %, 7 % and 4 % of failures. They follow 29 % of failures on trials
+  that were themselves a switch of side, against 9 % otherwise (switch trials are 3.9 % of failures).
+  They are also more frequent when the value of the failed choice was low (15 % in the lowest fifth,
+  6 % in the highest), after longer runs of failures, and early in a block. In a per-mouse logistic
+  model the probability of the choice just made is the strongest term (−0.54 per standard deviation,
+  negative in 15/15 mice); the model's value of the chosen side adds nothing beside it, but the two are
+  correlated (0.49), as are the probability and "this trial was a switch" (−0.79), so the model cannot
+  say which of them matters. What the data show is: **regret licks follow the choices the model least
+  expected, and are rarer when the failed choice had a high value.** An early other-spout lick is then
+  mostly a lick back towards the side the mouse had been favouring.
+
+That last point matters for question 3. On regret trials the mouse expected *less* from the choice
+that failed, so the model's reward prediction error is on average *less* negative than on other
+failures. Any comparison of the DA or NE dip has to match trials on that expectation.
+
+*What else could explain it:* the dependence on the model's choice probability could be about the lick
+itself and not about failure (after successes the same dependence is seen, at a lower level): a mouse
+that has just licked its less favoured spout may tend to drift back to the favoured one whatever the
+outcome, with failure only freeing the tongue to do so because there is no water to drink.
+
+### 2.4 What follows (raw; the model is section 3) (figure `behavior/fig/6_next_choice.png`)
+
+After a failure the mouse chooses the other side on the next answered trial in 34.5 % of trials with an
+early regret lick and 8.2 % of trials with no other-spout lick at all (15/15 mice; the difference stays
+between 0.25 and 0.27 whichever mouse is left out). A late other-spout lick goes with a switch just as
+often (34.3 %). So does an other-spout lick after a *reward* (early 28.8 %, late 20.5 %, against 4.9 %
+without). An other-spout lick is therefore a sign that the mouse is heading for the other side whatever
+the outcome; what is specific to failures is how often the early lick occurs, not how well it goes with
+a switch.
+
+*Checked independently:* a second agent recomputed every number in this section from the lick table with
+its own code (including the hazard, the classes, the per-mouse model and all eight candidate
+definitions); all reproduce. Its corrections to wording (the side effect, the session trend not being
+specific, the collinearity) are included above.
 
 ## 3. Question 2: which window predicts a switch
 
