@@ -331,3 +331,11 @@ agreed with the group.
 9. **Fig 5 / Fig 6 split and authorship:** raise with the group before the outline is locked.
 10. **Open checks (Matt 2026-12-09, keep as to-do):** M-8: NE loses its reward-history dependence when ME is controlled — important; separate "explained by movement" from "shared with movement" (ME also has a reward-history kernel). M-8: Stefano's kernels with the baseline as a regressor, once his code is available. M-11's negative out-of-fold R² within outcome (why, and
     which score to use); M-17's 816212 left DA fiber (couples less with NE and movement, task model explains less).
+12. **Switch against stay needs a closer and deeper look (Matt 2026-12-19, to-do).** It stays a supplementary control
+    figure as it stands (figure plan section 17, decision 5). Open: whether the smaller DA reward response on the first
+    trial after a switch (−0.24 z; −0.14 matched on Q_chosen and previous outcome; −0.09 with lick count; −0.04 n.s. with
+    movement terms and the reward tail) is a wrong model value for the new side or a smaller response; why it is a
+    third as large on a return to a side just left; DA's rewarded RPE slope is not identified separately from switching
+    and the reward tail (−0.51 / −0.19 / −0.35 / +0.01); what the DA response predicting staying (panel e) is. Start
+    from raw: counts and traces by trials since the switch and by the side's history, before any model. (Item 11 is on
+    `remote/dane-r-review`: the stage 3 clean-set kernel fits.)
