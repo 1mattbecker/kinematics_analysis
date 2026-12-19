@@ -518,6 +518,7 @@ def _eff_job(args):
             row = dict(base, pair=f"{a}~{b}")
             for mk, m in masks.items():
                 mm = np.ones(n, bool) if m is None else m
+                mm = mm & np.isfinite(tr[a]) & np.isfinite(tr[b])        # missing samples out (review IMP-5)
                 row[f"r0_{mk}"] = np.corrcoef(tr[a][mm], tr[b][mm])[0, 1]
             lags, xc = su.norm_xcorr(tr[a], tr[b], s.fs, s.maxlag_s)
             k = int(np.argmax(np.abs(xc)))
@@ -526,13 +527,13 @@ def _eff_job(args):
             curves.append(dict(base, kind="mm", pair=f"{a}~{b}", mask="all", xc=xc.astype(np.float32)))
     for a in traces:
         x = tr[a]
-        dev2 = (x - x.mean()) ** 2
+        dev2 = (x - np.nanmean(x)) ** 2                     # missing samples (NaN) left out (review IMP-5)
         rows_var.append(dict(base, trace=a, frac_time_in=d["inside"].mean(),
-                             frac_time_out=d["outside"].mean(), mean_in=x[d["inside"]].mean(),
-                             mean_out=x[d["outside"]].mean(), sd_in=x[d["inside"]].std(),
-                             sd_out=x[d["outside"]].std(),
-                             var_share_in=dev2[d["inside"]].sum() / dev2.sum(),
-                             var_share_out=dev2[d["outside"]].sum() / dev2.sum()))
+                             frac_time_out=d["outside"].mean(), mean_in=np.nanmean(x[d["inside"]]),
+                             mean_out=np.nanmean(x[d["outside"]]), sd_in=np.nanstd(x[d["inside"]]),
+                             sd_out=np.nanstd(x[d["outside"]]),
+                             var_share_in=np.nansum(dev2[d["inside"]]) / np.nansum(dev2),
+                             var_share_out=np.nansum(dev2[d["outside"]]) / np.nansum(dev2)))
     for ch in chans:
         y = np.asarray(d["z"][ch], float)
         sb = dict(base, channel=ch, region=regions[ch], site=cfg.site_id(d["subject_id"], ch))

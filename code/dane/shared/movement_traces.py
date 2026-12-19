@@ -119,7 +119,8 @@ def me_filled(rec, name, me_norm="floor_sd"):
 def traces_on_span(rec, names, me_norm="floor_sd", lick_sigma_s=0.1, bout_kw=None,
                    float32=False):
     """M-14's session dict: the grid cut to the span where every ME trace in ``names`` is
-    finite, internal empty bins interpolated, ME scaled after the cut.
+    finite, ME scaled after the cut. Internal empty bins stay NaN (review IMP-5, Matt 2026-12-18; until
+    2026-12-19 they were interpolated) and are counted in ``n_internal_nan``.
 
     Returns ``ses_idx, subject_id, n_grid, n_used, n_internal_nan, t, z, <trace>..., lick,
     inside, outside, n_bouts, n_licks`` (``lick`` always; ``names`` may include it).
@@ -140,12 +141,7 @@ def traces_on_span(rec, names, me_norm="floor_sd", lick_sigma_s=0.1, bout_kw=Non
                z={ch: np.asarray(rec["z"][ch], float)[sl].astype(dt) for ch in rec["channels"]},
                trials=rec["trials"], licks=rec["licks"])
     for m, r in raw.items():
-        r = r[sl]
-        bad = ~np.isfinite(r)
-        if bad.any():
-            r = r.copy()
-            r[bad] = np.interp(np.flatnonzero(bad), np.flatnonzero(~bad), r[~bad])
-        out[m] = me_mod.normalise_me(r, me_norm).astype(dt)
+        out[m] = me_mod.normalise_me(r[sl], me_norm).astype(dt)
     out["lick"] = cp.lick_rate(rec["licks"], t0, n, fs, lick_sigma_s)[sl].astype(dt)
     out["inside"], out["outside"], out["n_bouts"] = cp.bout_masks(rec["licks"], tt, **bout_kw)
     out["n_licks"] = int(((rec["licks"] >= tt[0]) & (rec["licks"] <= tt[-1])).sum())
