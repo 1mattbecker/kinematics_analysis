@@ -1419,5 +1419,132 @@ def main(out_dir: str = OUT_DIR, s: NeuralSettings = NeuralSettings(), variants:
     return res
 
 
+# --------------------------------------------------------------------------------------
+# single contact versus two or more other-spout licks (coordinator's addition, 2026-12-19)
+# --------------------------------------------------------------------------------------
+def regret_kinds(inp: dict, s: NeuralSettings) -> Dict[str, pd.DataFrame]:
+    """Trial frames for the event-lick variants shown side by side.
+
+    ``default``  first kept other-spout lick (``s.regret``).
+    ``min2``     ``RegretDefinition(min_other_licks=2)``: the first other-spout lick that starts a run of two or more
+                 within ``run_window_s`` (it can be a later lick than the default one).
+    ``single``   default event whose run window holds exactly one other-spout lick (it is not the min2 event).
+    ``multi``    default event that starts a run of two or more (the default lick IS the min2 event).
+    Single and multi split the default R+ trials; R- and the exclusion rule are unchanged.
+    """
+    d2 = dataclasses.replace(s.regret, name="min2", min_other_licks=2)
+    tf = trial_frame(inp, s)
+    tf2 = trial_frame(inp, s, d2)
+    same = np.isfinite(tf.t_event.to_numpy()) & (np.abs(tf.t_event.to_numpy() - tf2.t_event.to_numpy()) < 1e-9)
+    single, multi = tf.copy(), tf.copy()
+    for fr, keep in ((single, np.isfinite(tf.L.to_numpy()) & ~same), (multi, same)):
+        fr.loc[~keep, ["L", "t_event"]] = np.nan
+    return dict(default=tf, min2=tf2, single=single, multi=multi)
+
+
+def plot_kinds_lick(lks: Dict[str, dict], sss: Dict[str, dict], inp: dict, regions: Sequence[str], kinds_shown,
+                    cls: str = "early", show_same: bool = True, title: str = ""):
+    """Lick-aligned R+ / matched R- (/ same-spout S) for several event-lick variants side by side (columns), with lick
+    rates and ME (rows)."""
+    import matplotlib.pyplot as plt
+    rows = ["signal", "lick_chosen", "lick_other", "ME"]
+    cols = [(reg, k) for reg in regions for k in kinds_shown]
+    fig, axes = plt.subplots(len(rows), len(cols), figsize=(3.1 * len(cols), 2.3 * len(rows)), sharex=True,
+                             squeeze=False)
+    for c, (reg, k) in enumerate(cols):
+        t = lks[k]["traces"]
+        t = t[(t.matching == "full") & (t.cls == cls)]
+        for r, kind in enumerate(rows):
+            ax = axes[r, c]
+            series = [("R+", t[t.kind == "R+"], _sig_color(reg) if kind == "signal" else "k"),
+                      ("R- matched", t[t.kind == "R-"], "#9e9e9e")]
+            if show_same and k in sss and not sss[k]["traces"].empty:
+                st = sss[k]["traces"]
+                series.append(("S same-spout", st[(st.cls == cls) & (st.kind == "S")], COLOR["S"]))
+            for lab, d, col in series:
+                mt = _mouse_traces(d, reg, inp, kind)
+                if not mt.empty:
+                    _band(ax, lks[k]["lags"], list(mt.trace), col, f"{lab} ({len(mt)} mice)")
+            ax.axvline(0, color="k", lw=0.6)
+            ax.set_ylabel(_ylabel(kind))
+            if r == 0:
+                rr = _region_rows(t[t.kind == "R+"], reg, inp)
+                n = int(rr[rr.source.map(_is_signal)].n_trials.sum())
+                ax.set_title(f"{SIGNAL_NAME[reg]}, {cls}: {k}\n(site x R+ trials {n})", fontsize=8)
+                ax.legend(fontsize=5)
+            if r == len(rows) - 1:
+                ax.set_xlabel("time from other-spout lick (s)")
+    fig.suptitle(title, fontsize=9)
+    fig.tight_layout()
+    return fig
+
+
+def main_single_multi(out_dir: str = OUT_DIR, s: NeuralSettings = NeuralSettings()) -> dict:
+    """Default vs two-or-more vs single-contact regret licks: lick-aligned traces (with same-spout control), the
+    outcome-aligned view for two-or-more, the window table for default / min2 / single / multi, and lick rate and ME
+    around single-contact vs multi-lick regret licks. Writes ``kinds_*`` tables and ``fig/9*.png``. Reads ``dips.csv``
+    of :func:`main` (run it first)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    os.makedirs(os.path.join(out_dir, "fig"), exist_ok=True)
+    t0 = time.time()
+    inp = load_inputs(s, out_dir)
+    regions = list(s.signals)
+    dips = pd.read_csv(os.path.join(out_dir, "dips.csv"))
+    dips["subject"] = dips["subject"].astype(str)
+    frames = regret_kinds(inp, s)
+    lks, sss, summ, counts = {}, {}, [], []
+    for k, tf in frames.items():
+        lks[k] = section_lick(inp, tf, s, regions, "failure", matchings=("full",))
+        if k in ("default", "min2"):
+            sss[k] = section_same_spout(inp, tf, s, regions)
+        _, sm = lick_summary(lks[k], inp, s, regions, dips, dict(variant=k))
+        summ.append(sm)
+        f = tf[tf.outcome == "failure"]
+        for reg in regions:
+            ps = _panel_sessions(inp, reg)
+            ff = f[f.ses_idx.isin(ps)]
+            for cls in CLASSES:
+                rp = ff[_cls_mask(ff.L, cls, s) & (ff.censor_s > ff.L + s.after_margin_s)]
+                counts.append(dict(variant=k, region=reg, cls=cls, trials=len(rp), sessions=rp.ses_idx.nunique(),
+                                   mice=rp.subject.nunique()))
+        print(f"{k} done {time.time() - t0:.0f}s", flush=True)
+    summ = pd.concat(summ, ignore_index=True)
+    summ.to_csv(os.path.join(out_dir, "kinds_summary_lick.csv"), index=False)
+    pd.DataFrame(counts).to_csv(os.path.join(out_dir, "kinds_counts.csv"), index=False)
+    ss_summ = []
+    for k, ss in sss.items():
+        for reg in regions:
+            m = _mouse_values(ss["windows"], reg, inp, "rplus_minus_same", ["cls", "window"])
+            ss_summ.append(summarize(m.assign(region=reg), ["region", "cls", "window"], dips, s.ci).assign(variant=k))
+    pd.concat(ss_summ, ignore_index=True).to_csv(os.path.join(out_dir, "kinds_summary_same.csv"), index=False)
+    out2 = section_outcome(inp, frames["min2"], s, regions)
+    figs = {
+        "9a_lick_aligned_default_vs_min2_early.png": plot_kinds_lick(
+            lks, sss, inp, regions, ("default", "min2"), "early", True,
+            "Early regret licks: default (first other-spout lick) vs two or more other-spout licks within 0.5 s; "
+            "R+, matched R-, same-spout control S"),
+        "9a2_lick_aligned_default_vs_min2_late.png": plot_kinds_lick(
+            lks, sss, inp, regions, ("default", "min2"), "late", True,
+            "Late regret licks: default vs two or more other-spout licks"),
+        "9b_outcome_aligned_min2.png": plot_outcome(out2, inp, s, regions),
+        "9d_single_vs_multi_early.png": plot_kinds_lick(
+            lks, sss, inp, regions, ("single", "multi"), "early", False,
+            "Early regret licks split: single contact (one other-spout lick in 0.5 s) vs first lick of a run of two "
+            "or more; R+ and matched R-"),
+        "9d2_single_vs_multi_all.png": plot_kinds_lick(
+            lks, sss, inp, regions, ("single", "multi"), "all", False,
+            "All regret licks split: single contact vs run of two or more"),
+    }
+    figs["9b_outcome_aligned_min2.png"].suptitle("Outcome-aligned, two-or-more-lick definition (min_other_licks=2): "
+                                                 "dotted = mean event-lick time per latency bin", fontsize=9)
+    for name, fig in figs.items():
+        fig.savefig(os.path.join(out_dir, "fig", name), dpi=120)
+        plt.close(fig)
+    print(f"figures done {time.time() - t0:.0f}s", flush=True)
+    return dict(lks=lks, sss=sss, summary=summ, counts=pd.DataFrame(counts), out2=out2)
+
+
 if __name__ == "__main__":
     main()
