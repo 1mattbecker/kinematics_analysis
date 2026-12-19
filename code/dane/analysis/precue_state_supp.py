@@ -2660,8 +2660,9 @@ def _t10_session_job(args):
                MA=np.hstack([LA, MA]), MF=np.hstack([LF, MF]), MA_L=LA, MA_M=MA, NR=nrw,
                n_licks=len(lk), n_free_licks=int(free_l.sum()), me_free_share=float(np.mean(free_m)))
     # fix round: "no reward" counted on earned rewards only (responded, rewarded outcome times; extra / auto-water
-    # rewards not counted), the checker's rule for its far-from-reward fits
-    earned_t = f.loc[f["responded"] & f["rewarded"], "outcome"].to_numpy(float)
+    # rewards not counted), the checker's rule for its far-from-reward fits. ``earned``, not ``rewarded``: since H-1
+    # ``rewarded`` is water delivered and would count a responded auto-water trial (H-1 follow-up, rerun 2)
+    earned_t = f.loc[f["responded"] & f["earned"], "outcome"].to_numpy(float)
     out["NRE"] = np.column_stack([tmv.window_counts(earned_t, cue - w, cue) == 0
                                   for w in s.tm_c2_no_reward_s]).astype(float)
     # R1 probe: outcome tent sums at outcome + tm_r1_probe_s from events before the trial's own outcome
