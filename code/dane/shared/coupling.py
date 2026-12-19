@@ -10,8 +10,9 @@ Moved here in the 2026-12 reorganization from three places that each had a copy 
   measures, :func:`lick_rate`, :func:`bout_masks`; ``m14_gocue_check.py``: :func:`cue_mask`.
 * ``docs/dane_ports/m17_contralateral_raw.py`` (M-17) used M-4's ``pair_measures``.
 
-Used by ``analysis.signal_relations`` and ``analysis.signal_relations_supp``; lick rate and the
-bout masks are the agreed lick measure for every stage (lick rate, continuous).
+Used by ``analysis.signal_relations`` and ``analysis.signal_relations_supp``. The lick rate every stage uses is
+``shared.movement_kernel.lick_rate`` (review L-1: 40 ms refractory, per 50 ms bin, smoothing causal only);
+:func:`lick_rate` here (all licks, Gaussian, acausal) is kept for the old modules only.
 
 Conventions
 -----------
@@ -276,7 +277,8 @@ def pair_measures(a, b, fs, xc_shifts, coh_shifts=None, masks=None, coh_ab=None,
 # --------------------------------------------------------------------------------------
 def lick_rate(licks, t0: float, n: int, fs: float = 20.0, sigma_s: float = 0.1) -> np.ndarray:
     """Lick rate (Hz) on a grid of ``n`` samples from ``t0``: licks per bin x ``fs``, Gaussian
-    smoothing with SD ``sigma_s`` (zero beyond the grid)."""
+    smoothing with SD ``sigma_s`` (zero beyond the grid). Old modules only: the stages use
+    ``shared.movement_kernel.lick_rate`` (review L-1; this one is acausal and keeps every lick)."""
     k = np.floor((np.asarray(licks, float) - t0) * fs + 0.5).astype(np.int64)
     k = k[(k >= 0) & (k < n)]
     counts = np.bincount(k, minlength=n).astype(float) * fs
