@@ -160,9 +160,9 @@ class ModelSettings:
     alpha_sign, frac_mice : float
         Criterion 1: p < 0.0125 across mice and at least 3/4 of mice negative.
     phase1_windows : str
-        Phase 1's trial-wise lick-aligned windows (``neural/lick_trial_windows.parquet``) for section ``ne_movement``.
+        Phase 1's trial-wise lick-aligned windows (``main/neural/lick_trial_windows.parquet``, written by ``analysis/regret_licks.py``) for section ``ne_movement``.
     phase1_dips : str
-        Phase 1's per-mouse omission dips (``neural/dips.csv``: mean unrewarded response below the -0.2-0 s
+        Phase 1's per-mouse omission dips (``main/neural/dips.csv``: mean unrewarded response below the -0.2-0 s
         pre-outcome level, DA 0.75-1.25 s, NE 1.95-2.45 s), the reference of criterion 4 (section 0).
     dip_precue_reference : tuple
         Phase 1's omission dip measured below the pre-cue level (-2 to -1 s): DA -0.40 z, NE -0.20 z (reported
@@ -227,8 +227,8 @@ class ModelSettings:
     dip_baseline: tuple = (-0.2, 0.0)
     alpha_sign: float = 0.0125
     frac_mice: float = 0.75
-    phase1_windows: str = os.path.join(rev._paths.SCRATCH, "neural", "lick_trial_windows.parquet")
-    phase1_dips: str = os.path.join(rev._paths.SCRATCH, "neural", "dips.csv")
+    phase1_windows: str = os.path.join(rev._paths.SCRATCH, "main", "neural", "lick_trial_windows.parquet")
+    phase1_dips: str = os.path.join(rev._paths.SCRATCH, "main", "neural", "dips.csv")
     dip_precue_reference: tuple = (("latNAcc", -0.40), ("PL", -0.20))
     full_designs: tuple = ("primary", "min2")
     lick_span_variants: tuple = (("wide", (-1.5, 2.5)), ("mid", (-1.0, 1.5)))
