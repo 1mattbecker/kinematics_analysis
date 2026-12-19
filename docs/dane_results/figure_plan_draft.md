@@ -802,3 +802,15 @@ mice. 15 DA mice (251 sessions), 9 NE mice (105 sessions); ignored go cues: 11,8
    choice does not enter), so it tracks RPE (paper Fig. 6c, rho 0.84); these slopes repeat the RPE slopes (DA
    negative within rewarded trials as recorded), and differ from section 15's next-switch test, which uses the actual
    next choice beyond expected reward and the last two rewards.
+
+## 17. Figure decisions (Matt), recorded as they are made
+
+Decisions on the open figure questions (the figure decisions page, 2026-12-16). 1 and 2 are drawn; from 3 on the
+decision is recorded here and drawn once in the figure pass, after the review fixes (`docs/dane_review/`) are in the
+stored outputs. Previews: `scratch/dane/fig7_decision3/` (with the scripts that drew them).
+
+| # | Question | Decision | State |
+|---|---|---|---|
+| 1 | Fig 4b: how far to draw | Original style, x axis to 12 s (2026-12-17). Caption: NE and motion energy converge by 12 s, DA stays higher; lick rate is still +0.10 licks/s at 12–14 s | drawn (`6aa0e5b`) |
+| 2 | Fig 5d: the movement comparison | Two movement columns in the reward model's form added; the other tail variants to the supplement (2026-12-17). Open: drop the sixth column; variants as figure or table | drawn (`6aa0e5b`) |
+| 3 | Fig 7: how to show the baseline dependence | (2026-12-19) **7d:** keep the three-column layout; the middle column becomes "past rewards as a fitted covariate" for both outcomes, the share fitted per outcome and signal and printed under each column; all three columns from stage 6 T7 (`t7_gain`, `t7_gain_mouse`: `tail k=0`, `tail covariate`, `precue k=1`). DA unrewarded −0.01 (7/15, n.s., share 0.56), rewarded −0.20 (5/15, p 0.018, share 0.79); NE +0.13 / +0.29; ME +0.06 / +0.06 (both n.s., shares 0.29 / 0.09). **7e:** stays, redrawn on one axis as each measure's change from its lowest fifth per mouse (level before the outcome +0.34 z, 15/15; lowest level 0–2 s after +0.04 z, 9/15); absolute levels in the caption. **New panels:** DA through the trial, traces and slope (`fig7_joint_traces`, `fig7_joint_slope`), added, not replacing e; the analysis moves from `panel_joint.py` into stage 6 with a held-out predicted level. **Supplement:** the gain plot (slope against the share of the tail removed) | recorded; previews only |
