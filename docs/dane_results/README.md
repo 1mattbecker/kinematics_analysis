@@ -10,6 +10,15 @@ prelimbic cortex (axonal GCaMP; 9 to 10 mice). **ME**: motion energy of the face
 Photometry is 20 Hz, z-scored per session and low-pass filtered at 3 Hz forwards and backwards; ME is in SDs above the
 session floor. Tests are Wilcoxon over mice (session → site → mouse).
 
+**Inclusion (methods statement; review P-1 and P-2, Matt 2026-12-18).** Two thresholds, both kept. A *site* (one
+mouse × one fibre) enters the per-site analyses with at least 5 sessions (`cfg.MIN_SESSIONS`); a mouse enters the
+DA–NE *pair* analyses with at least 3 sessions recording DA and NE on the same side (`PAIR_MIN_SESSIONS`; one side per
+mouse, ties to the left). The two can disagree: 809491 has 3 pair sessions, so it is in every DA–NE pair analysis,
+but its latNAcc(L) DA site (3 sessions) is not in the per-site analyses. For the site rule, an analysis in which ME
+enters counts only sessions whose bottom camera passes the ME screen; a signal-only analysis counts every session with
+the channel. On DANE_bilateral that gives NE in PL 12 sites / 10 mice for signal-only analyses and 10 / 9 where ME
+enters (815334's two PL sites have 6 sessions, 4 with ME).
+
 **Conventions that matter for every result.** A response after the outcome can be read as the window value
 (`post`), the window minus the level before the go cue (`change`), or the window with the pre-cue level as a covariate
 (`post_adj`); the pre-cue level itself is `pre`. They agree only when the predictor is unrelated to the pre-cue level,
