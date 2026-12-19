@@ -93,7 +93,9 @@ def lag_design(ref: np.ndarray, lick_times: np.ndarray, x: Optional[np.ndarray],
 
     Bin ``k`` covers ``[ref - edges[k+1], ref - edges[k])``. ``lick_keep`` keeps a subset of the licks (the others
     are not counted); ``x_keep`` sets the samples not kept to 0 (:func:`window_means`). A bin without a finite
-    sample of ``x`` is 0. Returns ``(licks, means)``, each ``len(ref) x (len(edges) - 1)``."""
+    sample of ``x`` (no video, or before the grid) is missing (NaN; review IMP-2, until 2026-12-19 it was 0): the
+    caller removes those rows from its fits. A lick count of a bin without licks is a true 0; it is NaN only where
+    the reference time is. Returns ``(licks, means)``, each ``len(ref) x (len(edges) - 1)``."""
     ref = np.asarray(ref, float)
     lt = np.asarray(lick_times, float)
     if lick_keep is not None:
@@ -103,9 +105,9 @@ def lag_design(ref: np.ndarray, lick_times: np.ndarray, x: Optional[np.ndarray],
     M = np.zeros((len(ref), nb))
     for k in range(nb):
         a, b = ref - edges[k + 1], ref - edges[k]
-        L[:, k] = np.nan_to_num(window_counts(lt, a, b))
+        L[:, k] = window_counts(lt, a, b)
         if x is not None:
-            M[:, k] = np.nan_to_num(window_means(x, t0, fs, a, b, x_keep))
+            M[:, k] = window_means(x, t0, fs, a, b, x_keep)
     return L, M
 
 

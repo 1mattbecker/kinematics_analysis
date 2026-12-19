@@ -3067,7 +3067,15 @@ def t10_transfer(T: dict, site: pd.DataFrame, d: pd.DataFrame, designs: dict, s:
         site[["session", "site", "trial", "pre"]], on=["session", "site", "trial"], how="left")
     _counts_row(counts, "T10 C", "impulse rows of DA and NE (stage 6: every site-trial with a pre-cue level)", rows)
     rows = rows[rows["session"].isin(designs) & rows["pre"].notna()].reset_index(drop=True)
-    _counts_row(counts, "T10 C", "  in sessions with ME and licks in the record cache (C1 fit rows)", rows)
+    _counts_row(counts, "T10 C", "  in sessions with ME and licks in the record cache", rows)
+    # review IMP-2 / M-1: rows whose movement lag bins (observed or circularly shifted) hold no ME sample are
+    # removed from every C fit and prediction (until 2026-12-19 those bins were 0)
+    mv_ok = np.ones(len(rows), bool)
+    for key in ["MA", "MF"] + [f"{b}{sd}" for sd in s.tm_shift_seeds for b in ("MA", "MF")]:
+        mv_ok &= np.isfinite(_block(designs, rows["session"].to_numpy(), rows["trial"].to_numpy(), key)).all(1)
+    _counts_row(counts, "T10 C", "  movement lag bins without ME samples (removed)", rows[~mv_ok])
+    rows = rows[mv_ok].reset_index(drop=True)
+    _counts_row(counts, "T10 C", "  C1 fit rows", rows)
     fold_map = _fold_map(ip, s.nfold)
     nR = 3 * len(s.knots)
     nb = len(s.tm_lag_edges) - 1
