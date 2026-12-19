@@ -109,11 +109,10 @@ def load_records(rows, roots, me_root, me_names=None, fs=20.0, window="stored", 
 
 
 def me_filled(rec, name, me_norm="floor_sd"):
-    """ME on the whole grid, empty bins = session mean on the scale (``me_on_grid``'s rule)."""
+    """ME on the whole grid on the scale ``me_norm`` (``me_on_grid``'s rule). Bins without video stay NaN
+    (review M-1; until 2026-12-19 they held the session mean, hence the name)."""
     raw = rec["me_raw_grid"][name]
-    me = me_mod.normalise_me(raw, me_norm)
-    fill = np.nanmean(me) if me_norm != "zscore" else 0.0
-    return np.where(np.isfinite(me), me, fill)
+    return me_mod.normalise_me(raw, me_norm)
 
 
 def traces_on_span(rec, names, me_norm="floor_sd", lick_sigma_s=0.1, bout_kw=None,

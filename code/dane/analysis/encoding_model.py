@@ -479,14 +479,13 @@ def filtered_licks(rec: dict, settings: Settings) -> np.ndarray:
 
 def side_trace(rec: dict, source: str, settings: Settings) -> Optional[np.ndarray]:
     """ME of ``source`` ("bottom", "side", "wpad") on the grid and scale of :func:`shared.motion_energy.
-    me_on_grid` (empty bins = the session mean on the scale)."""
+    me_on_grid` (bins without video NaN, review M-1)."""
     if source == "bottom":
         return rec["me"]
     raw = rec.get(f"{source}_raw")
     if raw is None:
         return None
-    me = mem.normalise_me(raw, settings.me_norm)
-    return np.where(np.isfinite(me), me, np.nanmean(me) if settings.me_norm != "zscore" else 0.0)
+    return mem.normalise_me(raw, settings.me_norm)
 
 
 def session_pair(rec: dict, settings: Settings, me: Optional[np.ndarray] = None) -> dict:

@@ -250,13 +250,12 @@ def me_on_grid(t_me: np.ndarray, y: np.ndarray, t0: float, fs: float, n: int,
                how: str = "floor_sd") -> Tuple[np.ndarray, np.ndarray]:
     """ME averaged into the bins of a FIP grid, then put on the scale ``how``.
 
-    Returns ``(me, raw)``: ``me`` on the scale with empty bins set to the session mean on that
-    scale (0 for ``zscore``), and ``raw``, the binned ME before scaling (NaN in empty bins).
+    Returns ``(me, raw)``: ``me`` on the scale and ``raw``, the binned ME before scaling. Bins
+    without video are NaN in both (review M-1, Matt 2026-12-18: no value is invented where there is
+    no video; until 2026-12-19 ``me`` held the session mean there).
     """
     raw = su.bin_to_grid(t_me, y, t0, fs, n)
-    me = normalise_me(raw, how)
-    fill = np.nanmean(me) if how != "zscore" else 0.0
-    return np.where(np.isfinite(me), me, fill), raw
+    return normalise_me(raw, how), raw
 
 
 def me_onsets(t_me: np.ndarray, y: np.ndarray, t0: float, fs: float, n: int,
