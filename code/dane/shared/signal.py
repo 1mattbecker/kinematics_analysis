@@ -29,6 +29,7 @@ from __future__ import annotations
 from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
+import scipy.fft as _sfft
 from scipy import signal as sps
 
 from shared import config as _cfg
@@ -36,7 +37,8 @@ from shared import config as _cfg
 __all__ = [
     "zscore", "floor_scale", "threshold_onsets", "bin_to_grid", "grid_index",
     "peri_event_grid", "window_mean_grid", "nearest_partner", "near_any", "norm_xcorr",
-    "circular_xcorr", "circular_shifts", "band_corr_with_null", "rank_corr_shift_null",
+    "circular_xcorr", "circular_shifts", "band_corr_with_null", "band_corr_multitaper", "longest_common_run",
+    "sosfiltfilt_even_runs", "rank_corr_shift_null",
     "running_median_detrend", "in_gaps", "sosfiltfilt_runs", "finite_runs",
 ]
 
@@ -366,6 +368,11 @@ def band_corr_with_null(a, b, fs: float, bands: Sequence[Tuple[float, float]],
                         ) -> Tuple[np.ndarray, np.ndarray]:
     """Zero-lag correlation of two signals within each frequency band, with a shift null.
 
+    .. warning:: Legacy (review BAND-1, 2026-12-19). ``sosfiltfilt``'s default padding pivots on the single edge
+       sample, so below about 1/30 Hz the start-up transient (1-3.5 z for minutes) dominates the band and r moves
+       with one sample at either edge. Do not use it for new results; use :func:`band_corr_multitaper`. Kept, with
+       its signature, for ``analysis/residual_coupling.py``.
+
     Each band ``(f_lo, f_hi)`` (Hz) is a zero-phase 2nd-order Butterworth band-pass. The null
     circularly shifts ``b`` by at least ``min_shift_s`` either way, which keeps each
     band-passed signal's autocorrelation.
@@ -390,6 +397,97 @@ def band_corr_with_null(a, b, fs: float, bands: Sequence[Tuple[float, float]],
         r[k] = cc[0]
         null[k] = cc[shifts]
     return r, null
+
+
+#: multitaper band correlation (review BAND-1): DPSS time-half-bandwidth and number of tapers
+MT_NW = 2.5
+MT_K = 4
+_DPSS_CACHE: dict = {}
+
+
+def _dpss(n: int, nw: float, k: int) -> np.ndarray:
+    from scipy.signal.windows import dpss
+    key = (n, nw, k)
+    if key not in _DPSS_CACHE:
+        if len(_DPSS_CACHE) > 8:
+            _DPSS_CACHE.clear()
+        _DPSS_CACHE[key] = dpss(n, nw, k)
+    return _DPSS_CACHE[key]
+
+
+def longest_common_run(a, b) -> Tuple[int, int]:
+    """``(start, stop)`` of the longest run of samples where ``a`` and ``b`` are both finite (``(0, 0)`` if none)."""
+    ok = np.isfinite(np.asarray(a, float)) & np.isfinite(np.asarray(b, float))
+    runs = finite_runs(np.where(ok, 0.0, np.nan))
+    if not runs:
+        return 0, 0
+    return max(runs, key=lambda r: (r[1] - r[0], -r[0]))
+
+
+def band_corr_multitaper(a, b, fs: float, bands: Sequence[Tuple[float, float]],
+                         min_shift_s: float = 120.0, n_null: int = 200,
+                         rng: Optional[np.random.Generator] = None, shifts=None,
+                         nw: float = MT_NW, k: int = MT_K) -> Tuple[np.ndarray, np.ndarray]:
+    """Zero-lag correlation of two signals within each frequency band, multitaper (review BAND-1), with a shift null.
+
+    Both signals are linearly detrended and tapered with ``k`` DPSS tapers (time-half-bandwidth ``nw``); with
+    ``A``, ``B`` their tapered Fourier transforms, ``S_ab = mean over tapers of Re(A conj(B))`` and
+    ``r = sum_band S_ab / sqrt(sum_band S_aa * sum_band S_bb)`` over the bins with ``f_lo <= f < f_hi``. No filter, so
+    no edge transient. The null rolls ``b`` circularly by each shift (``np.roll(b, shift % n)``) before its detrend
+    and taper. Same arguments and returns as :func:`band_corr_with_null`; the estimator of the band-edge
+    investigation (``scratch/dane/review_fixes/band_edges/be_est.py``, ``mt``).
+
+    Missing samples (NaN): the estimate uses the longest run where both signals are present
+    (:func:`longest_common_run`); samples outside it are left out, not filled. Edge runs (the lags off the grid,
+    review IMP-1) are the usual case; with an interior gap (an F-1 FIP gap) the shorter side is left out rather than
+    combining per-run spectra, since a run shorter than the slowest band's period carries no estimate of it. The
+    shifts apply to that run's length.
+
+    Returns
+    -------
+    r : numpy.ndarray, shape (n_bands,)
+    null : numpy.ndarray, shape (n_bands, n_null)
+    """
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    s0, s1 = longest_common_run(a, b)
+    a, b = a[s0:s1], b[s0:s1]
+    n = len(a)
+    if shifts is None:
+        shifts = circular_shifts(n, fs, n_null, min_shift_s, rng)
+    shifts = np.asarray(shifts)
+    if n < 2:
+        return np.full(len(bands), np.nan), np.full((len(bands), len(shifts)), np.nan)
+    W = _dpss(n, nw, k)
+    f = np.fft.rfftfreq(n, 1 / fs)
+    masks = [(f >= lo) & (f < hi) for lo, hi in bands]
+    A = _sfft.rfft(W * sps.detrend(a, type="linear")[None, :], axis=1)
+    Saa = (np.abs(A) ** 2).mean(0)
+
+    def one(bb):
+        Bf = _sfft.rfft(W * sps.detrend(bb, type="linear")[None, :], axis=1)
+        Sbb = (np.abs(Bf) ** 2).mean(0)
+        Sab = (A * np.conj(Bf)).real.mean(0)
+        return np.array([Sab[m].sum() / np.sqrt(Saa[m].sum() * Sbb[m].sum()) for m in masks])
+
+    r = one(b)
+    null = np.column_stack([one(np.roll(b, int(s) % n)) for s in shifts]) if len(shifts) else \
+        np.empty((len(bands), 0))
+    return r, null
+
+
+def sosfiltfilt_even_runs(sos, x, pad_s: float, fs: float) -> np.ndarray:
+    """Zero-phase filter of each finite run of ``x`` (NaN between runs), each run demeaned and extended by its mirror
+    image (``padtype="even"``) ``pad_s`` s long, capped at the run length - 1 (review BAND-1: one period of the
+    lowest cutoff, so the start-up transient decays on the mirror image instead of pivoting on one edge sample)."""
+    x = np.asarray(x, float)
+    out = np.full(len(x), np.nan)
+    L0 = int(round(pad_s * fs))
+    for a, z in finite_runs(x):
+        if z - a < 2:
+            continue
+        seg = x[a:z] - x[a:z].mean()
+        out[a:z] = sps.sosfiltfilt(sos, seg, padtype="even", padlen=min(L0, z - a - 1))
+    return out
 
 
 def rank_corr_shift_null(a, b, n_shift: int = 500, min_shift: int = 20,

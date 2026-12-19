@@ -950,8 +950,14 @@ def pair_job(i: int) -> dict:
                 traces[name] = (Y[:, 0] - F.fitted(cols, B[:, 0]), Y[:, 1] - F.fitted(cols, B[:, 1]))
         band_null = {}
         for k, name in enumerate(settings.band_fits):
-            r, nul = su.band_corr_with_null(*traces[name], fs, list(settings.bands), settings.min_shift_band_s,
-                                            settings.n_null_band, None, band_shifts[k])
+            # review BAND-1: multitaper for every band (the Butterworth sosfiltfilt estimator was edge-sensitive
+            # below ~1/30 Hz); the longest run where both traces are present, samples outside it left out
+            r, nul = su.band_corr_multitaper(*traces[name], fs, list(settings.bands), settings.min_shift_band_s,
+                                             settings.n_null_band, None, band_shifts[k])
+            s0, s1 = su.longest_common_run(*traces[name])
+            both = np.isfinite(traces[name][0]) & np.isfinite(traces[name][1])
+            row[f"band_samples_{name}"] = int(s1 - s0)
+            row[f"band_left_out_{name}"] = int(both.sum() - (s1 - s0))   # present samples outside that run
             band_null[name] = nul
             for kk, bn in enumerate(BAND_NAMES):
                 row[f"r_{name}[{bn}]"] = r[kk]
@@ -1630,12 +1636,14 @@ def example_session(rec: dict, ch: str, settings: Settings) -> pd.DataFrame:
 
 
 def slow_example(rec: dict, roles: dict, settings: Settings) -> pd.DataFrame:
-    """DA and NE of one session low-passed below 1/120 Hz (the slow part of the coupling)."""
+    """DA and NE of one session low-passed below 1/120 Hz (the slow part of the coupling; display only). Each finite
+    run demeaned and filtered on a 120-s mirrored extension (review BAND-1; before 2026-12-19 sosfiltfilt's default
+    padding)."""
     sos = sps.butter(2, (1 / 120) / (settings.fs / 2), "low", output="sos")
     t = rec["t0"] + np.arange(rec["n"]) / rec["fs"]
     out = pd.DataFrame(dict(time_min=(t - t[0]) / 60,
-                            da=su.sosfiltfilt_runs(sos, su.zscore(rec["z"][roles["da"]])),
-                            ne=su.sosfiltfilt_runs(sos, su.zscore(rec["z"][roles["ne"]]))))
+                            da=su.sosfiltfilt_even_runs(sos, su.zscore(rec["z"][roles["da"]]), 120.0, settings.fs),
+                            ne=su.sosfiltfilt_even_runs(sos, su.zscore(rec["z"][roles["ne"]]), 120.0, settings.fs)))
     out.attrs["session"] = rec["ses_idx"]
     return out
 

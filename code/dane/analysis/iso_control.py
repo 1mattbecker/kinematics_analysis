@@ -381,10 +381,12 @@ def _traces(rec, ch, grid):
 
 
 def _bandpass(x, lo, hi, fs):
-    """Band-pass (zero phase); with missing samples, each finite run on its own and NaN in the gaps (review F-1)."""
+    """Band-pass or low-pass (zero phase, 2nd-order Butterworth); each finite run on its own, NaN in the gaps (review
+    F-1), demeaned and extended by its mirror image one period of the lowest cutoff long, capped at the run length - 1
+    (review BAND-1; before 2026-12-19 sosfiltfilt's default padding, which pivots on the edge sample)."""
     from scipy.signal import butter
     sos = butter(2, hi, fs=fs, output="sos") if lo is None else butter(2, [lo, hi], btype="band", fs=fs, output="sos")
-    return su.sosfiltfilt_runs(sos, x - np.nanmean(x))
+    return su.sosfiltfilt_even_runs(sos, x, 1.0 / (hi if lo is None else lo), fs)
 
 
 def _r(a, b):
@@ -537,17 +539,18 @@ def session_job(args) -> dict:
     if "bands" in sections and use:
         from scipy.signal import butter, sosfiltfilt
         sos_lp = butter(2, s.beta_fit_hz, fs=s.fs, output="sos")
-        # missing samples (review F-1): filters per finite run, variances and products over the samples present
-        lp = lambda sos, x: su.sosfiltfilt_runs(sos, x - np.nanmean(x))  # noqa: E731
+        # missing samples (review F-1): filters per finite run, variances and products over the samples present;
+        # each run demeaned and mirrored one period of the cutoff (review BAND-1, as _bandpass)
+        lp = lambda sos, x, hz: su.sosfiltfilt_even_runs(sos, x, 1.0 / hz, s.fs)  # noqa: E731
         for ch in use:
             g, i_ = tr[ch]["uncorrected"], tr[ch]["iso"]
             r = dict(meta(ch), beta=betas.get(ch, np.nan), var_unc=float(np.nanvar(g)), var_iso=float(np.nanvar(i_)),
                      var_cor=float(np.nanvar(tr[ch]["corrected"])))
-            gl, il = lp(sos_lp, g), lp(sos_lp, i_)
+            gl, il = lp(sos_lp, g, s.beta_fit_hz), lp(sos_lp, i_, s.beta_fit_hz)
             r[f"slope|<{s.beta_fit_hz:g} Hz (beta fit band)"] = _dot(gl, il) / _dot(il, il)
             c_ = tr[ch]["corrected"]
             sos_inv = butter(2, s.inv_band_hz, fs=s.fs, output="sos")
-            cl, il2 = lp(sos_inv, c_), lp(sos_inv, i_)
+            cl, il2 = lp(sos_inv, c_, s.inv_band_hz), lp(sos_inv, i_, s.inv_band_hz)
             # inversion gain of this site-session: a = −slope of Iso on the corrected trace below inv_band_hz
             r["a_slow"] = -_dot(il2, cl) / _dot(cl, cl)
             r[f"r|<{s.beta_fit_hz:g} Hz (beta fit band)"] = _r(gl, il)
