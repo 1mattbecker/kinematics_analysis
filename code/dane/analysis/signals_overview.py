@@ -42,9 +42,11 @@ responded, no auto water, not the trial after it) come from the S-4 trial table 
 only). The site rule (:func:`shared.sites.select_sites_with_me`; ME is one more site per mouse) selects
 sessions. One rule (review P-2, Matt 2026-12-18): the sections where ME enters (``movement_contexts``,
 ``movement_types``, ``me_onsets``, ``nomove_sensitivity``) count only sessions whose bottom camera passes the ME
-screen (``site_need_me``), so every signal in a panel comes from the same sessions; the signal-only task traces
+screen (``site_need_me``), so every signal in those panels comes from the same sessions; the signal-only task traces
 (``task_traces``, ``task_traces_rpe``) count every session with the channel (``task_site_need_me=False``; until
-2026-12-19 they used the ME rule too). The ME site counts ME sessions under both. ``movement_selection="pairs"`` uses the pair rule instead (the old
+2026-12-19 they used the ME rule too). The ME site counts ME sessions under both, so in the task-trace panels DA and NE
+come from more sessions than ME (296 vs 264 sessions on DANE_bilateral; n per trace in ``task_trace_n`` and on the
+panel, review CHK2-4). ``movement_selection="pairs"`` uses the pair rule instead (the old
 M-2 default: same-side DA + NE, one side per mouse, >= 3 sessions).
 
 ME-only sections (``me_outcome``, ``me_value``, ``me_value_cv``, ``clock``, ``side_camera``) read no photometry:
@@ -591,6 +593,15 @@ def group_traces(items, trials, select, min_trials=3):
         sites, s_mean = st.group_means(arr, site)
         out[key] = st.group_means(s_mean, [s.split("|")[0] for s in sites])
     return out, pd.DataFrame(counts)
+
+
+def trace_n(counts: pd.DataFrame, min_trials: int) -> pd.DataFrame:
+    """Mice, sites and sessions behind each trace (signal x group x align) of :func:`group_traces`' counts: the
+    site-sessions with at least ``min_trials`` trials (review CHK2-4: the signals of one panel differ)."""
+    c = counts[counts["n_trials"] >= min_trials]
+    return c.groupby(["align", "sig", "group"]).agg(mice=("subject", "nunique"), sites=("site", "nunique"),
+                                                     sessions=("session", "nunique"), site_sessions=("session", "size"),
+                                                     trials=("n_trials", "sum")).reset_index()
 
 
 def _tidy_group_traces(d, lags, align):
@@ -1863,6 +1874,7 @@ def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects,
         if "task_traces" in sections:
             out["task_traces"] = pd.concat(tr_tabs, ignore_index=True)
             out["task_trace_counts"] = pd.concat(cnt_tabs, ignore_index=True)
+            out["task_trace_n"] = trace_n(out["task_trace_counts"], settings.min_group_trials)
             out["task_trace_summary"] = trace_summary(out["task_traces"], settings)
         if "task_traces_rpe" in sections:
             poor = poor_fit_sessions(data_dir, counts) if settings.drop_poor_fit else set()
@@ -2215,6 +2227,7 @@ def plot_example(tables, ax=None):
 def plot_task_traces(tables, ax=None, signals=("DA", "NE", "ME")):
     """DA, NE and ME (rows) at the go cue and at the outcome (columns), by outcome; mean +- SEM over mice."""
     tr = tables["task_traces"]
+    tn = tables.get("task_trace_n")
     reg_of = {"DA": "latNAcc", "NE": "PL", "ME": "ME", "DA medNAcc": "medNAcc"}
     fig, ax = _axes(ax, len(signals), 2, (9.5, 2.5 * len(signals) + 0.5), sharex="col")
     for i, s in enumerate(signals):
@@ -2222,7 +2235,13 @@ def plot_task_traces(tables, ax=None, signals=("DA", "NE", "ME")):
             a = ax[i, j]
             for cond in ("rewarded", "unrewarded"):
                 x, arr, subj = _wide(tr[(tr["signal"] == reg_of[s]) & (tr["align"] == align) & (tr["group"] == cond)])
-                _mean_sem(a, x, arr, COND_COLOR[cond], f"{cond} (n={len(subj)} mice)")
+                lab = f"{cond} (n={len(subj)} mice)"
+                if tn is not None and len(tn):            # review CHK2-4: the signals of a panel differ in sessions
+                    r = tn[(tn["sig"] == reg_of[s]) & (tn["align"] == align) & (tn["group"] == cond)]
+                    if len(r):
+                        r = r.iloc[0]
+                        lab = f"{cond} (n={len(subj)} mice, {int(r['sites'])} sites, {int(r['sessions'])} sessions)"
+                _mean_sem(a, x, arr, COND_COLOR[cond], lab)
             a.axvline(0, color="k", lw=0.5)
             if s != "ME":
                 a.axhline(0, color=_NEUTRAL, lw=0.8, ls=":")
