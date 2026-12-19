@@ -362,8 +362,12 @@ def _lags(ab):
 
 
 def _conv(x, w, kmin):
-    """``sum_k w_k x[t - k]`` for lags k = kmin, kmin + 1, ... (0 off the grid; M-9's ``_conv``)."""
-    return np.convolve(np.nan_to_num(x), w)[-kmin:-kmin + len(x)]
+    """``sum_k w_k x[t - k]`` for lags k = kmin, kmin + 1, ... (M-9's ``_conv``). Missing where a lag reaches
+    off the grid or onto a missing sample (review IMP-1 / IMP-2; until 2026-12-19 those were 0)."""
+    x = np.asarray(x, float)
+    pad = len(w)
+    xp = np.concatenate([np.full(pad, np.nan), x, np.full(pad, np.nan)])
+    return np.convolve(xp, w)[pad - kmin:pad - kmin + len(x)]
 
 
 def _session_job(args):
@@ -401,7 +405,7 @@ def _session_values(args):
             vals.append(v)
         chans = [c for c, r in sigs.items() if r != "ME" and c in rec["z"]]
         if chans and sd["kernels"]:
-            Y = np.column_stack([np.nan_to_num(rec["z"][c]) for c in chans])
+            Y = np.column_stack([np.asarray(rec["z"][c], float) for c in chans])   # missing samples kept missing
             me = np.asarray(rec["me"], float)
             licks = {kc: mk.lick_rate(rec, keep_choice=kc)[0] for kc in (True, False)}
             kv = {c: {} for c in chans}
@@ -410,9 +414,12 @@ def _session_values(args):
                 flm, masks = mk.session_masks(rec, span=mk.COS_SPAN if form == "cos" else mk.ME_LAGS_S)
                 traces = [me, licks[keep_choice]] if with_lick else [me]
                 X = mk.design(traces, form)
-                B = mk.fit(X, Y, masks[fit_set])
+                # missing samples (lags off the grid, FIP gaps, empty ME bins) out of the fit and the scores
+                # (review IMP-1 / IMP-2); the window values are means over the samples present
+                ok = mk.finite_rows(X, Y)
+                B = mk.fit(X, Y, masks[fit_set] & ok)
                 P = X @ B
-                o = masks["outcome"]
+                o = masks["outcome"] & ok
                 for j, c in enumerate(chans):
                     y, yh = Y[:, j], P[:, j]
                     for kind, tr in (("resid", y - yh), ("pred", yh)):
@@ -421,7 +428,9 @@ def _session_values(args):
                         for w in KERNEL_WINDOWS:
                             kv[c][f"{v}|{kind}|{w}"] = (wv[w] + wv["baseline_precue"]).to_numpy()
                     kfit.append(dict(ses_idx=rec["ses_idx"], subject=rec["subject"], signal=c, variant=v,
-                                     fit_s=masks[fit_set].sum() / rec["fs"],
+                                     fit_s=(masks[fit_set] & ok).sum() / rec["fs"],
+                                     missing_fit=int((masks[fit_set] & ~ok).sum()),
+                                     missing_outcome=int((masks["outcome"] & ~ok).sum()),
                                      r2_transfer=mk.r2(y[o], yh[o]),
                                      offset_outcome=float(np.mean(y[o] - yh[o]))))
                     if v == sd["kernel_default"] and sd["n_shifts"] and (rec["ses_idx"], c) in proj:

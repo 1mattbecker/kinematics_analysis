@@ -71,11 +71,13 @@ def region_of(ch: str) -> str:
 
 def kernel_prediction(rec: dict, chans: Sequence[str]) -> Dict[str, Tuple[np.ndarray, np.ndarray]]:
     """``{channel: (observed, predicted)}`` on the session grid; the fit is ``rpe_psth.kernel_cue``'s."""
-    Y = np.column_stack([np.nan_to_num(rec["z"][c]) for c in chans])
+    Y = np.column_stack([np.asarray(rec["z"][c], float) for c in chans])
     lick = mk.lick_rate(rec, keep_choice=True)[0]
     _, masks = mk.session_masks(rec, span=mk.COS_SPAN)
     X = mk.design([np.asarray(rec["me"], float), lick], "cos")
-    P = X @ mk.fit(X, Y, masks["iti_span"])
+    # missing samples (lags off the grid, FIP gaps, empty ME bins) out of the fit; observed and prediction stay
+    # missing there (review IMP-1 / IMP-2)
+    P = X @ mk.fit(X, Y, masks["iti_span"] & mk.finite_rows(X, Y))
     return {c: (Y[:, j], P[:, j]) for j, c in enumerate(chans)}
 
 

@@ -750,12 +750,14 @@ def _paired(w: pd.DataFrame, by: str, hi, lo, keys: Sequence[str], value: str = 
 def kernel_prediction(rec: dict, chans: Sequence[str]) -> Dict[str, Tuple[np.ndarray, np.ndarray]]:
     """Stage 3 section 5's default between-trial kernel (= stage 4's ``iti_me_lick``: bottom ME + lick rate with the
     choice lick kept, 12 raised cosines, ridge fit on ``iti_span``), fit per site x session; ``{channel: (observed
-    with NaN as 0, prediction)}`` over the whole session (``rpe_psth.kernel_cue``, ``common.kernel_prediction``)."""
-    Y = np.column_stack([np.nan_to_num(rec["z"][c]) for c in chans])
+    (missing samples NaN), prediction)}`` over the whole session (``rpe_psth.kernel_cue``, ``common.kernel_prediction``)."""
+    Y = np.column_stack([np.asarray(rec["z"][c], float) for c in chans])
     lick = mk.lick_rate(rec, keep_choice=True)[0]
     _, masks = mk.session_masks(rec, span=mk.COS_SPAN)
     X = mk.design([np.asarray(rec["me"], float), lick], "cos")
-    P = X @ mk.fit(X, Y, masks["iti_span"])
+    # missing samples (lags off the grid, FIP gaps, empty ME bins) out of the fit; observed and prediction stay
+    # missing there (review IMP-1 / IMP-2)
+    P = X @ mk.fit(X, Y, masks["iti_span"] & mk.finite_rows(X, Y))
     return {c: (Y[:, j], P[:, j]) for j, c in enumerate(chans)}
 
 
