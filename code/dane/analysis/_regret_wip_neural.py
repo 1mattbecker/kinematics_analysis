@@ -298,7 +298,8 @@ def matrix(sd: dict, lick_t: Tuple[np.ndarray, np.ndarray], source: str, times, 
            starts=None) -> np.ndarray:
     """Events x lags of ``source`` around ``times`` (nearest sample, no interpolation), NaN at or after ``stops`` and
     before ``starts``. ``source``: a channel, ``"ME"``, ``"lick_chosen"`` / ``"lick_other"`` (kept licks per bin of
-    1 / fs centred on each lag, Hz, relative to each trial's ``choice``; choice licks not counted)."""
+    1 / fs centred on each lag, Hz, relative to each trial's ``choice``; choice licks not counted; a bin not wholly inside
+    [starts, stops) is NaN)."""
     times = np.asarray(times, float)
     stops = np.asarray(stops, float)
     if source.startswith("lick_"):
@@ -313,10 +314,12 @@ def matrix(sd: dict, lick_t: Tuple[np.ndarray, np.ndarray], source: str, times, 
                 idx = np.searchsorted(lick_t[sp], times[sel, None] + edges_rel[None, :], "left")
                 out[sel] = np.diff(idx, axis=1)
         out *= fs
+        # a bin is missing unless it lies wholly in [starts, stops): no lick after the stop (e.g. the event lick
+        # itself when the stop is the lick) can enter through the bin's half-width
         tt = times[:, None] + lags[None, :]
-        out[tt >= stops[:, None]] = np.nan
+        out[tt + half > stops[:, None]] = np.nan
         if starts is not None:
-            out[tt < np.asarray(starts, float)[:, None]] = np.nan
+            out[tt - half < np.asarray(starts, float)[:, None]] = np.nan
         return out
     x = sd["me"] if source == "ME" else sd["z"][source]
     return rev.peri_event(x, sd["t0"], sd["fs"], times, lags, stops=stops, starts=starts)
