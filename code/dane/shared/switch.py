@@ -72,7 +72,8 @@ def switch_table(recs: Iterable[dict]) -> pd.DataFrame:
 def switch_history(recs: Iterable[dict]) -> pd.DataFrame:
     """Per session and responded trial (new, I-9 fix round 2026-12-17; the check's ``common.load``): ``run`` = the
     responded trials on this side so far (1 = the first trial after a switch; NaN on the session's first response
-    and on the stays that continue it, whose start is unknown),
+    and on the 2nd and 3rd response when they continue it, whose start is unknown; from the 4th response of that
+    first run on, its position, a lower bound that is >= 4 as the run terms need),
     ``back1`` = a switch to the side chosen 2 responses ago (A-B-A), ``back2`` = a switch to the side chosen 3
     responses ago that was not chosen 2 ago (A-B-B-A), ``switch_other`` = any other switch (side not chosen in the
     last 2 responses before the one just left). No-response trials are skipped, as for ``switch``. Where the sides
@@ -85,10 +86,18 @@ def switch_history(recs: Iterable[dict]) -> pd.DataFrame:
         ch = resp["choice"].to_numpy(float)
         n = len(ch)
         run = np.full(n, np.nan)
+        first = True                                   # still in the session's first run (start unknown)
         for i in range(1, n):
-            # review SW-1: a stay continues a run of unknown start (the session's first response) -> NaN
-            run[i] = run[i - 1] + 1 if (ch[i] == ch[i - 1] and np.isfinite(run[i - 1])) else \
-                (1.0 if ch[i] != ch[i - 1] else np.nan)
+            if ch[i] != ch[i - 1]:
+                first = False
+                run[i] = 1.0
+            elif not first:
+                run[i] = run[i - 1] + 1
+            else:
+                # review SW-1: a stay in the session's first run has run >= i + 1 (its start is unknown): only
+                # ">= 4th trial on the side" is then known, so run is that lower bound from i + 1 = 4 on, NaN
+                # before (2nd and 3rd response: could be the 2nd, 3rd or a later trial on the side)
+                run[i] = float(i + 1) if i + 1 >= 4 else np.nan
         sw = np.r_[np.nan, (ch[1:] != ch[:-1]).astype(float)]
         ch2 = np.r_[np.full(2, np.nan), ch[:-2]] if n >= 2 else np.full(n, np.nan)
         ch3 = np.r_[np.full(3, np.nan), ch[:-3]] if n >= 3 else np.full(n, np.nan)
