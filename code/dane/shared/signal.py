@@ -441,22 +441,30 @@ def band_corr_multitaper(a, b, fs: float, bands: Sequence[Tuple[float, float]],
     (:func:`longest_common_run`); samples outside it are left out, not filled. Edge runs (the lags off the grid,
     review IMP-1) are the usual case; with an interior gap (an F-1 FIP gap) the shorter side is left out rather than
     combining per-run spectra, since a run shorter than the slowest band's period carries no estimate of it. The
-    shifts apply to that run's length.
+    shifts apply to that run's length: drawn here, they are drawn against it; given (``shifts``, drawn against the
+    whole record), a shift whose ``shift % n`` lies within ``min_shift_s`` of no shift either way is rejected (its null
+    column is NaN), so every null draw used is at least the minimum shift from the observation (review CHK2-6). A run
+    too short for the minimum shift (``n - 2 * min_shift < 1``) gives NaN r and an all-NaN null.
 
     Returns
     -------
     r : numpy.ndarray, shape (n_bands,)
     null : numpy.ndarray, shape (n_bands, n_null)
+        NaN columns for rejected shifts (count them with ``np.isnan(null[0])``).
     """
     a, b = np.asarray(a, float), np.asarray(b, float)
     s0, s1 = longest_common_run(a, b)
     a, b = a[s0:s1], b[s0:s1]
     n = len(a)
+    lo = int(round(min_shift_s * fs))
+    too_short = n < 2 or n - 2 * lo < 1
     if shifts is None:
-        shifts = circular_shifts(n, fs, n_null, min_shift_s, rng)
+        shifts = np.zeros(n_null, int) if too_short else circular_shifts(n, fs, n_null, min_shift_s, rng)
     shifts = np.asarray(shifts)
-    if n < 2:
+    if too_short:
         return np.full(len(bands), np.nan), np.full((len(bands), len(shifts)), np.nan)
+    eff = shifts.astype(np.int64) % n
+    ok = (eff >= lo) & (eff < n - lo)
     W = _dpss(n, nw, k)
     f = np.fft.rfftfreq(n, 1 / fs)
     masks = [(f >= lo) & (f < hi) for lo, hi in bands]
@@ -470,8 +478,9 @@ def band_corr_multitaper(a, b, fs: float, bands: Sequence[Tuple[float, float]],
         return np.array([Sab[m].sum() / np.sqrt(Saa[m].sum() * Sbb[m].sum()) for m in masks])
 
     r = one(b)
-    null = np.column_stack([one(np.roll(b, int(s) % n)) for s in shifts]) if len(shifts) else \
-        np.empty((len(bands), 0))
+    null = np.full((len(bands), len(shifts)), np.nan)
+    for j in np.flatnonzero(ok):
+        null[:, j] = one(np.roll(b, int(eff[j])))
     return r, null
 
 

@@ -978,10 +978,11 @@ def pair_job(i: int) -> dict:
             both = np.isfinite(traces[name][0]) & np.isfinite(traces[name][1])
             row[f"band_samples_{name}"] = int(s1 - s0)
             row[f"band_left_out_{name}"] = int(both.sum() - (s1 - s0))   # present samples outside that run
+            row[f"band_null_rejected_{name}"] = int(np.isnan(nul[0]).sum())  # shifts within min shift of identity (CHK2-6)
             band_null[name] = nul
             for kk, bn in enumerate(BAND_NAMES):
                 row[f"r_{name}[{bn}]"] = r[kk]
-                row[f"null_{name}_median[{bn}]"] = np.median(nul[kk])
+                row[f"null_{name}_median[{bn}]"] = np.nanmedian(nul[kk]) if np.isfinite(nul[kk]).any() else np.nan
                 row[f"p_{name}[{bn}]"] = st.shift_p(abs(r[kk]), np.abs(nul[kk]))
         xc = {name: su.norm_xcorr(tr[1], tr[0], fs, maxlag=settings.maxlag_s)[1] for name, tr in traces.items()}
         cols = D.cols("E+L")
@@ -1421,10 +1422,10 @@ def covariance_tables(out: List[dict], settings: Settings) -> dict:
     lags = np.arange(-int(round(settings.maxlag_s * settings.fs)), int(round(settings.maxlag_s * settings.fs)) + 1) / settings.fs
     for name in settings.band_fits:
         labs, arr = st.group_means(sess[[f"r_{name}[{b}]" for b in BAND_NAMES]].to_numpy(), subjects)
-        gm_null = st.group_means([o["band_null"][name] for o in out], subjects)[1].mean(0)
+        gm_null = np.nanmean(st.group_means([o["band_null"][name] for o in out], subjects)[1], axis=0)  # CHK2-6
         for k, b in enumerate(BAND_NAMES):
             m, p, n = st.wilcoxon_animals(arr[:, k])
-            lo, hi = np.percentile(gm_null[k], [2.5, 97.5])
+            lo, hi = np.nanpercentile(gm_null[k], [2.5, 97.5])
             ps = sess[f"p_{name}[{b}]"]
             band_rows.append(dict(trace=name, band=b, f_lo_hz=settings.bands[k][0], f_hi_hz=settings.bands[k][1],
                                   r=m, null_2_5=lo, null_97_5=hi, p=p, positive=f"{int((arr[:, k] > 0).sum())}/{n}",
