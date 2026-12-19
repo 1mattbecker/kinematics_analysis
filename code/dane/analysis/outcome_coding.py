@@ -445,7 +445,7 @@ def _session_values(args):
                         nul = np.full((len(shifts), Pm.shape[0], len(KERNEL_WINDOWS)), np.nan)
                         for k, sh in enumerate(shifts):
                             pr = sum(_conv(np.roll(tr, sh), kern[i], kmin) for i, tr in enumerate(traces))
-                            nul[k] = mk.window_terms(ops, pos, Pm, pr, KERNEL_WINDOWS)
+                            nul[k] = mk.window_terms(ops, pos, Pm, pr, KERNEL_WINDOWS, rec, flm)
                         null.append(dict(ses_idx=rec["ses_idx"], subject=rec["subject"], signal=c, null=nul))
             for c in chans:
                 vals.append(pd.DataFrame(dict(ses_idx=rec["ses_idx"], signal=c, trial=fl["trial"].to_numpy(),

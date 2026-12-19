@@ -346,10 +346,20 @@ def window_operator(rec: dict, fl: pd.DataFrame, windows: Sequence[str] = WINDOW
 
 
 def window_terms(ops: dict, positions: np.ndarray, P: np.ndarray, x: np.ndarray,
-                 windows: Sequence[str] = WINDOWS) -> np.ndarray:
+                 windows: Sequence[str] = WINDOWS, rec: Optional[dict] = None,
+                 fl: Optional[pd.DataFrame] = None) -> np.ndarray:
     """Terms of a linear trial model of the window values of trace ``x``: ``P @ v`` with ``v``
     the trials' window values (rows ``positions`` of :func:`window_operator`'s output) and ``P``
     rows of the pseudo-inverse of the trial design (e.g. ``pinv(X)[1:4]`` for reward, rpe_rew,
-    rpe_unrew). Returns ``(P.shape[0], len(windows))`` (M-9 step 2's ``_terms``)."""
-    v = np.column_stack([ops[w][0][positions] @ x for w in windows])
+    rpe_unrew). Returns ``(P.shape[0], len(windows))`` (M-9 step 2's ``_terms``).
+
+    With missing samples in ``x`` (review IMP-1 / IMP-2) and ``rec`` / ``fl`` given, the trials' values are
+    :func:`window_values`' means over the samples present (the linear operator would turn one missing sample into a
+    missing trial value); without ``rec`` / ``fl`` a missing sample makes the trial's value missing."""
+    x = np.asarray(x, float)
+    if rec is not None and fl is not None and not np.isfinite(x).all():
+        wv = window_values(x, rec, fl, windows)
+        v = np.column_stack([wv[w].to_numpy(float)[positions] for w in windows])
+    else:
+        v = np.column_stack([ops[w][0][positions] @ x for w in windows])
     return P @ v
