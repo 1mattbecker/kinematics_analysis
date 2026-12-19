@@ -441,11 +441,22 @@ def _session_values(args):
                         lo = int(NULL_MIN_SHIFT_S * mk.FS)
                         shifts = rng.integers(lo, rec["n"] - lo + 1, size=sd["n_shifts"])
                         ops = mk.window_operator(rec, flm, KERNEL_WINDOWS)
-                        pos, Pm = proj[(rec["ses_idx"], c)]
+                        pos, Pm, Xd = proj[(rec["ses_idx"], c)]
                         nul = np.full((len(shifts), Pm.shape[0], len(KERNEL_WINDOWS)), np.nan)
+                        pinv_of = {}                    # pinv rows of the design on the trials present
+                        eye = np.eye(len(pos))
                         for k, sh in enumerate(shifts):
                             pr = sum(_conv(np.roll(tr, sh), kern[i], kmin) for i, tr in enumerate(traces))
-                            nul[k] = mk.window_terms(ops, pos, Pm, pr, KERNEL_WINDOWS, rec, flm)
+                            tv = mk.window_terms(ops, pos, eye, pr, KERNEL_WINDOWS, rec, flm)   # trial values
+                            for wi in range(len(KERNEL_WINDOWS)):
+                                okt = np.isfinite(tv[:, wi])
+                                if okt.all():
+                                    nul[k, :, wi] = Pm @ tv[:, wi]
+                                elif okt.sum() > Xd.shape[1]:   # a trial without samples: refit on the others
+                                    key = okt.tobytes()
+                                    if key not in pinv_of:
+                                        pinv_of[key] = np.linalg.pinv(Xd[okt])[1:4]
+                                    nul[k, :, wi] = pinv_of[key] @ tv[okt, wi]
                         null.append(dict(ses_idx=rec["ses_idx"], subject=rec["subject"], signal=c, null=nul))
             for c in chans:
                 vals.append(pd.DataFrame(dict(ses_idx=rec["ses_idx"], signal=c, trial=fl["trial"].to_numpy(),
@@ -470,8 +481,9 @@ _read_record = s4t.read_record
 
 
 def projections(d: pd.DataFrame, recs: list, s: Settings) -> dict:
-    """``{(ses_idx, signal): (trial positions, pinv rows of reward, rpe_rew, rpe_unrew)}`` of the
-    primary-nuisance design on the FIP rows of ``d`` (for the kernel's fixed-kernel null)."""
+    """``{(ses_idx, signal): (trial positions, pinv rows of reward, rpe_rew, rpe_unrew, design)}`` of the
+    primary-nuisance design on the FIP rows of ``d`` (for the kernel's fixed-kernel null; the design refits the
+    trials present when a shifted prediction leaves a trial without samples, review IMP-2)."""
     order = {r["ses_idx"]: s4.trial_flags(r["trials"])["trial"].to_numpy() for r in recs}
     nuis = list(s.nuis[s.primary_nuisance])
     proj = {}
@@ -479,7 +491,7 @@ def projections(d: pd.DataFrame, recs: list, s: Settings) -> dict:
         if ses not in order:
             continue
         X, names = trm.design(g, _model(s), nuis)
-        proj[(ses, sig)] = (np.searchsorted(order[ses], g["trial"].to_numpy()), np.linalg.pinv(X)[1:4])
+        proj[(ses, sig)] = (np.searchsorted(order[ses], g["trial"].to_numpy()), np.linalg.pinv(X)[1:4], X)
     return proj
 
 
