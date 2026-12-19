@@ -76,7 +76,11 @@ class NeuralSettings:
     sensitivity_rule : TrialSetRule
         Trial sets with auto water put back (headline numbers only).
     early_max_s : float
-        Early = L < early_max_s; late = L >= early_max_s (provisional boundary).
+        Early = L < early_max_s; late = L >= early_max_s. 1.0 s: fixed by the behavioural workstream (the hazard of
+        a first other-spout lick after failures is ~10x that after successes at 0.3-0.5 s and back to the success
+        level at 1.0 s); the provisional 1.5 s is kept as a sensitivity value.
+    sensitivity_early_max_s : tuple
+        Other early/late boundaries run for the headline numbers only.
     signals, supp_signals : tuple of str
         Primary regions (DA latNAcc, NE PL) and the supplementary one (DA medNAcc).
     min_sessions : int
@@ -98,7 +102,7 @@ class NeuralSettings:
         Same-spout control: a chosen-spout lick within this of L.
     latency_edges_s : tuple
         Outcome-aligned latency bins (edges from the pooled failure regret-lick latencies: quartiles 0.32 and 0.52 s,
-        rounded, plus the early/late boundary).
+        rounded, plus the early/late boundary of 1.0 s).
     baseline_s : tuple
         Pre-outcome level (``shared.trial_table.BASELINE_PREOUTCOME``, s from the choice lick).
     dip_search_s, dip_width_s : tuple, float
@@ -123,7 +127,8 @@ class NeuralSettings:
                        ("strict", rev.RegretDefinition(name="strict", rule="strict")))
     sensitivity_rule: rev.TrialSetRule = field(
         default_factory=lambda: rev.TrialSetRule(auto_water="include", after_auto_water="include"))
-    early_max_s: float = 1.5
+    early_max_s: float = 1.0
+    sensitivity_early_max_s: tuple = (1.5,)
     signals: tuple = ("latNAcc", "PL")
     supp_signals: tuple = ("medNAcc",)
     min_sessions: int = cfg.MIN_SESSIONS
@@ -136,7 +141,7 @@ class NeuralSettings:
     time_bins: int = 3
     match_prev: bool = True
     same_tol_s: float = 0.05
-    latency_edges_s: tuple = (0.0, 0.3, 0.5, 1.5, np.inf)
+    latency_edges_s: tuple = (0.0, 0.3, 0.5, 1.0, np.inf)
     baseline_s: tuple = (-0.2, 0.0)
     dip_search_s: tuple = (0.0, 2.5)
     dip_width_s: float = 0.5
@@ -1259,7 +1264,7 @@ def run_variant(inp: dict, s: NeuralSettings, regions: Sequence[str], dips: pd.D
                 defn: Optional[rev.RegretDefinition] = None, rule: Optional[rev.TrialSetRule] = None) -> pd.DataFrame:
     """Headline lick-aligned window tests (section 3 and 7) for a definition / trial-set variant."""
     tf = trial_frame(inp, s, defn, rule)
-    lk = section_lick(inp, tf, s, regions, "failure", keep_traces=False)
+    lk = section_lick(inp, tf, s, regions, "failure", matchings=("full",), keep_traces=False)
     _, summ = lick_summary(lk, inp, s, regions, dips, dict(variant=name))
     n = lk["pairs"]
     return summ.assign(n_rplus_pairs=len(n))
@@ -1383,7 +1388,11 @@ def main(out_dir: str = OUT_DIR, s: NeuralSettings = NeuralSettings(), variants:
         vs = [("default", None, None)]
         vs += [(n, d, None) for n, d in s.variants]
         vs += [("auto_water_included", None, s.sensitivity_rule)]
-        vt = pd.concat([run_variant(inp, s, regions, res["dips"], n, d, r) for n, d, r in vs], ignore_index=True)
+        vs = [(n, d, r, s) for n, d, r in vs]
+        vs += [(f"early_boundary_{b:g}s", None, None, dataclasses.replace(s, early_max_s=b))
+               for b in s.sensitivity_early_max_s]
+        vt = pd.concat([run_variant(inp, ss_, regions, res["dips"], n, d, r) for n, d, r, ss_ in vs],
+                       ignore_index=True)
         vt.to_csv(os.path.join(out_dir, "summary_variants.csv"), index=False)
         res["summary_variants"] = vt
         log(f"variants done {time.time() - t0:.0f}s")
