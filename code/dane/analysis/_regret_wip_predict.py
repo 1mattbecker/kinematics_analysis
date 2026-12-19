@@ -17,6 +17,10 @@ Sections (each ``section_<name>(events, licks, settings, design=None) -> dict[st
 ``windows`` (primary)       added prediction of one window term over B2, other-spout and chosen-spout licks, failure
                             and success rows.
 ``full`` (primary)          all choice-aligned windows together (a partition of the interval) and leave-one-window-out.
+``conditional`` (primary)   the early class given late + "last lick before the cue on the other spout", and the reverse.
+                            After the sections, ``strength_tables`` puts failures and successes side by side per window
+                            with a per-lick strength (coefficient; held-out bits per trial with the lick) and paired
+                            Wilcoxon tests across mice (early vs late after failure; failure vs success).
 ``sliding`` (primary)       0.5 s windows from the choice lick and counted back from the next cue, over B2.
 ``variants`` (sensitivity)  early / late / any under the strict identity rule, two or more other-spout licks, the
                             very next trial answered, and over B1 instead of B2.
@@ -73,6 +77,10 @@ class PredictSettings:
     full_last_edge_s : float
         In the full model, the last window runs from this edge to the next cue, so the windows partition every
         interval (every interval is >= ~5 s).
+    full_groups_s : tuple of (a, b)
+        Groups of those windows left out together (``leave group out``): what early (< 1 s), middle and late (to the
+        cue) licking add beyond the other groups. Neighbouring windows are redundant (one bout spans several), so the
+        single-window leave-one-out understates a period's unique share.
     cue_windows_s : tuple of (a, b)
         Windows counted back from the next go cue, (a, b] s before the cue.
     periods : tuple
@@ -106,6 +114,7 @@ class PredictSettings:
     early_late_alt_s: float = 1.5
     choice_edges_s: tuple = (0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
     full_last_edge_s: float = 4.0
+    full_groups_s: tuple = ((0.0, 1.0), (1.0, 4.0), (4.0, float("inf")))
     cue_windows_s: tuple = ((0.0, 1.0), (1.0, 1.5), (1.5, 2.0), (2.0, 3.0), (3.0, 4.0), (4.0, 6.0))
     periods: tuple = ("consumption", "iti", "delay")
     sliding_width_s: float = 0.5
@@ -362,9 +371,14 @@ def _cv(X: np.ndarray, y: np.ndarray, folds, lam: float):
     return p, np.mean(coefs, 0)
 
 
-def _bits(y: np.ndarray, p: np.ndarray) -> float:
+def _ll_bits(y: np.ndarray, p: np.ndarray) -> np.ndarray:
+    """Per-trial held-out log-likelihood, bits."""
     p = np.clip(p, 1e-9, 1 - 1e-9)
-    return float(np.mean(y * np.log2(p) + (1 - y) * np.log2(1 - p)))
+    return y * np.log2(p) + (1 - y) * np.log2(1 - p)
+
+
+def _bits(y: np.ndarray, p: np.ndarray) -> float:
+    return float(np.mean(_ll_bits(y, p)))
 
 
 def _auc(y: np.ndarray, p: np.ndarray) -> float:
@@ -404,8 +418,13 @@ class _MouseFits:
             p0, _ = _cv(X0, y, folds, self.settings.l2_lambda)
         T = terms[sub] if terms.ndim == 2 else terms[sub][:, None]
         p1, coef = _cv(np.c_[X0, T], y, folds, self.settings.l2_lambda)
+        # per-lick strength: held-out gain per trial WITH the lick (any term column 1); independent of how often
+        ev = T.sum(1) > 0
+        gain = _ll_bits(y, p1) - _ll_bits(y, p0)
         return dict(d_bits=_bits(y, p1) - _bits(y, p0), d_auc=_auc(y, p1) - _auc(y, p0),
-                    coef=float(coef[-1]), bits_base=_bits(y, p0))
+                    coef=float(coef[-1]), bits_base=_bits(y, p0),
+                    d_bits_event=float(gain[ev].mean()) if ev.any() else np.nan,
+                    d_bits_noevent=float(gain[~ev].mean()) if (~ev).any() else np.nan)
 
 
 def eligible_mice(design: dict, settings: PredictSettings, rowset: str) -> pd.DataFrame:
@@ -420,12 +439,15 @@ def eligible_mice(design: dict, settings: PredictSettings, rowset: str) -> pd.Da
     return g.reset_index()
 
 
-def summarise(per_mouse: pd.DataFrame, keys: List[str], cols=("d_bits", "d_auc", "coef")) -> pd.DataFrame:
+def summarise(per_mouse: pd.DataFrame, keys: List[str], cols=("d_bits", "d_auc", "coef", "d_bits_event")
+              ) -> pd.DataFrame:
     """One row per ``keys``: mice, mean, SD and median of each score, mice positive, Wilcoxon p against 0."""
     out = []
     for k, g in per_mouse.groupby(keys, sort=False, dropna=False):
         row = dict(zip(keys, k if isinstance(k, tuple) else (k,)))
         for c in cols:
+            if c not in g:
+                continue
             v = g[c].to_numpy(float)
             v = v[np.isfinite(v)]
             mean, p, n = sst.wilcoxon_animals(v)
@@ -533,8 +555,7 @@ def section_baselines(events: pd.DataFrame, licks: pd.DataFrame, settings: Predi
                 for name, p in preds.items():
                     scores.append(dict(rowset=rowset, rows=rows_name, subject=subj, model=name, n_rows=len(y),
                                        n_sessions=rr["ses_idx"].nunique(), switches=y.sum(), bits=_bits(y, p),
-                                       auc=_auc(y, p), d_bits=_bits(y, p) - _bits(y, p0),
-                                       d_auc=_auc(y, p) - 0.5 if name != "B0" else 0.0))
+                                       auc=_auc(y, p), d_bits=_bits(y, p) - _bits(y, p0)))
                 if rows_name != "B2 rows":
                     continue
                 pb2 = preds["B2"]
@@ -560,8 +581,7 @@ def section_baselines(events: pd.DataFrame, licks: pd.DataFrame, settings: Predi
             calib.append(dict(rowset=rowset, bin=b, lick=lick, n=len(h), mice=h["subject"].nunique(),
                               predicted=h["p_B2"].mean(), observed=h["y"].mean()))
     calib = pd.DataFrame(calib)
-    summ = summarise(scores[scores["model"] != "B0"].assign(coef=np.nan), ["rowset", "rows", "model"],
-                     cols=("d_bits", "d_auc"))
+    summ = summarise(scores[scores["model"] != "B0"], ["rowset", "rows", "model"], cols=("d_bits", "auc"))
     # per mouse: raw difference (lick - no lick) observed, and after B2 (observed - predicted)
     w = rem.pivot_table(index=["rowset", "subject", "window"], columns="lick",
                         values=["observed", "predicted_B2", "n"]).reset_index()
@@ -608,7 +628,8 @@ def _term_scores_mouse(task) -> list:
         if ok:
             row.update(mf.added(x, sub))
         else:
-            row.update(d_bits=np.nan, d_auc=np.nan, coef=np.nan, bits_base=np.nan)
+            row.update(d_bits=np.nan, d_auc=np.nan, coef=np.nan, bits_base=np.nan, d_bits_event=np.nan,
+                       d_bits_noevent=np.nan)
         out.append(row)
     return out
 
@@ -651,6 +672,13 @@ def _full_mouse(task) -> list:
             res = mf.added(T[:, [j]], sub, base_cols=T[:, keep_cols])
             out.append(dict(rowset=rowset, subject=subj, spout=spout, test="leave one out", window=nm,
                             n_rows=len(mf.y), n_event=int(T[:, j].sum()), **res))
+        for ga, gb in settings.full_groups_s:
+            cols_in = [j for j, (a, b) in enumerate(_JOB["wins"]) if a >= ga - 1e-9 and b <= gb + 1e-9]
+            keep_cols = [j for j in range(T.shape[1]) if j not in cols_in]
+            res = mf.added(T[:, cols_in], sub, base_cols=T[:, keep_cols])
+            out.append(dict(rowset=rowset, subject=subj, spout=spout, test="leave group out",
+                            window=f"group {ga:g}-{_fmt(gb)}", n_rows=len(mf.y),
+                            n_event=int((T[:, cols_in].sum(1) > 0).sum()), **res))
     return out
 
 
@@ -674,10 +702,101 @@ def section_full(events: pd.DataFrame, licks: pd.DataFrame, settings: PredictSet
     for rowset in ROWSETS:
         el = eligible_mice(D, settings, rowset)
         tasks += [(rowset, subj) for subj in el.loc[el["eligible"], "subject"]]
-    _JOB.update(D=D, settings=settings, X=X, names=names)
+    _JOB.update(D=D, settings=settings, X=X, names=names, wins=wins)
     out = [row for part in _map_mice(_full_mouse, tasks) for row in part]
     pm = pd.DataFrame(out)
     return dict(full_scores=pm, full_summary=summarise(pm, ["rowset", "spout", "test", "window"]))
+
+
+CONDITIONAL_TESTS = (
+    # (label, term columns, columns already in the model besides B2)
+    ("early | late + last lick other", ["early"], ["late", "last"]),
+    ("late + last lick other | early", ["late", "last"], ["early"]),
+    ("late | early + last lick other", ["late"], ["early", "last"]),
+    ("last lick other | early + late", ["last"], ["early", "late"]),
+    ("early | late", ["early"], ["late"]),
+    ("late | early", ["late"], ["early"]),
+)
+_COND_COLS = {"early": "other|class|early", "late": "other|class|late", "last": "other|last_lick|last lick other"}
+
+
+def _conditional_mouse(task) -> list:
+    rowset, subj = task
+    D, settings, variant = (_JOB[k] for k in ("D", "settings", "variant"))
+    mf = _MouseFits(D, settings, rowset, subj)
+    idx = mf.rows.index
+    X = {k: D["ind"].loc[idx, c].to_numpy(float) for k, c in _COND_COLS.items()}
+    sub = np.isfinite(np.column_stack(list(X.values()))).all(1)
+    out = []
+    for label, terms, given in CONDITIONAL_TESTS:
+        T = np.column_stack([X[k] for k in terms])
+        G = np.column_stack([X[k] for k in given])
+        n_ev = int((T[sub].sum(1) > 0).sum())
+        row = dict(rowset=rowset, subject=subj, variant=variant, test=label, n_rows=int(sub.sum()), n_event=n_ev)
+        if n_ev >= settings.min_event_trials:
+            row.update(mf.added(T, sub, base_cols=G))
+        out.append(row)
+    return out
+
+
+def _conditional_scores(D, settings, variant="default") -> pd.DataFrame:
+    tasks = []
+    for rowset in ROWSETS:
+        el = eligible_mice(D, settings, rowset)
+        tasks += [(rowset, subj) for subj in el.loc[el["eligible"], "subject"]]
+    _JOB.update(D=D, settings=settings, variant=variant)
+    return pd.DataFrame([row for part in _map_mice(_conditional_mouse, tasks) for row in part])
+
+
+def section_conditional(events: pd.DataFrame, licks: pd.DataFrame, settings: PredictSettings = PredictSettings(),
+                        design: Optional[dict] = None) -> Dict[str, pd.DataFrame]:
+    """Does the early (< ``early_late_s``) other-spout lick add anything once "any late other-spout lick" and "the last
+    lick before the cue was on the other spout" are in the model (over B2), and the reverse; failure and success rows.
+    The coefficient of a two-column term is that of its last column."""
+    D = _design(events, licks, settings, design)
+    pm = _conditional_scores(D, settings)
+    return dict(conditional_scores=pm, conditional_summary=summarise(pm, ["rowset", "test"]))
+
+
+def strength_tables(window_scores: pd.DataFrame, variant_scores: Optional[pd.DataFrame] = None
+                    ) -> Dict[str, pd.DataFrame]:
+    """Failures and successes side by side per window (other-spout lick), with the added bits per trial and the
+    per-lick strength (log-odds coefficient of the indicator; held-out bits per trial with the lick); and paired
+    Wilcoxon tests across mice of the per-lick strength: early-after-failure vs late-after-failure and vs
+    early-after-success (late vs late too), for the default definition and each variant."""
+    ws = window_scores[(window_scores["spout"] == "other")
+                       & window_scores["family"].isin(["choice", "cue", "class", "last_lick", "period"])]
+    side = summarise(ws, ["family", "window", "rowset"], cols=("d_bits", "coef", "d_bits_event"))
+    vals = [c for c in side.columns if c.endswith(("_mean", "_pos", "_p", "_n_mice"))] + ["n_event"]
+    side = side.pivot_table(index=["family", "window"], columns="rowset", values=vals, sort=False)
+    side.columns = [f"{rs}_{c}" for c, rs in side.columns]
+    side = side.reset_index()
+    parts = [ws.assign(variant="default")]
+    if variant_scores is not None:
+        parts.append(variant_scores[(variant_scores["spout"] == "other") & (variant_scores["base"] == "B2")])
+    allv = pd.concat(parts, ignore_index=True)
+    allv = allv[allv["family"] == "class"]
+    pairs = [("early failure vs late failure", ("failure", "early"), ("failure", "late")),
+             ("early failure vs early success", ("failure", "early"), ("success", "early")),
+             ("late failure vs late success", ("failure", "late"), ("success", "late")),
+             ("early_1.5 failure vs late_1.5 failure", ("failure", "early_1.5"), ("failure", "late_1.5")),
+             ("early_1.5 failure vs early_1.5 success", ("failure", "early_1.5"), ("success", "early_1.5"))]
+    rows = []
+    for variant, g in allv.groupby("variant", sort=False):
+        for label, (ra, wa), (rb, wb) in pairs:
+            a = g[(g["rowset"] == ra) & (g["window"] == wa)].set_index("subject")
+            b = g[(g["rowset"] == rb) & (g["window"] == wb)].set_index("subject")
+            if a.empty or b.empty:
+                continue
+            for measure in ("coef", "d_bits_event", "d_bits"):
+                d = (a[measure] - b[measure]).dropna()
+                mean, p, n = sst.wilcoxon_animals(d.to_numpy())
+                rows.append(dict(variant=variant, comparison=label, measure=measure, n_mice=n,
+                                 mean_a=float(a.loc[d.index, measure].mean()),
+                                 mean_b=float(b.loc[d.index, measure].mean()), mean_diff=mean,
+                                 median_diff=float(d.median()) if n else np.nan,
+                                 mice_a_greater=int((d > 0).sum()), p_wilcoxon=p))
+    return dict(side_by_side=side, strength_tests=pd.DataFrame(rows))
 
 
 def section_sliding(events: pd.DataFrame, licks: pd.DataFrame, settings: PredictSettings = PredictSettings(),
@@ -703,17 +822,22 @@ def section_variants(events: pd.DataFrame, licks: pd.DataFrame, settings: Predic
     """Early / late / any (other and chosen spout) under each variant definition, with the very next trial answered,
     and over B1 instead of B2."""
     D = _design(events, licks, settings, design)
-    cols = [f"{s}|class|{w}" for s in ("other", "chosen") for w in ("early", "late", "any")]
+    cols = [f"{s}|class|{w}" for s in ("other", "chosen") for w in ("early", "late", "any", "early_1.5", "late_1.5")]
+    keep = set(cols) | set(_COND_COLS.values())
     parts = [_term_scores(D, settings, cols, base="B1", variant="default, over B1")]
+    conds = []
     for label, vd in settings.variants:
         Dv = build_design(events, licks, settings, definition=vd, sliding=False, log_path=log_path)
-        Dv["ind"] = Dv["ind"][[c for c in Dv["ind"].columns if c in cols]]
+        Dv["ind"] = Dv["ind"][[c for c in Dv["ind"].columns if c in keep]]
         parts.append(_term_scores(Dv, settings, cols, variant=label))
+        conds.append(_conditional_scores(Dv, settings, variant=label))
     s_vn = dataclasses.replace(settings, next_trial="very_next")
     Dn = build_design(events, licks, s_vn, sliding=False, log_path=log_path)
     parts.append(_term_scores(Dn, s_vn, cols, variant="very next trial answered"))
     pm = pd.concat(parts, ignore_index=True)
-    return dict(variant_scores=pm, variant_summary=summarise(pm, ["variant", "rowset", "spout", "window"]))
+    cm = pd.concat(conds, ignore_index=True)
+    return dict(variant_scores=pm, variant_summary=summarise(pm, ["variant", "rowset", "spout", "window"]),
+                variant_conditional=cm, variant_conditional_summary=summarise(cm, ["variant", "rowset", "test"]))
 
 
 # --------------------------------------------------------------------------------------
@@ -787,7 +911,8 @@ def plot_sliding(tables, family="slide_choice", ax=None):
         ls = "-" if rowset == "failure" else "--"
         sem = g["d_bits_sd"] / np.sqrt(g["d_bits_n_mice"])
         ax.plot(x, g["d_bits_mean"] * 1000, color=c, ls=ls, lw=1.6,
-                label=f"{spout} lick, {rowset} rows (n mice {int(g['d_bits_n_mice'].min())}-{int(g['d_bits_n_mice'].max())})")
+                label=f"{spout} lick, {rowset} rows (n mice {int(g.loc[g['d_bits_n_mice'] > 0, 'd_bits_n_mice'].min())}"
+                      f"-{int(g['d_bits_n_mice'].max())})")
         ax.fill_between(x, (g["d_bits_mean"] - sem) * 1000, (g["d_bits_mean"] + sem) * 1000, color=c, alpha=0.2, lw=0)
     ax.axhline(0, color="k", lw=0.6)
     ax.set_ylabel("added held-out log-lik. (mbit / trial)")
@@ -806,13 +931,41 @@ def plot_sliding(tables, family="slide_choice", ax=None):
     return ax
 
 
+def plot_side_by_side(tables, family="choice", measure="coef", ax=None, ylabel=None):
+    """Other-spout lick terms per window, failure vs success rows side by side: one measure per mouse (dots) and the
+    mean +- SEM over mice."""
+    ax = _ax(ax)
+    pm = tables["window_scores"]
+    d = pm[(pm["family"] == family) & (pm["spout"] == "other")]
+    pos = _xpos(d["window"])
+    rng = np.random.default_rng(1)
+    scale = 1000 if measure.startswith("d_bits") else 1
+    for k, rowset in enumerate(ROWSETS):
+        g = d[d["rowset"] == rowset]
+        x = np.array([pos[w] for w in g["window"]]) + (k - 0.5) * 0.3
+        ax.scatter(x + rng.uniform(-0.05, 0.05, len(x)), g[measure] * scale, s=7, color=COLOR[rowset], alpha=0.45,
+                   lw=0)
+        m = g.groupby("window", sort=False)[measure].agg(["mean", "sem", "count"]).reindex(pos)
+        cnt = m["count"][m["count"] > 0]
+        ax.errorbar(np.arange(len(pos)) + (k - 0.5) * 0.3, m["mean"] * scale, m["sem"] * scale, color=COLOR[rowset],
+                    marker="o", ms=5, lw=0, elinewidth=1.5,
+                    label=f"after {rowset} (n mice {int(cnt.min())}-{int(cnt.max())})")
+    ax.axhline(0, color="k", lw=0.6)
+    ax.set_xticks(range(len(pos)), list(pos), rotation=45, ha="right", fontsize=8)
+    ax.set_xlabel({"choice": "window from choice lick (s)", "cue": "window before next go cue (s)",
+                   "class": "class (early < 1 s from choice lick)"}[family])
+    ax.set_ylabel(ylabel or measure, fontsize=8)
+    ax.legend(fontsize=7, frameon=False)
+    return ax
+
+
 def plot_full(tables, rowset="failure", ax=None):
     """Full model (all windows) and leave-one-window-out added bits, other vs chosen spout, mice as dots."""
     ax = _ax(ax)
     pm = tables["full_scores"]
     d = pm[pm["rowset"] == rowset].copy()
     d["family"] = d["test"]
-    return plot_added({"_t": d}, ("all windows", "leave one out"), rowset, ax=ax, table="_t")
+    return plot_added({"_t": d}, ("all windows", "leave group out", "leave one out"), rowset, ax=ax, table="_t")
 
 
 def plot_baselines(tables, ax=None):
@@ -875,7 +1028,7 @@ def main(out_dir: str = OUT_DIR, settings: PredictSettings = PredictSettings(), 
     tabs = rev.load_tables(which=("trials", "licks"))
     events, licks = tabs["trials"], tabs["licks"]
     design = build_design(events, licks, settings, log_path=log_path)
-    sections = sections or ["raw", "baselines", "windows", "full", "sliding", "variants"]
+    sections = sections or ["raw", "baselines", "windows", "full", "conditional", "sliding", "variants"]
     tables = {}
     for name in sections:
         t0 = time.time()
@@ -887,7 +1040,26 @@ def main(out_dir: str = OUT_DIR, settings: PredictSettings = PredictSettings(), 
             v.to_csv(os.path.join(out_dir, f"{k}.csv"), index=False)
         tables.update(res)
         _log(f"section {name}: {time.time() - t0:.0f} s", log_path)
+    if "window_scores" in tables:
+        res = strength_tables(tables["window_scores"], tables.get("variant_scores"))
+        for k, v in res.items():
+            v.to_parquet(os.path.join(out_dir, f"{k}.parquet"))
+            v.to_csv(os.path.join(out_dir, f"{k}.csv"), index=False)
+        tables.update(res)
     fig_dir = os.path.join(out_dir, "fig")
+    if "window_scores" in tables:
+        fig, axs = plt.subplots(3, 3, figsize=(16, 12), gridspec_kw=dict(width_ratios=[1.6, 1.1, 1]))
+        measures = (("d_bits", "added held-out log-lik.\n(mbit / trial, all trials)"),
+                    ("coef", "per-lick strength:\nlog-odds coefficient of the lick"),
+                    ("d_bits_event", "per-lick strength: held-out gain\n(mbit per trial WITH the lick)"))
+        for j, (measure, lab) in enumerate(measures):
+            for i, fam in enumerate(("choice", "cue", "class")):
+                plot_side_by_side(tables, fam, measure, ax=axs[j, i], ylabel=lab)
+        fig.suptitle("Other-spout lick and a switch on the next trial, beyond B2 (history + model) on held-out sessions: "
+                     "after failures vs after successes (dots = mice; mean +- SEM)", fontsize=11)
+        fig.tight_layout()
+        fig.savefig(os.path.join(fig_dir, "6_failure_vs_success_strength.png"), dpi=130)
+        plt.close(fig)
     if "raw_windows" in tables:
         fig, axs = plt.subplots(2, 3, figsize=(14, 8))
         for i, rowset in enumerate(ROWSETS):
