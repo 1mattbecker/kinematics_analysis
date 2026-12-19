@@ -120,6 +120,11 @@ class Settings:
     compare_measures: Tuple[str, ...] = ("r0", "coh_effect")
     #: lick rate smoothing and lick bouts (M-14)
     lick_sigma_s: float = 0.0          #: must be 0 (review L-1: until 2026-12-19 a Gaussian SD 0.1 s, all licks)
+    #: correlation section only (Fig 2d, for showing the choice to Matt; checker 3): Gaussian SD (s) applied to the
+    #: L-1 lick rate of the correlation bundle. 0 (default) = the L-1 rate as is. Non-zero is ACAUSAL (later licks
+    #: enter earlier samples) and applies to every measure of that section (zero-lag r, cross-correlation peak,
+    #: coherence); read only its zero-lag r. Effectors and the example are unchanged.
+    corr_lick_sigma_s: float = 0.0
     bout_gap_s: float = 0.7
     bout_pad_s: float = 0.025
     outside_guard_s: float = 0.5
@@ -249,20 +254,31 @@ def select_sites(table, me_ok, s, log, section, label):
 # --------------------------------------------------------------------------------------
 # per session (runs in worker processes)
 # --------------------------------------------------------------------------------------
-def _bundle(rec, s, with_me):
+def _corr_lick(lick, s):
+    """The correlation section's lick trace: the L-1 rate, or with ``corr_lick_sigma_s`` > 0 that rate Gaussian-
+    smoothed (acausal; for comparison only, checker 3)."""
+    if not s.corr_lick_sigma_s:
+        return lick
+    from scipy.ndimage import gaussian_filter1d
+    return gaussian_filter1d(np.asarray(lick, float), s.corr_lick_sigma_s * s.fs)
+
+
+def _bundle(rec, s, with_me, corr=False):
     """Traces of one session for ``correlation``: z (per channel), ``me``, ``lick``, masks, on
-    the full grid or (``me_gaps="crop"`` with ME) on the ME span."""
+    the full grid or (``me_gaps="crop"`` with ME) on the ME span. ``corr``: the correlation section's bundle
+    (``corr_lick_sigma_s`` applies)."""
     bout_kw = dict(gap_s=s.bout_gap_s, pad_s=s.bout_pad_s, guard_s=s.outside_guard_s)
     if with_me and s.me_gaps == "crop":
         d = mt.traces_on_span(rec, (s.me_trace,), s.me_norm, s.lick_sigma_s, bout_kw)
-        return dict(z=d["z"], me=d[s.me_trace], lick=d["lick"], inside=d["inside"],
-                    outside=d["outside"], n=d["n_used"], t=d["t"])
+        return dict(z=d["z"], me=d[s.me_trace], lick=_corr_lick(d["lick"], s) if corr else d["lick"],
+                    inside=d["inside"], outside=d["outside"], n=d["n_used"], t=d["t"])
     n, t0 = rec["n"], rec["t0"]
     t = t0 + np.arange(n) / s.fs
     inside, outside, _ = cp.bout_masks(rec["licks"], t, **bout_kw)
     if s.lick_sigma_s:
         raise ValueError("lick_sigma_s: acausal lick smoothing was removed (review L-1); use 0")
-    out = dict(z=rec["z"], lick=mk.lick_rate(rec, fs=s.fs)[0],      # the one lick rate (review L-1)
+    lick = mk.lick_rate(rec, fs=s.fs)[0]                            # the one lick rate (review L-1)
+    out = dict(z=rec["z"], lick=_corr_lick(lick, s) if corr else lick,
                inside=inside, outside=outside, n=n, t=t)
     if with_me:
         out["me"] = mt.me_filled(rec, s.me_trace, s.me_norm)
@@ -338,7 +354,7 @@ def _correlation_jobs(s, loader, table, usable, log, subjects):
     # DA–NE on every pair session (M-4 section 1: xcorr (ne, da), coherence (da, ne))
     for x in sorted(recs):
         rec = recs[x]
-        b = _bundle(rec, s, with_me=False)
+        b = _bundle(rec, s, with_me=False, corr=True)
         g = rng if rng is not None else np.random.default_rng(cp.session_seed(s.seed, rec["subject_id"], x))
         xs, cs = _shifts(b["n"], s, g), _shifts(b["n"], s, g)
         da, ne, side = roles[x]
@@ -348,7 +364,7 @@ def _correlation_jobs(s, loader, table, usable, log, subjects):
     # against movement
     for x in mov_sessions:
         rec = mov_recs[x]
-        b = _bundle(rec, s, with_me=True)
+        b = _bundle(rec, s, with_me=True, corr=True)
         g = rng if rng is not None else np.random.default_rng(cp.session_seed(s.seed, rec["subject_id"], x))
         shared_xs = shared_cs = None
         if rng is None:
