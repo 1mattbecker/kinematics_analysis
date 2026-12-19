@@ -1242,7 +1242,7 @@ def effector_job(i: int) -> dict:
                 channels=list(chans), trials=rec["trials"], licks=t,
                 me_raw_grid={"bottom": rec["me_raw"], "side": rec["side_raw"], "wpad": rec["wpad_raw"]})
     sp = mtr.traces_on_span(shim, EFF_TRACES, settings.me_norm, settings.eff_lick_sigma_s, float32=True,
-                            lick_refractory_s=settings.eff_lick_refractory_s or 0)
+                            lick_refractory_s=0)          # ``t`` is already the kept licks (review L-1)
     tr = {k: np.asarray(sp[k], float) for k in EFF_TRACES}
     blocks = [tm.lagged_columns(su.zscore(tr[a]), fs, settings.eff_lags_s) for a in EFF_TRACES]
     models = eff_models(blocks[0].shape[1])
