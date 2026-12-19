@@ -232,7 +232,7 @@ def context_events(rec, s: Settings):
     if s.drop_auto_water:
         ok &= ~auto
     ev = {"task: rewarded": cues[ok & rewarded], "task: unrewarded": cues[ok & resp & ~rewarded],
-          "task: no response": cues[ok & ~resp]}
+          "task: no response": cues[ok & ~resp & ~bu.auto_water_no_response(tr)]}   # review CHK2-2
     good_cues = np.sort(cues[np.isfinite(cues)])
     le = rec["lick_events"]
     bouts = bu.lick_bouts(le[(le.timestamps >= span[0]) & (le.timestamps < span[1])]).sort_values("onset")
@@ -254,7 +254,7 @@ def context_events(rec, s: Settings):
     i0 = np.searchsorted(licks, me_on + s.lick_win[0], side="left")
     i1 = np.searchsorted(licks, me_on + s.lick_win[1], side="right")
     all_iti = np.array([c > a and bool(lick_iti[a:c].all()) for a, c in zip(i0, i1)], bool)
-    task_ctx = np.isin(ctx, ["rewarded", "unrewarded", "cue, no response"])
+    task_ctx = np.isin(ctx, ["rewarded", "unrewarded", "cue, no response", bu.AUTO_NR_LABEL])
     ev["ITI: ME onset with licking"] = me_on[has_lick & after_cue & before_next & ~task_ctx & all_iti]
     return {kd: ev[kd] for kd in CTX_KINDS}
 

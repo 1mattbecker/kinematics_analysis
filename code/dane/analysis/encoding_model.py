@@ -1785,6 +1785,7 @@ def window_sets(rec: dict, span, settings: Settings, between_gaps: Optional[Tupl
         between = mk.session_masks(rec, span=span, iti_after_s=between_gaps[0],
                                    iti_before_cue_s=between_gaps[1])[1]["iti_span"]
     resp = fl["responded"].to_numpy() & np.isfinite(fl["outcome"].to_numpy())
+    resp = resp | fl["auto_water_no_response"].to_numpy()   # not a no-response cue (review CHK2-2)
     task = in_trial & base["task"]
     pre = in_trial & ~task & mk.ranges_mask(n, t0, fs, cues - before, cues)
     nores = in_trial & ~task & ~pre & mk.ranges_mask(n, t0, fs, cues[~resp], cues[~resp] + after)

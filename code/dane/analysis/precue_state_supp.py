@@ -2721,7 +2721,9 @@ def _t10_session_job(args):
     # fix round: R1 per trial (window means cut at the next go cue), previous outcome, value and position
     fa = f.reset_index(drop=True)
     prev_cat = np.where(fa["responded"].shift(1, fill_value=False) & fa["rewarded"].shift(1, fill_value=False), "rewarded",
-                        np.where(fa["responded"].shift(1, fill_value=False), "unrewarded", "no response"))
+                        np.where(fa["responded"].shift(1, fill_value=False), "unrewarded",
+                                 np.where(fa["auto_water_no_response"].shift(1, fill_value=False),
+                                          "auto water, no response", "no response")))   # review CHK2-2
     prev_cat[0] = "none"
     pc = pd.Series(prev_cat, index=fa["trial"]).reindex(k["trial"]).to_numpy()
     a, b = s.tm_r1_adj_window

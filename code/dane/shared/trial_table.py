@@ -7,7 +7,7 @@ modules filter on the flags and on the site rule):
     ``subject, ses_idx, trial``; times (``go_cue``, ``outcome``, ``next_cue``, s, session clock);
     flags ``responded`` (``animal_response < 2``), ``auto_water`` (``extra_reward > 0``),
     ``after_auto_water`` (the trial after one), ``kept`` (responded and neither of the other
-    two); ``rewarded`` (water delivered: ``earned_reward > 0`` or auto water, :func:`shared.behavior.reward_delivered`,
+    two), ``auto_water_no_response`` (no response, auto water: out of every no-response set, review CHK2-2); ``rewarded`` (water delivered: ``earned_reward > 0`` or auto water, :func:`shared.behavior.reward_delivered`,
     review H-1 since 2026-12-19), ``earned`` (``earned_reward > 0``, the old ``rewarded``), ``choice`` (``animal_response``: 0 left, 1 right,
     2 none); value ``Q_chosen, Q_unchosen, Q_sum, Q_chosen_minus_unchosen`` (the asset's
     ``Q_Delta``), ``Q_right_minus_left``, ``RPE_earned``; ``rt`` (go cue to first lick =
@@ -138,6 +138,7 @@ def trial_flags(tr: pd.DataFrame) -> pd.DataFrame:
         choice_time=np.where(resp, tr["choice_time_in_session"].to_numpy(float), np.nan),
         next_cue=np.r_[cue[1:], np.inf],
         responded=resp, auto_water=resp & auto, after_auto_water=resp & ~auto & after,
+        auto_water_no_response=~resp & auto,                    # review CHK2-2: out of every no-response set
         kept=resp & ~auto & ~after,
         rewarded=bh.reward_delivered(tr),                       # water delivered (review H-1)
         earned=tr["earned_reward"].astype(float).to_numpy() > 0,
@@ -492,6 +493,7 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = TABLE
         ("  responded", int(trials.responded.sum()), np.nan),
         ("  auto water", int(trials.auto_water.sum()), np.nan),
         ("  trial after auto water", int(trials.after_auto_water.sum()), np.nan),
+        ("no response with auto water (out of the no-response sets)", int(trials.auto_water_no_response.sum()), np.nan),
         ("  kept", int(trials.kept.sum()), np.nan),
         ("  kept, rewarded / unrewarded", f"{int((trials.kept & trials.rewarded).sum())} / "
                                           f"{int((trials.kept & ~trials.rewarded).sum())}", np.nan),
@@ -526,7 +528,8 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = TABLE
 
 
 #: what the table's columns mean; raise it when a rule changes what a built table holds (review F-3, checker of group 1)
-TABLE_VERSION = "2026-12-19: rewarded = reward delivered (H-1), earned column; F-1 / M-1 missing data; 90 % window coverage"
+TABLE_VERSION = ("2026-12-19: rewarded = reward delivered (H-1), earned column; F-1 / M-1 missing data; 90 % window coverage; "
+                 "auto_water_no_response column (CHK2-2)")
 
 
 class StaleTable(ValueError):

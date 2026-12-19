@@ -20,7 +20,10 @@ import pandas as pd
 
 from shared.signal import nearest_partner
 
-__all__ = ["lick_bouts", "classify_bout_times", "label_context"]
+__all__ = ["lick_bouts", "classify_bout_times", "label_context", "auto_water_no_response", "AUTO_NR_LABEL"]
+
+#: context of the auto water given without a response (review CHK2-3)
+AUTO_NR_LABEL = "auto water, no response"
 
 
 def lick_bouts(df_events: pd.DataFrame) -> pd.DataFrame:
@@ -139,13 +142,25 @@ def reward_event_times(trials: pd.DataFrame) -> np.ndarray:
     return np.where(resp, out, np.where(reward_delivered(trials), water, np.nan))
 
 
+def auto_water_no_response(trials: pd.DataFrame) -> np.ndarray:
+    """Trials without a response that carry auto water (water ~19 ms after the go cue; review CHK2-2/3). Under H-1 they
+    count as reward in reward history and in the task model's outcome events, but they are neither a no-outcome cue
+    nor an ordinary rewarded trial, so they leave every no-response set and get their own context label."""
+    responded = (trials["animal_response"] < 2).to_numpy()
+    auto = pd.to_numeric(trials["extra_reward"], errors="coerce").fillna(0).to_numpy(float) > 0 \
+        if "extra_reward" in trials else np.zeros(len(trials), bool)
+    return ~responded & auto
+
+
 def label_context(times, trials: pd.DataFrame, licks, outcome_win: Tuple[float, float] = (0.0, 1.5),
                   cue_win: Tuple[float, float] = (0.0, 1.5), lick_win_s: float = 1.0) -> np.ndarray:
     """Task context of each event time.
 
     In order of precedence: ``rewarded`` / ``unrewarded`` (within ``outcome_win`` after that
-    outcome; rewarded = :func:`reward_delivered`, at :func:`reward_event_times`, so auto water counts),
-    ``cue, no response`` (within ``cue_win`` after the go cue of an ignored trial),
+    outcome; rewarded = :func:`reward_delivered`, at :func:`reward_event_times`, so auto water after a response
+    counts), ``auto water, no response`` (within ``outcome_win`` after the water of an unresponded auto-water
+    trial, :data:`AUTO_NR_LABEL`, review CHK2-3; same precedence as an unrewarded outcome),
+    ``cue, no response`` (within ``cue_win`` after the go cue of an ignored trial without water),
     ``licking`` (a lick within ±``lick_win_s``), ``quiet`` (none of these).
 
     Parameters
@@ -177,7 +192,9 @@ def label_context(times, trials: pd.DataFrame, licks, outcome_win: Tuple[float, 
     labels = np.full(len(times), "quiet", dtype=object)
     _, lag = nearest_partner(times, licks)
     labels[np.abs(lag) <= lick_win_s] = "licking"
+    auto_nr = auto_water_no_response(trials)
     labels[within(cue[~responded & ~rewarded], cue_win)] = "cue, no response"
+    labels[within(out[auto_nr], outcome_win)] = AUTO_NR_LABEL
     labels[within(out[responded & ~rewarded], outcome_win)] = "unrewarded"
-    labels[within(out[rewarded], outcome_win)] = "rewarded"
+    labels[within(out[rewarded & ~auto_nr], outcome_win)] = "rewarded"
     return labels

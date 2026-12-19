@@ -876,6 +876,8 @@ def noresp_frame(trials: pd.DataFrame, t: pd.DataFrame, keep: pd.DataFrame, poor
     _count(counts, "no-response", "trials of the trial-set sessions", nr)
     nr = nr[~nr["responded"] & ~nr["ses_idx"].isin(poor)]
     _count(counts, "no-response", "  no response (animal_response = 2)", nr)
+    nr = nr[~nr["auto_water_no_response"]]                  # water ~19 ms after the cue (review CHK2-2)
+    _count(counts, "no-response", "    without auto water", nr)
     nr = nr.dropna(subset=["Q_sum_held"])
     _count(counts, "no-response", "  with a later responded trial (value held)", nr)
     kk = keep.merge(vals[["ses_idx", "signal"]].drop_duplicates(), on=["ses_idx", "signal"])

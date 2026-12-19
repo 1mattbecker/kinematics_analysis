@@ -1000,7 +1000,7 @@ def context_events(rec, settings, with_controls=False):
     if settings.instructed_drop_auto_water:
         ok &= ~auto
     ev = {"task: rewarded": cues[ok & rewarded], "task: unrewarded": cues[ok & resp & ~rewarded],
-          "task: no response": cues[ok & ~resp]}
+          "task: no response": cues[ok & ~resp & ~bu.auto_water_no_response(tr)]}   # review CHK2-2
     good_cues = np.sort(cues[np.isfinite(cues)])
     le = rec["lick_events"]
     bouts = bu.lick_bouts(le[(le.timestamps >= span[0]) & (le.timestamps < span[1])]).sort_values("onset")
@@ -1022,7 +1022,7 @@ def context_events(rec, settings, with_controls=False):
     i0 = np.searchsorted(licks, me_on + settings.lick_win[0], side="left")
     i1 = np.searchsorted(licks, me_on + settings.lick_win[1], side="right")
     all_iti = np.array([c > a and bool(lick_iti[a:c].all()) for a, c in zip(i0, i1)], bool)
-    task_ctx = np.isin(ctx, ["rewarded", "unrewarded", "cue, no response"])
+    task_ctx = np.isin(ctx, ["rewarded", "unrewarded", "cue, no response", bu.AUTO_NR_LABEL])
     ev["ITI: ME onset with licking"] = me_on[has_lick & after_cue & before_next & ~task_ctx & all_iti]
     out_t = tr["reward_outcome_time_in_session"].to_numpy(float)
     last_out = np.sort(out_t[resp & np.isfinite(out_t)])
@@ -1307,17 +1307,18 @@ def movement_contexts(recs, chans, settings):
 # ======================================================================================
 # section nomove_sensitivity [sensitivity]: the no-movement controls under other matching rules
 # ======================================================================================
-LAST_TYPE = {0: "none", 1: "rewarded", 2: "unrewarded", 3: "no response"}
+LAST_TYPE = {0: "none", 1: "rewarded", 2: "unrewarded", 3: "no response", 4: "auto water, no response"}
 
 
 def _last_trial_type(trials, t):
     """Type of the last trial finished at or before each ``t`` (code of ``LAST_TYPE``): a responded trial
-    finishes at its outcome, an ignored one at its go cue."""
+    finishes at its outcome, an ignored one at its go cue; an ignored trial with auto water finishes at the water
+    and has its own type (4, review CHK2-3)."""
     tr = trials
     resp = (tr["animal_response"] < 2).to_numpy()
     rew = bu.reward_delivered(tr)                        # water delivered, responded or not (review H-1)
     end = np.where(resp | rew, bu.reward_event_times(tr), tr["goCue_start_time_in_session"].to_numpy(float))
-    code = np.where(rew, 1, np.where(resp, 2, 3))
+    code = np.where(bu.auto_water_no_response(tr), 4, np.where(rew, 1, np.where(resp, 2, 3)))
     ok = np.isfinite(end)
     end, code = end[ok], code[ok]
     o = np.argsort(end)

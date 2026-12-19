@@ -258,7 +258,7 @@ def session_measures(d, ses, tr, s):
     base = np.nanmedian(sm[:, i_pre], 1)
     noise = np.nanmedian(1.4826 * np.nanmedian(np.abs(sm[:, i_pre] - base[:, None]), 1))
     t["me_lat"] = r0_latency(sm, base, noise, s.lat_k_noise)
-    t["noresp"] = ~t.responded
+    t["noresp"] = ~t.responded & ~t.auto_water_no_response     # review CHK2-2: no water either
     t["still"] = t.me_pre <= t.me_pre.median()
     k = t.kept.to_numpy()
     t["step_t"] = np.nan
