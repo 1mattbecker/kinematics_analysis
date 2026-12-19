@@ -953,22 +953,25 @@ def tail_rows(site_trials: pd.DataFrame, trials4: pd.DataFrame, signals4: pd.Dat
                 on=["ses_idx", "trial", "site"], how="left")
     d = d[(d.resp1 == 1) & np.isfinite(d.dt1) & np.isfinite(d.pre)].copy()
     n2 = len(d)
+    # review IMP-4 (Matt 2026-12-18): a trial whose previous-outcome response is missing is dropped (until
+    # 2026-12-19 its centred response was set to 0, the outcome mean)
+    n_resp_missing = int(d.resp1_size.isna().sum())
+    d = d[d.resp1_size.notna()].copy()
     d["R"] = (d.rew1 == 1).astype(float)
     d["U"] = 1 - d.R
     d["R2"] = ((d.rew2 == 1) & (d.resp2 == 1)).astype(float)
     d["dt2"] = d.dt2.where(d.resp2 == 1, np.inf)
     d["ss"] = d.site + "|" + d.session
     d["resp_c"] = d.resp1_size - d.groupby(["site", "R"]).resp1_size.transform("mean")
-    d["resp_c"] = d.resp_c.fillna(0.0)
     counts = [dict(step="site-trials in site_trials", n=n0),
               dict(step=f"included (fip_19 rule), {', '.join(regions)}", n=n1),
-              dict(step="previous trial responded, finite pre and dt1", n=n2)]
+              dict(step="previous trial responded, finite pre and dt1", n=n2),
+              dict(step="previous outcome response missing (dropped)", n=n_resp_missing),
+              dict(step="previous outcome response present", n=len(d))]
     for reg in regions:
         x = d[d.region == reg]
         counts.append(dict(step=f"  {LABEL[reg]}: site-trials / site-sessions / mice",
                            n=f"{len(x)} / {x.ss.nunique()} / {x.subject.nunique()}"))
-    counts.append(dict(step="  previous outcome response missing (set to the outcome mean)",
-                       n=int(d.resp1_size.isna().sum())))
     return d, pd.DataFrame(counts)
 
 
@@ -1257,13 +1260,17 @@ def session_extra(inp: dict, s: Settings) -> dict:
                n_rew_licks=int(rew_lick.sum()), n_licks=len(licks))
     if "me" in inp:
         me, t0, fs = inp["me"].astype(float), float(inp["t0"]), float(inp["fs"])
-        cs = np.r_[0, np.cumsum(me)]
+        # mean over the samples present (review IMP-2 / M-1): NaN where a bin holds no ME sample
+        fin = np.isfinite(me)
+        cs = np.r_[0, np.cumsum(np.where(fin, me, 0.0))]
+        cn = np.r_[0, np.cumsum(fin)]
 
         def mean_between(t_lo, t_hi):
             i0 = np.clip(np.ceil((t_lo - t0) * fs - 1e-9).astype(int), 0, len(me))
             i1 = np.clip(np.ceil((t_hi - t0) * fs - 1e-9).astype(int), 0, len(me))
+            k = cn[i1] - cn[i0]
             with np.errstate(invalid="ignore", divide="ignore"):
-                return np.where(i1 > i0, (cs[i1] - cs[i0]) / np.maximum(i1 - i0, 1), np.nan)
+                return np.where((i1 > i0) & (k > 0), (cs[i1] - cs[i0]) / np.maximum(k, 1), np.nan)
         cols = [mean_between(T - knots_l[j + 1], T - knots_l[j]) for j in range(len(knots_l) - 1)]
         cols.append(mean_between(cue - 1.0, cue))
         out["me"] = np.column_stack(cols)
@@ -1991,7 +1998,7 @@ def _events_mouse(args):
     if "lick_split" in E:
         blocks["+lick split"] = [Xo, demean(E["lick_split"], codes, ng)]
     if "me" in E:
-        Xm = demean(np.nan_to_num(E["me"], nan=0.0), codes, ng)
+        Xm = demean(np.asarray(E["me"], float), codes, ng)        # rows without ME removed by the caller
         blocks["+me"] = [Xo, Xm]
         blocks["+lick+me"] = [Xo, demean(E["lick"], codes, ng), Xm]
     cv, kern, other = [], [], []
@@ -2060,6 +2067,7 @@ def impulse_events(site_trials, mats, extra, s: Settings, n_jobs=4) -> dict:
                    sum(extra[k]["n_licks"] for k in sessions), sum(extra[k]["n_rew_licks"] for k in sessions),
                    np.nan, np.nan))
     jobs = []
+    me_missing = [0, 0]
     for subset, d0 in (("all sessions", x), ("ME sessions", sm)):
         for subj, g in d0.groupby("subject"):
             g = g.sort_values(["session", "site", "trial"]).reset_index(drop=True)
@@ -2068,7 +2076,18 @@ def impulse_events(site_trials, mats, extra, s: Settings, n_jobs=4) -> dict:
                 if (key == "me" and subset == "all sessions") or (key == "lick_split" and subset != "all sessions"):
                     continue
                 E[key] = _rows_of(g, extra, key)
+            if "me" in E:
+                # review IMP-2 / M-1: site-trials with an ME lag bin without video (or before the grid) are removed
+                # from every model of the ME subset (until 2026-12-19 those bins were 0)
+                okm = np.isfinite(E["me"]).all(1)
+                me_missing[0] += int((~okm).sum())
+                me_missing[1] += int(len(okm))
+                if not okm.all():
+                    g = g[okm].reset_index(drop=True)
+                    E = {k: v[okm] for k, v in E.items()}
             jobs.append((subset, subj, g, stack_rows(g, mats), E, s))
+    counts.append(("  ME sessions: site-trials with an ME lag bin without video (removed) / site-trials",
+                   me_missing[0], me_missing[1], np.nan, np.nan))
     out = _pool(_events_mouse, jobs, n_jobs)
     CV = pd.DataFrame([r for o in out for r in o[0]])
     K = pd.DataFrame([r for o in out for r in o[1]])
