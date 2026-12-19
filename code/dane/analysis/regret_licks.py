@@ -121,7 +121,8 @@ def section_task_facts(inputs: dict, s: Settings) -> Dict[str, pd.DataFrame]:
     ew = w[w["kind"] == "earned"].merge(tr[["ses_idx", "trial", "choice_lick_time", "reward_delay_type"]],
                                         on=["ses_idx", "trial"])
     ew["delay_ms"] = (ew["time"] - ew["choice_lick_time"]) * 1000
-    rows = [dict(measure="earned water event - choice lick (ms)", group=g, **_q(x["delay_ms"], (0.01, 0.05, 0.5, 0.95, 0.99)))
+    # n counts water events (637 trials are both earned and auto water; the trial column below has 60,625)
+    rows = [dict(measure="earned water event - choice lick (ms), n = water events", group=g, **_q(x["delay_ms"], (0.01, 0.05, 0.5, 0.95, 0.99)))
             for g, x in ew.groupby("reward_delay_type")]
     resp = tr
     rows.append(dict(measure="reward_time_in_session - choice_time (ms), earned non-auto", group="immediate",

@@ -127,7 +127,7 @@ class EventSettings:
     sim_tol_s : float
         :func:`simulate_cue` agrees with the recorded go cue when within this many s.
     """
-    version: str = "regret_events 2026-12-19 v1"
+    version: str = "regret_events 2026-12-19 v2: last trial (no next cue) out of failure/success, its lick columns missing"
     refractory_s: float = s4.REFRACTORY_V2_S
     choice_tol_s: float = 1e-3
     xtalk_sim_s: float = 1e-3
@@ -497,7 +497,16 @@ def session_tables(args) -> dict:
     for reg in cfg.REGION_ORDER:
         d[f"has_{reg}"] = any(cfg.region_of(c) == reg for c in channels)
     d["me_bottom_ok"] = ses in me_ok
-    d = pd.concat([d.reset_index(drop=True), lick_cols.reset_index(drop=True)], axis=1)
+    # a regret lick must come before the next go cue: the session's last trial has none, so its lick measures are
+    # missing (check F1, 2026-12-19)
+    lick_cols = lick_cols.reset_index(drop=True).astype(object)
+    lick_cols.loc[d["last_trial"].to_numpy(bool), :] = None
+    for c in lick_cols.columns:
+        conv = pd.to_numeric(lick_cols[c], errors="coerce")
+        if lick_cols[c].dropna().map(lambda v: isinstance(v, (int, float, np.integer, np.floating))
+                                     and not isinstance(v, bool)).all():
+            lick_cols[c] = conv.astype(float)
+    d = pd.concat([d.reset_index(drop=True), lick_cols], axis=1)
 
     # ---- all trials (task facts)
     at = pd.DataFrame(dict(
@@ -634,7 +643,7 @@ def _add_session_columns(trials: pd.DataFrame, all_trials: pd.DataFrame, s: Even
     kind[(med > s.reward_delay_min_s) & (mx > 1.5)] = "delay_1_8s"
     trials["reward_delay_type"] = trials["ses_idx"].map(kind).fillna("immediate")
     trials["poor_model_fit"] = trials["ses_idx"].isin(poor_fit_sessions(data_dir))
-    base = np.ones(len(trials), bool)
+    base = ~trials["last_trial"].to_numpy(bool)          # no next go cue: no regret interval (check F1)
     if s.exclude_auto_water:
         base &= ~trials["auto_water"].to_numpy(bool)
     if s.exclude_after_auto_water:
@@ -669,6 +678,9 @@ def _counts(trials: pd.DataFrame, all_trials: pd.DataFrame) -> pd.DataFrame:
     add("  success (default flag)", trials[trials.success])
     add("  failure_any_session (with reward-delay sessions)", trials[trials.failure_any_session])
     f = trials[trials.failure]
+    lt_ = trials[trials.last_trial]
+    add("  failure, last trial of the session (no next cue; excluded)",
+        lt_[~lt_.rewarded & ~lt_.auto_water & ~lt_.after_auto_water & (lt_.reward_delay_type == "immediate")])
     add("  failure, has a next go cue", f[~f.last_trial])
     add("  failure, has a next responded trial", f[f.next_resp_trial.notna()])
     add("  failure, next trial answered", f[f.next_trial_answered])
@@ -774,7 +786,7 @@ COLUMNS = {
         "bait_chosen, bait_other": "baited state of the chosen / other side on this trial, BEFORE its choice (bait_<side> row; earned_reward == bait_chosen on every trial). Uncoupled baiting: an unchosen baited side stays baited, so bait_other is still true at the next trial",
         "go_cue": "go cue, s, session clock (s from the first go cue)",
         "choice_time": "choice_time_in_session (the task's choice = first lick after the cue)",
-        "choice_lick_time": "the lick matched to choice_time (nearest, within 1 ms); NaN when none (then choice_time is used)",
+        "choice_lick_time": "the lick matched to choice_time (nearest, within 1 ms); NaN when none (then choice_time is used). A lick up to ~4 ms before a go cue that the task scored as that trial's choice lick belongs to that (next) trial, not to the interval before it (43 trials)",
         "choice_lick_spout": "spout of that lick (0 left, 1 right); equals choice where present",
         "outcome_time": "reward_outcome_time_in_session (~0.5 ms before the choice lick)",
         "reward_time": "reward_time_in_session as stored (earned water, or auto water: then before the choice)",
@@ -800,25 +812,25 @@ COLUMNS = {
         "earned_water_delay_s": "water time - choice time on earned, non-auto trials (~2 ms; 0-1 s or 1-8 s in reward-delay sessions)",
         "reward_delay_type": "session variant: immediate / delay_0_1s / delay_1_8s (median earned water delay > 10 ms; 95th pct <= or > 1.5 s)",
         "poor_model_fit": "session flagged poor_model_fit in df_sess (shared.stage4_trials.poor_fit_sessions)",
-        "failure": "DEFAULT failure: responded, no water, not auto_water, not after_auto_water, immediate-reward session",
+        "failure": "DEFAULT failure: responded, no water, not auto_water, not after_auto_water, immediate-reward session, not the session's last trial (no next go cue)",
         "success": "the same with water",
-        "failure_any_session, success_any_session": "as failure / success but reward-delay sessions included",
+        "failure_any_session, success_any_session": "as failure / success but reward-delay sessions included (last trials still out)",
         "regret": "failure with a first other-spout lick (default rule) before the next go cue",
-        "Q_left, Q_right, Q_chosen, Q_unchosen": "model values on the row = BEFORE this trial's choice (Q of the next responded row updates with this outcome)",
+        "Q_left, Q_right, Q_chosen, Q_unchosen": "model values on the row = BEFORE this trial's choice (Q of the next responded row updates with this outcome). In the 10 poor_model_fit sessions Q_chosen, Q_unchosen, P_chosen, RPE_earned, Cprobstay are NaN but Q_left, Q_right, L_prob, R_prob are finite: apply poor_model_fit explicitly",
         "RPE_earned": "earned_reward - Q_chosen",
         "L_prob, R_prob": "model probability of left / right on THIS trial, before its choice",
         "P_chosen": "L_prob or R_prob of the side chosen",
-        "Cprobstay": "model probability of choosing the same side on the NEXT row after this outcome; NaN when the next row is unanswered",
+        "Cprobstay": "model probability of choosing the same side on the NEXT row after this outcome; NaN when the next row is unanswered and on every row of poor_model_fit sessions",
         "p_other_next_model": "model probability of the other side on the next responded trial (its L_prob / R_prob); 1 - Cprobstay where both exist",
         "next_resp_trial": "trial number of the next responded trial (NA if none)",
-        "n_unanswered_between": "unanswered trials between this one and the next responded trial",
+        "n_unanswered_between": "unanswered trials between this one and the next responded trial; NaN on the session's last answered trial",
         "next_trial_answered": "the very next df_trials row was answered",
         "next_choice": "choice of the next responded trial (NaN if none)",
         "switch_next": "next responded choice differs from this one (NA if none); agrees with shared.switch.switch_table",
         "prev{1,2,3}_rewarded, prev{1,2,3}_choice": "outcome (water delivered) and choice of the 1st, 2nd, 3rd previous responded trial",
         "switch": "this choice differs from the previous responded choice (NaN on the first)",
         "unrewarded_run": "consecutive unrewarded responded trials ending with this one (0 if rewarded)",
-        "trials_since_reward": "df_trials rows since the last row with water (any trial); NaN before the first",
+        "trials_since_reward": "df_trials rows since the last earlier row with water (any trial; the current row excluded: 1 = the previous row had water); NaN before the first",
         "channels": "FIP channels of the session, ';'-joined (df_fip spelling)",
         "has_PL, has_latNAcc, has_medNAcc": "the session recorded that region",
         "me_bottom_ok": "bottom-camera ME passes the screen (shared.motion_energy.me_sessions)",
@@ -835,6 +847,7 @@ COLUMNS = {
         "bout_licks, bout_duration": "first bout on the chosen spout from the choice lick (choice lick included; ends at a gap > 0.7 s or an other-spout lick): licks, first to last lick (s)",
         "last_lick_to_next_cue, last_lick_spout, last_lick_period": "the last kept lick before the next cue: time before the cue, chosen / other, period",
         "*_r40, *_strict": "n_chosen, n_other, first_other_time, first_other_lat, n_chosen_before_other under the r40 and strict identity rules",
+        "(lick columns on the last trial)": "every per-trial lick column above (and its _r40 / _strict twin) is NaN / None on the session's last trial (last_trial True: no next go cue)",
     },
     "licks": {
         "subject, ses_idx, lick_idx": "mouse, session, 0-based index of the lick in the session's time-sorted lick rows",
@@ -1025,7 +1038,7 @@ def trial_sets(trials: pd.DataFrame, rule: TrialSetRule = TrialSetRule()) -> pd.
     for k, v in dataclasses.asdict(rule).items():
         if v not in ("exclude", "include"):
             raise ValueError(f"TrialSetRule.{k} must be 'exclude' or 'include', not {v!r}")
-    keep = np.ones(len(trials), bool)
+    keep = np.isfinite(trials["next_cue"].to_numpy(float))   # the session's last trial has no regret interval
     if rule.auto_water == "exclude":
         keep &= ~trials["auto_water"].to_numpy(bool)
     if rule.after_auto_water == "exclude":
