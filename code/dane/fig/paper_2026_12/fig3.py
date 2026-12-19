@@ -28,7 +28,6 @@ Run from ``code/dane``:  python -m fig.paper_2026_12.fig3
 from __future__ import annotations
 
 import os
-import pickle
 
 import numpy as np
 import pandas as pd
@@ -83,8 +82,8 @@ def example_events():
         return None
     from analysis import encoding_model as em
     from shared import trial_table as s4
-    with open(RECORDS, "rb") as fh:
-        rec = next(r for r in pickle.load(fh) if r["ses_idx"] == EXAMPLE_SESSION)
+    from shared.stage4_trials import read_m9_records          # key-checked (review F-3)
+    rec = next(r for r in read_m9_records(RECORDS) if r["ses_idx"] == EXAMPLE_SESSION)
     cues = rec["trials"][em.CUE].to_numpy()
     start = cues[cues >= np.nanmedian(cues)][0] - 2.0
     fl = s4.trial_flags(rec["trials"])
@@ -215,8 +214,8 @@ def movement_example(length_s=45.0):
         return None
     from shared import config as cfg
     from shared import movement_kernel as mk
-    with open(RECORDS, "rb") as fh:
-        rec = next(r for r in pickle.load(fh) if r["ses_idx"] == EXAMPLE_SESSION)
+    from shared.stage4_trials import read_m9_records          # key-checked (review F-3)
+    rec = next(r for r in read_m9_records(RECORDS) if r["ses_idx"] == EXAMPLE_SESSION)
     fl, masks = mk.session_masks(rec, span=mk.COS_SPAN)
     lick = mk.lick_rate(rec, keep_choice=True)[0]
     _, _, preds = mk.session_fits(rec, fl, masks, traces=[rec["me"], lick], form="cos", fit_set="iti_span")

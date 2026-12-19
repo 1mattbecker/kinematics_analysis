@@ -25,7 +25,6 @@
 from __future__ import annotations
 
 import os
-import pickle
 import warnings
 from typing import Dict, Sequence, Tuple
 
@@ -61,8 +60,9 @@ def lags(a: float, b: float) -> np.ndarray:
 
 
 def records() -> list:
-    with open(RECS, "rb") as fh:
-        return pickle.load(fh)
+    """M-9's records after the cache key check (``stage4_trials.read_m9_records``; a stale pickle raises, review F-3)."""
+    from shared.stage4_trials import read_m9_records
+    return read_m9_records(RECS)
 
 
 def region_of(ch: str) -> str:

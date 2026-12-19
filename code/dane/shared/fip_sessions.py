@@ -95,8 +95,10 @@ FIP_GAP_MAX_S = 1.0
 
 def cache_fingerprint() -> tuple:
     """Module constants a cache of records depends on beyond the reader's arguments (review F-3):
-    :func:`shared.motion_energy.cache_fingerprint` plus :data:`FIP_GAP_MAX_S` and the missing-data rule."""
-    return me_mod.cache_fingerprint() + (("FIP_GAP_MAX_S", FIP_GAP_MAX_S), ("fip_gaps", "nan"))
+    :func:`shared.motion_energy.cache_fingerprint` plus :data:`FIP_GAP_MAX_S`, the missing-data rule and the default
+    df_trials columns :data:`TRIAL_COLS` (H-1 / L-1 added columns a cached record must hold)."""
+    return me_mod.cache_fingerprint() + (("FIP_GAP_MAX_S", FIP_GAP_MAX_S), ("fip_gaps", "nan"),
+                                         ("TRIAL_COLS", tuple(TRIAL_COLS)))
 
 
 # --------------------------------------------------------------------------------------

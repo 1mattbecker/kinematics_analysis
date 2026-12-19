@@ -340,6 +340,7 @@ def load_cue_sessions(s, data_dir=DATA_DIR, me_root=ME_ROOT, table_dir=TABLE_DIR
     if counts is not None:
         for step, n, a in log:
             counts.append(dict(section="cue_zoom", step=f"site rule: {step}", n=n, mice=a))
+    s4.check_table(table_dir)                                   # review F-3: the table's key
     tr_all = pd.read_parquet(os.path.join(table_dir, "trials.parquet"))
     tr_by = {k: g.drop(columns=["subject", "ses_idx"]) for k, g in tr_all.groupby("ses_idx")}
     jobs = [(g, chans[k], k in side_ok, tr_by[k], data_dir, me_root, s) for k, g in load_rows.groupby("ses_idx")]

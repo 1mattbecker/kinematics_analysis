@@ -103,9 +103,10 @@ def compose_rows(rows_, name, letters="abcdefgh"):
 
 @functools.lru_cache(maxsize=1)
 def records():
-    """The per-session records (``m9/cache/records.pkl``, about 600 MB), read once."""
-    with open(td.RECS, "rb") as fh:
-        return pickle.load(fh)
+    """The per-session records (``m9/cache/records.pkl``, about 600 MB), read once, after the cache key check
+    (``stage4_trials.read_m9_records``, review F-3)."""
+    from shared.stage4_trials import read_m9_records
+    return read_m9_records(td.RECS)
 
 
 def _with_records(fn, *args, **kwargs):

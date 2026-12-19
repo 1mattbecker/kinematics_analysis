@@ -68,7 +68,7 @@ def _load_chunk(args):
         names = me_names.get(ses, ())
         key = (ses, tuple(sorted(sel["channel"])), tuple(roots), fs,
                window if isinstance(window, str) else tuple(window), me_root, tuple(names),
-               fsn.cache_fingerprint(), tuple(fsn.TRIAL_COLS))  # review F-3: module constants in the key
+               fsn.cache_fingerprint())                     # review F-3: module constants in the key
         path = None
         if cache_dir:
             h = hashlib.md5(repr(key).encode()).hexdigest()[:16]

@@ -488,6 +488,10 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = TABLE
 
     trials.to_parquet(f"{out_dir}/trials.parquet")
     signals.to_parquet(f"{out_dir}/signals.parquet")
+    with open(f"{out_dir}/key.json", "w") as fh:            # review F-3: checked by load()
+        json.dump(dict(table_key(), data_dir=str(data_dir), me_root=str(me_root), refractory_s=refractory_s,
+                       window_licks=window_licks, sessions=None if sessions is None else sorted(sessions)),
+                  fh, indent=1)
     windows.to_csv(f"{out_dir}/windows.csv", index=False)
     pd.to_pickle(traces, f"{out_dir}/traces.pkl")
     counts.to_csv(f"{out_dir}/counts.csv", index=False)
@@ -502,8 +506,43 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = TABLE
     return trials, signals
 
 
-def load(out_dir: str = TABLE_DIR) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """``(trials, signals)`` from a built table."""
+#: what the table's columns mean; raise it when a rule changes what a built table holds (review F-3, checker of group 1)
+TABLE_VERSION = "2026-12-19: rewarded = reward delivered (H-1), earned column; F-1 / M-1 missing data"
+
+
+class StaleTable(ValueError):
+    """A trial table without a key file, or built by code whose key differs (review F-3)."""
+
+
+def table_key() -> dict:
+    """The code-side key of a built table: :data:`TABLE_VERSION`, grid, ME scale, the df_trials columns read and the
+    record readers' constants (:func:`shared.fip_sessions.cache_fingerprint`). Written as ``<out_dir>/key.json`` by
+    :func:`build` (with the build options), checked by :func:`load`."""
+    return dict(version=TABLE_VERSION, fs=FS, me_norm=ME_NORM, trial_cols=list(TRIAL_COLS),
+                fingerprint=repr(fsn.cache_fingerprint()))
+
+
+def check_table(out_dir: str = TABLE_DIR) -> dict:
+    """The key file of the table in ``out_dir`` if it matches :func:`table_key`; :class:`StaleTable` otherwise.
+    Returns the stored key (with the build options)."""
+    kp = f"{out_dir}/key.json"
+    if not os.path.exists(kp):
+        raise StaleTable(f"{out_dir}: trial table has no key file (built before 2026-12-19, review F-3); rebuild it "
+                         f"(python -m shared.trial_table {out_dir})")
+    with open(kp) as fh:
+        stored = json.load(fh)
+    want = json.loads(json.dumps(table_key()))
+    diff = sorted(k for k in want if stored.get(k) != want[k])
+    if diff:
+        raise StaleTable(f"{out_dir}: trial table key differs from the current code in {diff}; rebuild it")
+    return stored
+
+
+def load(out_dir: str = TABLE_DIR, check: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """``(trials, signals)`` from a built table, after the key check (:func:`check_table`; ``check=False`` only to
+    read an old table on purpose)."""
+    if check:
+        check_table(out_dir)
     return pd.read_parquet(f"{out_dir}/trials.parquet"), pd.read_parquet(f"{out_dir}/signals.parquet")
 
 
