@@ -2,6 +2,19 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-19 — `remote/dane-r-review-fixes`: review group 2 (code; rerun 2 not yet run)
+
+- H-1 / TM-1: delivered auto water counts as a reward everywhere "rewarded" is derived (`behavior.reward_delivered`,
+  `reward_event_times`; trial table `rewarded` plus new `earned`, task-model outcome events, reward history, stage 1
+  contexts, stage 6). 578 trials relabelled; auto-water trials weigh 0 in the RPE events.
+- L-1: one lick rate (`trial_table.kept_licks`, `movement_kernel.lick_rate`: 40 ms refractory, choice lick kept, per
+  50 ms bin); stage 2 and stage 3's effector section no longer use the all-licks Gaussian rate; optional lick
+  smoothing is causal.
+- P-2: stage 1's task traces count every session with the channel (`task_site_need_me=False`); sections with ME keep
+  the ME rule. Stage 4 held (see ledger).
+- FIG3-1: stage 3's fit-set summary takes the session median per site (`site_mouse(site_stat=...)`).
+- T-2, P-1: text only (`docs/dane_results/`).
+
 ## 2026-12-19 — `remote/dane-r-review-fixes`: review group 1 (missing-data rule and safe items)
 
 - Missing data (Matt 2026-12-18: nothing is invented where no data exist): FIP gaps over 1 s are NaN
