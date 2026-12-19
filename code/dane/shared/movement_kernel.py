@@ -144,8 +144,9 @@ def lick_rate(rec: dict, refractory_s: float = LICK_REFRACTORY_S, keep_choice: b
               fs: float = FS, smooth_samples: int = 0) -> Tuple[np.ndarray, int, int]:
     """The one lick rate (review L-1, Matt 2026-12-18): licks/s per bin of the session grid (50 ms at 20 Hz),
     both spouts, the licks of :func:`shared.trial_table.kept_licks` (``refractory_s`` refractory, each trial's choice
-    lick kept with ``keep_choice``). ``smooth_samples`` > 1: a causal running mean over that many bins (the bin and
-    the ones before it; never later licks). Returns ``(rate, n_licks, n_kept)``."""
+    lick kept with ``keep_choice``). Each lick goes to the nearest grid sample, so the rate is causal at the 50 ms bin
+    level: a sample's bin holds licks up to half a bin (25 ms) after it. ``smooth_samples`` > 1: a causal running mean
+    over that many bins (the bin and the ones before it; no later bin). Returns ``(rate, n_licks, n_kept)``."""
     t = np.asarray(rec["licks"], float)
     k = s4.kept_licks(t, rec["trials"], refractory_s, keep_choice)
     idx = np.floor((k - rec["t0"]) * fs + 0.5).astype(int)
@@ -156,7 +157,7 @@ def lick_rate(rec: dict, refractory_s: float = LICK_REFRACTORY_S, keep_choice: b
 
 def causal_mean(x: np.ndarray, k: int) -> np.ndarray:
     """Running mean over the current sample and the ``k - 1`` before it (fewer at the start); ``k`` <= 1: ``x``.
-    The only smoothing allowed for licks (review L-1: causal)."""
+    The only smoothing allowed for licks (review L-1: causal at the 50 ms bin level, as :func:`lick_rate`'s bins)."""
     x = np.asarray(x, float)
     if k is None or k <= 1:
         return x

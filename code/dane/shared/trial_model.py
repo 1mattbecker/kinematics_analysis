@@ -159,8 +159,9 @@ def add_trial_frac(trials: pd.DataFrame, session: str = "ses_idx", trial: str = 
 def add_reward_lags(trials: pd.DataFrame, n_lags: int = 6, outcome: str = "rewarded",
                     session: str = "ses_idx", trial: str = "trial", prefix: str = "R") -> pd.DataFrame:
     """``R0 .. R<n_lags>``: the outcome of trial t, t-1, ... within the session (float; NaN for the
-    first trials). As M-8's ``load_s4``: over the full trial sequence, so ignored and auto-water
-    trials count as 0. Call it on the whole trial table, before any filter."""
+    first trials). As M-8's ``load_s4``: over the full trial sequence, so ignored trials count as 0; with the
+    default ``outcome="rewarded"`` (water delivered, review H-1 since 2026-12-19) an auto-water trial, responded or
+    not, counts as 1 (before: 0, the earned reward only). Call it on the whole trial table, before any filter."""
     t = trials.sort_values([session, trial]).reset_index(drop=True)
     r = t[outcome].astype(float)
     for j in range(n_lags + 1):

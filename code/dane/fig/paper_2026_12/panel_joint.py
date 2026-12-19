@@ -48,6 +48,7 @@ import pandas as pd
 from fig.paper_2026_12 import common as cm
 from fig.wip_2026_12_14 import fig_tail_deck as td
 from fig.wip_2026_12_14 import rpe_rachel_psth as rr
+from shared import behavior as bh
 from shared import stats as st
 
 PANEL = "joint"
@@ -84,7 +85,7 @@ def session_events(rec):
     outcome time, no response at the go cue (``fig4.example``)."""
     tr = rec["trials"]
     resp = (tr["animal_response"] < 2).to_numpy()
-    rew = (tr["earned_reward"].astype(float).fillna(0) + tr["extra_reward"].astype(float).fillna(0)).to_numpy() > 0
+    rew = bh.reward_delivered(tr)                        # the one definition (review H-1, CHK2-9)
     t = np.where(resp, tr["reward_outcome_time_in_session"].to_numpy(float),
                  tr["goCue_start_time_in_session"].to_numpy(float))
     c = np.where(rew, "R", np.where(resp, "U", "N"))

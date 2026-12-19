@@ -41,6 +41,7 @@ from scipy.stats import wilcoxon
 
 from fig.paper_2026_12 import paper_style as ps
 from fig.wip_2026_12_14 import fig_tail_deck as td
+from shared import behavior as bh
 
 STAGE = "precue_state"
 REGIONS = (("latNAcc", "DA"), ("PL", "NE"), ("ME", "ME"))
@@ -266,7 +267,7 @@ def example(span=240.0):
     h = {t: td._kernel_fn(k[k.type == t].sort_values("lag").h.to_numpy(float)) for t in "RUN"}
     tr = rec["trials"]
     resp = (tr["animal_response"] < 2).to_numpy()
-    rew = (tr["earned_reward"].astype(float).fillna(0) + tr["extra_reward"].astype(float).fillna(0)).to_numpy() > 0
+    rew = bh.reward_delivered(tr)                        # the one definition (review H-1, CHK2-9)
     ev_t = np.where(resp, tr["reward_outcome_time_in_session"].to_numpy(float),
                     tr["goCue_start_time_in_session"].to_numpy(float))
     ev_c = np.where(rew, "R", np.where(resp, "U", "N"))
