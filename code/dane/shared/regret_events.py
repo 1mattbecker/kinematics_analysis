@@ -1014,10 +1014,64 @@ class TrialSetRule:
         The trial after an auto-water row.
     reward_delay_sessions : {"exclude", "include"}
         Trials of the 13 reward-delay sessions (``reward_delay_type != "immediate"``).
+    suspect_spout_sessions : {"exclude", "include"}
+        Sessions where spout identity after the choice cannot be trusted (:func:`suspect_spout_sessions`): more than
+        ``suspect_share`` of the rewarded trials (``success_any_session``, at least ``suspect_min_trials``) have an
+        other-spout lick (default identity rule) within ``suspect_window_s`` of the choice lick. A mouse drinking
+        water it just earned does not lick the other spout on nearly every rewarded trial (median session 1.4 %,
+        next highest 19 %); in 816883's 2025-12-23 / 2025-12-24 sessions 97-100 % do and 91-97 % of the licks in
+        the 2 s after a rewarded choice are on the unchosen spout, i.e. the spouts' signals are swapped or mixed.
+    suspect_share, suspect_window_s, suspect_min_trials : float, float, int
+        The rule's numbers (0.5, 1.0 s, 20 trials).
     """
     auto_water: str = "exclude"
     after_auto_water: str = "exclude"
     reward_delay_sessions: str = "exclude"
+    suspect_spout_sessions: str = "exclude"
+    suspect_share: float = 0.5
+    suspect_window_s: float = 1.0
+    suspect_min_trials: int = 20
+
+
+def suspect_spout_sessions(trials: pd.DataFrame, share: float = 0.5, window_s: float = 1.0,
+                           min_trials: int = 20) -> pd.DataFrame:
+    """Sessions whose spout identity after the choice is unreliable (see :class:`TrialSetRule`).
+
+    Parameters
+    ----------
+    trials : DataFrame
+        ``trials.parquet``. The rewarded trials used are its ``success_any_session`` rows, so the rule does not
+        depend on the other trial-set options.
+    share : float
+        A session is suspect when more than this share of those trials have a first other-spout lick
+        (``first_other_lat``, default identity rule) earlier than ``window_s``...
+    window_s : float
+        ... s after the choice lick ...
+    min_trials : int
+        ... and it has at least this many such trials.
+
+    Returns
+    -------
+    DataFrame
+        One row per session: ``subject, ses_idx, n_rewarded, share_other_within, reward_delay_type, suspect``;
+        only immediate-reward sessions can be suspect (in reward-delay sessions an early other-spout lick precedes
+        the water).
+    """
+    s = trials[trials["success_any_session"].to_numpy(bool)]
+    early = s["first_other_lat"].to_numpy(float) < window_s          # NaN compares False
+    g = pd.DataFrame(dict(subject=s["subject"].to_numpy(), ses_idx=s["ses_idx"].to_numpy(), early=early)) \
+        .groupby(["subject", "ses_idx"])["early"].agg(n_rewarded="size", share_other_within="mean").reset_index()
+    allses = trials[["subject", "ses_idx"]].drop_duplicates()
+    g = allses.merge(g, on=["subject", "ses_idx"], how="left")
+    g["n_rewarded"] = g["n_rewarded"].fillna(0).astype(int)
+    # only immediate-reward sessions can be judged: in a reward-delay session water comes 0-8 s after the choice, so
+    # an other-spout lick within 1 s of a rewarded choice comes before the water and says nothing about the
+    # lickometer (818580_2025-11-12, delay 1-8 s, has 55 % and is not a lickometer fault)
+    rdt = trials.groupby("ses_idx")["reward_delay_type"].first()
+    g["reward_delay_type"] = g["ses_idx"].map(rdt).to_numpy()
+    g["suspect"] = (g["share_other_within"] > share) & (g["n_rewarded"] >= min_trials) \
+        & (g["reward_delay_type"] == "immediate")
+    return g.reset_index(drop=True)
 
 
 def trial_sets(trials: pd.DataFrame, rule: TrialSetRule = TrialSetRule()) -> pd.DataFrame:
@@ -1032,10 +1086,13 @@ def trial_sets(trials: pd.DataFrame, rule: TrialSetRule = TrialSetRule()) -> pd.
     Returns
     -------
     DataFrame
-        Same index as ``trials``; boolean ``failure`` (no water delivered) and ``success`` (water delivered). The
-        default rule reproduces the table's ``failure`` / ``success`` columns.
+        Same index as ``trials``; boolean ``failure`` (no water delivered) and ``success`` (water delivered), False on
+        a session's last trial (no next go cue). With ``suspect_spout_sessions="include"`` and the other options at
+        their defaults it reproduces the table's ``failure`` / ``success`` columns; the default also leaves out the
+        suspect-spout sessions (:func:`suspect_spout_sessions`).
     """
-    for k, v in dataclasses.asdict(rule).items():
+    for k in ("auto_water", "after_auto_water", "reward_delay_sessions", "suspect_spout_sessions"):
+        v = getattr(rule, k)
         if v not in ("exclude", "include"):
             raise ValueError(f"TrialSetRule.{k} must be 'exclude' or 'include', not {v!r}")
     keep = np.isfinite(trials["next_cue"].to_numpy(float))   # the session's last trial has no regret interval
@@ -1045,6 +1102,9 @@ def trial_sets(trials: pd.DataFrame, rule: TrialSetRule = TrialSetRule()) -> pd.
         keep &= ~trials["after_auto_water"].to_numpy(bool)
     if rule.reward_delay_sessions == "exclude":
         keep &= (trials["reward_delay_type"] == "immediate").to_numpy()
+    if rule.suspect_spout_sessions == "exclude":
+        sus = suspect_spout_sessions(trials, rule.suspect_share, rule.suspect_window_s, rule.suspect_min_trials)
+        keep &= ~trials["ses_idx"].isin(set(sus.loc[sus["suspect"], "ses_idx"])).to_numpy()
     rew = trials["rewarded"].to_numpy(bool)
     return pd.DataFrame({"failure": keep & ~rew, "success": keep & rew}, index=trials.index)
 
@@ -1227,9 +1287,21 @@ def selftest_definitions(out_dir: str = TABLE_DIR) -> pd.DataFrame:
     tabs = load_tables(out_dir, which=("trials", "licks"))
     tr, lk = tabs["trials"], tabs["licks"]
     rows = []
-    ts = trial_sets(tr)
+    ts = trial_sets(tr, TrialSetRule(suspect_spout_sessions="include"))
     for c in ("failure", "success"):
-        rows.append(dict(check=f"trial_sets default == table {c}", n=len(tr), mismatches=int((ts[c] != tr[c]).sum())))
+        rows.append(dict(check=f"trial_sets(suspect include) == table {c}", n=len(tr),
+                         mismatches=int((ts[c] != tr[c]).sum())))
+    sus = suspect_spout_sessions(tr)
+    bad_ses = set(sus.loc[sus["suspect"], "ses_idx"])
+    print("suspect-spout sessions (share of rewarded trials with an other-spout lick < 1 s; n rewarded):")
+    print(sus.sort_values("share_other_within", ascending=False).head(5).to_string(index=False))
+    td = trial_sets(tr)
+    in_bad = tr["ses_idx"].isin(bad_ses).to_numpy()
+    for c in ("failure", "success"):
+        diff = (td[c] != tr[c]).to_numpy()
+        rows.append(dict(check=f"trial_sets default differs from table {c} only in suspect sessions "
+                               f"(removed {int((tr[c].to_numpy() & ~td[c].to_numpy()).sum())} in {len(bad_ses)} sessions)",
+                         n=len(tr), mismatches=int((diff & ~in_bad).sum() + (tr[c].to_numpy() & in_bad & td[c].to_numpy()).sum())))
     nxt = np.isfinite(tr["next_cue"].to_numpy(float))
     for rule, suf in RULES.items():
         t0 = _time.time()
