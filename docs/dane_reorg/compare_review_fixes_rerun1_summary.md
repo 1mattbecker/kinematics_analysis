@@ -47,8 +47,8 @@ are compared under `paper_panels_base_code`. "missing" = development folders onl
 | F-1, M-1 | trial table `signals.parquet` | 117 values become NaN: 9 F-1 trials, 10 trials × 3 ME traces (M-1); only the 4 affected sessions change |
 | M-1 (ME bins without video missing) | m9 records | 818580_2025-11-17: 2,990 bins (150 s) |
 | IMP-1 (lags off the grid missing) | stage 3, iso_control, stage 4 kernels | 100 samples per session (60 for the effector design); stage 3 `n_samples_missing` = 100 except 9,148 / 1,586 / 3,090 in the three sessions above |
-| IMP-1 | stage 4 `kernel_fits` | n − 1 in 50,760 of 58,800 fits, n − 2 in 120 (the last trial's window reaches the grid end) |
-| IMP-1 | stage 4 kernel / methods set | 217,357 → 216,932 site-trial rows (111,805 → 111,585 trials): the first kept trial of 225 sessions and the last of 199 have no kernel value (their windows lie within the kernel's reach of the grid edge) |
+| IMP-1 | stage 4 `kernel_fits` | n − 1 in 50,760 of 58,800 fits (the session's first kept trial); n − 2 in 120, all in 809491_2025-10-20 (the first trial and the F-1 gap trial); unchanged in 7,920 (32 sessions whose first trial is far enough from the grid start) |
+| IMP-1 | stage 4 kernel / methods set | 217,357 → 216,932 site-trial rows: 424 dropped site-trials, every one a session's FIRST kept trial (219 sessions), none a last trial, + 1 F-1 trial. Cause: the first go cue is 0.95 s after the grid start in all 258 records, and the cosine kernel needs 3.35 s of ME before it has a prediction, so the first trial's pre-cue baseline is all missing (corrected 2026-12-19 after the checker; the earlier text said first in 225 and last in 199 sessions) |
 | IMP-1 / M-1 | stage 4 other sets | DA rows 167,780 → 167,779; no-response ME 7,598 → 7,588 trials; side-camera set 185,787 → 185,786 |
 | IMP-4 | stage 6 last-outcome tail rows | 3 trials dropped (stored: 0 set to the outcome mean); 363,809 present |
 | IMP-2 | stage 6 impulse rows | 443,160 → 443,142 (DA latNAcc 217,203 → 217,196; ME 124,644 → 124,635) |
@@ -78,12 +78,13 @@ Every count table's changed rows are listed in `scratch/dane/review_fixes/rerun1
    sessions' shift p, not a test across mice; four of those cross 0.05.)
 2. **Stage 3 reverse fairness, NE degraded with noise (A-3 supporting).** "NE added to E+L" at reliability 0.1:
    0.009 (p 0.19, 6/10 mice) → 0.031 (p 0.002, 10/10); sessions with NE > DA 54 → 88 (0.2: 83 → 106). In-sample R²
-   is unchanged (0.0450 vs 0.0451 in 800886_2025-08-22); the held-out R² of the first fold carries the difference
-   (test SSE 20,373 vs 16,662). The old zero-filled lag rows at the grid start break the cancellation between the
+   is unchanged (0.0450 vs 0.0451 in 800886_2025-08-22); the held-out R² of one edge fold carries the difference
+   (test SSE 20,373 vs 16,662): the first fold in 800886_2025-08-22, the last fold in 820691_2026-01-12. The edge
+   rows are the first 20 and the last 80 samples (lags −4…+1 s). The old zero-filled lag rows at either grid edge break the cancellation between the
    large, alternating lag weights that heavy noise produces, so the predictions on those rows were wild. The new
    value is the cleaner one; the stored low values for noisy NE were partly an artefact of zero-filling.
 3. **Stage 4 methods (Fig 6e).** Every method's slope moves, including "covariates: none", because the methods are
-   fitted on identical rows and that set lost each session's first and/or last kept trial (above). Example: DA
+   fitted on identical rows and that set lost each session's first kept trial in 219 sessions (above). Example: DA
    rpe_unrew, post, no covariates −0.119 (p 0.022) → −0.137 (p 0.005). Removing 0.2 % of the trials moves slopes by
    up to 0.02 because the first trial of a session has unusual values (start of the session, first RPE).
 4. **Stage 4 fixed-kernel null (`kernel_null`).** In the first rerun the null was NaN for every shift (the linear
@@ -100,7 +101,9 @@ IMP-5 smoothing without zero-fill). Session-level changes elsewhere stay inside 
 ## Paper panels: headline numbers
 
 Before = stored stages / base-code panels; after = rerun 1. "Crossing" = p moving across 0.05; mice = mice
-positive of the mice in the test. Full row-level lists: `scratch/dane/review_fixes/rerun1/headlines.md`.
+positive of the mice in the test. Full row-level lists: `scratch/dane/review_fixes/rerun1/headlines.md` (regenerated
+2026-12-19: count columns `n_pos`, `n_positive`, `mice_above*` are now flagged; `tools/crossings.py` takes the
+checker's regex, 151 more count changes, 913 rows in `crossings.csv`).
 
 | Fig | Headline (table) | Before → after | Sign / significance |
 |---|---|---|---|
@@ -115,7 +118,8 @@ positive of the mice in the test. Full row-level lists: `scratch/dane/review_fix
 | 6d | NE recorded / predicted / remainder (`fig6d/tests`) | ≤ 0.0016 | none (one summary remainder flips near zero: 0.0023 → −0.0005) |
 | 6e | RPE slopes under controls (`methods_summary`, rt + trial_frac) | DA rpe_unrew post, no covariates −0.119 (p 0.022, 4/15) → −0.137 (p 0.005, 4/15); NE rpe_unrew post, no covariates 0.089 (p 0.020, 8/9) → 0.080 (p 0.055, 7/9); NE rpe_rew change, kernel default 0.175 → 0.172 (p 0.008 both); DA rpe_unrew change, kernel default 0.358 → 0.340 (p 0.0001 both) | NE rpe_unrew post (no covariates) crosses 0.05; with trial_frac only, DA rpe_unrew post with ME post + pre + licks p 0.064 → 0.022; DA matched slope post rpe_unrew mice 3/15 → 1/15 (p 0.002 → 0.0001); DA unmatched change rpe_rew 0.013 → −0.004 (p 0.72 → 0.93) |
 | 6e | fixed-kernel null (`kernel_null`) | see item 4 above | DA rpe_rew 0–2 s p 0.218 → 0.099 |
-| 6f | slope by time (`lag_clusters`) | 76 of 306 cluster rows move; the NE clusters are identical | no cluster crosses 0.05 |
+| 6e | `methods_summary`, mice-positive counts (`n_pos`) | 17 rows change by one mouse, e.g. DA unmatched slope post rpe_unrew 2/15 → 1/15 (p 0.0006 → 0.0003); DA kernel default change rpe_rew mean 0.0001 → −0.016 (p 0.93 → 0.85) and covariates none (trial_frac) 0.0107 → −0.0049 (p 0.72 → 0.89): sign flips of n.s. near-zero slopes | none crosses 0.05 except the NE row above |
+| 6f | slope by time (`lag_clusters`, `lag_summary`) | 76 of 306 cluster rows move; the NE clusters are identical; `lag_summary`: 2,756 of 9,696 rows move, 6 change mice positive by one | no cluster crosses 0.05 |
 | 7c | pre-cue level vs prediction (`fig7c/tests`) | ≤ 0.00024 | none (summary means flip only below 0.011) |
 | 7d | RPE slope post / post − prediction / change (`s5_tc_summary`) | means ≤ 0.0005, p ≤ 0.059 | no p crosses 0.05; one mice-positive count moves by 1 |
 | 7e | omission floor (`floor/tests`) | DA tail quintile 4 − 0, response − before −0.304 → −0.303 | mice positive 0/15 → 1/15, p 6.1e-5 → 1.2e-4 |
