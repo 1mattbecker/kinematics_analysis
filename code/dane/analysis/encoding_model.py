@@ -953,7 +953,7 @@ def pair_job(i: int) -> dict:
             obs = row[name]
             row[f"{name} null"] = float(np.median(nul))
             row[f"{name} vs null"] = obs - float(np.median(nul))
-            row[f"{name} p"] = (1 + int(np.sum(np.abs(nul) >= abs(obs)))) / (1.0 + len(nul))
+            row[f"{name} p"] = st.shift_p(abs(obs), np.abs(nul))      # review CHK2-5: NaN-safe
         for step, (a, b) in DR_STEPS.items():
             ca, cb = terms[a]["cov_res"], terms[b]["cov_res"]
             sa = terms[a]["sd_da_res"] * terms[a]["sd_ne_res"]
@@ -982,7 +982,7 @@ def pair_job(i: int) -> dict:
             for kk, bn in enumerate(BAND_NAMES):
                 row[f"r_{name}[{bn}]"] = r[kk]
                 row[f"null_{name}_median[{bn}]"] = np.median(nul[kk])
-                row[f"p_{name}[{bn}]"] = (1 + int(np.sum(np.abs(nul[kk]) >= abs(r[kk])))) / (1.0 + len(nul[kk]))
+                row[f"p_{name}[{bn}]"] = st.shift_p(abs(r[kk]), np.abs(nul[kk]))
         xc = {name: su.norm_xcorr(tr[1], tr[0], fs, maxlag=settings.maxlag_s)[1] for name, tr in traces.items()}
         cols = D.cols("E+L")
         B = F.beta("E+L", cols)

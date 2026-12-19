@@ -197,9 +197,9 @@ def _r_measures(xc, null, lags, k_lag):
     null_r0 = null[:, k_lag]
     return dict(r0=xc[k_lag], peak_r=xc[k], peak_lag=lags[k],
                 null_peak=np.median(null_peak), peak_effect=abs(xc[k]) - np.median(null_peak),
-                p_peak=(1 + (null_peak >= abs(xc[k])).sum()) / (1 + len(null_peak)),
+                p_peak=shift_p(abs(xc[k]), null_peak),          # finite draws only (review CHK2-5)
                 r0_null_sd=null_r0.std(), r0_effect=xc[k_lag] - null_r0.mean(),
-                p_r0=(1 + (np.abs(null_r0) >= abs(xc[k_lag])).sum()) / (1 + len(null_r0)),
+                p_r0=shift_p(abs(xc[k_lag]), np.abs(null_r0)),
                 null_peak_95=np.percentile(null_peak, 95),
                 z_peak=shift_z(abs(xc[k]), null_peak))
 
