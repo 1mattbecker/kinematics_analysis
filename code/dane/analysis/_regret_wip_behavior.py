@@ -469,6 +469,406 @@ def section_timing(events: pd.DataFrame, licks: pd.DataFrame, settings: Behavior
 
 
 # --------------------------------------------------------------------------------------
+# section 3: the lick sequence
+# --------------------------------------------------------------------------------------
+FOL_CLASSES = ("run", "touch_in_train", "touch_then_back", "single_after_train", "isolated")
+
+
+def _lat_bin(x: np.ndarray, edges: Sequence[float]) -> np.ndarray:
+    e = np.asarray(edges, float)
+    lab = np.array([f"{a:g}-{b:g}" if np.isfinite(b) else f">={a:g}" for a, b in zip(e[:-1], e[1:])], dtype=object)
+    i = np.searchsorted(e, x, "right") - 1
+    out = np.full(len(x), None, dtype=object)
+    ok = np.isfinite(x) & (i >= 0) & (i < len(lab))
+    out[ok] = lab[i[ok]]
+    return out
+
+
+def _trial_rows(events: pd.DataFrame, df: pd.DataFrame) -> np.ndarray:
+    """Row positions in ``events`` of the (ses_idx, trial) rows of ``df``."""
+    keys = pd.MultiIndex.from_frame(events[["ses_idx", "trial"]].astype({"trial": "int64"}))
+    return keys.get_indexer(pd.MultiIndex.from_frame(df[["ses_idx", "trial"]].astype({"trial": "int64"})))
+
+
+def sequence_frame(events: pd.DataFrame, licks: pd.DataFrame, settings: BehaviorSettings,
+                   definition: Optional[rev.RegretDefinition] = None) -> tuple:
+    """Per-trial lick-sequence measures around the event lick of ``definition`` (kept licks of its identity rule).
+
+    Classes of the event lick (``fol_class``), from its neighbours in the kept-lick stream of the trial:
+    ``run`` the next lick is on the other spout within ``run_window_s``; otherwise ``touch_in_train`` both
+    neighbours are chosen-spout licks within ``train_gap_s``; ``touch_then_back`` only the next one is;
+    ``single_after_train`` only the previous one is; ``isolated`` neither.
+
+    Returns
+    -------
+    (DataFrame, DataFrame)
+        The trial frame with ``prev_spout, gap_prev_s, next_spout, gap_next_s, fol_class, n_other_run,
+        returns_to_chosen, first_bout_chosen, seq, lat_bin`` added, and the kept-lick stream of those trials.
+    """
+    d = definition or settings.definition
+    df = trial_frame(events, licks, settings, definition=d)
+    st = _stream(licks, d.rule).merge(df[["ses_idx", "trial", "group", "subject", "event_time", "has_event"]],
+                                      on=["ses_idx", "trial"], how="inner")
+    st = st.sort_values(["ses_idx", "trial", "time"], kind="stable").reset_index(drop=True)
+    grp = [st["ses_idx"], st["trial"]]
+    st["pos"] = st.groupby(["ses_idx", "trial"], sort=False).cumcount()
+    newt = (st["pos"] == 0).to_numpy()
+    t = st["time"].to_numpy()
+    sp = st["spout_rel"].to_numpy()
+    same_prev = ~newt
+    same_next = np.r_[~newt[1:], False]
+    st["prev_spout"] = np.where(same_prev, np.r_[None, sp[:-1]], None)
+    st["gap_prev_s"] = np.where(same_prev, np.r_[np.nan, np.diff(t)], np.nan)
+    st["next_spout"] = np.where(same_next, np.r_[sp[1:], None], None)
+    st["gap_next_s"] = np.where(same_next, np.r_[np.diff(t), np.nan], np.nan)
+    # first chosen-spout bout from the choice lick: ends at a gap > bout gap or at the first other-spout lick
+    brk = (~st["is_choice"].to_numpy()) & ((st["gap_prev_s"].to_numpy() > rev.EventSettings().bout_gap_s) | (sp == "O"))
+    st["after_break"] = pd.Series(brk).groupby(grp).cummax().to_numpy()
+    fb = st[~st["after_break"] & ~st["is_choice"]].groupby(["ses_idx", "trial"]).size().rename("first_bout_chosen")
+    # the event lick and what follows it
+    is_ev = (sp == "O") & (t == st["event_time"].to_numpy())
+    st["is_event"] = is_ev
+    st["after_event"] = pd.Series(is_ev).groupby(grp).cummax().to_numpy()
+    aft = st[st["after_event"]].copy()
+    seen_c = pd.Series(aft["spout_rel"].to_numpy() == "C").groupby(
+        [aft["ses_idx"].to_numpy(), aft["trial"].to_numpy()]).cummax().to_numpy()
+    aft["in_run"] = (~seen_c) & (aft["spout_rel"].to_numpy() == "O")
+    aft["is_c"] = aft["spout_rel"].to_numpy() == "C"
+    g = aft.groupby(["ses_idx", "trial"])
+    after = pd.DataFrame({"n_other_run": g["in_run"].sum(), "returns_to_chosen": g["is_c"].any()})
+    evrow = st.loc[is_ev, ["ses_idx", "trial", "prev_spout", "gap_prev_s", "next_spout", "gap_next_s"]]
+    # spout sequence of the first seq_len licks after the choice lick ('-' = no further lick before the next cue)
+    nc = st[~st["is_choice"] & (st["pos"] <= settings.seq_len)]
+    seq = nc.groupby(["ses_idx", "trial"])["spout_rel"].agg("".join).rename("seq")
+    df = df.merge(evrow, on=["ses_idx", "trial"], how="left").merge(
+        after.reset_index(), on=["ses_idx", "trial"], how="left").merge(
+        fb.reset_index(), on=["ses_idx", "trial"], how="left").merge(seq.reset_index(), on=["ses_idx", "trial"], how="left")
+    df["first_bout_chosen"] = df["first_bout_chosen"].fillna(0)
+    df["seq"] = df["seq"].fillna("").str.ljust(settings.seq_len, "-")
+    gp, gn = df["gap_prev_s"].to_numpy(float), df["gap_next_s"].to_numpy(float)
+    ps, ns = df["prev_spout"].to_numpy(), df["next_spout"].to_numpy()
+    run = (ns == "O") & (gn < settings.run_window_s)
+    pc = (ps == "C") & (gp <= settings.train_gap_s)
+    ncl = (ns == "C") & (gn <= settings.train_gap_s)
+    cls = np.select([run, pc & ncl, ncl, pc], ["run", "touch_in_train", "touch_then_back", "single_after_train"],
+                    "isolated").astype(object)
+    cls[~df["has_event"].to_numpy()] = None
+    df["fol_class"] = cls
+    df["lat_bin"] = _lat_bin(df["event_lat"].to_numpy(float), settings.latency_class_edges_s)
+    return df, st
+
+
+def section_sequence(events: pd.DataFrame, licks: pd.DataFrame, settings: BehaviorSettings) -> Dict[str, pd.DataFrame]:
+    """Chosen-spout licks before, the gap, the run, the return, the class of the first other-spout lick, sequences."""
+    df, st = sequence_frame(events, licks, settings)
+    b = settings.early_boundary_s
+    df["cls"] = np.where(~df.has_event, "none", np.where(df.event_lat < b, "early", "late"))
+    ev = df[df.has_event]
+    # class of the first other-spout lick: per mouse, by group, early / late and by latency bin
+    rows = []
+    for split, col in (("group/cls", "cls"), ("group/lat_bin", "lat_bin")):
+        cnt = ev.groupby(["group", col, "subject", "fol_class"]).size().rename("n").reset_index()
+        full = cnt.pivot_table(index=["group", col, "subject"], columns="fol_class", values="n", fill_value=0)
+        n_ev = full.sum(axis=1)
+        frac = full.div(n_ev, axis=0)
+        frac["n_events_mouse"] = n_ev
+        frac = frac.reset_index().melt(id_vars=["group", col, "subject", "n_events_mouse"], var_name="fol_class",
+                                       value_name="frac")
+        frac["split"] = split
+        rows.append(frac.rename(columns={col: "level"}))
+    cls_mouse = pd.concat(rows, ignore_index=True)
+    cls_sum = cls_mouse[cls_mouse.n_events_mouse >= settings.min_trials_cell].groupby(
+        ["split", "group", "level", "fol_class"]).agg(frac_mouse_mean=("frac", "mean"), n_mice=("frac", "size"),
+                                                      n_events=("n_events_mouse", "sum")).reset_index()
+    pooled_cls = ev.groupby(["group", "cls", "fol_class"]).size().rename("n").reset_index()
+    pooled_cls["frac"] = pooled_cls.n / pooled_cls.groupby(["group", "cls"]).n.transform("sum")
+    # distributions: chosen licks before the event; first-bout chosen licks on trials without one; the run
+    dist = []
+    for (g, c), x in df.groupby(["group", "cls"]):
+        val = x["n_chosen_before"] if c != "none" else x["first_bout_chosen"]
+        what = "n_chosen_before_event" if c != "none" else "first_bout_chosen_licks"
+        vc = val.clip(upper=15).value_counts().sort_index()
+        dist.append(pd.DataFrame(dict(group=g, cls=c, measure=what, value=vc.index, n=vc.to_numpy(),
+                                      frac=vc.to_numpy() / vc.sum())))
+        if c != "none":
+            vc = x["n_other_run"].clip(upper=15).value_counts().sort_index()
+            dist.append(pd.DataFrame(dict(group=g, cls=c, measure="n_other_run", value=vc.index, n=vc.to_numpy(),
+                                          frac=vc.to_numpy() / vc.sum())))
+    dist = pd.concat(dist, ignore_index=True)
+    # the gap before the event lick, and the chosen -> chosen interval as reference
+    gap_edges = np.r_[0, np.arange(0.05, 1.0, 0.025), 1.5, 2, 3, 5, 10, np.inf]
+    gaps = []
+    for (g, c), x in ev.groupby(["group", "cls"]):
+        h = np.histogram(x.gap_prev_s.dropna(), gap_edges)[0]
+        gaps.append(pd.DataFrame(dict(group=g, cls=c, what="previous lick -> first other", lo=gap_edges[:-1],
+                                      hi=gap_edges[1:], n=h, frac=h / max(h.sum(), 1))))
+    cc = st[(st.spout_rel == "C") & (st.prev_spout == "C") & ~st.is_choice & ~st.after_event]
+    for g, x in cc.groupby("group"):
+        h = np.histogram(x.gap_prev_s.dropna(), gap_edges)[0]
+        gaps.append(pd.DataFrame(dict(group=g, cls="all", what="chosen -> chosen interval", lo=gap_edges[:-1],
+                                      hi=gap_edges[1:], n=h, frac=h / max(h.sum(), 1))))
+    gaps = pd.concat(gaps, ignore_index=True)
+    # per-mouse summaries of the sequence
+    ev2 = ev.assign(run_ge2=ev.n_other_run >= 2, ret=ev.returns_to_chosen.astype(float))
+    summ = ev2.groupby(["group", "cls", "subject"]).agg(
+        n_events=("has_event", "size"), n_chosen_before_median=("n_chosen_before", "median"),
+        n_chosen_before_mean=("n_chosen_before", "mean"), gap_prev_median_s=("gap_prev_s", "median"),
+        n_other_run_mean=("n_other_run", "mean"), frac_run_ge2=("run_ge2", "mean"),
+        frac_returns_to_chosen=("ret", "mean")).reset_index()
+    nb = df[~df.has_event].groupby(["group", "subject"]).first_bout_chosen.agg(["mean", "median", "size"]).reset_index()
+    nb.columns = ["group", "subject", "first_bout_chosen_mean_noevent", "first_bout_chosen_median_noevent", "n_noevent"]
+    # total kept licks by spout per trial (choice lick not counted), with / without an event
+    rows_ev = _trial_rows(events, df)
+    for spout in ("chosen", "other"):
+        w = rev.licks_in_window(events, licks, 0.0, np.inf, spout, settings.definition.rule)
+        df[f"n_{spout}_total"] = w.to_numpy()[rows_ev]
+    tot = df.groupby(["group", "cls", "subject"])[["n_chosen_total", "n_other_total"]].mean().reset_index()
+    # the most frequent spout sequences of the first licks after the choice lick
+    seqs = []
+    for g, x in df.groupby("group"):
+        vc = x.seq.value_counts()
+        mf_all = x.groupby("subject").seq.value_counts(normalize=True).rename("f").reset_index()
+        for rank, (sq, n) in enumerate(vc.head(10).items(), 1):
+            mf = mf_all[mf_all.seq == sq].set_index("subject").f.reindex(x.subject.unique()).fillna(0)
+            seqs.append(dict(group=g, rank=rank, seq=sq, n=int(n), frac_pooled=n / len(x), frac_mouse_mean=mf.mean(),
+                             n_trials=len(x)))
+    seqs = pd.DataFrame(seqs)
+    # incidence of each class per trial (early events), failure vs success per mouse, and P(switch next) by class
+    inc_rows, sw_rows = [], []
+    for c in FOL_CLASSES + ("any",):
+        hit = (df.cls == "early") & ((df.fol_class == c) if c != "any" else True)
+        x = df.assign(hit=hit.astype(float))
+        _, m = _ses_mouse(x, "hit", min_n=settings.min_trials_session)
+        t = _paired_mice(m)
+        inc_rows.append(dict(fol_class=c, cls="early", **t))
+        f = x[(x.group == "failure") & x.switch_next.notna() & ((x.cls == "none") | x.hit.astype(bool))]
+        p = f.groupby(["subject", "hit"]).switch_next.agg(["mean", "size"]).reset_index()
+        p = p[p["size"] >= settings.min_trials_cell].pivot(index="subject", columns="hit", values="mean").dropna()
+        if 1.0 in p and 0.0 in p:
+            dif = (p[1.0] - p[0.0]).to_numpy()
+            mean, pv, n = sst.wilcoxon_animals(dif)
+            sw_rows.append(dict(fol_class=c, cls="early", group="failure", p_switch_with=float(p[1.0].mean()),
+                                p_switch_no_event=float(p[0.0].mean()), diff=mean, p_wilcoxon=pv, n_mice=n,
+                                mice_pos=int((dif > 0).sum()), n_trials_with=int(f.hit.sum())))
+    counts = _counts_rows(df, "failure / success trials") + _counts_rows(ev, "trials with a first other-spout lick")
+    return dict(class_mouse=cls_mouse, class_summary=cls_sum, class_pooled=pooled_cls, distributions=dist, gaps=gaps,
+                mouse=summ.merge(nb, on=["group", "subject"], how="left"), totals=tot, sequences=seqs,
+                class_incidence=pd.DataFrame(inc_rows), class_switch=pd.DataFrame(sw_rows),
+                counts=pd.DataFrame(counts))
+
+
+# --------------------------------------------------------------------------------------
+# section 4: which mice, sessions, moments
+# --------------------------------------------------------------------------------------
+def _classes(df: pd.DataFrame) -> dict:
+    return {"any": df["has_event"].astype(float), "early": df["early"].astype(float), "late": df["late"].astype(float)}
+
+
+def section_mice(events: pd.DataFrame, licks: pd.DataFrame, settings: BehaviorSettings) -> Dict[str, pd.DataFrame]:
+    """Per mouse (incidence and early hazard), over sessions, within session, by task variant, by chosen side."""
+    df = trial_frame(events, licks, settings, extra=("n_trials_session",))
+    df["t_obs"] = _t_obs(df)
+    b = settings.early_boundary_s
+    lo_h = settings.knowable_s
+    # per mouse: incidence and the early hazard (first other-spout licks per s at risk in [knowable, boundary))
+    rows = []
+    for (g, m), x in df.groupby(["group", "subject"]):
+        h = binned_hazard(x.t_obs.to_numpy(), x.has_event.to_numpy(), np.array([lo_h, b]))
+        r = dict(group=g, subject=m, sessions=x.ses_idx.nunique(), trials=len(x),
+                 early_hazard_per_s=float(h.hazard.iloc[0]))
+        for k, v in _classes(x).items():
+            r[f"frac_{k}"] = float(v.mean())
+        rows.append(r)
+    per_mouse = pd.DataFrame(rows)
+    # over each mouse's sessions in order (session_ordinal) and within the session (trial fraction)
+    ses = df.groupby(["group", "subject", "ses_idx", "session_ordinal"]).agg(
+        n=("has_event", "size"), frac_any=("has_event", "mean"), frac_early=("early", "mean"),
+        frac_late=("late", "mean")).reset_index()
+    ses = ses[ses.n >= settings.min_trials_session]
+    trend = []
+    for (g, m), x in ses.groupby(["group", "subject"]):
+        for k in ("frac_any", "frac_early", "frac_late"):
+            rho = sps.spearmanr(x.session_ordinal, x[k]).statistic if len(x) >= 4 else np.nan
+            trend.append(dict(group=g, subject=m, measure=k, n_sessions=len(x), spearman_rho=rho))
+    trend = pd.DataFrame(trend)
+    trend_test = []
+    for (g, k), x in trend.groupby(["group", "measure"]):
+        mean, p, n = sst.wilcoxon_animals(x.spearman_rho.to_numpy())
+        trend_test.append(dict(group=g, measure=k, mean_rho=mean, p_wilcoxon=p, n_mice=n,
+                               mice_pos=int((x.spearman_rho > 0).sum())))
+    df["frac_bin"] = pd.cut(df.trial_frac, np.linspace(0, 1, 6), include_lowest=True, labels=False)
+    within = df.groupby(["group", "subject", "frac_bin"]).agg(
+        n=("has_event", "size"), frac_any=("has_event", "mean"), frac_early=("early", "mean"),
+        frac_late=("late", "mean")).reset_index()
+    within = within[within.n >= settings.min_trials_cell]
+    # task variant: reward-delay sessions (out of the default sets) with the same definition
+    var = trial_frame(events, licks, settings,
+                      rule=dataclasses.replace(settings.trial_set_rule, reward_delay_sessions="include"))
+    variant = var.groupby(["reward_delay_type", "group"]).agg(
+        mice=("subject", "nunique"), sessions=("ses_idx", "nunique"), trials=("has_event", "size"),
+        frac_any=("has_event", "mean"), frac_early=("early", "mean"), frac_late=("late", "mean")).reset_index()
+    # same mice only: immediate vs delay sessions of the 5 mice that had delay sessions
+    dm = var.loc[var.reward_delay_type != "immediate", "subject"].unique()
+    vm = var[var.subject.isin(dm)].assign(delay=lambda x: np.where(x.reward_delay_type == "immediate", "immediate", "delay"))
+    variant_mice = vm.groupby(["subject", "delay", "group"]).agg(
+        sessions=("ses_idx", "nunique"), trials=("has_event", "size"), frac_any=("has_event", "mean"),
+        frac_early=("early", "mean")).reset_index()
+    # chosen side, and the side relative to the session's majority side
+    right_frac = df.groupby("ses_idx").choice.mean()
+    df["session_right_frac"] = df.ses_idx.map(right_frac)
+    df["preferred_side"] = np.where(df.session_right_frac == 0.5, "neither",
+                                    np.where((df.choice == 1) == (df.session_right_frac > 0.5), "preferred", "non-preferred"))
+    side = []
+    for col in ("choice", "preferred_side"):
+        x = df.groupby(["group", "subject", col]).agg(n=("has_event", "size"), frac_any=("has_event", "mean"),
+                                                      frac_early=("early", "mean"), frac_late=("late", "mean")).reset_index()
+        x = x[x.n >= settings.min_trials_cell].rename(columns={col: "level"})
+        x["split"] = col
+        x["level"] = x["level"].astype(str)
+        side.append(x)
+    side = pd.concat(side, ignore_index=True)
+    side_test = []
+    for (g, sp), x in side.groupby(["group", "split"]):
+        a, bb = ("1", "0") if sp == "choice" else ("preferred", "non-preferred")
+        for k in ("frac_any", "frac_early"):
+            w = x.pivot(index="subject", columns="level", values=k)
+            if a in w and bb in w:
+                w = w[[a, bb]].dropna()
+                dif = (w[a] - w[bb]).to_numpy()
+                mean, p, n = sst.wilcoxon_animals(dif)
+                side_test.append(dict(group=g, split=sp, contrast=f"{a} - {bb}", measure=k, mean_diff=mean,
+                                      p_wilcoxon=p, n_mice=n, mice_pos=int((dif > 0).sum())))
+    counts = _counts_rows(df, "failure / success trials") + [
+        dict(step=f"sessions with >= {settings.min_trials_session} trials (session trend)", group=g,
+             mice=x.subject.nunique(), sessions=len(x), trials=int(x.n.sum())) for g, x in ses.groupby("group")] + \
+        _counts_rows(var, "reward-delay sessions put back (task variant)")
+    return dict(per_mouse=per_mouse, sessions=ses, session_trend=trend, session_trend_test=pd.DataFrame(trend_test),
+                within_session=within, variant=variant, variant_mice=variant_mice, side=side,
+                side_test=pd.DataFrame(side_test), counts=pd.DataFrame(counts))
+
+
+# --------------------------------------------------------------------------------------
+# section 5: task states
+# --------------------------------------------------------------------------------------
+STATE_VARS = {
+    # name: (column or derived, kind)
+    "Q_chosen": "cont", "Q_unchosen": "cont", "Q_chosen_minus_unchosen": "cont", "RPE_earned": "cont",
+    "P_chosen": "cont", "prev1_rewarded": "cat", "unrewarded_run": "cat", "trials_since_block_change": "cont",
+    "p_reward_other": "cat", "bait_other": "cat", "switch": "cat", "log_rt": "cont", "censor_s": "cont",
+    "trial_frac": "cont",
+}
+#: predictors of the descriptive per-mouse logistic model (RPE_earned = -Q_chosen on failures: left out)
+MODEL_VARS = ("Q_chosen", "Q_unchosen", "P_chosen", "prev1_rewarded", "unrewarded_run_log", "trials_since_block_log",
+              "p_reward_other", "bait_other", "switch", "log_rt", "trial_frac")
+
+
+def _state_frame(events: pd.DataFrame, licks: pd.DataFrame, settings: BehaviorSettings) -> pd.DataFrame:
+    df = trial_frame(events, licks, settings, extra=(
+        "Q_chosen", "Q_unchosen", "RPE_earned", "P_chosen", "prev1_rewarded", "unrewarded_run",
+        "trials_since_block_change", "p_reward_other", "bait_other", "switch", "go_cue", "choice_time"))
+    model_cols = ["Q_chosen", "Q_unchosen", "RPE_earned", "P_chosen"]
+    df.loc[df.poor_model_fit, model_cols] = np.nan        # explicit: latents of poor-fit sessions are not used
+    df["Q_chosen_minus_unchosen"] = df.Q_chosen - df.Q_unchosen
+    rt = df.choice_time - df.go_cue
+    df["log_rt"] = np.log(rt.where(rt > 0))
+    df["unrewarded_run_log"] = np.log1p(df.unrewarded_run)
+    df["trials_since_block_log"] = np.log1p(df.trials_since_block_change)
+    df["bait_other"] = df.bait_other.astype(float)
+    w = settings.exposure_window_s
+    df["event_in_window"] = (df.has_event & (df.event_lat < w)).astype(float)
+    df["exposed"] = df.censor_s >= w
+    return df
+
+
+def section_states(events: pd.DataFrame, licks: pd.DataFrame, settings: BehaviorSettings) -> Dict[str, pd.DataFrame]:
+    """Incidence by task state (binned within mouse) and one descriptive logistic model per mouse."""
+    import statsmodels.api as sm
+    df = _state_frame(events, licks, settings)
+    counts = _counts_rows(df, "failure / success trials")
+    counts += _counts_rows(df[df.exposed], f"censor_s >= {settings.exposure_window_s} s (fixed exposure window)")
+    counts += _counts_rows(df[df.exposed & ~df.poor_model_fit], "and not a poor-model-fit session (latents usable)")
+    binned = []
+    for var, kind in STATE_VARS.items():
+        x = df[df[var].notna()].copy()
+        if kind == "cont":
+            x["bin"] = x.groupby(["group", "subject"])[var].transform(
+                lambda v: pd.qcut(v.rank(method="first"), settings.state_bins, labels=False))
+        else:
+            v = x[var].astype(float)
+            x["bin"] = v.clip(upper=4) if var == "unrewarded_run" else v
+        agg = x.groupby(["group", "subject", "bin"]).agg(
+            n=("has_event", "size"), x_mean=(var, "mean"), frac_early=("early", "mean"),
+            frac_window=("event_in_window", "mean"), frac_any=("has_event", "mean")).reset_index()
+        agg = agg[agg.n >= settings.min_trials_cell]
+        agg["var"] = var
+        binned.append(agg)
+    binned = pd.concat(binned, ignore_index=True)
+    # descriptive logistic model per mouse, failures (and successes as the control), fixed exposure window
+    coefs = []
+    for outcome in ("early", "event_in_window"):
+        for g in GROUPS:
+            x0 = df[(df.group == g) & df.exposed & ~df.poor_model_fit]
+            for m, x in x0.groupby("subject"):
+                x = x.dropna(subset=list(MODEL_VARS))
+                X = x[list(MODEL_VARS)].astype(float)
+                X = X.loc[:, X.std() > 0]
+                X = (X - X.mean()) / X.std()
+                y = x[outcome].astype(float)
+                if len(x) < 50 or y.sum() < 10:
+                    continue
+                try:
+                    fit = sm.Logit(y.to_numpy(), sm.add_constant(X.to_numpy())).fit(disp=0, maxiter=200)
+                    for name, c, se in zip(["const"] + list(X.columns), fit.params, fit.bse):
+                        coefs.append(dict(outcome=outcome, group=g, subject=m, term=name, coef=c, se=se,
+                                          n_trials=len(x), n_events=int(y.sum()), converged=bool(fit.mle_retvals["converged"])))
+                except Exception as e:      # separation / singular: recorded, not silent
+                    coefs.append(dict(outcome=outcome, group=g, subject=m, term="FIT_FAILED", coef=np.nan,
+                                      se=np.nan, n_trials=len(x), n_events=int(y.sum()), converged=False, error=str(e)[:80]))
+    coefs = pd.DataFrame(coefs)
+    summ = []
+    for (o, g, t), x in coefs[coefs.term != "FIT_FAILED"].groupby(["outcome", "group", "term"]):
+        mean, p, n = sst.wilcoxon_animals(x.coef.to_numpy())
+        summ.append(dict(outcome=o, group=g, term=t, mean_coef=mean, p_wilcoxon=p, n_mice=n,
+                         mice_pos=int((x.coef > 0).sum())))
+    return dict(binned=binned, coefs=coefs, coef_summary=pd.DataFrame(summ), counts=pd.DataFrame(counts))
+
+
+# --------------------------------------------------------------------------------------
+# section 6: next choice, raw
+# --------------------------------------------------------------------------------------
+def section_next_choice(events: pd.DataFrame, licks: pd.DataFrame, settings: BehaviorSettings) -> Dict[str, pd.DataFrame]:
+    """P(switch on the next answered trial) with vs without an other-spout lick, and by its latency; per mouse."""
+    df = trial_frame(events, licks, settings)
+    counts = _counts_rows(df, "failure / success trials")
+    df = df[df.switch_next.notna()]
+    counts += _counts_rows(df, "with a next answered trial")
+    df["lat_bin"] = _lat_bin(df.event_lat.to_numpy(float), settings.latency_class_edges_s)
+    df["lat_bin"] = df["lat_bin"].where(df.has_event, "none")
+    rows, tests = [], []
+    for cls_name, hit in (("any", df.has_event), ("early", df.early), ("late", df.late)):
+        x = df.assign(level=np.where(hit, "with", np.where(df.has_event, "other class", "none")))
+        p = x.groupby(["group", "subject", "level"]).switch_next.agg(["mean", "size"]).reset_index()
+        p["cls"] = cls_name
+        rows.append(p)
+        for g in GROUPS:
+            w = p[(p.group == g) & (p["size"] >= settings.min_trials_cell)].pivot(index="subject", columns="level",
+                                                                                   values="mean")
+            if "with" in w and "none" in w:
+                w = w[["with", "none"]].dropna()
+                dif = (w["with"] - w["none"]).to_numpy()
+                mean, pv, n = sst.wilcoxon_animals(dif)
+                tests.append(dict(group=g, cls=cls_name, p_with=float(w["with"].mean()), p_none=float(w["none"].mean()),
+                                  diff=mean, p_wilcoxon=pv, n_mice=n, mice_pos=int((dif > 0).sum())))
+    by_class = pd.concat(rows, ignore_index=True).rename(columns={"mean": "p_switch", "size": "n"})
+    lat = df.groupby(["group", "subject", "lat_bin"]).switch_next.agg(["mean", "size"]).reset_index() \
+        .rename(columns={"mean": "p_switch", "size": "n"})
+    lat_sum = lat[lat.n >= settings.min_trials_cell].groupby(["group", "lat_bin"]).agg(
+        p_switch_mouse_mean=("p_switch", "mean"), n_mice=("p_switch", "size"), n_trials=("n", "sum")).reset_index()
+    return dict(by_class=by_class, tests=pd.DataFrame(tests), by_latency=lat, by_latency_summary=lat_sum,
+                counts=pd.DataFrame(counts))
+
+
+# --------------------------------------------------------------------------------------
 # section 7: definitions side by side
 # --------------------------------------------------------------------------------------
 def section_definitions(events: pd.DataFrame, licks: pd.DataFrame, settings: BehaviorSettings) -> Dict[str, pd.DataFrame]:
@@ -701,6 +1101,350 @@ def plot_first_from_cue(tables: dict, ax=None, tmax: float = 10.0):
     return ax
 
 
+CLASS_COLOR = {"run": "#009E73", "single_after_train": "#56B4E9", "isolated": "#0072B2",
+               "touch_in_train": "#CC79A7", "touch_then_back": "#E69F00"}
+
+
+def plot_class_by_latency(tables: dict, ax=None, group: str = "failure"):
+    """Section 3: class of the first other-spout lick by latency bin (stacked, mouse means)."""
+    ax = _ax(ax)
+    cs = tables["sequence/class_summary"]
+    cs = cs[(cs.split == "group/lat_bin") & (cs.group == group)]
+    order = [f"{a:g}-{b:g}" if np.isfinite(b) else f">={a:g}" for a, b in
+             zip(tables["_settings"].latency_class_edges_s[:-1], tables["_settings"].latency_class_edges_s[1:])]
+    order = [o for o in order if o in set(cs.level)]
+    bottom = np.zeros(len(order))
+    for c in FOL_CLASSES:
+        v = cs[cs.fol_class == c].set_index("level").frac_mouse_mean.reindex(order).fillna(0).to_numpy()
+        ax.bar(range(len(order)), v, bottom=bottom, color=CLASS_COLOR[c], label=c)
+        bottom += v
+    n = cs.groupby("level").n_events.first().reindex(order)
+    for i, v in enumerate(n):
+        ax.text(i, 1.01, f"{int(v)}", ha="center", fontsize=6)
+    ax.set_xticks(range(len(order)), order, rotation=40, fontsize=7)
+    ax.set_xlabel("latency of first other-spout lick (s)")
+    ax.set_ylabel("share of first other-spout licks\n(mean over mice)")
+    ax.set_ylim(0, 1.08)
+    ax.set_title(f"after {group}: what the first other-spout lick is (numbers: n licks)", fontsize=9)
+    if group == "failure":
+        ax.legend(frameon=False, fontsize=6, loc="lower right")
+    return ax
+
+
+def plot_class_incidence(tables: dict, ax=None):
+    """Section 3: early first other-spout licks of each class per trial, failure / success ratio and P(switch)."""
+    ax = _ax(ax)
+    ci = tables["sequence/class_incidence"].set_index("fol_class")
+    sw = tables["sequence/class_switch"].set_index("fol_class")
+    names = [c for c in FOL_CLASSES + ("any",) if c in ci.index]
+    x = np.arange(len(names))
+    ax.bar(x - 0.2, [ci.loc[c, "mean_a"] * 100 for c in names], 0.4, color=COLOR["failure"], label="after failure")
+    ax.bar(x + 0.2, [ci.loc[c, "mean_b"] * 100 for c in names], 0.4, color=COLOR["success"], label="after success")
+    for i, c in enumerate(names):
+        r = ci.loc[c]
+        txt = f"x{r.ratio_of_means:.1f}\n{int(r.mice_a_gt_b)}/{int(r.n_mice)}"
+        if c in sw.index:
+            txt += f"\nsw {sw.loc[c, 'p_switch_with']:.2f}"
+        ax.text(i, max(r.mean_a, r.mean_b) * 100 + 0.3, txt, ha="center", fontsize=6)
+    ax.set_xticks(x, names, rotation=30, ha="right", fontsize=7)
+    ax.set_ylabel(f"% of trials with an early\nfirst other-spout lick of the class")
+    ax.legend(frameon=False, fontsize=7, loc="upper left")
+    nsw = sw["p_switch_no_event"].mean() if len(sw) else np.nan
+    ax.set_title(f"early class incidence: ratio, mice fail > succ,\nP(switch next) after failure (none: {nsw:.2f})",
+                 fontsize=9)
+    ax.set_ylim(0, None)
+    return ax
+
+
+def plot_chosen_before(tables: dict, ax=None):
+    """Section 3: chosen-spout licks before the first other-spout lick vs first-bout licks without one."""
+    ax = _ax(ax)
+    d = tables["sequence/distributions"]
+    for (g, c, meas), ls in ((("failure", "early", "n_chosen_before_event"), "-"),
+                             (("failure", "late", "n_chosen_before_event"), ":"),
+                             (("failure", "none", "first_bout_chosen_licks"), "--"),
+                             (("success", "early", "n_chosen_before_event"), "-"),
+                             (("success", "none", "first_bout_chosen_licks"), "--")):
+        x = d[(d.group == g) & (d.cls == c) & (d.measure == meas)]
+        ax.plot(x.value, x.frac, ls, marker="o", ms=3, color=COLOR[g],
+                label=f"{g}, {c}: {'before the other lick' if c != 'none' else 'first bout, no other lick'}")
+    ax.set_xlabel("chosen-spout licks after the choice lick (15 = 15 or more)")
+    ax.set_ylabel("share of trials")
+    ax.legend(frameon=False, fontsize=6)
+    ax.set_title("chosen-spout licks before the first other-spout lick", fontsize=9)
+    return ax
+
+
+def plot_gap(tables: dict, ax=None, settings: Optional[BehaviorSettings] = None):
+    """Section 3: interval from the previous lick to the first other-spout lick vs chosen-train intervals."""
+    ax = _ax(ax)
+    settings = settings or tables["_settings"]
+    gp = tables["sequence/gaps"]
+    gp = gp[gp.hi <= 1.0]
+    for (g, c, what), ls in ((("failure", "early", "previous lick -> first other"), "-"),
+                             (("success", "early", "previous lick -> first other"), "-"),
+                             (("failure", "all", "chosen -> chosen interval"), ":"),
+                             (("success", "all", "chosen -> chosen interval"), ":")):
+        x = gp[(gp.group == g) & (gp.cls == c) & (gp.what == what)]
+        ax.step(x.lo, x.frac / (x.hi - x.lo), where="post", ls=ls, color=COLOR[g], lw=1.6,
+                label=f"{g}: {what}" + (" (early)" if c == "early" else ""))
+    ax.axvline(settings.lick_cycle_s, color="k", lw=0.6)
+    ax.set_xlabel("interval to the previous lick (s)")
+    ax.set_ylabel("density (per s)")
+    ax.legend(frameon=False, fontsize=6)
+    ax.set_title("does the other-spout lick continue the lick rhythm?", fontsize=9)
+    return ax
+
+
+def plot_sequences(tables: dict, ax=None):
+    """Section 3: the 10 most frequent spout sequences of the first licks after the choice lick (as text)."""
+    ax = _ax(ax)
+    ax.axis("off")
+    sq = tables["sequence/sequences"]
+    lines = []
+    for g in GROUPS:
+        x = sq[sq.group == g]
+        lines.append(f"after {g} (n = {int(x.n_trials.iloc[0])})")
+        for _, r in x.iterrows():
+            lines.append(f"  {r.seq}   {r.frac_pooled * 100:5.1f} %")
+        lines.append("")
+    ax.text(0, 1, "C chosen, O other, - no lick before next cue\n\n" + "\n".join(lines), va="top", family="monospace",
+            fontsize=7, transform=ax.transAxes)
+    ax.set_title("most frequent first 6 licks after the choice lick", fontsize=9)
+    return ax
+
+
+def plot_mouse_incidence(tables: dict, ax=None):
+    """Section 4: early and late incidence per mouse, failure vs success, mice sorted by early failure incidence."""
+    ax = _ax(ax)
+    pm = tables["mice/per_mouse"]
+    w = pm.pivot(index="subject", columns="group", values=["frac_early", "frac_late"])
+    order = w[("frac_early", "failure")].sort_values().index
+    x = np.arange(len(order))
+    for j, (g, k, hatch) in enumerate((("failure", "frac_early", ""), ("failure", "frac_late", "//"),
+                                       ("success", "frac_early", ""), ("success", "frac_late", "//"))):
+        ax.bar(x + (j - 1.5) * 0.2, w.loc[order, (k, g)], 0.2, color=COLOR[g], hatch=hatch, edgecolor="w", lw=0,
+               label=f"{g}, {k.split('_')[1]}")
+    ax.set_xticks(x, [str(o) for o in order], rotation=60, fontsize=7)
+    ax.set_ylabel("fraction of trials")
+    ax.legend(frameon=False, fontsize=6)
+    ax.set_title("per mouse: early (solid) and late (hatched) first other-spout lick", fontsize=9)
+    return ax
+
+
+def plot_session_trend(tables: dict, ax=None, measure: str = "frac_early"):
+    """Section 4: incidence over each mouse's sessions (thin: mice; thick: mean by ordinal bin)."""
+    ax = _ax(ax)
+    ses = tables["mice/sessions"]
+    for g in GROUPS:
+        x = ses[ses.group == g]
+        for _, y in x.groupby("subject"):
+            ax.plot(y.session_ordinal, y[measure], color=COLOR[g], lw=0.5, alpha=0.4)
+        mm = x.groupby("session_ordinal")[measure].mean()
+        cnt = x.groupby("session_ordinal").size()
+        mm = mm[cnt >= 5]
+        ax.plot(mm.index, mm.to_numpy(), color=COLOR[g], lw=2.2, label=f"after {g} (ordinals with >= 5 mice)")
+    t = tables["mice/session_trend_test"].set_index(["group", "measure"])
+    tf = t.loc[("failure", measure)]
+    ax.set_xlabel("session of the mouse (in date order)")
+    ax.set_ylabel(measure.replace("frac_", "fraction, "))
+    ax.legend(frameon=False, fontsize=6)
+    ax.set_title(f"over sessions; failure Spearman rho mean {tf.mean_rho:.2f}, "
+                 f"{int(tf.mice_pos)}/{int(tf.n_mice)} mice > 0, p = {tf.p_wilcoxon:.2g}", fontsize=8)
+    return ax
+
+
+def plot_within_session(tables: dict, ax=None, measure: str = "frac_early"):
+    """Section 4: incidence by fifth of the session (thin: mice)."""
+    ax = _ax(ax)
+    w = tables["mice/within_session"]
+    for g in GROUPS:
+        x = w[w.group == g]
+        for _, y in x.groupby("subject"):
+            ax.plot(y.frac_bin, y[measure], color=COLOR[g], lw=0.5, alpha=0.4)
+        mm = x.groupby("frac_bin")[measure].mean()
+        ax.plot(mm.index, mm.to_numpy(), "o-", color=COLOR[g], lw=2.2, label=f"after {g}")
+    ax.set_xticks(range(5), ["0-.2", ".2-.4", ".4-.6", ".6-.8", ".8-1"])
+    ax.set_xlabel("position in the session (fraction of trials)")
+    ax.set_ylabel(measure.replace("frac_", "fraction, "))
+    ax.legend(frameon=False, fontsize=7)
+    ax.set_title("within the session", fontsize=9)
+    return ax
+
+
+def plot_variant(tables: dict, ax=None):
+    """Section 4: incidence in immediate vs reward-delay sessions of the mice that had both (paired per mouse)."""
+    ax = _ax(ax)
+    vm = tables["mice/variant_mice"]
+    for g in GROUPS:
+        w = vm[vm.group == g].pivot(index="subject", columns="delay", values="frac_early")
+        off = 0 if g == "failure" else 0.1
+        for _, r in w.iterrows():
+            ax.plot([0 + off, 1 + off], [r.immediate, r.delay], "o-", color=COLOR[g], lw=0.8, ms=4)
+        ax.plot([], [], "o-", color=COLOR[g], label=f"after {g}")
+    v = tables["mice/variant"].set_index(["reward_delay_type", "group"])
+    ax.set_xticks([0.05, 1.05], ["immediate water", "reward-delay\nsessions"])
+    ax.set_xlim(-0.4, 1.5)
+    ax.set_ylabel("fraction with an early other-spout lick")
+    ax.legend(frameon=False, fontsize=7)
+    ax.set_title(f"task variant ({vm.subject.nunique()} mice with delay sessions;\n"
+                 f"1-8 s delay: failure {v.loc[('delay_1_8s', 'failure'), 'frac_early']:.2f} vs "
+                 f"success {v.loc[('delay_1_8s', 'success'), 'frac_early']:.2f})", fontsize=8)
+    return ax
+
+
+def plot_side(tables: dict, ax=None):
+    """Section 4: early incidence after failure on the session's preferred vs non-preferred side (per mouse)."""
+    ax = _ax(ax)
+    sd = tables["mice/side"]
+    for g in GROUPS:
+        x = sd[(sd.split == "preferred_side") & (sd.group == g)].pivot(index="subject", columns="level",
+                                                                      values="frac_early")
+        x = x[["preferred", "non-preferred"]].dropna()
+        off = 0 if g == "failure" else 0.1
+        for _, r in x.iterrows():
+            ax.plot([off, 1 + off], [r["preferred"], r["non-preferred"]], color=COLOR[g], lw=0.7, alpha=0.6)
+        ax.plot([off, 1 + off], [x["preferred"].mean(), x["non-preferred"].mean()], "o-", color=COLOR[g], lw=2.2,
+                label=f"after {g}")
+    t = tables["mice/side_test"].set_index(["group", "split", "measure"]).loc[("failure", "preferred_side", "frac_early")]
+    ax.set_xticks([0.05, 1.05], ["chose session's\npreferred side", "chose the\nother side"])
+    ax.set_ylabel("fraction with an early other-spout lick")
+    ax.legend(frameon=False, fontsize=7)
+    ax.set_title(f"side bias: failure, preferred - other {t.mean_diff:+.3f},\n"
+                 f"p = {t.p_wilcoxon:.2g} ({int(t.n_mice)} mice)", fontsize=8)
+    return ax
+
+
+def plot_state(tables: dict, var: str, ax=None, measure: str = "frac_early"):
+    """Section 5: incidence by a task state, binned within mouse (thin: mice, thick: mean), failure vs success."""
+    ax = _ax(ax)
+    b = tables["states/binned"]
+    b = b[b["var"] == var]
+    for g in GROUPS:
+        x = b[b.group == g]
+        for _, y in x.groupby("subject"):
+            ax.plot(y.x_mean, y[measure], color=COLOR[g], lw=0.4, alpha=0.35)
+        mm = x.groupby("bin").agg(xm=("x_mean", "mean"), ym=(measure, "mean"))
+        ax.plot(mm.xm, mm.ym, "o-", color=COLOR[g], lw=2, ms=3)
+    ax.set_xlabel(var + (" (4+ = 4 or more)" if var == "unrewarded_run" else ""), fontsize=8)
+    ax.set_ylabel(measure.replace("frac_", "P "), fontsize=8)
+    ax.tick_params(labelsize=7)
+    return ax
+
+
+def plot_coefs(tables: dict, ax=None, outcome: str = "early"):
+    """Section 5: per-mouse logistic coefficients (standardised predictors), failure and success."""
+    ax = _ax(ax)
+    c = tables["states/coefs"]
+    c = c[(c.outcome == outcome) & (c.term != "const") & (c.term != "FIT_FAILED")]
+    terms = list(MODEL_VARS)
+    s = tables["states/coef_summary"].set_index(["outcome", "group", "term"])
+    rng = np.random.default_rng(1)
+    for j, g in enumerate(GROUPS):
+        off = -0.18 if g == "failure" else 0.18
+        for i, t in enumerate(terms):
+            v = c[(c.group == g) & (c.term == t)].coef
+            ax.scatter(np.full(len(v), i + off) + rng.uniform(-0.05, 0.05, len(v)), v, s=5, color=COLOR[g], alpha=0.6)
+            ax.plot([i + off - 0.12, i + off + 0.12], [v.mean()] * 2, color=COLOR[g], lw=2.5)
+            if g == "failure" and (outcome, g, t) in s.index:
+                r = s.loc[(outcome, g, t)]
+                ax.text(i, 1.6, f"{int(r.mice_pos)}/{int(r.n_mice)}\n{sst.stars(r.p_wilcoxon)}", ha="center", fontsize=6)
+    ax.axhline(0, color="k", lw=0.7)
+    ax.set_ylim(-2, 2)
+    ax.set_xticks(range(len(terms)), terms, rotation=40, ha="right", fontsize=7)
+    ax.set_ylabel("logistic coefficient\n(per SD, within mouse)")
+    ax.set_title(f"per-mouse logistic model of an {outcome} other-spout lick (grey failure, orange success;\n"
+                 "numbers: failure mice > 0, Wilcoxon)", fontsize=8)
+    return ax
+
+
+def plot_switch(tables: dict, ax=None):
+    """Section 6: P(switch next) with vs without an other-spout lick, per mouse, failure and success, by class."""
+    ax = _ax(ax)
+    bc = tables["next_choice/by_class"]
+    tst = tables["next_choice/tests"].set_index(["group", "cls"])
+    xs = 0
+    ticks, labels = [], []
+    for g in GROUPS:
+        for cls in ("early", "late"):
+            x = bc[(bc.group == g) & (bc.cls == cls) & (bc.n >= 10)].pivot(index="subject", columns="level",
+                                                                            values="p_switch")[["none", "with"]].dropna()
+            for _, r in x.iterrows():
+                ax.plot([xs, xs + 0.6], [r["none"], r["with"]], color=COLOR[g], lw=0.6, alpha=0.6)
+            ax.plot([xs, xs + 0.6], [x["none"].mean(), x["with"].mean()], "o-", color=COLOR[g], lw=2.5)
+            t = tst.loc[(g, cls)]
+            ax.text(xs + 0.3, 0.95, f"{int(t.mice_pos)}/{int(t.n_mice)}", ha="center", fontsize=7)
+            ticks += [xs, xs + 0.6]
+            labels += ["none", cls]
+            xs += 1.4
+    ax.set_xticks(ticks, labels, fontsize=7)
+    ax.set_ylim(0, 1)
+    ax.set_ylabel("P(switch on next answered trial)")
+    ax.set_title("with vs without an other-spout lick\n(left pair groups: after failure; right: after success)", fontsize=8)
+    return ax
+
+
+def plot_switch_latency(tables: dict, ax=None):
+    """Section 6: P(switch next) by latency bin of the first other-spout lick (mice thin), 'none' at the left."""
+    ax = _ax(ax)
+    lat = tables["next_choice/by_latency"]
+    lat = lat[lat.n >= tables["_settings"].min_trials_cell]
+    order = ["none"] + [f"{a:g}-{b:g}" if np.isfinite(b) else f">={a:g}" for a, b in
+                        zip(tables["_settings"].latency_class_edges_s[:-1], tables["_settings"].latency_class_edges_s[1:])]
+    pos = {o: i for i, o in enumerate(order)}
+    for g in GROUPS:
+        x = lat[lat.group == g]
+        for _, y in x.groupby("subject"):
+            y = y.assign(p=y.lat_bin.map(pos)).sort_values("p")
+            ax.plot(y.p, y.p_switch, color=COLOR[g], lw=0.4, alpha=0.4)
+        mm = x.groupby("lat_bin").p_switch.mean()
+        mm = mm.reindex([o for o in order if o in mm.index])
+        ax.plot([pos[o] for o in mm.index], mm.to_numpy(), "o-", color=COLOR[g], lw=2.2, label=f"after {g}")
+    ax.axvline(0.5, color="k", lw=0.5)
+    ax.set_xticks(range(len(order)), order, rotation=40, fontsize=7)
+    ax.set_xlabel("latency of first other-spout lick (s)")
+    ax.set_ylabel("P(switch on next answered trial)")
+    ax.legend(frameon=False, fontsize=7)
+    ax.set_title("next choice by latency of the first other-spout lick\n(mouse-bins with >= 10 trials)", fontsize=8)
+    return ax
+
+
+def raster_mice(tables: dict, settings: BehaviorSettings) -> list:
+    """Example mice spanning low to high early-regret incidence after failure (quantiles of the per-mouse values)."""
+    pm = tables["mice/per_mouse"]
+    pm = pm[pm.group == "failure"].sort_values("frac_early").reset_index(drop=True)
+    idx = np.unique(np.round(np.linspace(0, len(pm) - 1, settings.n_raster_mice)).astype(int))
+    return list(pm.loc[idx, "subject"])
+
+
+def plot_raster(events: pd.DataFrame, licks: pd.DataFrame, subject: str, settings: BehaviorSettings, ax=None,
+                group: str = "failure"):
+    """Kept licks by spout around a random sample of a mouse's failures (or successes), sorted by the first
+    other-spout latency (default definition); trials without one at the bottom, sorted by the next cue."""
+    ax = _ax(ax, (4, 6))
+    df = trial_frame(events, licks, settings)
+    df = df[(df.subject == subject) & (df.group == group)]
+    rng = np.random.default_rng(settings.seed)
+    pick = df.iloc[rng.choice(len(df), min(settings.raster_trials, len(df)), replace=False)]
+    pick = pick.assign(k1=np.where(pick.has_event, pick.event_lat, np.inf)).sort_values(["k1", "censor_s"])
+    st = _stream(licks, settings.definition.rule)
+    st = st.merge(pick[["ses_idx", "trial"]].assign(row=np.arange(len(pick))), on=["ses_idx", "trial"])
+    lo, hi = settings.raster_window_s
+    st = st[(st.t_from_choice >= lo) & (st.t_from_choice <= hi)]
+    for sp, c in (("C", COLOR["chosen"]), ("O", COLOR["other"])):
+        x = st[st.spout_rel == sp]
+        ax.scatter(x.t_from_choice, x.row, s=4 if sp == "C" else 7, marker="|" if sp == "C" else "o", color=c, lw=0.8)
+    ax.scatter(pick.censor_s.clip(upper=hi), np.arange(len(pick)), marker="|", s=25, color=COLOR["cue"])
+    ax.axvline(settings.early_boundary_s, color="k", ls=":", lw=0.8)
+    ax.axvspan(0, settings.knowable_s, color="#d0d0d0", alpha=0.5, lw=0)
+    ax.set_xlim(lo, hi)
+    ax.set_ylim(len(pick), -1)
+    ax.set_xlabel("time from choice lick (s)")
+    ax.set_ylabel(f"{group} trials (random {len(pick)} of {len(df)})")
+    ax.set_title(f"mouse {subject}: {df.early.mean():.0%} early, {df.has_event.mean():.0%} any", fontsize=9)
+    return ax
+
+
 def plot_definitions(tables: dict, axs=None):
     """Section 7: candidate definitions side by side: incidence per mouse after failure / success, ratio, P(switch)."""
     import matplotlib.pyplot as plt
@@ -756,7 +1500,9 @@ def plot_definitions(tables: dict, axs=None):
 # --------------------------------------------------------------------------------------
 # run / main
 # --------------------------------------------------------------------------------------
-SECTIONS = {"incidence": section_incidence, "timing": section_timing, "definitions": section_definitions}
+SECTIONS = {"incidence": section_incidence, "timing": section_timing, "sequence": section_sequence,
+            "mice": section_mice, "states": section_states, "next_choice": section_next_choice,
+            "definitions": section_definitions}
 ORDER = ("incidence", "timing", "sequence", "mice", "states", "next_choice", "definitions")
 
 
@@ -783,6 +1529,7 @@ def run(settings: BehaviorSettings = BehaviorSettings(), sections: Optional[Sequ
             if "incidence" in secs:
                 res.update({f"incidence/{k}": v for k, v in section_incidence(events, licks, settings).items()})
     res["_settings"] = settings
+    res["_events"], res["_licks"] = events, licks
     return res
 
 
@@ -846,6 +1593,50 @@ def main(out_dir: Optional[str] = None, settings: BehaviorSettings = BehaviorSet
         fig.suptitle("2. Timing of the first other-spout lick, censored at the next go cue (grey band: < 1 lick cycle "
                      "after the choice lick, absence of water already knowable; dotted: early / late boundary)", fontsize=10)
         save(fig, "2_timing")
+    if "sequence" in have:
+        fig, axs = plt.subplots(2, 3, figsize=(17, 9))
+        plot_class_by_latency(res, axs[0, 0], "failure"); plot_class_by_latency(res, axs[0, 1], "success")
+        plot_class_incidence(res, axs[0, 2]); plot_chosen_before(res, axs[1, 0]); plot_gap(res, axs[1, 1], s)
+        plot_sequences(res, axs[1, 2])
+        fig.suptitle(f"3. The lick sequence (classes of the first other-spout lick by its neighbours: run = another "
+                     f"other-spout lick within {s.run_window_s} s; touch / single = one contact with chosen-spout licks "
+                     f"within {s.train_gap_s} s after / before it)", fontsize=10)
+        save(fig, "3_sequence")
+    if "mice" in have:
+        fig, axs = plt.subplots(2, 3, figsize=(17, 9))
+        plot_mouse_incidence(res, axs[0, 0]); plot_session_trend(res, axs[0, 1], "frac_early")
+        plot_session_trend(res, axs[0, 2], "frac_late"); plot_within_session(res, axs[1, 0])
+        plot_variant(res, axs[1, 1]); plot_side(res, axs[1, 2])
+        fig.suptitle(f"4. Which mice, sessions and moments (early = first other-spout lick < {s.early_boundary_s:.2g} s)",
+                     fontsize=10)
+        save(fig, "4_mice_sessions")
+    if "states" in have:
+        vars_ = list(STATE_VARS)
+        fig = plt.figure(figsize=(18, 12))
+        gs = fig.add_gridspec(4, 6)
+        for i, v in enumerate(vars_):
+            plot_state(res, v, fig.add_subplot(gs[i // 6, i % 6]))
+        plot_coefs(res, fig.add_subplot(gs[3, 0:3]), "early")
+        plot_coefs(res, fig.add_subplot(gs[3, 3:6]), "event_in_window")
+        fig.suptitle(f"5. Early other-spout lick (< {s.early_boundary_s:.2g} s) by task state: within-mouse bins "
+                     f"(grey after failure, orange after success; thin: mice); bottom: per-mouse logistic models "
+                     f"(window {s.exposure_window_s:.0f} s; latents of poor-fit sessions excluded)", fontsize=10)
+        save(fig, "5_task_states")
+    if "next_choice" in have:
+        fig, axs = plt.subplots(1, 2, figsize=(12, 4.5))
+        plot_switch(res, axs[0]); plot_switch_latency(res, axs[1])
+        fig.suptitle("6. Next choice, raw: P(switch to the other side on the next answered trial)", fontsize=10)
+        save(fig, "6_next_choice")
+    if "mice" in have:
+        mice = raster_mice(res, s)
+        fig, axs = plt.subplots(2, len(mice), figsize=(4.2 * len(mice), 12))
+        for j, m in enumerate(mice):
+            plot_raster(res["_events"], res["_licks"], m, s, axs[0, j], "failure")
+            plot_raster(res["_events"], res["_licks"], m, s, axs[1, j], "success")
+        fig.suptitle("Example rasters, 4 mice from low to high early-regret incidence (top: failures, bottom: "
+                     "successes). Black |: chosen spout, green o: other spout, blue |: next go cue, grey: < 1 lick "
+                     "cycle, dotted: early boundary", fontsize=10)
+        save(fig, "8_example_rasters")
     if "definitions" in have:
         fig, axs = plt.subplots(1, 3, figsize=(16, 4.8))
         plot_definitions(res, axs)
