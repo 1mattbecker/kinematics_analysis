@@ -486,13 +486,14 @@ def band_corr_multitaper(a, b, fs: float, bands: Sequence[Tuple[float, float]],
 
 def sosfiltfilt_even_runs(sos, x, pad_s: float, fs: float) -> np.ndarray:
     """Zero-phase filter of each finite run of ``x`` (NaN between runs), each run demeaned and extended by its mirror
-    image (``padtype="even"``) ``pad_s`` s long, capped at the run length - 1 (review BAND-1: one period of the
-    lowest cutoff, so the start-up transient decays on the mirror image instead of pivoting on one edge sample)."""
+    image (``padtype="even"``) ``pad_s`` s long (review BAND-1: one period of the lowest cutoff, so the start-up
+    transient decays on the mirror image instead of pivoting on one edge sample). A run shorter than ``pad_s`` (or
+    than 2 samples) stays NaN: it carries no estimate of the lowest band (review CHK2-7)."""
     x = np.asarray(x, float)
     out = np.full(len(x), np.nan)
     L0 = int(round(pad_s * fs))
     for a, z in finite_runs(x):
-        if z - a < 2:
+        if z - a < max(2, L0):
             continue
         seg = x[a:z] - x[a:z].mean()
         out[a:z] = sps.sosfiltfilt(sos, seg, padtype="even", padlen=min(L0, z - a - 1))
