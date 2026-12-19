@@ -71,10 +71,13 @@ def switch_table(recs: Iterable[dict]) -> pd.DataFrame:
 
 def switch_history(recs: Iterable[dict]) -> pd.DataFrame:
     """Per session and responded trial (new, I-9 fix round 2026-12-17; the check's ``common.load``): ``run`` = the
-    responded trials on this side so far (1 = the first trial after a switch; NaN on the session's first response),
+    responded trials on this side so far (1 = the first trial after a switch; NaN on the session's first response
+    and on the stays that continue it, whose start is unknown),
     ``back1`` = a switch to the side chosen 2 responses ago (A-B-A), ``back2`` = a switch to the side chosen 3
     responses ago that was not chosen 2 ago (A-B-B-A), ``switch_other`` = any other switch (side not chosen in the
-    last 2 responses before the one just left). No-response trials are skipped, as for ``switch``."""
+    last 2 responses before the one just left). No-response trials are skipped, as for ``switch``. Where the sides
+    chosen before a switch are unknown (the session's first 2-3 responses) the labels that depend on them are NaN
+    (review SW-1)."""
     out = []
     for r in recs:
         o = trial_outcomes(r["trials"])
@@ -83,8 +86,9 @@ def switch_history(recs: Iterable[dict]) -> pd.DataFrame:
         n = len(ch)
         run = np.full(n, np.nan)
         for i in range(1, n):
+            # review SW-1: a stay continues a run of unknown start (the session's first response) -> NaN
             run[i] = run[i - 1] + 1 if (ch[i] == ch[i - 1] and np.isfinite(run[i - 1])) else \
-                (1.0 if ch[i] != ch[i - 1] else 2.0)
+                (1.0 if ch[i] != ch[i - 1] else np.nan)
         sw = np.r_[np.nan, (ch[1:] != ch[:-1]).astype(float)]
         ch2 = np.r_[np.full(2, np.nan), ch[:-2]] if n >= 2 else np.full(n, np.nan)
         ch3 = np.r_[np.full(3, np.nan), ch[:-3]] if n >= 3 else np.full(n, np.nan)
@@ -95,6 +99,15 @@ def switch_history(recs: Iterable[dict]) -> pd.DataFrame:
         bad = ~np.isfinite(sw)
         for a in (back1, back2, other):
             a[bad] = np.nan
+        # review SW-1 (Matt 2026-12-18): NaN where the sides chosen before a switch are unknown. A switch whose
+        # side 2 responses ago is unknown: all three NaN. Side 2 ago known and different, side 3 ago unknown:
+        # back1 = 0 is known, back2 and switch_other are not.
+        sw1 = sw == 1
+        unk2 = sw1 & ~np.isfinite(ch2)
+        unk3 = sw1 & np.isfinite(ch2) & (ch2 != ch) & ~np.isfinite(ch3)
+        back1[unk2] = np.nan
+        back2[unk2 | unk3] = np.nan
+        other[unk2 | unk3] = np.nan
         out.append(pd.DataFrame(dict(ses_idx=r["ses_idx"], trial=resp.index.to_numpy(), run=run, back1=back1,
                                      back2=back2, switch_other=other)))
     return pd.concat(out, ignore_index=True)

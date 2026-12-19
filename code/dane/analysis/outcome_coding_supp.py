@@ -1912,7 +1912,7 @@ def switch_history_rows(d: pd.DataFrame, recs: list) -> pd.DataFrame:
     rw = x["rewarded"].astype(float)
     for k in (1, 2, 3):
         x[f"run{k}"] = (x["run"] == k).astype(float).where(x["run"].notna())
-    x["back"] = ((x["back1"] + x["back2"]) > 0).astype(float).where(x["back1"].notna())
+    x["back"] = ((x["back1"] + x["back2"]) > 0).astype(float).where(x["back1"].notna() & x["back2"].notna())
     x["not_back"] = x["switch_other"]
     for c in ("run1", "run2", "run3", "back1", "back2", "switch_other", "back", "not_back"):
         x[f"{c}_x_reward"] = x[c] * rw
@@ -2063,7 +2063,8 @@ def run_switch_checks(d: pd.DataFrame, d_sw: pd.DataFrame, recs: list, s, say) -
                                                   "rewarded switch site-trials")
                                     for reg, gg in g.groupby("region")]))
     say("switch checks: matched")
-    x = switch_history_rows(rows_fit, recs).dropna(subset=["run", "back1"])
+    # review SW-1: rows whose switch history is unknown (NaN) are left out; counted in the next row
+    x = switch_history_rows(rows_fit, recs).dropna(subset=["run", "back1", "back2", "switch_other"])
     low = x[(x["Q_chosen"] < s.switch_low_q) | ~x["rewarded"]]
     counts += [swr.count_rows("rows with the switch history (trials since the switch, switch type)", x),
                swr.count_rows(f"  rewarded rows with Q_chosen < {s.switch_low_q} (unrewarded rows all)", low)]
