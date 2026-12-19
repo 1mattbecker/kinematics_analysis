@@ -69,9 +69,13 @@ Every count table's changed rows are listed in `scratch/dane/review_fixes/rerun1
    Raw r is unchanged. Cause: IMP-1 removes 50 samples at each grid edge, and the slow band's zero-phase filter has
    edge transients over a few cycles of a 2–10 min period. Test on the raw DA and NE of 21 pair sessions: trimming 50
    samples at each edge moves the 2–10 min r by median 0.070 (max 0.43), the 30 s–2 min r by median 0.012; the new NaN
-   path equals trimming to 2.8e-16. The measure is fragile to its edges, not a bug in the fix. Mouse-level p:
-   p_E+L[2–10 min] 0.010 → 0.231, p_E+L[30 s–2 min] 0.398 → 0.005, p_E+L+M[2–10 min] 0.041 → 0.200,
-   p_E+L+M[30 s–2 min] 0.122 → 0.010.
+   path equals trimming to 2.8e-16. The measure is fragile to its edges, not a bug in the fix. The per-session value
+   is not stable: over the 106 pair sessions, old and new 2–10 min r agree only at r = 0.12 (E+L) and 0.23 (E+L+M)
+   (30 s–2 min: 0.83 and 0.69; raw r: 1.0). Mouse-level test (`bands.csv`, 10 mice, Wilcoxon on mouse means):
+   2–10 min E+L r −0.085 (p 0.010, 1/10 positive) → −0.071 (p 0.020, 1/10); E+L+M −0.090 (p 0.010, 1/10) →
+   +0.014 (p 0.32, 8/10); 30 s–2 min E+L −0.033 (p 0.19, 3/10) → −0.032 (p 0.13, 2/10); E+L+M −0.014 (p 0.49,
+   3/10) → +0.008 (p 0.32, 4/10). (`covariance_mice.csv` is per mouse: its p columns are one mouse's mean of its
+   sessions' shift p, not a test across mice; four of those cross 0.05.)
 2. **Stage 3 reverse fairness, NE degraded with noise (A-3 supporting).** "NE added to E+L" at reliability 0.1:
    0.009 (p 0.19, 6/10 mice) → 0.031 (p 0.002, 10/10); sessions with NE > DA 54 → 88 (0.2: 83 → 106). In-sample R²
    is unchanged (0.0450 vs 0.0451 in 800886_2025-08-22); the held-out R² of the first fold carries the difference
@@ -117,11 +121,16 @@ positive of the mice in the test. Full row-level lists: `scratch/dane/review_fix
 | 7e | omission floor (`floor/tests`) | DA tail quintile 4 − 0, response − before −0.304 → −0.303 | mice positive 0/15 → 1/15, p 6.1e-5 → 1.2e-4 |
 | S | laterality, Su comparison, switch, joint, NE partition (tests) | ≤ 0.047 in p, ≤ 0.04 in values | no p crosses 0.05 |
 
-Other summary tables with a crossing (not paper panels): stage 3 `covariance_mice` (item 1) and `reverse_fairness`
-(item 2), `sensitivity` (2 p: 0.055 → 0.039, 0.068 → 0.048); stage 4 `kernel_summary` (10 p, all variants of the
-kernel residual), `switch_history_summary` (5 p, SW-1); stage 6 supp T10 C (`t10_c_summary` 8 p, `t10_c_weights` 6 p;
-932 rows removed); `iso_control` 2 p; `signals_overview` `nomove_sens_numbers` 1 p (0.055 → 0.048); stage 2
-`corr_animals` DA–ME in bouts p_peak 0.052 → 0.049. Most are one step of an exact Wilcoxon p with 9–15 mice.
+Other tests across mice with a crossing (not paper panels): stage 3 `bands` (item 1: E+L+M 2–10 min) and
+`reverse_fairness` (item 2), `sensitivity` (2 p: 0.055 → 0.039, 0.068 → 0.048); stage 4 `kernel_summary` (10 p, all
+variants of the kernel residual), `switch_history_summary` (5 p, SW-1); stage 6 supp T10 C (`t10_c_summary` 8 p,
+`t10_c_weights` 6 p; 932 rows removed); `iso_control` 2 p; `signals_overview` `nomove_sens_numbers` 1 p
+(0.055 → 0.048). Most are one step of an exact Wilcoxon p with 9–15 mice.
+
+Per-mouse rows (one mouse's own shift p, not a test across mice) with a crossing: `covariance_mice` (4, item 1);
+stage 2 `corr_animals` (mouse 808057, an F-1 mouse, DA–ME in bouts, p_peak 0.052 → 0.049) and `signal_movement_animals` (the same
+mouse, DA whisker pad in bouts, p_peak 0.050 → 0.040). The crossings in per-session and per-fit tables (`*_sessions`,
+`*_fits`, `*_mouse`) are listed in `scratch/dane/review_fixes/rerun1/crossings.csv` and are not tests across mice.
 
 ## Not compared
 
