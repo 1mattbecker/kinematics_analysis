@@ -4925,9 +4925,9 @@ def plot_single_contact(tables: dict, axs=None):
             ax.bar(i, v, bottom=bottom, color=c, width=0.6, label=lev if i == 0 else None)
             bottom += v
     ax.set_xticks([0, 1], ["single contact", "run (>= 2 in 0.5 s)"])
-    ax.set_ylabel("share (mean over mice)"); ax.set_ylim(0, 1.05)
+    ax.set_ylabel("share (mean over mice)"); ax.set_ylim(0, 1.4); ax.set_yticks(np.arange(0, 1.01, 0.2))
     ax.set_title("After failures: the next lick after the contact", fontsize=9)
-    ax.legend(fontsize=6, frameon=False, loc="lower right")
+    ax.legend(fontsize=7, frameon=False, loc="upper center", ncol=1)
     ax = _ax(axs[3])
     sm = tables["single_contact/switch_mouse"]
     sm = sm[(sm["split"] == "fol_class") & (sm["n"] >= 10)]
@@ -5233,7 +5233,7 @@ def plot_robustness(tables: dict, headline: str, ax=None):
                                   zip(r["variant"], r["family"], r["n_mice"], r["mice_with_default_sign"], r["p"])],
                   fontsize=6)
     ax.invert_yaxis()
-    ax.set_xlabel("value (grey: mice; black: mean over mice; blue: leave-one-mouse-out range)")
+    ax.set_xlabel("value\n(grey: mice; black: mean over mice; blue: leave-one-mouse-out range)", fontsize=8)
     ax.set_title(f"{headline}\n(orange: default, dashed: default value)", fontsize=8)
     return ax
 
@@ -5761,7 +5761,7 @@ def figures_phase2(res: dict, fig_dir: str, secs: Sequence[str]):
         for i, h in enumerate(rob["headline"].drop_duplicates()):
             ax = plot_robustness(res, h)
             ax.figure.tight_layout()
-            ax.figure.savefig(os.path.join(fig_dir, f"12_robustness_{i:02d}.png"), dpi=130)
+            ax.figure.savefig(os.path.join(fig_dir, f"12_robustness_{i:02d}.png"), dpi=130, bbox_inches="tight")
             plt.close(ax.figure)
 
 
