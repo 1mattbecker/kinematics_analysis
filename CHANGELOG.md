@@ -18,7 +18,7 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 - Ledger statuses in `docs/dane_review/ledger.md`. Not applied: `fig/wip_2026_12_14/rpe_psth.py` (outside the task).
 - Fixes found in rerun 1: SW-1's first run keeps its known lower bound from the 4th response (`4e4a53a`; before it
   removed up to 159 site-trials per session); stage 4's fixed-kernel null takes window means over the samples present
-  and refits the trials present (`364f2f6`, `873352f`; before it was NaN for every shift).
+  and refits the trials present (`364f2f6`, `873352f`, `c232c40`; before it was NaN for every shift).
 - Rerun 1 of all stages and panels into `scratch/dane/review_fixes/rerun1/` (stored outputs unchanged, checked by
   checksum); table-by-table comparison in `docs/dane_reorg/compare_review_fixes_rerun1.csv` and `_summary.md`.
 
