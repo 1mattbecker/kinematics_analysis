@@ -40,6 +40,7 @@ from matplotlib.gridspec import GridSpec
 from scipy import signal as sps
 from scipy import stats
 
+from shared import trial_table as s4
 from shared import paths as _paths
 from shared import behavior as bu
 from shared import config as cfg
@@ -250,7 +251,8 @@ def _m17_session(args):
             for name, a, b in UNIT_PAIRS:
                 if a in u and b in u:
                     rows.append(dict(ne_side=x, pair=name, **measures(u[a], u[b])))
-            base = dict(t0=rec["t0"], fs=rec["fs"], trials=rec["trials"], licks=rec["licks"])
+            base = dict(t0=rec["t0"], fs=rec["fs"], trials=rec["trials"],
+                        licks=s4.kept_licks(rec["licks"], rec["trials"]))   # the one lick rule (review L-1)
             rs = tm.task_residuals(dict(base, da=u["da_same"], ne=u["ne"]), s.task_kernel_s)
             ro = tm.task_residuals(dict(base, da=u["da_opp"], ne=u["ne"]), s.task_kernel_s)
             res_rows.append(dict(ne_side=x,

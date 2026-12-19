@@ -73,6 +73,8 @@ TRIAL_COLS = [
     "Q_sum", "RPE_earned",
     # auto water and its time (review H-1 / TM-1: delivered auto water counts as a reward)
     "extra_reward", "reward_time_in_session",
+    # the choice lick survives the lick refractory filter (review L-1)
+    "choice_time_in_session",
 ]
 
 #: Behavioural-model columns: read when asked for, and an all-NaN column when the session's

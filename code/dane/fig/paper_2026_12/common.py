@@ -87,7 +87,8 @@ def lick_rate(rec: dict) -> np.ndarray:
 
 
 def lick_rate_smoothed(rec: dict) -> np.ndarray:
-    return pd.Series(mk.lick_rate(rec, keep_choice=True)[0]).rolling(10, center=True, min_periods=1).mean().to_numpy()
+    """:func:`lick_rate` with a causal 0.5 s running mean (review L-1: causal since 2026-12-19, centred before)."""
+    return mk.lick_rate(rec, keep_choice=True, smooth_samples=10)[0]
 
 
 def peri(x, rec, times, stops=None, lg=CHOICE_LAGS) -> np.ndarray:

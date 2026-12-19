@@ -832,11 +832,9 @@ def _thirds_session(rec, g, sd, kp) -> list:
 
 
 def _lick_rate_smoothed(rec, k: int) -> np.ndarray:
-    """Licks/s per 50 ms bin (S-4 v2 licks, choice lick kept); a centred running mean of ``k`` samples when k > 1."""
-    x = mk.lick_rate(rec, keep_choice=True)[0]
-    if k > 1:
-        x = pd.Series(x).rolling(k, center=True, min_periods=1).mean().to_numpy()
-    return x
+    """The one lick rate (:func:`shared.movement_kernel.lick_rate`: S-4 v2 licks, choice lick kept, per 50 ms bin);
+    a causal running mean of ``k`` samples when k > 1 (review L-1; until 2026-12-19 centred)."""
+    return mk.lick_rate(rec, keep_choice=True, smooth_samples=k)[0]
 
 
 def _p6c_session(rec, g, sd) -> Tuple[list, list]:

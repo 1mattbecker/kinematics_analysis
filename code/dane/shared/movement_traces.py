@@ -30,6 +30,7 @@ import pandas as pd
 
 from shared import coupling as cp
 from shared import fip_sessions as fsn
+from shared import movement_kernel as mk
 from shared import motion_energy as me_mod
 from shared import signal as su
 
@@ -67,7 +68,7 @@ def _load_chunk(args):
         names = me_names.get(ses, ())
         key = (ses, tuple(sorted(sel["channel"])), tuple(roots), fs,
                window if isinstance(window, str) else tuple(window), me_root, tuple(names),
-               fsn.cache_fingerprint())                     # review F-3: module constants in the key
+               fsn.cache_fingerprint(), tuple(fsn.TRIAL_COLS))  # review F-3: module constants in the key
         path = None
         if cache_dir:
             h = hashlib.md5(repr(key).encode()).hexdigest()[:16]
@@ -116,8 +117,8 @@ def me_filled(rec, name, me_norm="floor_sd"):
     return me_mod.normalise_me(raw, me_norm)
 
 
-def traces_on_span(rec, names, me_norm="floor_sd", lick_sigma_s=0.1, bout_kw=None,
-                   float32=False):
+def traces_on_span(rec, names, me_norm="floor_sd", lick_sigma_s=0.0, bout_kw=None,
+                   float32=False, lick_refractory_s=None):
     """M-14's session dict: the grid cut to the span where every ME trace in ``names`` is
     finite, ME scaled after the cut. Internal empty bins stay NaN (review IMP-5, Matt 2026-12-18; until
     2026-12-19 they were interpolated) and are counted in ``n_internal_nan``.
@@ -125,7 +126,13 @@ def traces_on_span(rec, names, me_norm="floor_sd", lick_sigma_s=0.1, bout_kw=Non
     Returns ``ses_idx, subject_id, n_grid, n_used, n_internal_nan, t, z, <trace>..., lick,
     inside, outside, n_bouts, n_licks`` (``lick`` always; ``names`` may include it).
     ``float32`` stores z, ME and lick rate as float32, as M-14's cache did.
+
+    ``lick`` is :func:`shared.movement_kernel.lick_rate` (review L-1: 40 ms refractory, choice lick kept, per 50 ms
+    bin; ``lick_refractory_s`` 0 keeps every lick). ``lick_sigma_s`` must be 0: the Gaussian smoothing it set was
+    acausal and is gone (until 2026-12-19: SD 0.1 s on all licks).
     """
+    if lick_sigma_s:
+        raise ValueError("lick_sigma_s: acausal lick smoothing was removed (review L-1); use 0")
     bout_kw = bout_kw or {}
     n, t0, fs = rec["n"], rec["t0"], rec["fs"]
     t = t0 + np.arange(n) / fs
@@ -142,7 +149,7 @@ def traces_on_span(rec, names, me_norm="floor_sd", lick_sigma_s=0.1, bout_kw=Non
                trials=rec["trials"], licks=rec["licks"])
     for m, r in raw.items():
         out[m] = me_mod.normalise_me(r[sl], me_norm).astype(dt)
-    out["lick"] = cp.lick_rate(rec["licks"], t0, n, fs, lick_sigma_s)[sl].astype(dt)
+    out["lick"] = mk.lick_rate(rec, lick_refractory_s, fs=fs)[0][sl].astype(dt)
     out["inside"], out["outside"], out["n_bouts"] = cp.bout_masks(rec["licks"], tt, **bout_kw)
     out["n_licks"] = int(((rec["licks"] >= tt[0]) & (rec["licks"] <= tt[-1])).sum())
     return out

@@ -141,17 +141,26 @@ def session_masks(rec: dict, span: Tuple[float, float] = ME_LAGS_S, iti_after_s:
 
 
 def lick_rate(rec: dict, refractory_s: float = LICK_REFRACTORY_S, keep_choice: bool = True,
-              fs: float = FS) -> Tuple[np.ndarray, int, int]:
-    """Licks/s on the session grid, both spouts, after a ``refractory_s`` refractory filter; with
-    ``keep_choice`` each trial's choice lick always survives (S-4 v2's rule; M-9 step 3's default,
-    step 2 ran without it). Returns ``(rate, n_licks, n_kept)``."""
-    t = np.sort(np.asarray(rec["licks"], float))
-    forced = (s4.choice_licks(t, s4.trial_flags(rec["trials"])["choice_time"].to_numpy())
-              if keep_choice else None)
-    keep = s4.refractory_mask(t, refractory_s, keep=forced)
-    idx = np.floor((t[keep] - rec["t0"]) * fs + 0.5).astype(int)
+              fs: float = FS, smooth_samples: int = 0) -> Tuple[np.ndarray, int, int]:
+    """The one lick rate (review L-1, Matt 2026-12-18): licks/s per bin of the session grid (50 ms at 20 Hz),
+    both spouts, the licks of :func:`shared.trial_table.kept_licks` (``refractory_s`` refractory, each trial's choice
+    lick kept with ``keep_choice``). ``smooth_samples`` > 1: a causal running mean over that many bins (the bin and
+    the ones before it; never later licks). Returns ``(rate, n_licks, n_kept)``."""
+    t = np.asarray(rec["licks"], float)
+    k = s4.kept_licks(t, rec["trials"], refractory_s, keep_choice)
+    idx = np.floor((k - rec["t0"]) * fs + 0.5).astype(int)
     idx = idx[(idx >= 0) & (idx < rec["n"])]
-    return np.bincount(idx, minlength=rec["n"]).astype(float) * fs, int(len(t)), int(keep.sum())
+    rate = np.bincount(idx, minlength=rec["n"]).astype(float) * fs
+    return causal_mean(rate, smooth_samples), int(len(t)), int(len(k))
+
+
+def causal_mean(x: np.ndarray, k: int) -> np.ndarray:
+    """Running mean over the current sample and the ``k - 1`` before it (fewer at the start); ``k`` <= 1: ``x``.
+    The only smoothing allowed for licks (review L-1: causal)."""
+    x = np.asarray(x, float)
+    if k is None or k <= 1:
+        return x
+    return pd.Series(x).rolling(int(k), min_periods=1).mean().to_numpy()
 
 
 # --------------------------------------------------------------------------------------

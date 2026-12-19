@@ -525,9 +525,9 @@ def session_inputs(rec, s: Settings) -> dict:
     ev_c = np.where(rew, 0, np.where(resp, 1, 2))
     le = rec["lick_events"].sort_values("timestamps", kind="stable")
     lt = le["timestamps"].to_numpy(float)
-    keep = s4.refractory_mask(lt, s4.REFRACTORY_V2_S, s4.choice_licks(lt, t.choice_time.to_numpy()))
     out = dict(session=rec["ses_idx"], subject=str(rec["subject_id"]), trial=t.trial.to_numpy(), go_cue=cue,
-               ev_t=ev_t, ev_c=ev_c, outcome=t.outcome.to_numpy(float), licks=lt[keep], n_licks_raw=len(lt))
+               ev_t=ev_t, ev_c=ev_c, outcome=t.outcome.to_numpy(float),
+               licks=s4.kept_licks(lt, raw), n_licks_raw=len(lt))       # the one lick rule (review L-1)
     if rec["me_status"] == "ok":
         me = np.asarray(rec["me"])
         out.update(me=(me.astype(np.float32) if s.me_float32 else me).astype(float), t0=float(rec["t0"]),

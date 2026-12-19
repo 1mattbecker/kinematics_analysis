@@ -1123,9 +1123,7 @@ def movement_events(rec: dict, s: Settings):
     """Licks (type 0; S-4 v2: ``lick_refractory_s`` refractory, each trial's choice lick kept) and ME onsets
     (type 1; z > 2.5 on the 100 Hz z-scored bottom-camera ME, >= 30 ms, 0.5 s refractory). Returns
     ``(ev_t, ev_c, n_licks_kept, n_onsets)``."""
-    lt = np.sort(np.asarray(rec["licks"], float))
-    choice = s4.trial_flags(rec["trials"])["choice_time"].to_numpy()
-    lk = lt[s4.refractory_mask(lt, s.lick_refractory_s, s4.choice_licks(lt, choice))]
+    lk = s4.kept_licks(rec["licks"], rec["trials"], s.lick_refractory_s)   # the one lick rule (review L-1)
     on = np.sort(np.asarray(rec["me_onsets"] if rec.get("me_onsets") is not None else [], float))
     return np.r_[lk, on], np.r_[np.zeros(len(lk), int), np.ones(len(on), int)], len(lk), len(on)
 
@@ -1913,14 +1911,11 @@ def post_outcome(records: dict, s: Settings) -> dict:
 
 def _lick_series(rec: dict, s: Settings) -> np.ndarray:
     """Licks/s per 50 ms bin of the session grid (S-4 v2 licks: ``lick_refractory_s`` refractory, choice lick kept);
-    a centred running mean of ``lick_smooth_samples`` samples when that is above 1 (``LEGACY_LICK_SMOOTH``: 10, 0.5 s).
-    Since 2026-12-17 (I-9) not smoothed by default: averaged around an event, the centred mean shows licks up to
-    0.25 s before the first one (figure plan section 14)."""
+    a causal running mean of ``lick_smooth_samples`` samples when that is above 1 (``LEGACY_LICK_SMOOTH``: 10, 0.5 s;
+    review L-1: causal since 2026-12-19, centred before). Since 2026-12-17 (I-9) not smoothed by default: averaged
+    around an event, the centred mean showed licks up to 0.25 s before the first one (figure plan section 14)."""
     from shared import movement_kernel as mk
-    x = mk.lick_rate(rec, s.lick_refractory_s, keep_choice=True)[0]
-    if s.lick_smooth_samples > 1:
-        x = pd.Series(x).rolling(s.lick_smooth_samples, center=True, min_periods=1).mean().to_numpy()
-    return x
+    return mk.lick_rate(rec, s.lick_refractory_s, keep_choice=True, smooth_samples=s.lick_smooth_samples)[0]
 
 
 # --------------------------------------------------------------------------------------
@@ -2650,9 +2645,8 @@ def _t10_session_job(args):
     rew_t = ev_t[(ev_c == 0) & np.isfinite(ev_t)]
     t0, fs, n = rec["t0"], rec["fs"], rec["n"]
     me = np.asarray(rec["me"], float)
-    lt = np.sort(np.asarray(rec["licks"], float))
     f = s4.trial_flags(rec["trials"])
-    lk = lt[s4.refractory_mask(lt, s.lick_refractory_s, s4.choice_licks(lt, f["choice_time"].to_numpy()))]
+    lk = s4.kept_licks(rec["licks"], rec["trials"], s.lick_refractory_s)   # the one lick rule (review L-1)
     edges = list(s.tm_lag_edges)
     grid = t0 + np.arange(n) / fs
     # ---- C designs ----

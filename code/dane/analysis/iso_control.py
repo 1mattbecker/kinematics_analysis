@@ -199,9 +199,7 @@ def apply_refractory(rec, refractory_s):
     """Stage 1's lick filter: drop licks within ``refractory_s`` of the last kept lick (choice licks kept)."""
     le = rec["lick_events"].sort_values("timestamps", kind="stable")
     t = le["timestamps"].to_numpy(float)
-    choice = rec["trials"]["choice_time_in_session"].to_numpy(float) \
-        if "choice_time_in_session" in rec["trials"] else np.empty(0)
-    keep = s4.refractory_mask(t, refractory_s, s4.choice_licks(t, choice))
+    keep = s4.kept_lick_mask(t, rec["trials"], refractory_s)   # the one lick rule (review L-1)
     rec["licks_dropped"] = int((~keep).sum())
     rec["lick_events"] = le[keep]
     rec["licks"] = np.sort(le["timestamps"].to_numpy()[keep])
@@ -275,9 +273,7 @@ def _response(x, rec, t, s):
 # ======================================================================================
 def model_licks(rec, s: Settings):
     """``encoding_model.filtered_licks``: refractory filter, the responded trials' choice lick kept."""
-    t = np.sort(np.asarray(rec["licks_all"], float))
-    forced = s4.choice_licks(t, s4.trial_flags(rec["trials"])["choice_time"].to_numpy())
-    return t[s4.refractory_mask(t, s.lick_refractory_s, keep=forced)]
+    return s4.kept_licks(rec["licks_all"], rec["trials"], s.lick_refractory_s)
 
 
 def model_groups(s: Settings, n_events: int):

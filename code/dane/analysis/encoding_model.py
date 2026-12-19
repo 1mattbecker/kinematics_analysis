@@ -248,7 +248,7 @@ class Settings:
     #: ME onsets in the task period with no lick in ONSET_CLEAR_S (the like-for-like of the ITI onsets)
     onset_task_lickfree: bool = True
     # --- effectors (M-14 section 3) ---
-    eff_lick_sigma_s: float = 0.1             #: Gaussian smoothing of the lick rate, s
+    eff_lick_sigma_s: float = 0.0             #: must be 0 (review L-1: until 2026-12-19 a Gaussian SD 0.1 s)
     eff_lick_refractory_s: Optional[float] = 0.040
     eff_lags_s: Tuple[float, float] = (-1.0, 2.0)
     eff_ridge: float = 1e-3                   #: x mean diagonal, intercept unpenalised (M-14)
@@ -470,12 +470,7 @@ def load(settings: Settings, sel: dict, data_dir: str = DATA_DIR, me_root: str =
 # --------------------------------------------------------------------------------------
 def filtered_licks(rec: dict, settings: Settings) -> np.ndarray:
     """Lick times after the refractory filter (S-4 v2's rule; the choice lick kept), or all licks."""
-    t = np.sort(np.asarray(rec["licks"], float))
-    if settings.lick_refractory_s is None:
-        return t
-    forced = (s4.choice_licks(t, s4.trial_flags(rec["trials"])["choice_time"].to_numpy())
-              if settings.lick_keep_choice else None)
-    return t[s4.refractory_mask(t, settings.lick_refractory_s, keep=forced)]
+    return s4.kept_licks(rec["licks"], rec["trials"], settings.lick_refractory_s or 0, settings.lick_keep_choice)
 
 
 def side_trace(rec: dict, source: str, settings: Settings) -> Optional[np.ndarray]:
@@ -1079,9 +1074,7 @@ def iti_licks(rec, fl, masks) -> dict:
     section 1; cosine-valid samples, S-4 v2 lick rule)."""
     span, free = masks["iti_span"], masks["iti"]
     rate = mk.lick_rate(rec, keep_choice=True)[0]
-    t = np.sort(np.asarray(rec["licks"], float))
-    keep = s4.refractory_mask(t, mk.LICK_REFRACTORY_S, keep=s4.choice_licks(t, fl["choice_time"].to_numpy()))
-    t = t[keep]
+    t = s4.kept_licks(rec["licks"], rec["trials"], mk.LICK_REFRACTORY_S)
     idx = np.floor((t - rec["t0"]) * rec["fs"] + 0.5).astype(int)
     on = (idx >= 0) & (idx < rec["n"])
     in_span = np.zeros(len(t), bool)
@@ -1237,21 +1230,19 @@ def eff_models(n_lag):
 
 
 def effector_job(i: int) -> dict:
-    """M-14 section 3 for one session: common span of the three ME traces, empty bins interpolated,
-    ``floor_sd``; lick rate Gaussian-smoothed; z cropped (not z-scored again)."""
+    """M-14 section 3 for one session: common span of the three ME traces, ``floor_sd``; the one lick rate (per
+    50 ms bin, review L-1; until 2026-12-19 Gaussian-smoothed); z cropped (not z-scored again)."""
     rec = _G["recs"][i]
     settings: Settings = _G["settings"]
     chans = _G["eff_chans"][rec["ses_idx"]]
     fs, n = settings.fs, rec["n"]
-    t = np.sort(np.asarray(rec["licks"], float))
-    if settings.eff_lick_refractory_s is not None:
-        forced = s4.choice_licks(t, s4.trial_flags(rec["trials"])["choice_time"].to_numpy())
-        t = t[s4.refractory_mask(t, settings.eff_lick_refractory_s, keep=forced)]
+    t = s4.kept_licks(rec["licks"], rec["trials"], settings.eff_lick_refractory_s or 0)
     # shared.movement_traces' span, fill and scale (M-14's _extract), on this module's record
     shim = dict(ses_idx=rec["ses_idx"], subject_id=rec["subject"], n=n, t0=rec["t0"], fs=rec["fs"], z=rec["z"],
                 channels=list(chans), trials=rec["trials"], licks=t,
                 me_raw_grid={"bottom": rec["me_raw"], "side": rec["side_raw"], "wpad": rec["wpad_raw"]})
-    sp = mtr.traces_on_span(shim, EFF_TRACES, settings.me_norm, settings.eff_lick_sigma_s, float32=True)
+    sp = mtr.traces_on_span(shim, EFF_TRACES, settings.me_norm, settings.eff_lick_sigma_s, float32=True,
+                            lick_refractory_s=settings.eff_lick_refractory_s or 0)
     tr = {k: np.asarray(sp[k], float) for k in EFF_TRACES}
     blocks = [tm.lagged_columns(su.zscore(tr[a]), fs, settings.eff_lags_s) for a in EFF_TRACES]
     models = eff_models(blocks[0].shape[1])

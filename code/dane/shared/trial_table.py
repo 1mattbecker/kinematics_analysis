@@ -231,6 +231,27 @@ def window_lick_counts(t: pd.DataFrame, licks: np.ndarray, windows: Dict[str, Tu
     return pd.DataFrame(out, index=t.index)
 
 
+def kept_licks(licks: np.ndarray, trials: pd.DataFrame, refractory_s: Optional[float] = None,
+               keep_choice: bool = True) -> np.ndarray:
+    """The lick times every analysis uses (review L-1, Matt 2026-12-18): sorted, both spouts, after the
+    ``refractory_s`` refractory filter (default :data:`REFRACTORY_V2_S`, 40 ms), each responded trial's choice lick
+    kept (``keep_choice``). ``refractory_s=0`` keeps every lick (legacy settings only). ``trials`` is the session's
+    ``df_trials`` (``choice_time_in_session`` read through :func:`trial_flags`)."""
+    t = np.sort(np.asarray(licks, float))
+    return t[kept_lick_mask(t, trials, refractory_s, keep_choice)]
+
+
+def kept_lick_mask(sorted_licks: np.ndarray, trials: pd.DataFrame, refractory_s: Optional[float] = None,
+                   keep_choice: bool = True) -> np.ndarray:
+    """:func:`kept_licks` as a mask over already sorted lick times (positional, so repeated timestamps are handled)."""
+    t = np.asarray(sorted_licks, float)
+    rs = REFRACTORY_V2_S if refractory_s is None else refractory_s
+    if not rs:
+        return np.ones(len(t), bool)
+    forced = choice_licks(t, trial_flags(trials)["choice_time"].to_numpy()) if keep_choice else None
+    return refractory_mask(t, rs, keep=forced)
+
+
 def choice_licks(lick_times: np.ndarray, choice_times: np.ndarray, tol: float = 1e-3) -> np.ndarray:
     """Which licks are a trial's choice lick: for each choice time, the one nearest lick (sorted
     ``lick_times``) if within ``tol`` s. One lick per choice, so a near-simultaneous lick on the

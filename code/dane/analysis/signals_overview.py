@@ -404,9 +404,7 @@ def apply_refractory(rec, refractory_s):
         return rec
     le = rec["lick_events"].sort_values("timestamps", kind="stable")
     t = le["timestamps"].to_numpy(float)
-    choice = rec["trials"]["choice_time_in_session"].to_numpy(float) \
-        if "choice_time_in_session" in rec["trials"] else np.empty(0)
-    keep = s4.refractory_mask(t, refractory_s, s4.choice_licks(t, choice))
+    keep = s4.kept_lick_mask(t, rec["trials"], refractory_s)   # the one lick rule (review L-1)
     rec["licks_dropped"] = int((~keep).sum())
     rec["lick_events"] = le[keep]
     rec["licks"] = np.sort(le["timestamps"].to_numpy()[keep])

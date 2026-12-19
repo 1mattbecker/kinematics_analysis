@@ -52,6 +52,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.gridspec import GridSpec
 
+from shared import movement_kernel as mk
 from shared import paths as _paths
 from shared import config as cfg
 from shared import coupling as cp
@@ -118,7 +119,7 @@ class Settings:
     #: measures compared pair against pair (Wilcoxon over mice)
     compare_measures: Tuple[str, ...] = ("r0", "coh_effect")
     #: lick rate smoothing and lick bouts (M-14)
-    lick_sigma_s: float = 0.1
+    lick_sigma_s: float = 0.0          #: must be 0 (review L-1: until 2026-12-19 a Gaussian SD 0.1 s, all licks)
     bout_gap_s: float = 0.7
     bout_pad_s: float = 0.025
     outside_guard_s: float = 0.5
@@ -259,7 +260,9 @@ def _bundle(rec, s, with_me):
     n, t0 = rec["n"], rec["t0"]
     t = t0 + np.arange(n) / s.fs
     inside, outside, _ = cp.bout_masks(rec["licks"], t, **bout_kw)
-    out = dict(z=rec["z"], lick=cp.lick_rate(rec["licks"], t0, n, s.fs, s.lick_sigma_s),
+    if s.lick_sigma_s:
+        raise ValueError("lick_sigma_s: acausal lick smoothing was removed (review L-1); use 0")
+    out = dict(z=rec["z"], lick=mk.lick_rate(rec, fs=s.fs)[0],      # the one lick rate (review L-1)
                inside=inside, outside=outside, n=n, t=t)
     if with_me:
         out["me"] = mt.me_filled(rec, s.me_trace, s.me_norm)
