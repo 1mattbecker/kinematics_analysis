@@ -2,6 +2,16 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-19 — `remote/dane-r-review-fixes`: checker 3 follow-ups
+
+- Supp Su ΔL: the reward history is earned reward by default (as Q), pending Matt; the delivered version and the
+  per-mouse count of trials whose history differs are written beside it (b9ebb59). `switch_table(reward=)` added,
+  default delivered unchanged; `switch.earned_reward`.
+- Labels and docstrings that said "earned" for water delivered corrected; `precue_state_supp.reward_history` documented
+  as earned in effect (1384ad3).
+- Stage 2 Setting `corr_lick_sigma_s` (default 0) for showing Fig 2d with a smoothed lick rate (8ef22b3).
+- Rerun-2 summary, panel table and ledger corrected (panels changed r1 → r2, Fig 3e sessions, the 55 NaNs closed).
+
 ## 2026-12-19 — `remote/dane-r-review-fixes`: rerun 2
 
 - Rerun 2 of every stage and panel into `scratch/dane/review_fixes/rerun2/` (head 95ea346; stored outputs unchanged by

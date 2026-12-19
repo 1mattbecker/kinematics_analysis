@@ -131,8 +131,10 @@ Every changed row of every counts table, rerun 1 → rerun 2: `scratch/dane/revi
    Whether Fig 2d should use a causal smoothing is a decision for Matt.
 2. **Stage 3 fit sets, NE clean set (Fig 3c,e; FIG3-1).** Transfer R² 0.078 (p 0.25, 6/9) → 0.277 (p 0.004, 9/9);
    task R² 0.192 (p 0.16, 7/9) → 0.326 (p 0.004, 9/9). The session values are identical to rerun 1. The summary now
-   takes the session median per site, which removes 818586's two runaway sessions (−13.5, −8.2). This is what
-   FIG3-1 decided. Four other fit-set rows cross 0.05, by one step of an exact Wilcoxon with 9 mice:
+   takes the session median per site, which removes mouse 818586's two runaway sessions: 818586_2026-02-04
+   (transfer R² −13.51, task R² −8.24) and 818586_2026-01-29 (transfer −9.63, task −7.01); the next lowest session is
+   800886_2025-09-08 (−1.87 / −1.46). (Corrected after checker 3: the earlier text paired −13.5 and −8.2 as the two
+   sessions; they are one session's transfer and task R².) This is what FIG3-1 decided. Four other fit-set rows cross 0.05, by one step of an exact Wilcoxon with 9 mice:
    - default ME-lead offset_outcome p 0.039 → 0.055;
    - gap_4.5 me_lead_weight p 0.055 → 0.027;
    - gap_4.5 offset_task p 0.020 → 0.055;
@@ -142,12 +144,14 @@ Every changed row of every counts table, rerun 1 → rerun 2: `scratch/dane/revi
    `responded & rewarded`, and `rewarded` means water delivered since H-1. It now uses the `earned` column, and the
    remaining −183 rows are the CHK-3 rows of C1.
 
-   Other places whose docstrings still say "earned reward" but whose input is now water delivered (number follows
-   H-1 as decided; text not changed):
-   - `precue_state_supp.reward_history`;
-   - `outcome_coding_supp` "time since the last earned reward", the omission-floor view (+14 trials).
-
-   Listed as open below.
+   Labels and docstrings that said "earned" where the number is water delivered were corrected (text only, 1384ad3;
+   checker 3 CHK3-4): `outcome_coding_supp.reward_gaps` / `s_lastR` (omission-floor time since the last reward,
+   +14 trials; docstring, Settings comment, counts label, figure legend and title), `outcome_coding.raw_history`,
+   `signals_overview` `since_reward`, `fig3.example_events`, `shared/switch.switch_table`.
+   `precue_state_supp.reward_history` is NOT a delivered number (corrected after checker 3, CHK3-5): auto-water
+   trials are `outcome_unusable` there, so they add 0 and make the history NaN within reach. On all 296 sessions
+   (143,839 trials; 492 trials where delivered ≠ earned, all `outcome_unusable`) 0 trials' history value differs
+   between `rewarded` = delivered and `rewarded` = earned, at every tau (0.5–32). Its docstring now says so.
 4. **Stage 3 variance (Fig 3b).** A targeted test separates CHK-5 from the other group-2 items: the variance section
    rerun with `rpe_missing="zero"` (`rerun2/chk5_zero_test/`). For DA latNAcc, rerun 1 → zero-weight → rerun 2:
    - E added last 0.1099 → 0.1118 → 0.1154;
@@ -192,6 +196,24 @@ Mice-positive changes without a crossing:
 - **NE partition** unrewarded shared 6/9 → 7/9 (CHK-3 rows, H-1).
 
 Fig 6e is identical between rerun 1 and rerun 2. Its stored → rerun 1 changes are IMP-1 (first trial; deliverable E).
+
+Panel scripts rerun 1 → rerun 2 (corrected after checker 3, which recomputed every panel table; the earlier text
+called the switch, Su, joint and laterality supplements and Fig 7c identical). Identical: Fig 6c, 6d, 4b, 3d, and
+the stage 4 methods, kernel and match tables. Changed, no p crossing 0.05 in any of them (largest difference per
+panel, `scratch/dane/review_fixes/check3/panel_diff.csv`):
+
+| Panel | Largest difference r1 → r2 | Sign or mice-positive change | Cause (input that changed) |
+|---|---|---|---|
+| Supp switch | `next_mouse` response_coef 0.015; `precue_summary` mean 0.00074 | DA late_0.5_2 rewarded, task + movement: mice positive 4 → 3 (one mouse changes sign) | H-1: `prev_rewarded` and the R1, R2 covariates count auto water. With earned history both reproduce rerun 1 exactly (CHK3-1 below) |
+| Supp Su compare | `delta_l_curves` 0.33; `delta_l` slopes 0.12 (one sign); summary n_pos 1; `precue_switch` 0.0031 | DA all trials 13/15 → 12/15 | H-1: the ΔL history model used delivered reward (now earned by default, CHK3-1); `precue_switch`: stage 6 tail columns (below) |
+| Fig 7c | summary `tail` 0.051; tests mean 0.00023 | none | stage 6 `s5_rows` tail columns (`tail_cue`, `tail_win`, `*_tc`: impulse kernels `h` change in 384 of 5,376 rows, IMP-7 / CHK2-8 kick weights and H-1 R events) and R2–R6 (H-1) |
+| Supp joint | slopes 0.0075; tests mean 0.00011 | none | same stage 6 inputs |
+| Supp laterality | site value 0.024; tests contra 0.0030 | none | same stage 6 inputs |
+| Supp floor | `summary_tail_by_q` before 0.019; tests p_wilcoxon 0.016; slopes 0.0021 | none | same stage 6 inputs; omission floor +14 trials (H-1, time since the last reward) |
+| NE partition | counts site_trials 30 | unrewarded shared mice positive 6/9 → 7/9 | CHK-3 rows, H-1 |
+
+The causes are the inputs whose columns changed between the two runs (`compare_review_fixes_rerun2.csv`,
+`precue_state/s5_rows.parquet`); I did not separate IMP-7 / CHK2-8 from H-1 inside the stage 6 tail columns.
 
 ### L-1 per mouse (stage 2 lick pairs, stage 3 lick terms)
 
@@ -263,8 +285,11 @@ Iso bands (`iso_control/bands_summary.csv`, mouse means; NE 9 mice, DA 15). Reru
 
 - **Window-coverage NaNs on the stage 4 kernel-prediction windows.** On the 217,356 FIP rows of the trial set:
   424 in every one of the 36 variant × kind × window columns, all of them the session's first kept trial (219 sessions,
-  15 mice), from the pre-cue baseline. The window itself (e.g. `full_0_2`) adds 0. The checker's 55 `full_0_2` must
-  count rows outside the trial set (e.g. trials that are not kept), which this count does not cover.
+  15 mice), from the pre-cue baseline. The window itself (e.g. `full_0_2`) adds 0. Closed as not reproducible
+  (checker 3): neither I nor checker 3 reproduce checker 2's 55 `full_0_2` NaNs. Checker 3's counts: 0 beyond the 424
+  in the trial set; in rerun 1, 141 responded rows of stage 4 `signals.parquet` had a NaN window and a finite
+  baseline, all the last trial of 30 sessions, and under the 90 % coverage rule these are now NaN in the baseline
+  too. Checker 2's folder (`scratch/dane/review_fixes/check2/`) holds no script or table with the 55.
   Script: `scratch/dane/review_fixes/rerun2/d_coverage/` (`n_shifts` 0; values only).
 - **IMP-7 / CHK2-8 kick rows**, by weight and cause: see the table above. Per mouse 0–818 rows (0–6.0 %); the table
   is per mouse, not per session (`precue_state/kick_rows_dropped.csv`).
@@ -311,9 +336,9 @@ explain, from the panel table and the targeted tests above.
 | Stage 4 trial sets (kept; methods, kernels, matching, time course; Fig 6 e–f) | excluded | excluded | counts as reward (1) in R1–R6 | excluded / excluded / counted 0 (earned only) | 1,247 + the trials after them; lags differ in 2,355 of 132,257 kept trials | no (Fig 6e identical r1 → r2) | kept hard-wired; lags hard-wired (`add_reward_lags(outcome="rewarded")` default, not a Setting) |
 | Stage 4 reward-history fits and kernels | excluded | excluded | R_k = 1 for an auto-water trial k back | R_k = 0 | 2,355 kept trials | no crossing | hard-wired |
 | Stage 4 E3 no-response trials (Fig 6 supporting) | unresponded: excluded (CHK2-2) | — | — (value held from the next responded trial) | included | 86 (73 in the trial-set sessions: held 7,739 → 7,666) | no | hard-wired |
-| Stage 4 supp switch rows (`shared/switch.trial_outcomes`) | responded: rewarded outcome; unresponded: skipped as no response | ordinary | rewarded in the previous-outcome history | responded unearned: unrewarded | 492 | no (switch panel identical r1 → r2) | hard-wired |
+| Stage 4 supp switch rows (`shared/switch.trial_outcomes`) | responded: rewarded outcome; unresponded: skipped as no response | ordinary | rewarded in the previous-outcome history | responded unearned: unrewarded | 492 (site-trials whose R1 or R2 differ: 1,178 of 216,868; `prev_rewarded` differs: 29) | small: DA late_0.5_2 rewarded task + movement mice positive 3/15 with delivered, 4/15 with earned (= rerun 1); no p crosses 0.05 (CHK3-1) | `switch_table(reward=)` (default "delivered") |
 | Stage 4 supp PSTHs, panels 6b–d, 7a–c (kept trials) | excluded | excluded | — | same | 1,247 | no | hard-wired |
-| Stage 4 supp ME screen / omission floor (time since the last reward) | counted as a reward | ordinary | last reward includes auto water | earned only | rewarded site-trials 23,310 → 23,495; omission floor +14 trials | no | hard-wired (docstring still says "earned") |
+| Stage 4 supp ME screen / omission floor (time since the last reward) | counted as a reward | ordinary | last reward includes auto water | earned only | rewarded site-trials 23,310 → 23,495; omission floor +14 trials | no | hard-wired (label corrected, 1384ad3) |
 | Stage 5 trial coupling | excluded (kept) | excluded | — | same | 1,247 | no | hard-wired (`row_rule="analysis"`) |
 | Stage 6 impulse / tail model events (R / U / N kernels; Fig 4 c–f, 5, 7 d–e) | R event (responded: outcome time; unresponded: water time, `event_rule`) | ordinary | the R kernel's tail reaches later trials | same (stage 6 already summed earned + extra) | 1,247 | no | event time: Setting (`precue_state.event_rule`); R type hard-wired |
 | Stage 6 `rew{k}` / previous-outcome covariates (`tail_raw`, carry-over) | row excluded (kept) | row excluded | `rew1` / `rew2` = 1 after an auto-water trial | 0 (earned only) | 475 kept trials differ at lags 1–2 (204 sessions, 15 mice) | small: DA pre-cue RPE_rew slope with lags −0.141 → −0.125 (2/15 → 3/15), ME RPE_unrew sign flip near zero (p 0.98 → 0.85) | hard-wired (trial table `rewarded`) |
@@ -321,13 +346,18 @@ explain, from the panel table and the targeted tests above.
 | Stage 6 supp previous-trial category | responded: rewarded; unresponded: "auto water, no response" (CHK2-3) | — | — | responded unearned: unrewarded; unresponded: no response | 578 | no | hard-wired |
 | Stage 6 supp T10 C2 "no earned reward" | not counted as earned (95ea346) | — | — | same (not counted) | — | no (fixed back) | hard-wired |
 | iso_control (events, contexts) | as the stage 1 contexts and `label_context` | ordinary | — | as stage 1 | 578 | no | Setting (`drop_auto_water`) + hard-wired label |
-| Panels 4a / 4d / joint (`fig4.example`, `panel_joint.session_events`) | R event | ordinary | R in the past-reward level | same (earned + extra by hand) | 1,247 | no (joint identical r1 → r2) | hard-wired |
+| Panels 4a / 4d / joint (`fig4.example`, `panel_joint.session_events`) | R event | ordinary | R in the past-reward level | same (earned + extra by hand) | 1,247 | no (the joint events have the same values as before; joint changes r1 → r2 by ≤ 0.0075 through the stage 6 tail columns) | hard-wired |
+| Supp Su compare ΔL history model (`panel_su_compare.delta_l`) | responded: in the 10-trial reward × choice history | — | rewarded in the history | earned only | history differs on NE 1,017 of 47,212 trials (9 mice, 30–258 per mouse), DA 2,820 of 110,900 (15 mice, 30–363 per mouse) | small: DA all trials 0.264 (13/15) earned vs 0.211 (12/15) delivered; no crossing | `delta_l(reward=)`, default "earned" pending Matt (CHK3-1) |
+| Stage 1 ITI timing `since_reward` (`signals_overview.context_events`) | responded: a reward at its outcome time; unresponded: not counted (no outcome time) | — | time since the last reward includes it | earned only | 492 | no (ITI event timing description) | hard-wired |
+| Stage 6 supp `reward_history` (pre-cue τ scan, mediation) | `outcome_unusable`: adds 0 | history NaN within reach | — | same | 0 of 143,839 trials differ | no | hard-wired (earned in effect) |
 
 ## Open points found in rerun 2
 
-- Docstrings that still say "earned reward" where the input is now water delivered (H-1):
-  `precue_state_supp.reward_history`, `outcome_coding_supp` time since the last earned reward (omission floor,
-  `s_lastR`).
+- ΔL history reward (Su compare): earned by default pending Matt's decision on auto water by situation; the
+  delivered version is written beside it (CHK3-1).
+- Legacy modules not verified for the meaning of `rewarded` (not run by any stage): `reward_history_movement.py`
+  (docstring line 24 says earned, lags at 185–187 use the trial table's delivered `rewarded`),
+  `lick_matched_outcome_step2`, `rpe_slope_timecourse`, `task_coupling_timing`, `iti_kernel_step2`.
 - Fig 2d lick pairs inside bouts: keep the unsmoothed rate or choose a causal smoothing (item 1). This is Matt's
   decision.
 - CHK2-11 (stated): the reward lags count auto water, Q and RPE do not; 475 kept trials differ at lags 1–2
