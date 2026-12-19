@@ -526,7 +526,7 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = TABLE
 
 
 #: what the table's columns mean; raise it when a rule changes what a built table holds (review F-3, checker of group 1)
-TABLE_VERSION = "2026-12-19: rewarded = reward delivered (H-1), earned column; F-1 / M-1 missing data"
+TABLE_VERSION = "2026-12-19: rewarded = reward delivered (H-1), earned column; F-1 / M-1 missing data; 90 % window coverage"
 
 
 class StaleTable(ValueError):
