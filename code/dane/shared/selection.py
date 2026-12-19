@@ -235,6 +235,10 @@ def build_site_inventory(
         site=[cfg.site_id(s, c) for s, c in zip(table["subject_id"], table["channel"])],
         region=table["channel"].map(regions),
     )
+    if inv["region"].isna().any():
+        # review G-1 (Matt 2026-12-18): a channel without a region is an error, not a site with region NaN
+        unknown = sorted(inv.loc[inv["region"].isna(), "channel"].astype(str).unique())
+        raise KeyError(f"channels with no region in region_map / REGION_MAP: {unknown}")
     counts = (
         inv.groupby(["site", "subject_id", "channel", "region"], dropna=False)["ses_idx"]
         .nunique()
@@ -248,10 +252,6 @@ def build_site_inventory(
                 f"(< {min_sessions})"
             )
     kept = counts[counts["n_sessions"] >= min_sessions].copy()
-
-    if kept["region"].isna().any():
-        unknown = sorted(kept.loc[kept["region"].isna(), "channel"].unique())
-        warnings.warn(f"channels with no region mapping: {unknown}")
 
     order = {cfg.fip_key(c): i for i, c in enumerate(channel_order)}
     kept["_ch"] = kept["channel"].map(lambda c: order.get(c, len(order)))
