@@ -68,7 +68,8 @@ from shared.selection import session_table_from_asset
 __all__ = ["EventSettings", "RULES", "TABLE_DIR", "RECORDS_DIR", "DATA_DIR", "ME_ROOT", "read_session",
            "lick_stream", "simulate_cue", "session_tables", "build_tables", "load_tables", "tables_key",
            "check_tables", "StaleTables", "build_records", "load_records", "load_record", "records_index",
-           "records_key", "peri_event", "COLUMNS"]
+           "records_key", "peri_event", "COLUMNS", "TrialSetRule", "trial_sets", "RegretDefinition",
+           "first_other_lick", "licks_in_window", "selftest_definitions"]
 
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
@@ -985,6 +986,293 @@ def peri_event(x: np.ndarray, t0: float, fs: float, times: np.ndarray, lags: np.
     return out
 
 
+# --------------------------------------------------------------------------------------
+# trial sets and the regret-lick definition (one function for every phase; added 2026-12-19, additive)
+# --------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class TrialSetRule:
+    """Which responded trials count as failures / successes.
+
+    Attributes
+    ----------
+    auto_water : {"exclude", "include"}
+        Trials with auto water. "include" counts them by ``rewarded`` (water delivered), i.e. as successes.
+    after_auto_water : {"exclude", "include"}
+        The trial after an auto-water row.
+    reward_delay_sessions : {"exclude", "include"}
+        Trials of the 13 reward-delay sessions (``reward_delay_type != "immediate"``).
+    """
+    auto_water: str = "exclude"
+    after_auto_water: str = "exclude"
+    reward_delay_sessions: str = "exclude"
+
+
+def trial_sets(trials: pd.DataFrame, rule: TrialSetRule = TrialSetRule()) -> pd.DataFrame:
+    """``failure`` and ``success`` flags of each row of the event table under ``rule``.
+
+    Parameters
+    ----------
+    trials : DataFrame
+        ``trials.parquet`` (one row per responded trial).
+    rule : TrialSetRule
+
+    Returns
+    -------
+    DataFrame
+        Same index as ``trials``; boolean ``failure`` (no water delivered) and ``success`` (water delivered). The
+        default rule reproduces the table's ``failure`` / ``success`` columns.
+    """
+    for k, v in dataclasses.asdict(rule).items():
+        if v not in ("exclude", "include"):
+            raise ValueError(f"TrialSetRule.{k} must be 'exclude' or 'include', not {v!r}")
+    keep = np.ones(len(trials), bool)
+    if rule.auto_water == "exclude":
+        keep &= ~trials["auto_water"].to_numpy(bool)
+    if rule.after_auto_water == "exclude":
+        keep &= ~trials["after_auto_water"].to_numpy(bool)
+    if rule.reward_delay_sessions == "exclude":
+        keep &= (trials["reward_delay_type"] == "immediate").to_numpy()
+    rew = trials["rewarded"].to_numpy(bool)
+    return pd.DataFrame({"failure": keep & ~rew, "success": keep & rew}, index=trials.index)
+
+
+@dataclass(frozen=True)
+class RegretDefinition:
+    """What counts as the event lick of a trial (:func:`first_other_lick`).
+
+    Attributes
+    ----------
+    name : str
+        Label of the variant.
+    rule : {"default", "r40", "strict"}
+        Lick identity rule (``kept_<rule>`` of the lick table).
+    lat_min_s, lat_max_s : float
+        Latency window from the choice lick, [min, max).
+    min_before_cue_s : float
+        The lick must come at least this long before the next go cue.
+    periods : tuple of str
+        Task periods allowed (``consumption``, ``iti``, ``delay``).
+    min_other_licks : int
+        At least this many licks on the event's spout within ``run_window_s`` starting with the event lick (itself
+        included); 1 = no requirement.
+    run_window_s : float
+    """
+    name: str = "any"
+    rule: str = "default"
+    lat_min_s: float = 0.0
+    lat_max_s: float = float("inf")
+    min_before_cue_s: float = 0.0
+    periods: tuple = ("consumption", "iti", "delay")
+    min_other_licks: int = 1
+    run_window_s: float = 0.5
+
+
+def _interval_licks(licks: pd.DataFrame, rule: str) -> pd.DataFrame:
+    """Kept licks (identity ``rule``) inside a responded trial's interval, without the choice lick, sorted."""
+    if rule not in RULES:
+        raise ValueError(f"rule must be one of {list(RULES)}, not {rule!r}")
+    m = licks["trial"].notna().to_numpy() & ~licks["is_choice_lick"].to_numpy(bool) \
+        & licks[f"kept_{rule}"].to_numpy(bool)
+    l = licks.loc[m, ["ses_idx", "trial", "time", "t_from_choice", "t_to_next_cue", "same_spout", "period"]].copy()
+    l["trial"] = l["trial"].astype("int64")
+    l["same_spout"] = l["same_spout"].astype(bool)
+    return l.sort_values(["ses_idx", "trial", "time"], kind="stable").reset_index(drop=True)
+
+
+def _before_counts(cand_key: np.ndarray, cand_t: np.ndarray, ref_key: np.ndarray, ref_t: np.ndarray) -> np.ndarray:
+    """For each candidate (key, t): the number of references with the same key and time < t (vectorised:
+    lexicographic search on (key, time))."""
+    ref_key = np.asarray(ref_key, np.int64)
+    ref_t = np.asarray(ref_t, float)
+    order = np.lexsort((ref_t, ref_key))
+    rk, rt = ref_key[order], ref_t[order]
+    lo = np.searchsorted(rk, cand_key, "left")
+    # rank of t inside the key's block: search on a combined monotone value (key block, then time)
+    big = np.nanmax(np.abs(np.r_[rt, np.asarray(cand_t, float)])) * 4 + 10 if len(rt) else 1.0
+    comb = rk * big + rt
+    pos = np.searchsorted(comb, np.asarray(cand_key, np.int64) * big + np.asarray(cand_t, float), "left")
+    return np.maximum(pos - lo, 0)
+
+
+def first_other_lick(trials: pd.DataFrame, licks: pd.DataFrame, definition: RegretDefinition = RegretDefinition(),
+                     spout: str = "other") -> pd.DataFrame:
+    """The event lick of each trial under ``definition``: the first lick on the other spout (``spout="other"``) or
+    the first chosen-spout lick other than the choice lick (``spout="chosen"``, same-spout controls) in
+    [choice lick, next go cue) that passes the identity rule, latency window, time before the cue, period and run
+    requirement.
+
+    Parameters
+    ----------
+    trials : DataFrame
+        ``trials.parquet``.
+    licks : DataFrame
+        ``licks.parquet`` (the long lick table).
+    definition : RegretDefinition
+    spout : {"other", "chosen"}
+
+    Returns
+    -------
+    DataFrame
+        Same index as ``trials``: ``has_next_cue``, ``has_event``, ``event_time`` (s, session clock), ``event_lat``
+        (s from the choice lick), ``event_period``, ``n_chosen_before`` (kept chosen-spout licks after the choice
+        lick and before the event), ``n_other_before`` (kept other-spout licks before the event: those that failed
+        the definition when ``spout="other"``), ``event_to_next_cue``. The session's last trial (no next cue) has
+        ``has_event`` False and NaN; without an event the counts are NaN.
+    """
+    if spout not in ("other", "chosen"):
+        raise ValueError("spout must be 'other' or 'chosen'")
+    d = definition
+    l = _interval_licks(licks, d.rule)
+    keys = pd.MultiIndex.from_frame(trials[["ses_idx", "trial"]].astype({"trial": "int64"}))
+    lk_key = keys.get_indexer(pd.MultiIndex.from_frame(l[["ses_idx", "trial"]]))
+    l = l[lk_key >= 0].copy()
+    l["key"] = lk_key[lk_key >= 0]
+    same = l["same_spout"].to_numpy()
+    tgt = l[same] if spout == "chosen" else l[~same]
+    tk, tt = tgt["key"].to_numpy(np.int64), tgt["time"].to_numpy()
+    if d.min_other_licks > 1:
+        # licks on the event's spout in [t, t + run_window_s) of the same trial, the lick itself included
+        n_from = _before_counts(tk, tt + d.run_window_s, tk, tt) - _before_counts(tk, tt, tk, tt)
+    else:
+        n_from = np.ones(len(tgt), int)
+    tl, tc = tgt["t_from_choice"].to_numpy(), tgt["t_to_next_cue"].to_numpy()
+    ok = ((tl >= d.lat_min_s - 1e-12) & (tl < d.lat_max_s) & np.isfinite(tc) & (tc >= d.min_before_cue_s)
+          & tgt["period"].isin(list(d.periods)).to_numpy() & (n_from >= d.min_other_licks))
+    ev = tgt[ok].groupby("key", sort=False).head(1)
+    n = len(trials)
+    pos = ev["key"].to_numpy(np.int64)
+    ev_time = np.full(n, np.nan); ev_time[pos] = ev["time"].to_numpy()
+    ev_lat = np.full(n, np.nan); ev_lat[pos] = ev["t_from_choice"].to_numpy()
+    ev_cue = np.full(n, np.nan); ev_cue[pos] = ev["t_to_next_cue"].to_numpy()
+    ev_per = np.full(n, None, dtype=object); ev_per[pos] = ev["period"].to_numpy()
+    n_ch = np.full(n, np.nan); n_ot = np.full(n, np.nan)
+    lk_all, lt_all = l["key"].to_numpy(np.int64), l["time"].to_numpy()
+    if len(pos):
+        n_ch[pos] = _before_counts(pos, ev["time"].to_numpy(), lk_all[same], lt_all[same])
+        n_ot[pos] = _before_counts(pos, ev["time"].to_numpy(), lk_all[~same], lt_all[~same])
+    has_next = np.isfinite(trials["next_cue"].to_numpy(float))
+    has = np.isfinite(ev_time) & has_next
+    for a in (ev_time, ev_lat, ev_cue, n_ch, n_ot):
+        a[~has] = np.nan
+    ev_per[~has] = None
+    return pd.DataFrame(dict(has_next_cue=has_next, has_event=has, event_time=ev_time, event_lat=ev_lat,
+                             event_period=ev_per, n_chosen_before=n_ch, n_other_before=n_ot,
+                             event_to_next_cue=ev_cue), index=trials.index)
+
+
+def licks_in_window(trials: pd.DataFrame, licks: pd.DataFrame, t_min_s: float, t_max_s: float, spout: str = "other",
+                    rule: str = "default", align: str = "choice") -> pd.Series:
+    """Kept licks per trial in a window, cut at the next go cue (the choice lick itself is never counted).
+
+    Parameters
+    ----------
+    trials, licks : DataFrame
+        ``trials.parquet`` and ``licks.parquet``.
+    t_min_s, t_max_s : float
+        ``align="choice"``: latency from the choice lick in [t_min_s, t_max_s). ``align="next_cue"``: time to the
+        next go cue in (t_min_s, t_max_s].
+    spout : {"other", "chosen", "any"}
+    rule : {"default", "r40", "strict"}
+    align : {"choice", "next_cue"}
+
+    Returns
+    -------
+    Series
+        Same index as ``trials``; counts (float), NaN on the session's last trial (no next go cue).
+    """
+    l = _interval_licks(licks, rule)
+    if spout == "other":
+        l = l[~l["same_spout"]]
+    elif spout == "chosen":
+        l = l[l["same_spout"]]
+    elif spout != "any":
+        raise ValueError("spout must be 'other', 'chosen' or 'any'")
+    if align == "choice":
+        x = l["t_from_choice"].to_numpy()
+        m = (x >= t_min_s - 1e-12) & (x < t_max_s)
+    elif align == "next_cue":
+        x = l["t_to_next_cue"].to_numpy()
+        m = (x > t_min_s) & (x <= t_max_s)
+    else:
+        raise ValueError("align must be 'choice' or 'next_cue'")
+    cnt = l[m].groupby(["ses_idx", "trial"]).size()
+    keys = pd.MultiIndex.from_frame(trials[["ses_idx", "trial"]].astype({"trial": "int64"}))
+    out = pd.Series(cnt.reindex(keys).fillna(0).to_numpy(float), index=trials.index)
+    out[~np.isfinite(trials["next_cue"].to_numpy(float))] = np.nan
+    return out
+
+
+def _same(a, b) -> np.ndarray:
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    return (np.isnan(a) & np.isnan(b)) | (a == b)
+
+
+def selftest_definitions(out_dir: str = TABLE_DIR) -> pd.DataFrame:
+    """The default trial sets and definitions against the built table's columns (single process). One row per
+    comparison; raises AssertionError on any mismatch."""
+    import time as _time
+    tabs = load_tables(out_dir, which=("trials", "licks"))
+    tr, lk = tabs["trials"], tabs["licks"]
+    rows = []
+    ts = trial_sets(tr)
+    for c in ("failure", "success"):
+        rows.append(dict(check=f"trial_sets default == table {c}", n=len(tr), mismatches=int((ts[c] != tr[c]).sum())))
+    nxt = np.isfinite(tr["next_cue"].to_numpy(float))
+    for rule, suf in RULES.items():
+        t0 = _time.time()
+        ev = first_other_lick(tr, lk, RegretDefinition(rule=rule))
+        dt = _time.time() - t0
+        for mine, col in (("event_time", "first_other_time"), ("event_lat", "first_other_lat"),
+                          ("n_chosen_before", "n_chosen_before_other")):
+            ok = _same(ev[mine].to_numpy()[nxt], tr[f"{col}{suf}"].to_numpy(float)[nxt])
+            rows.append(dict(check=f"rule {rule}: {mine} == {col}{suf} (trials with a next cue)", n=int(nxt.sum()),
+                             mismatches=int((~ok).sum()), seconds=round(dt, 1)))
+    ev = first_other_lick(tr, lk)
+    h = ev["has_event"].to_numpy()
+    rows.append(dict(check="last trials: has_event all False", n=int((~nxt).sum()), mismatches=int(h[~nxt].sum())))
+    rows.append(dict(check="default: event_period == first_other_period", n=int(h.sum()),
+                     mismatches=int((ev["event_period"][h] != tr["first_other_period"][h]).sum())))
+    rows.append(dict(check="default: event_to_next_cue == first_other_to_next_cue", n=int(h.sum()),
+                     mismatches=int((~_same(ev["event_to_next_cue"][h], tr["first_other_to_next_cue"][h])).sum())))
+    rows.append(dict(check="default: n_other_before == 0 (first other lick is the event)", n=int(h.sum()),
+                     mismatches=int((ev["n_other_before"][h] != 0).sum())))
+    for spout, col in (("other", "n_other"), ("chosen", "n_chosen")):
+        w = licks_in_window(tr, lk, 0.0, np.inf, spout)
+        rows.append(dict(check=f"licks_in_window({spout}, choice, [0, inf)) == {col}", n=int(nxt.sum()),
+                         mismatches=int((w[nxt] != tr.loc[nxt, col]).sum())))
+    w = licks_in_window(tr, lk, -np.inf, np.inf, "any", align="next_cue")
+    rows.append(dict(check="licks_in_window(any, next_cue, all) == n_chosen + n_other", n=int(nxt.sum()),
+                     mismatches=int((w[nxt] != (tr.loc[nxt, "n_chosen"] + tr.loc[nxt, "n_other"])).sum())))
+    t0 = _time.time()
+    v = first_other_lick(tr, lk, RegretDefinition(name="early_run", lat_max_s=2.0, min_other_licks=2, run_window_s=0.5))
+    dt = _time.time() - t0
+    e = v[v["has_event"]]
+    # brute force on the trials of the variant: >= 2 other-spout licks in [t, t + 0.5 s)
+    l = _interval_licks(lk, "default")
+    l = l[~l["same_spout"]]
+    brute = {}
+    for (ses, trial), g in l.groupby(["ses_idx", "trial"]):
+        t, lat, cue = g["time"].to_numpy(), g["t_from_choice"].to_numpy(), g["t_to_next_cue"].to_numpy()
+        hit = [i for i in range(len(t)) if lat[i] < 2.0 and np.isfinite(cue[i])
+               and ((t >= t[i]) & (t < t[i] + 0.5)).sum() >= 2]
+        brute[(ses, trial)] = t[hit[0]] if hit else np.nan
+    keys = pd.MultiIndex.from_frame(tr[["ses_idx", "trial"]].astype({"trial": "int64"}))
+    ref = pd.Series(brute, dtype=float).reindex(keys).to_numpy()
+    bad = int((~_same(v["event_time"].to_numpy(), ref)).sum())
+    rows.append(dict(check="variant early_run (lat < 2 s, >= 2 other licks in 0.5 s) == brute force", n=len(e),
+                     mismatches=bad, seconds=round(dt, 1)))
+    c = first_other_lick(tr, lk, spout="chosen")
+    lc = _interval_licks(lk, "default")
+    f = lc[lc["same_spout"]].groupby(["ses_idx", "trial"])["t_from_choice"].min()
+    keys = pd.MultiIndex.from_frame(tr[["ses_idx", "trial"]].astype({"trial": "int64"}))
+    ref = f.reindex(keys).to_numpy()
+    rows.append(dict(check="spout=chosen: event_lat == first chosen-spout lick after the choice lick", n=int(nxt.sum()),
+                     mismatches=int((~_same(c["event_lat"].to_numpy()[nxt], ref[nxt])).sum())))
+    res = pd.DataFrame(rows)
+    assert (res["mismatches"] == 0).all(), res[res["mismatches"] > 0].to_string()
+    return res
+
+
 if __name__ == "__main__":
     # python -m shared.regret_events [--tables] [--records] [--n-jobs 4]
     import argparse
@@ -992,7 +1280,10 @@ if __name__ == "__main__":
     ap.add_argument("--tables", action="store_true")
     ap.add_argument("--records", action="store_true")
     ap.add_argument("--n-jobs", type=int, default=4)
+    ap.add_argument("--selftest", action="store_true", help="check trial_sets / first_other_lick against the table")
     a = ap.parse_args()
+    if a.selftest:
+        print(selftest_definitions().to_string(index=False))
     if a.tables:
         t = build_tables(n_jobs=a.n_jobs)
         print(t["counts"].to_string(index=False))
