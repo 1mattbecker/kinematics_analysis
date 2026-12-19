@@ -1037,6 +1037,8 @@ def context_events(rec, settings, with_controls=False):
     ev["ITI: ME onset with licking"] = me_on[has_lick & after_cue & before_next & ~task_ctx & all_iti]
     out_t = tr["reward_outcome_time_in_session"].to_numpy(float)
     last_out = np.sort(out_t[resp & np.isfinite(out_t)])
+    # since_reward: time since the last reward of a responded trial, water delivered (earned or auto water, review
+    # H-1); an unresponded auto-water trial has no outcome time and is not counted
     last_rew = np.sort(out_t[rewarded & np.isfinite(out_t)])
     ev[CTX_NOMOVE], st0, pr0 = nomove_controls(rec, settings, span, good_cues, licks, last_out,
                                                ev[CTX_NOMOVE_TARGET])

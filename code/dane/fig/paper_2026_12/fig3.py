@@ -88,6 +88,7 @@ def example_events():
     start = cues[cues >= np.nanmedian(cues)][0] - 2.0
     fl = s4.trial_flags(rec["trials"])
     ev = [pd.DataFrame(dict(event="go cue", time=fl["go_cue"])),
+          # rewarded = water delivered (earned or auto water, review H-1), as stage 3's outcome events
           pd.DataFrame(dict(event=np.where(fl["rewarded"], "rewarded", "unrewarded"), time=fl["outcome"])),
           pd.DataFrame(dict(event="lick", time=em.filtered_licks(rec, em.Settings())))]
     ev = pd.concat(ev, ignore_index=True).dropna()

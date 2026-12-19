@@ -237,7 +237,7 @@ class Settings:
     floor_translation_k: float = 0.79        # simulation B: the real omission traces translated by k x tail
     floor_sd_lags: Tuple[float, ...] = (0.25, 0.5, 0.75, 1.0, 1.2, 1.5, 1.9)  # lags of the trace-SD reference
     floor_dff: bool = True                   # read each session's dF/F mean and SD (the dF/F check)
-    #: time since the last earned reward (s, outcome to go cue): group edges; traces; pooling within mouse
+    #: time since the last reward (water delivered, review H-1; s, outcome to go cue): group edges; traces; pooling within mouse
     gap_edges: Tuple[float, ...] = (4.5, 8.5, 21.0, 44.0, 600.0)
     gap_lags: Tuple[float, float] = (-2.0, 4.0)
     gap_min_trials: int = 30                 # trials per mouse x group (summed over its sites and sessions)
@@ -1007,8 +1007,9 @@ def group_rows(d: pd.DataFrame, s, counts: list, regions: Optional[Sequence[str]
 
 
 def reward_gaps(trials: pd.DataFrame) -> pd.DataFrame:
-    """Every trial with ``s_lastR`` (seconds from the outcome of the most recent earlier earned reward to this go
-    cue; auto water is not a reward) and ``n_back`` (``m12l3_response_by_reward_time.trial_times``)."""
+    """Every trial with ``s_lastR`` (seconds from the outcome of the most recent earlier rewarded trial to this go
+    cue; ``rewarded`` of the trial table = water delivered, earned or auto water, review H-1) and ``n_back``
+    (``m12l3_response_by_reward_time.trial_times``)."""
     T = trials[["ses_idx", "trial", "go_cue", "outcome", "rewarded"]].sort_values(["ses_idx", "trial"])
     T = T.reset_index(drop=True)
     rew = T["rewarded"].to_numpy(bool)
@@ -2169,9 +2170,9 @@ def run_rpe(s, data_dir: str, me_root: str, table_dir: str, sections: Sequence[s
         fip = F[F["region"] != "ME"]
         add("floor", fip)
         gp_rows = fip.dropna(subset=["gap"]).copy()
-        _rcount(counts, "omission_floor", "time-since-reward view: an earlier earned reward, gap <= "
+        _rcount(counts, "omission_floor", "time-since-reward view: an earlier reward (water delivered), gap <= "
                 f"{s.gap_edges[-1]:g} s", gp_rows, before=fip,
-                excluded="no earlier earned reward in the session, or a longer gap")
+                excluded="no earlier reward in the session, or a longer gap")
         add("gap", gp_rows)
     sd = dict(rachel_lags=s.rachel_lags, rachel_pre=s.rachel_pre, thirds_lags=s.thirds_lags, lick_smooth=s.lick_smooth,
               expectation=s.expectation, floor_window=s.floor_window, dip_window=s.dip_window, gap_lags=s.gap_lags,
@@ -2760,7 +2761,7 @@ def plot_floor_checks(T, ax=None):
 
 
 def plot_gap_traces(T, ax=None, kind="raw"):
-    """Outcome-aligned DA and NE by time since the last earned reward (four groups), raw or minus the held-out
+    """Outcome-aligned DA and NE by time since the last reward (water delivered, review H-1; four groups), raw or minus the held-out
     tail; mean ± SEM over mice."""
     tr = T["gap_traces"]
     tr = tr[tr["kind"] == kind]
@@ -2781,10 +2782,10 @@ def plot_gap_traces(T, ax=None, kind="raw"):
             a.axvline(0, color="0.6", lw=0.5)
             _style(a)
             a.set_title(f"{REG_SIGNAL[reg]}, {'rewarded' if cur == 'R' else 'unrewarded'}", fontsize=7, loc="left")
-            a.legend(frameon=False, fontsize=5, title="since the last earned reward", title_fontsize=5)
+            a.legend(frameon=False, fontsize=5, title="since the last reward", title_fontsize=5)
     for a in axs[1]:
         a.set_xlabel("time from the outcome (s)", fontsize=7)
-    fig.suptitle(f"By time since the last earned reward: {'as recorded' if kind == 'raw' else 'minus the held-out tail'}"
+    fig.suptitle(f"By time since the last reward: {'as recorded' if kind == 'raw' else 'minus the held-out tail'}"
                  " (mean ± SEM over mice)", fontsize=8)
     fig.tight_layout()
     return fig

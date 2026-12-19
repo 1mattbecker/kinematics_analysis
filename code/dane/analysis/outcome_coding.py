@@ -840,8 +840,9 @@ def history_fits(d: pd.DataFrame, s: Settings, windows: Sequence[str],
 
 
 def raw_history(d: pd.DataFrame, w: str, n_back: int = 3, min_trials: int = 3) -> pd.DataFrame:
-    """Response (pre, post, change) by current outcome x previous 1..n outcomes (R = earned
-    reward, U = none; patterns read t-n ... t-1); session cells >= ``min_trials``; mouse means."""
+    """Response (pre, post, change) by current outcome x previous 1..n outcomes (R = water delivered, earned or
+    auto water: the ``R{k}`` lags of ``trial_model.add_reward_lags``, review H-1; U = none; patterns read
+    t-n ... t-1); session cells >= ``min_trials``; mouse means."""
     rows = []
     x = d.assign(post=d[w], change=d[w] - d["pre"])
     for k in range(1, n_back + 1):

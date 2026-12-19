@@ -109,7 +109,10 @@ def reward_history(table, tau, ignore_weight=0.05):
 
     ``h[n] = sum_k (1 - a) a^(k-1) rewarded[n-k]``, ``a = exp(-1/tau)``. NaN where the history
     reaches an unusable outcome at a lag whose weight is >= ``ignore_weight`` of lag 1's.
-    ``table`` holds ``session, trial, rewarded, outcome_unusable``; aligned to its index.
+    ``table`` holds ``session, trial, rewarded, outcome_unusable``; aligned to its index. Auto-water trials are
+    ``outcome_unusable`` (extra reward), so they add 0 and make the history NaN within reach: the value is the earned
+    reward's history also with ``rewarded`` = water delivered (review H-1; on the 296 sessions 0 of 143,839 trials
+    differ between the two readings at any tau, checker 3).
     """
     a = np.exp(-1.0 / tau)
     reach = max(1, int(np.ceil(np.log(ignore_weight) / np.log(a)))) if a > 0 else 1
