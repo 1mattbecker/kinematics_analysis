@@ -249,9 +249,13 @@ def session_measures(d, ses, tr, s):
     t["me_post"] = np.nanmean(me[:, i_post], 1)
     t["step"] = t.me_post - t.me_pre
     t["ratio"] = t.me_post / t.me_pre
-    sm = uniform_filter1d(np.nan_to_num(me), 5, axis=1)
-    base = np.median(sm[:, i_pre], 1)
-    noise = np.nanmedian(1.4826 * np.median(np.abs(sm[:, i_pre] - base[:, None]), 1))
+    # review IMP-5: a 10 ms smoothing window that holds a missing ME sample is missing (was a 0 sample)
+    miss = ~np.isfinite(me)
+    t["me_samples_missing"] = miss.sum(1)
+    sm = uniform_filter1d(np.where(miss, 0, me), 5, axis=1)
+    sm[uniform_filter1d(miss.astype(np.float32), 5, axis=1) > 1e-6] = np.nan
+    base = np.nanmedian(sm[:, i_pre], 1)
+    noise = np.nanmedian(1.4826 * np.nanmedian(np.abs(sm[:, i_pre] - base[:, None]), 1))
     t["me_lat"] = r0_latency(sm, base, noise, s.lat_k_noise)
     t["noresp"] = ~t.responded
     t["still"] = t.me_pre <= t.me_pre.median()
