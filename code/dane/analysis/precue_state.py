@@ -1483,55 +1483,85 @@ KICK_WEIGHTS = {"resp_bs": "rachel_0.33_1_bs", "resp_raw": "rachel_0.33_1", "ear
 
 
 def _fir_block_w(Tt, C, W, types=(0, 1)):
-    """Tent-basis kernels for the given types, each event weighted by ``W`` (rows x events)."""
+    """Tent-basis kernels for the given types, each event weighted by ``W`` (rows x events). An event with a missing
+    weight adds nothing here; the rows it reaches are removed by the caller (:func:`_rows_missing_weight`, review of
+    group 1, the IMP-6 rule: never fill a missing weight)."""
     Wz = np.nan_to_num(W)
     return np.concatenate([(Tt * ((C == c) * Wz)[..., None]).sum(1) for c in types], 1)
 
 
+def _rows_missing_weight(Tt, C, W, types=(0, 1)) -> np.ndarray:
+    """Rows reached (non-zero tent weight, lag <= lmax) by an event of ``types`` whose weight is missing."""
+    reach = Tt.sum(-1) > 0
+    return (np.isin(C, list(types)) & reach & ~np.isfinite(W)).any(1)
+
+
 def _kick_mouse(args):
+    """One mouse's kick-scaling fits. Since 2026-12-19 a weighted model is fitted only on the rows that no event with
+    a missing weight reaches (before: the weight was set to the mean of the type, or to 0 for ``pre_ev`` and the raw
+    ``resp_raw``), and every comparison of a weighted model with the fixed one uses the fixed model refitted on the same
+    rows (model ``fixed (same rows)``)."""
     subset, subj, d, M, Wd, s = args
     KS = np.asarray(s.knots, float)
-    codes, uniq = pd.factorize(d.group)
-    ng = len(uniq)
-    y = demean(d.pre.to_numpy(float), codes, ng)[:, 0]
-    trend = demean(d.trial.to_numpy(float), codes, ng)[:, 0]
-    fold = folds(d.session.to_numpy(), s.nfold)
     nk = len(KS)
-    Xo = demean(fir_block(M["Ls"], M["C"], KS, s.lmax), codes, ng)
-    XN = Xo[:, 2 * nk:]
+    pre = d.pre.to_numpy(float)
+    trl = d.trial.to_numpy(float)
+    grp = d.group.to_numpy()
+    fold_all = folds(d.session.to_numpy(), s.nfold)
+    Fo = fir_block(M["Ls"], M["C"], KS, s.lmax)
+    Tt = tent(np.where(M["Ls"] <= s.lmax, M["Ls"], np.nan), KS)
+
+    def fit(blocks, ok, want_b=False):
+        """Held-out R^2 (and coefficients) on rows ``ok``, every block demeaned within site-session on those rows."""
+        codes, uniq = pd.factorize(grp[ok])
+        ng = len(uniq)
+        X = np.column_stack([demean(B[ok], codes, ng) for B in blocks])
+        y = demean(pre[ok], codes, ng)[:, 0]
+        trend = demean(trl[ok], codes, ng)[:, 0]
+        r2, _ = cv_r2(X, y, fold_all[ok], trend, s.nfold)
+        return r2, (lsq(np.column_stack([X, trend]), y) if want_b else None), int(ok.sum())
+
+    allrows = np.ones(len(d), bool)
     cv, kern = [], []
-    r2, _ = cv_r2(Xo, y, fold, trend, s.nfold)
-    cv.append(dict(subset=subset, subject=subj, weight="none", model="fixed", cv_r2=r2, n=len(y)))
-    b = lsq(np.column_stack([Xo, trend]), y)
+    r2, b, n = fit([Fo], allrows, True)
+    cv.append(dict(subset=subset, subject=subj, weight="none", model="fixed", cv_r2=r2, n=n, rows_dropped=0))
     kern += [dict(subset=subset, subject=subj, weight="none", model="fixed", type=TYPES[c], lag=KS[k],
                   h=b[c * nk + k]) for c in range(3) for k in range(nk)]
-    Tt = tent(np.where(M["Ls"] <= s.lmax, M["Ls"], np.nan), KS)
+    FN = Fo[:, 2 * nk:]
     Wd = dict(Wd)
-    Xp = demean(_fir_block_w(Tt, M["C"], Wd.pop("pre_ev")[1]), codes, ng)
-    for mname, X in (("fixed + pre_ev", np.column_stack([Xo, Xp])),
-                     ("fixed + resp_raw + pre_ev", np.column_stack([Xo, demean(_fir_block_w(
-                         Tt, M["C"], Wd["resp_raw"][1]), codes, ng), Xp]))):
-        r2, _ = cv_r2(X, y, fold, trend, s.nfold)
-        cv.append(dict(subset=subset, subject=subj, weight="pre_ev", model=mname, cv_r2=r2, n=len(y)))
+    Wpre = Wd.pop("pre_ev")[1]
+    Fp = _fir_block_w(Tt, M["C"], Wpre)
+    Wraw = Wd["resp_raw"][1]
+    Fr = _fir_block_w(Tt, M["C"], Wraw)
+    # both pre_ev models and their fixed baseline on the same rows (no event with a missing pre_ev or resp_raw weight)
+    ok_pr = ~_rows_missing_weight(Tt, M["C"], Wpre) & ~_rows_missing_weight(Tt, M["C"], Wraw)
+    r2, _, n = fit([Fo], ok_pr)
+    cv.append(dict(subset=subset, subject=subj, weight="pre_ev", model="fixed (same rows)", cv_r2=r2, n=n,
+                   rows_dropped=int((~ok_pr).sum())))
+    for mname, blocks, ok in (("fixed + pre_ev", [Fo, Fp], ok_pr), ("fixed + resp_raw + pre_ev", [Fo, Fr, Fp], ok_pr)):
+        r2, b, n = fit(blocks, ok, mname == "fixed + resp_raw + pre_ev")
+        cv.append(dict(subset=subset, subject=subj, weight="pre_ev", model=mname, cv_r2=r2, n=n,
+                       rows_dropped=int((~ok).sum())))
         if mname == "fixed + resp_raw + pre_ev":
-            b = lsq(np.column_stack([X, trend]), y)
             for j, lab in ((3, "per unit of resp_raw"), (5, "per unit of pre_ev")):
                 kern += [dict(subset=subset, subject=subj, weight="pre_ev", model=f"{mname}: {lab}",
                               type=TYPES[c], lag=KS[k], h=b[j * nk + c * nk + k]) for c in range(2) for k in range(nk)]
     for wname, (W, Wc, Ws) in Wd.items():
-        Xw = demean(_fir_block_w(Tt, M["C"], W), codes, ng)
-        Xc = demean(_fir_block_w(Tt, M["C"], Wc), codes, ng)
-        Xs = demean(_fir_block_w(Tt, M["C"], Ws), codes, ng)
-        for mname, X in (("w only", np.column_stack([Xw, XN])), ("fixed + w", np.column_stack([Xo, Xc])),
-                         ("fixed + w shuffled", np.column_stack([Xo, Xs]))):
-            r2, _ = cv_r2(X, y, fold, trend, s.nfold)
-            cv.append(dict(subset=subset, subject=subj, weight=wname, model=mname, cv_r2=r2, n=len(y)))
+        ok = ~_rows_missing_weight(Tt, M["C"], W)     # Ws has W's missing pattern (shuffled among finite weights)
+        Fw = _fir_block_w(Tt, M["C"], W)
+        Fc = _fir_block_w(Tt, M["C"], Wc)
+        Fs = _fir_block_w(Tt, M["C"], Ws)
+        r2, _, n = fit([Fo], ok)
+        cv.append(dict(subset=subset, subject=subj, weight=wname, model="fixed (same rows)", cv_r2=r2, n=n,
+                       rows_dropped=int((~ok).sum())))
+        for mname, blocks in (("w only", [Fw, FN]), ("fixed + w", [Fo, Fc]), ("fixed + w shuffled", [Fo, Fs])):
+            r2, b, n = fit(blocks, ok, mname in ("w only", "fixed + w"))
+            cv.append(dict(subset=subset, subject=subj, weight=wname, model=mname, cv_r2=r2, n=n,
+                           rows_dropped=int((~ok).sum())))
             if mname == "w only":
-                b = lsq(np.column_stack([X, trend]), y)
                 kern += [dict(subset=subset, subject=subj, weight=wname, model=mname, type=TYPES[c], lag=KS[k],
                               h=b[c * nk + k]) for c in range(2) for k in range(nk)]
             if mname == "fixed + w":
-                b = lsq(np.column_stack([X, trend]), y)
                 kern += [dict(subset=subset, subject=subj, weight=wname, model="fixed + w: fixed part",
                               type=TYPES[c], lag=KS[k], h=b[c * nk + k]) for c in range(2) for k in range(nk)]
                 kern += [dict(subset=subset, subject=subj, weight=wname, model="fixed + w: per unit of w",
@@ -1560,8 +1590,10 @@ def _kick_lookup(S, T, poor, inputs):
 
 
 def _kick_row_weights(d, M, look, rng, inputs):
-    """Per weight: raw, centred and shuffled event-weight matrices; counts of imputed events
-    (m12l2_kick_scaling.row_weights)."""
+    """Per weight: raw, centred and shuffled event-weight matrices; counts of events with a missing weight
+    (m12l2_kick_scaling.row_weights). Missing weights stay missing (review of group 1, IMP-6; until 2026-12-19 they
+    were set to the type's mean): the fits drop the rows such an event reaches. The shuffle permutes the finite
+    weights among the events with a finite weight (within session and type), so it has the same missing pattern."""
     n, E = M["C"].shape
     out, cnt = {}, []
     pos_rows = np.empty(n, int)
@@ -1585,10 +1617,9 @@ def _kick_row_weights(d, M, look, rng, inputs):
             m = valid & (M["C"] == c)
             fin = m & np.isfinite(W)
             mu = W[fin].mean() if fin.any() else 0.0
-            cnt.append(dict(weight=w, type=TYPES[c], events=int(m.sum()), imputed=int((m & ~np.isfinite(W)).sum()),
+            cnt.append(dict(weight=w, type=TYPES[c], events=int(m.sum()), missing=int((m & ~np.isfinite(W)).sum()),
                             mean=mu, sd=W[fin].std() if fin.any() else np.nan))
-            Wi[m & ~np.isfinite(W)] = mu
-            Wc[m] = Wi[m] - mu
+            Wc[m] = W[m] - mu                                   # missing stays missing
         for (site, ses), ix in d.groupby(["site", "session"], sort=False).indices.items():
             a = look.get((site, ses), {}).get(w)
             if a is None:
@@ -1596,7 +1627,7 @@ def _kick_row_weights(d, M, look, rng, inputs):
             ev_c = look[(site, ses)]["ev_c"]
             b = a.copy()
             for c in (0, 1):
-                k = np.where(ev_c == c)[0]
+                k = np.where((ev_c == c) & np.isfinite(a))[0]
                 b[k] = a[rng.permutation(k)]
             p = np.clip(ev_pos[ix], 0, len(b) - 1)
             Ws[ix] = np.where(valid[ix], b[p], np.nan)
@@ -1604,8 +1635,7 @@ def _kick_row_weights(d, M, look, rng, inputs):
             m = valid & (M["C"] == c)
             fin = m & np.isfinite(Ws)
             mu = Ws[fin].mean() if fin.any() else 0.0
-            Ws[m & ~np.isfinite(Ws)] = mu
-            Ws[m] = Ws[m] - mu
+            Ws[m] = Ws[m] - mu                                  # missing stays missing
         out[w] = (Wi, Wc, Ws)
     return out, cnt
 
@@ -1706,7 +1736,9 @@ def kick_scaling(site_trials, trials4, signals4, inputs, mats, poor, s: Settings
     sls = pd.DataFrame(rows)
     rows = []
     for (subset, wname), g in CV[CV.weight != "none"].groupby(["subset", "weight"]):
-        base = CV[(CV.subset == subset) & (CV.model == "fixed")].set_index("subject").cv_r2
+        same = g[g.model == "fixed (same rows)"]
+        base = (same if len(same) else CV[(CV.subset == subset) & (CV.model == "fixed")]).set_index("subject").cv_r2
+        g = g[g.model != "fixed (same rows)"]
         for m, gg in g.groupby("model"):
             v = gg.set_index("subject").cv_r2
             dlt = (v - base.reindex(v.index))
