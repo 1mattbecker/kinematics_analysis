@@ -444,10 +444,9 @@ def _session_values(args):
                         pos, Pm, Xd = proj[(rec["ses_idx"], c)]
                         nul = np.full((len(shifts), Pm.shape[0], len(KERNEL_WINDOWS)), np.nan)
                         pinv_of = {}                    # pinv rows of the design on the trials present
-                        eye = np.eye(len(pos))
                         for k, sh in enumerate(shifts):
                             pr = sum(_conv(np.roll(tr, sh), kern[i], kmin) for i, tr in enumerate(traces))
-                            tv = mk.window_terms(ops, pos, eye, pr, KERNEL_WINDOWS, rec, flm)   # trial values
+                            tv = mk.window_trial_values(ops, pos, pr, KERNEL_WINDOWS, rec, flm)
                             for wi in range(len(KERNEL_WINDOWS)):
                                 okt = np.isfinite(tv[:, wi])
                                 if okt.all():

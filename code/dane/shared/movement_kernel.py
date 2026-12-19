@@ -356,10 +356,16 @@ def window_terms(ops: dict, positions: np.ndarray, P: np.ndarray, x: np.ndarray,
     With missing samples in ``x`` (review IMP-1 / IMP-2) and ``rec`` / ``fl`` given, the trials' values are
     :func:`window_values`' means over the samples present (the linear operator would turn one missing sample into a
     missing trial value); without ``rec`` / ``fl`` a missing sample makes the trial's value missing."""
+    return P @ window_trial_values(ops, positions, x, windows, rec, fl)
+
+
+def window_trial_values(ops: dict, positions: np.ndarray, x: np.ndarray, windows: Sequence[str] = WINDOWS,
+                        rec: Optional[dict] = None, fl: Optional[pd.DataFrame] = None) -> np.ndarray:
+    """``(len(positions), len(windows))`` baseline-subtracted window values of trace ``x`` for the trials at
+    ``positions`` (:func:`window_terms`' ``v``): the linear operator when ``x`` is complete, else (``rec`` / ``fl``
+    given) :func:`window_values`' means over the samples present, missing for a trial without samples."""
     x = np.asarray(x, float)
     if rec is not None and fl is not None and not np.isfinite(x).all():
         wv = window_values(x, rec, fl, windows)
-        v = np.column_stack([wv[w].to_numpy(float)[positions] for w in windows])
-    else:
-        v = np.column_stack([ops[w][0][positions] @ x for w in windows])
-    return P @ v
+        return np.column_stack([wv[w].to_numpy(float)[positions] for w in windows])
+    return np.column_stack([ops[w][0][positions] @ x for w in windows])
