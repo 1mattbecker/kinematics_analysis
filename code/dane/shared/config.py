@@ -25,7 +25,7 @@ rather than defaulting, because a missed lookup surfaces as a wrong color or an 
 rather than as an error.
 
 Channel coverage is ragged -- no subject has all five channels -- so take the channels
-actually present from ``nwb.df_fip['event'].unique()`` (see :func:`channels_in`) and never
+actually present from ``nwb.df_fip['event'].unique()`` and never
 assume a fixed set. A ``<col>_<channel>_baseline`` column can exist in ``df_trials`` for a
 channel that was never recorded in that session, so ``df_trials.columns`` is not a safe
 source of truth.
@@ -42,7 +42,6 @@ __all__ = [
     "fip_key",
     "style_key",
     "region_of",
-    "channels_in",
     "subject_of",
     "site_id",
 ]
@@ -122,19 +121,6 @@ def style_key(channel):
 def region_of(channel):
     """Region for a channel, accepting either spelling."""
     return REGION_MAP[style_key(channel)]
-
-
-def channels_in(nwb):
-    """Channels actually recorded in a session, in :data:`CHANNEL_ORDER` order.
-
-    Read from ``df_fip['event']`` -- the only safe source (see the module docstring).
-    Returns ``df_fip`` spellings.
-    """
-    if not hasattr(nwb, "df_fip"):
-        return []
-    present = {fip_key(c) for c in nwb.df_fip["event"].unique()}
-    ordered = [fip_key(c) for c in CHANNEL_ORDER if fip_key(c) in present]
-    return ordered + sorted(present - set(ordered))
 
 
 def subject_of(session_id):
