@@ -1112,7 +1112,7 @@ def iti_licks(rec, fl, masks) -> dict:
     fs = rec["fs"]
     return dict(subject=rec["subject"], session=rec["ses_idx"], iti_span_min=span.sum() / fs / 60,
                 iti_lickfree_min=free.sum() / fs / 60, excluded_min=(span.sum() - free.sum()) / fs / 60,
-                licks_session=int(keep.sum()), licks_iti=int(in_span.sum()),
+                licks_session=int(len(t)), licks_iti=int(in_span.sum()),
                 bouts_start_iti=int((start & in_span).sum()),
                 licks_per_iti_bout=float(bout_len[bout_len > 0].mean()) if (bout_len > 0).any() else np.nan,
                 bins_iti=int(span.sum()), bins_iti_with_lick=int((span & (rate > 0)).sum()))
