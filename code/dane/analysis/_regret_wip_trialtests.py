@@ -1,0 +1,1690 @@
+"""Regret licks, Phase 2 workstream D2 (work in progress): trial-level tests of the DA / NE dip around regret licks.
+
+A *regret lick* is the first lick on the spout NOT chosen after an unrewarded choice, before the next go cue
+(``shared.regret_events``). Early = first other-spout lick < 1.0 s after the choice lick; late = 1.0 s or later.
+Matt's prediction (fixed in section 0 of ``docs/dane_results/regret_licks_report.md``): DA (``latNAcc``) or NE (``PL``)
+shows a very large negative reward prediction error around regret licks. Builder D1 fits the joint event model
+(``regret_licks_supp.py``); this file holds the trial-level tests of brief ``P2D_controls.md``:
+
+``section5``  Late other-spout licks: is the post-lick DA trough about the other spout, or about any lick that starts a
+              bout between trials? Bout starts (no lick on either spout in the preceding 1 s) of four types: other /
+              chosen spout after failures (>= 1 s after the choice lick) and after successes (>= 3 s), each against
+              pseudo-events at the same latency in trials of the same session and outcome without a lick around that
+              time, matched on prediction-error tercile, previous outcome and session third. Full lick-aligned time
+              course, trough depth and time per mouse, ME and lick rate alongside, ME-adjusted trough.
+``section2``  Is the dip larger than the model's prediction error predicts? Failure trials, response in a window that
+              ends before any other-spout lick, regressed (session intercepts, per site) on indicators "an early / a
+              late regret lick follows", the pre-cue level, the model's RPE, the other spout's value, time in session,
+              and (video sessions) chosen-spout licks and ME in the window.
+``section3``  Does the dip predict a regret lick? Discrete-time hazard per site (0.25 s bins): early (bins 0.40-1.0 s,
+              signal in the 0.25 s before each bin, from 0.15 s on) and late (1.0 s to the next cue, signal in the 0.5 s
+              before each bin); covariates chosen-spout licks and ME in the same window, RPE, value difference, time in
+              session; on failures and on successes (control); cause-specific for two-or-more vs single-contact events.
+              And the simple version: the early dip (0.2-0.7 s) predicting an other-spout lick later than 0.7 s.
+``section6``  Is the DA dip at a floor? Dip by RPE tercile, single-trial minima against the session's lowest values,
+              dip against the starting level, and the level at early / late lick times against the floor.
+``section4``  A second omission? The lick-aligned R+ minus matched R- difference (after window 0 to +1 s) split by the
+              other spout's model value (``Q_unchosen``) and, because that value is near 0 on most trials under the
+              forgetting model, by how recently the other spout last paid; and by the number of other-spout licks.
+Section 8 (variants) runs throughout: ``default`` (first other-spout lick), ``min2`` (``RegretDefinition(
+min_other_licks=2)``) and ``single`` (default event that is a single contact) side by side; in the hazard the
+two-or-more / single split is cause-specific (``multi`` / ``single``).
+
+Data rules: 20 Hz z-scores exactly as recorded (no smoothing, filtering or interpolation); missing samples stay NaN and
+a window value needs ``min_coverage`` of its samples; every trace is cut at the trial's next go cue; every "before"
+measure uses only samples strictly before the event or bin it predicts. Mice are the unit: session -> site -> mouse,
+Wilcoxon signed-rank across mice, mice negative / n, t-interval.
+
+Usage (from ``code/dane`` with the job's environment variables)::
+
+    from analysis import _regret_wip_trialtests as tt
+    out = tt.main()                      # writes tables, fig/*.png and settings.json to controls/trialtests/
+"""
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import pickle
+import time
+import warnings
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+import pandas as pd
+from scipy import stats
+from scipy.special import expit
+
+from shared import config as cfg
+from shared import regret_events as rev
+from shared import stats as sst
+from shared import style as sty
+
+OUT_DIR = os.path.join(rev._paths.SCRATCH, "controls", "trialtests")
+VERSION = "trialtests 2026-12-20 v1"
+SIGNAL_NAME = {"latNAcc": "DA latNAcc", "PL": "NE PL"}
+KINDS = ("default", "min2", "single")
+
+
+@dataclass(frozen=True)
+class TrialTestSettings:
+    """Every analytic choice of workstream D2.
+
+    Attributes
+    ----------
+    trial_rule, sensitivity_rule : TrialSetRule
+        Default failure / success sets; the sensitivity set puts auto-water trials and the trial after one back
+        (sections 2 and 3 only).
+    regret, min2 : RegretDefinition
+        The event lick (first kept other-spout lick, default identity rule) and the two-or-more variant.
+    early_max_s : float
+        Early regret lick: latency < this; late: >= this.
+    signals : tuple
+        DA ``latNAcc``, NE ``PL``.
+    min_sessions : int
+        Sessions a site (mouse, channel) needs (signal-only rule, every session record with the channel).
+    min_coverage : float
+        Share of a window's samples that must be present.
+    precue_s, preoutcome_s : tuple
+        Pre-cue level (s from the go cue) and pre-outcome level (s from the choice lick).
+    s2_windows : tuple
+        Section 2 response windows, s from the choice lick, [a, b). Trials with any other-spout lick before b are left
+        out; "early follows" = first other-spout lick in [b, early_max_s), "late follows" = >= max(b, early_max_s).
+    s2_min_events, s2_min_trials : int
+        A site's indicator needs this many trials with it (else its coefficient is missing); a site fit needs this
+        many trials.
+    haz_bin_s, haz_early_starts, haz_early_window_s, haz_late_start_s, haz_late_window_s, haz_late_edges : ...
+        Hazard bins (0.25 s), the early scheme's bin starts (the last bin ends at ``early_max_s``) and predictor
+        window (the 0.25 s before the bin: 0.15-0.40 s for the first), the late scheme from 1.0 s with a 0.5 s window,
+        and the late baseline's piecewise-constant segments (s from the choice lick).
+    haz_min_events : int
+        A site enters a hazard fit with at least this many events; a mouse with no such site is left out.
+    haz_ridge : float
+        Ridge on every logistic coefficient (numerical only).
+    simple_window, simple_exposure_s : tuple, float
+        Simple version: the dip in this window predicting a first other-spout lick in [window end, exposure).
+    after_margin_s, rpe_bins, time_bins, q_bins : ...
+        Section 4 matching (report section 0): R+ needs the next cue later than L + margin; R- = failures of the same
+        session with no other-spout lick and no cue before L + margin, same RPE tercile (within session x outcome),
+        previous outcome and session third; ``full_q`` / ``full_h`` add the tercile of the other spout's value /
+        of its reward recency.
+    windows : tuple
+        Lick-aligned before / after windows (report section 0).
+    follow_window_s : float
+        Other-spout licks counted in [L, L + this) after the event (the event lick included).
+    bout_quiet_s, bout_min_lat_fail_s, bout_min_lat_succ_s, bout_min_to_cue_s, pseudo_quiet_s : ...
+        Section 5 bout starts: no raw lick on either spout in the preceding ``bout_quiet_s``; latency from the choice
+        lick >= 1 s (failures) / >= 3 s (successes, after the drinking); next cue >= 1.5 s later. Pseudo-events at the
+        same latency in trials of the same session and outcome with no raw lick in [L - 1, L + 1) and the next cue
+        >= L + 1.5 s.
+    bout_lags_s, trough_search_s, trough_window_s, peak_window_s : tuple
+        Section 5 view (s from the lick), the per-mouse trough search range, the fixed trough window (around Phase 1's
+        0.55 s trough) and the pre-lick peak window.
+    max_candidates : int
+        At most this many pseudo-event trials per event (nearest in trial number).
+    dip_window_s, min_window_s : tuple
+        Section 6 dip mean and single-trial minimum windows (s from the choice lick).
+    floor_pcts : tuple
+        Session percentiles of the whole trace used as "the session's lowest values".
+    outcome_lags_s : tuple
+        Outcome-aligned trace for the floor figure.
+    n_jobs : int
+        Worker processes (2: the machine is shared).
+    ci : float
+    fs : float
+    """
+    trial_rule: rev.TrialSetRule = field(default_factory=rev.TrialSetRule)
+    sensitivity_rule: rev.TrialSetRule = field(
+        default_factory=lambda: rev.TrialSetRule(auto_water="include", after_auto_water="include"))
+    regret: rev.RegretDefinition = field(default_factory=lambda: rev.RegretDefinition(name="any"))
+    min2: rev.RegretDefinition = field(default_factory=lambda: rev.RegretDefinition(name="min2", min_other_licks=2))
+    early_max_s: float = 1.0
+    signals: tuple = ("latNAcc", "PL")
+    min_sessions: int = cfg.MIN_SESSIONS
+    min_coverage: float = cfg.MIN_WINDOW_COVERAGE
+    precue_s: tuple = (-1.0, 0.0)
+    preoutcome_s: tuple = (-0.2, 0.0)
+    s2_windows: tuple = ((0.15, 0.5), (0.2, 0.7), (0.5, 1.0), (0.5, 1.5))
+    s2_min_events: int = 10
+    s2_min_trials: int = 50
+    haz_bin_s: float = 0.25
+    haz_early_starts: tuple = (0.40, 0.65, 0.90)
+    haz_early_window_s: float = 0.25
+    haz_late_start_s: float = 1.0
+    haz_late_window_s: float = 0.5
+    haz_late_edges: tuple = (1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0, np.inf)
+    haz_min_events: int = 20
+    haz_ridge: float = 1e-4
+    simple_window: tuple = (0.2, 0.7)
+    simple_exposure_s: float = 5.0
+    after_margin_s: float = 1.0
+    rpe_bins: int = 3
+    time_bins: int = 3
+    q_bins: int = 3
+    windows: tuple = (("before", -0.5, 0.0), ("after", 0.0, 1.0))
+    follow_window_s: float = 1.0
+    bout_quiet_s: float = 1.0
+    bout_min_lat_fail_s: float = 1.0
+    bout_min_lat_succ_s: float = 3.0
+    bout_min_to_cue_s: float = 1.5
+    pseudo_quiet_s: tuple = (-1.0, 1.0)
+    bout_lags_s: tuple = (-2.0, 3.0)
+    trough_search_s: tuple = (0.2, 1.0)
+    trough_window_s: tuple = (0.4, 0.7)
+    peak_window_s: tuple = (-0.5, 0.0)
+    max_candidates: int = 40
+    dip_window_s: tuple = (0.5, 1.5)
+    min_window_s: tuple = (0.2, 2.0)
+    floor_pcts: tuple = (1.0, 5.0)
+    outcome_lags_s: tuple = (-1.0, 6.0)
+    n_jobs: int = 2
+    ci: float = 0.95
+    fs: float = 20.0
+
+
+#: section 5 event types: name -> (outcome, spout, min latency or None, first other-spout lick only)
+BOUT_TYPES = {
+    "fail_other": ("failure", "other", None, False),
+    "fail_chosen": ("failure", "chosen", None, False),
+    "succ_other": ("success", "other", None, False),
+    "succ_chosen": ("success", "chosen", None, False),
+    "fail_other_first": ("failure", "other", None, True),
+    "fail_other_3s": ("failure", "other", 3.0, False),
+    "fail_chosen_3s": ("failure", "chosen", 3.0, False),
+}
+MAIN_BOUT_TYPES = ("fail_other", "fail_chosen", "succ_other", "succ_chosen")
+
+
+# --------------------------------------------------------------------------------------
+# small helpers
+# --------------------------------------------------------------------------------------
+def _lags(a: float, b: float, fs: float) -> np.ndarray:
+    """Lags a, a + 1/fs, ..., b (inclusive), rounded."""
+    return np.round(np.arange(int(round(a * fs)), int(round(b * fs)) + 1) / fs, 6)
+
+
+def _wlags(a: float, b: float, fs: float) -> np.ndarray:
+    """Lags of the window [a, b): a, ..., b - 1/fs."""
+    return np.round(np.arange(int(round(a * fs)), int(round(b * fs))) / fs, 6)
+
+
+def _wm(m: np.ndarray, lags: np.ndarray, a: float, b: float, cov: float) -> np.ndarray:
+    """Row means of ``m`` over lags in [a, b); NaN unless ``cov`` of the window's samples are present."""
+    sel = (lags >= a - 1e-9) & (lags < b - 1e-9)
+    x = m[:, sel]
+    n = np.isfinite(x).sum(1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        mu = np.nanmean(x, axis=1)
+    return np.where(n >= cov * sel.sum(), mu, np.nan)
+
+
+def _nanmean0(m: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmean(m, axis=0), np.isfinite(m).sum(0)
+
+
+def _group_mean(m: np.ndarray, group: np.ndarray, n_groups: int) -> np.ndarray:
+    """NaN-aware row means of ``m`` within group ids 0..n_groups-1."""
+    fin = np.isfinite(m)
+    sm = np.zeros((n_groups, m.shape[1]))
+    ct = np.zeros((n_groups, m.shape[1]))
+    np.add.at(sm, group, np.where(fin, m, 0.0))
+    np.add.at(ct, group, fin)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(ct > 0, sm / ct, np.nan)
+
+
+def _count(t: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Number of sorted ``t`` in [a, b)."""
+    return (np.searchsorted(t, b, "left") - np.searchsorted(t, a, "left")).astype(float)
+
+
+def _spout_count(tsp: Tuple[np.ndarray, np.ndarray], side: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Licks on spout ``side`` (per row) in [a, b)."""
+    out = np.zeros(len(side))
+    for sp in (0, 1):
+        m = side == sp
+        if m.any():
+            out[m] = _count(tsp[sp], a[m], b[m])
+    return out
+
+
+def _is_signal(src: str) -> bool:
+    return not (src == "ME" or src.startswith("lick_"))
+
+
+def _sig(x) -> np.ndarray:
+    """Boolean array: which sources are signals (safe on an empty column)."""
+    return np.array([_is_signal(c) for c in x], bool)
+
+
+def mouse_test(v: np.ndarray, ci: float = 0.95) -> dict:
+    """Mean, t-interval, Wilcoxon signed-rank p against 0, mice negative / n over finite mouse values."""
+    v = np.asarray(v, float)
+    v = v[np.isfinite(v)]
+    n = len(v)
+    mean, p, _ = sst.wilcoxon_animals(v)
+    h = stats.t.ppf(0.5 + ci / 2, n - 1) * v.std(ddof=1) / np.sqrt(n) if n >= 2 else np.nan
+    return dict(n_mice=n, mean=mean, ci_lo=mean - h, ci_hi=mean + h, p=p, n_neg=int((v < 0).sum()))
+
+
+def summarize(mouse: pd.DataFrame, by: Sequence[str], value: str = "value", ci: float = 0.95) -> pd.DataFrame:
+    """Tests across mice per ``by`` group of a mouse-level table."""
+    rows = []
+    for key, g in mouse.groupby(list(by), sort=False, dropna=False):
+        key = key if isinstance(key, tuple) else (key,)
+        r = dict(zip(by, key), **mouse_test(g[value].to_numpy(), ci))
+        for c in ("n_trials", "n_events", "n_sessions", "n_sites"):
+            if c in g:
+                r[c] = int(np.nansum(g[c]))
+        rows.append(r)
+    return pd.DataFrame(rows)
+
+
+def trials_to_mouse(df: pd.DataFrame, value: str, by: Sequence[str]) -> pd.DataFrame:
+    """Per-trial values (``subject, channel, ses_idx``) -> session -> site -> mouse means."""
+    d = df[np.isfinite(df[value].to_numpy(float))]
+    by = list(by)
+    sess = d.groupby(by + ["subject", "channel", "ses_idx"])[value].agg(["mean", "count"]).reset_index()
+    site = sess.groupby(by + ["subject", "channel"]).agg(v=("mean", "mean"), n_trials=("count", "sum"),
+                                                         n_sessions=("ses_idx", "nunique")).reset_index()
+    return site.groupby(by + ["subject"]).agg(value=("v", "mean"), n_trials=("n_trials", "sum"),
+                                              n_sessions=("n_sessions", "sum"),
+                                              n_sites=("channel", "nunique")).reset_index()
+
+
+def sites_to_mouse(df: pd.DataFrame, value: str, by: Sequence[str]) -> pd.DataFrame:
+    """Per-site values -> mouse means (sites averaged within mouse)."""
+    d = df[np.isfinite(df[value].to_numpy(float))]
+    agg = dict(value=(value, "mean"), n_sites=("channel", "nunique"))
+    for c in ("n_trials", "n_events", "n_sessions"):
+        if c in d:
+            agg[c] = (c, "sum")
+    return d.groupby(list(by) + ["subject"]).agg(**agg).reset_index()
+
+
+# --------------------------------------------------------------------------------------
+# fits
+# --------------------------------------------------------------------------------------
+def ols_fe(y: np.ndarray, X: np.ndarray, group: np.ndarray) -> np.ndarray:
+    """OLS of ``y`` on ``X`` with one intercept per ``group`` (within-group demeaning); rows finite only."""
+    ok = np.isfinite(y) & np.isfinite(X).all(1)
+    y, X, g = y[ok], X[ok], group[ok]
+    if len(y) <= X.shape[1] + 2:
+        return np.full(X.shape[1], np.nan)
+    df = pd.DataFrame(np.c_[y, X])
+    dm = df - df.groupby(g).transform("mean")
+    A = dm.to_numpy()
+    yy, XX = A[:, 0], A[:, 1:]
+    if np.linalg.matrix_rank(XX) < XX.shape[1]:
+        return np.full(X.shape[1], np.nan)
+    return np.linalg.lstsq(XX, yy, rcond=None)[0]
+
+
+def logit_fit(X: np.ndarray, y: np.ndarray, ridge: float = 1e-4, max_iter: int = 100) -> Tuple[np.ndarray, bool]:
+    """Logistic regression by Newton steps with step halving and a small ridge (no separate intercept: give one)."""
+    n, k = X.shape
+    b = np.zeros(k)
+
+    def nll(bb):
+        eta = X @ bb
+        return float(np.sum(np.logaddexp(0, eta) - y * eta) + 0.5 * ridge * bb @ bb)
+    f = nll(b)
+    for _ in range(max_iter):
+        p = expit(X @ b)
+        g = X.T @ (y - p) - ridge * b
+        H = X.T @ (X * (p * (1 - p))[:, None]) + ridge * np.eye(k)
+        try:
+            step = np.linalg.solve(H, g)
+        except np.linalg.LinAlgError:
+            return np.full(k, np.nan), False
+        t = 1.0
+        while t > 1e-6:
+            fn = nll(b + t * step)
+            if fn <= f + 1e-12:
+                break
+            t /= 2
+        b = b + t * step
+        conv = abs(f - fn) < 1e-8 * max(1.0, abs(f))
+        f = fn
+        if conv or np.max(np.abs(t * step)) < 1e-8:
+            return b, True
+    return b, False
+
+
+def _std(x: np.ndarray) -> np.ndarray:
+    sd = np.nanstd(x)
+    return (x - np.nanmean(x)) / sd if sd > 0 else x * np.nan
+
+
+# --------------------------------------------------------------------------------------
+# inputs
+# --------------------------------------------------------------------------------------
+def select_sites(index: pd.DataFrame, s: TrialTestSettings) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Sites (mouse, channel) of the signals with at least ``min_sessions`` session records with the channel."""
+    rows = [(r.ses_idx, str(r.subject), c) for r in index.itertuples() for c in r.channels.split(";") if c]
+    tab = pd.DataFrame(rows, columns=["ses_idx", "subject", "channel"])
+    tab["region"] = [cfg.region_of(c) for c in tab["channel"]]
+    tab = tab[tab.region.isin(s.signals)]
+    sites = tab.groupby(["subject", "channel", "region"])["ses_idx"].nunique().rename("n_sessions").reset_index()
+    sites["kept"] = sites["n_sessions"] >= s.min_sessions
+    cnt = []
+    for reg in s.signals:
+        a, sa, sk = tab[tab.region == reg], sites[sites.region == reg], sites[(sites.region == reg) & sites.kept]
+        cnt += [dict(region=reg, step="session records with the channel", sessions=a.ses_idx.nunique(),
+                     sites=len(sa), mice=sa.subject.nunique()),
+                dict(region=reg, step=f"sites with >= {s.min_sessions} sessions",
+                     sessions=a.merge(sk[["subject", "channel"]]).ses_idx.nunique(), sites=len(sk),
+                     mice=sk.subject.nunique())]
+    return sites, pd.DataFrame(cnt)
+
+
+def _other_recency(trials: pd.DataFrame) -> np.ndarray:
+    """Responded trials since the OTHER spout (of each trial's choice) last delivered earned water (NaN before)."""
+    out = np.full(len(trials), np.nan)
+    d = trials[["ses_idx", "trial", "choice", "earned", "auto_water"]].copy()
+    d["pos"] = np.arange(len(d))
+    for _, g in d.sort_values(["ses_idx", "trial"]).groupby("ses_idx", sort=False):
+        last = {0: np.nan, 1: np.nan}
+        for k, (pos, ch, ea, au) in enumerate(zip(g.pos.to_numpy(), g.choice.to_numpy(), g.earned.to_numpy(bool),
+                                                  g.auto_water.to_numpy(bool))):
+            out[pos] = k - last[1 - int(ch)]
+            if ea and not au:
+                last[int(ch)] = k
+    return out
+
+
+def trial_frame(trials: pd.DataFrame, licks: pd.DataFrame, s: TrialTestSettings) -> pd.DataFrame:
+    """Failure and success trials (default or sensitivity set) with event latencies and matching variables.
+
+    Columns added: ``outcome``, ``in_default``, ``in_sens``, ``t_choice``, ``anyL`` (first kept other-spout lick, inf if
+    none), ``L_default``, ``L_min2``, ``L_single`` (event latency of each kind, NaN if none), ``multi`` (the default
+    event starts a run of two or more), ``rpe`` / ``q_other`` / ``q_chosen`` / ``q_diff`` (NaN in poor-fit sessions),
+    ``other_recency``, ``rpe_bin``, ``q_bin``, ``h_bin`` (-1 = missing), ``prev``, ``tbin``.
+    """
+    d0 = rev.trial_sets(trials, s.trial_rule)
+    d1 = rev.trial_sets(trials, s.sensitivity_rule)
+    ev = rev.first_other_lick(trials, licks, s.regret)
+    ev2 = rev.first_other_lick(trials, licks, s.min2)
+    recency = _other_recency(trials)
+    keep = (d0.failure | d0.success | d1.failure | d1.success).to_numpy()
+    cols = ["subject", "ses_idx", "trial", "choice", "choice_lick_time", "choice_time", "go_cue", "next_cue",
+            "censor_s", "trial_frac", "prev1_rewarded", "RPE_earned", "Q_chosen", "Q_unchosen", "poor_model_fit",
+            "me_bottom_ok", "rewarded", "auto_water", "after_auto_water"]
+    tf = trials.loc[keep, cols].copy()
+    tf["subject"] = tf["subject"].astype(str)
+    tf["outcome"] = np.where(tf["rewarded"].to_numpy(bool), "success", "failure")
+    tf["in_default"] = (d0.failure | d0.success).to_numpy()[keep]
+    tf["in_sens"] = (d1.failure | d1.success).to_numpy()[keep]
+    tf["t_choice"] = tf["choice_lick_time"].fillna(tf["choice_time"])
+    L = ev.loc[keep, "event_lat"].to_numpy(float)
+    tf["anyL"] = np.where(np.isfinite(L), L, np.inf)
+    tf["L_default"] = L
+    tf["L_min2"] = ev2.loc[keep, "event_lat"].to_numpy(float)
+    multi = np.isfinite(L) & (np.abs(ev.loc[keep, "event_time"].to_numpy(float)
+                                     - ev2.loc[keep, "event_time"].to_numpy(float)) < 1e-9)
+    tf["multi"] = multi
+    tf["L_single"] = np.where(np.isfinite(L) & ~multi, L, np.nan)
+    poor = tf["poor_model_fit"].to_numpy(bool)
+    tf["rpe"] = np.where(poor, np.nan, tf["RPE_earned"].to_numpy(float))
+    tf["q_other"] = np.where(poor, np.nan, tf["Q_unchosen"].to_numpy(float))
+    tf["q_chosen"] = np.where(poor, np.nan, tf["Q_chosen"].to_numpy(float))
+    tf["q_diff"] = tf["q_other"] - tf["q_chosen"]
+    tf["other_recency"] = recency[keep]
+    dflt = tf["in_default"].to_numpy()
+
+    def tercile(col):
+        x = tf[col].where(dflt)
+        r = x.groupby([tf["ses_idx"], tf["outcome"]]).rank(method="first")
+        n = x.groupby([tf["ses_idx"], tf["outcome"]]).transform("count")
+        return np.where(x.notna(), np.minimum(s.rpe_bins * (r - 1) // n.clip(lower=1), s.rpe_bins - 1), -1).astype(int)
+    tf["rpe_bin"] = tercile("rpe")
+    tf["q_bin"] = tercile("q_other")
+    tf["h_bin"] = tercile("other_recency")
+    tf["prev"] = tf["prev1_rewarded"].fillna(-1).astype(int)
+    tf["tbin"] = np.minimum((tf["trial_frac"].to_numpy(float) * s.time_bins).astype(int), s.time_bins - 1)
+    return tf.reset_index(drop=True)
+
+
+# --------------------------------------------------------------------------------------
+# per-session extraction (runs in the workers)
+# --------------------------------------------------------------------------------------
+def _matrix(src: str, rec: dict, ltk: Tuple[np.ndarray, np.ndarray], times, lags, stops, choice) -> np.ndarray:
+    """Events x lags of a channel, ``ME`` or ``lick_chosen`` / ``lick_other`` (kept non-choice licks per 1/fs bin
+    centred on each lag, Hz, relative to each row's ``choice``); NaN at or after ``stops`` (a lick bin: unless wholly
+    before)."""
+    times = np.asarray(times, float)
+    stops = np.asarray(stops, float)
+    fs = rec["fs"]
+    if src.startswith("lick_"):
+        half = 0.5 / fs
+        edges = np.r_[lags - half, lags[-1] + half]
+        side = np.asarray(choice, int) if src == "lick_chosen" else 1 - np.asarray(choice, int)
+        out = np.zeros((len(times), len(lags)))
+        for sp in (0, 1):
+            m = side == sp
+            if m.any():
+                out[m] = np.diff(np.searchsorted(ltk[sp], times[m, None] + edges[None, :], "left"), axis=1)
+        out *= fs
+        tt = times[:, None] + lags[None, :]
+        out[tt + half > stops[:, None]] = np.nan
+        return out
+    x = rec["me"] if src == "ME" else rec["z"][src]
+    return rev.peri_event(x, rec["t0"], fs, times, lags, stops=stops)
+
+
+def _w_s2(g, rec, ltk, chans, me, s):
+    """Section 2 / 6 per-trial values on failure trials (default or sensitivity set)."""
+    f = g[g.outcome == "failure"].reset_index(drop=True)
+    if f.empty:
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+    tc, gc, nc, ch = f.t_choice.to_numpy(), f.go_cue.to_numpy(), f.next_cue.to_numpy(), f.choice.to_numpy(int)
+    fs = rec["fs"]
+    trial = pd.DataFrame(dict(ses_idx=f.ses_idx, trial=f.trial))
+    wl = _lags(-0.2, 2.0, fs)
+    for a, b in s.s2_windows:
+        trial[f"lk_{a:g}_{b:g}"] = _spout_count(ltk, ch, tc + a, tc + b)
+        trial[f"me_{a:g}_{b:g}"] = _wm(_matrix("ME", rec, ltk, tc, wl, nc, ch), wl, a, b, s.min_coverage) \
+            if me else np.nan
+    sig_rows, tr_rows = [], []
+    ol = _lags(*s.outcome_lags_s, fs)
+    none = np.isinf(f.anyL.to_numpy()) & f.in_default.to_numpy(bool)
+    for c in chans:
+        z = rec["z"][c]
+        zs = np.sort(z[np.isfinite(z)])
+        M = _matrix(c, rec, ltk, tc, wl, nc, ch)
+        P = _matrix(c, rec, ltk, gc, _wlags(*s.precue_s, fs), nc, ch)
+        d = pd.DataFrame(dict(ses_idx=f.ses_idx, trial=f.trial, channel=c,
+                              precue=_wm(P, _wlags(*s.precue_s, fs), *s.precue_s, s.min_coverage),
+                              preout=_wm(M, wl, *s.preoutcome_s, s.min_coverage)))
+        for a, b in s.s2_windows:
+            d[f"sig_{a:g}_{b:g}"] = _wm(M, wl, a, b, s.min_coverage)
+        d["dip_mean"] = _wm(M, wl, *s.dip_window_s, s.min_coverage)
+        sel = (wl >= s.min_window_s[0] - 1e-9) & (wl < s.min_window_s[1] - 1e-9)
+        X = M[:, sel]
+        okr = np.isfinite(X).sum(1) >= s.min_coverage * sel.sum()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            mn = np.nanmin(np.where(np.isfinite(X), X, np.inf), axis=1)
+        mn = np.where(okr & np.isfinite(mn), mn, np.nan)
+        am = np.argmin(np.where(np.isfinite(X), X, np.inf), axis=1)
+        d["min_raw"] = mn
+        d["min_t"] = np.where(np.isfinite(mn), wl[sel][am], np.nan)
+        d["min_pct"] = np.where(np.isfinite(mn), 100.0 * np.searchsorted(zs, mn, "right") / max(len(zs), 1), np.nan)
+        sig_rows.append(d)
+        if none.any():
+            O = _matrix(c, rec, ltk, tc[none], ol, nc[none], ch[none])
+            mu, nl = _nanmean0(O)
+            tr_rows.append(dict(ses_idx=f.ses_idx.iat[0], channel=c, n_trials=int(none.sum()),
+                                trace=mu.astype(np.float32), n_lag=nl.astype(np.int32),
+                                **{f"p{p:g}": float(np.percentile(zs, p)) for p in s.floor_pcts},
+                                p50=float(np.percentile(zs, 50)), zmin=float(zs[0]) if len(zs) else np.nan))
+    return trial, pd.concat(sig_rows, ignore_index=True), pd.DataFrame(tr_rows)
+
+
+def _haz_bins(anyL: np.ndarray, censor: np.ndarray, scheme: str, s: TrialTestSettings):
+    """(row index, bin start, bin end, event) of every at-risk bin."""
+    if scheme == "early":
+        st = np.asarray(s.haz_early_starts, float)
+        en = np.r_[st[1:], s.early_max_s]
+        i = np.repeat(np.arange(len(anyL)), len(st))
+        a, b = np.tile(st, len(anyL)), np.tile(en, len(anyL))
+    else:
+        nb = np.floor((censor - s.haz_late_start_s) / s.haz_bin_s + 1e-9).astype(int)
+        nb = np.maximum(nb, 0)
+        i = np.repeat(np.arange(len(anyL)), nb)
+        k = np.arange(nb.sum()) - np.repeat(np.cumsum(nb) - nb, nb)
+        a = s.haz_late_start_s + k * s.haz_bin_s
+        b = a + s.haz_bin_s
+    risk = anyL[i] >= a - 1e-12
+    i, a, b = i[risk], a[risk], b[risk]
+    return i, a, b, (anyL[i] < b).astype(np.int8)
+
+
+def _w_s3(g, rec, ltk, chans, me, s):
+    """Hazard bins (failures and successes, default or sensitivity set) with the causal predictors."""
+    out = []
+    fs = rec["fs"]
+    tc, nc, ch = g.t_choice.to_numpy(), g.next_cue.to_numpy(), g.choice.to_numpy(int)
+    anyL, cens = g.anyL.to_numpy(float), g.censor_s.to_numpy(float)
+    for scheme, w in (("early", s.haz_early_window_s), ("late", s.haz_late_window_s)):
+        i, a, b, ev = _haz_bins(anyL, cens, scheme, s)
+        if not len(i):
+            continue
+        t = tc[i] + a
+        lg = _wlags(-w, 0.0, fs)
+        base = pd.DataFrame(dict(ses_idx=g.ses_idx.to_numpy()[i], trial=g.trial.to_numpy()[i].astype(np.int32),
+                                 scheme=scheme, start=a.astype(np.float32), event=ev,
+                                 multi=(ev.astype(bool) & g.multi.to_numpy(bool)[i]).astype(np.int8),
+                                 lk=_spout_count(ltk, ch[i], t - w, t).astype(np.float32)))
+        base["me"] = (_wm(_matrix("ME", rec, ltk, t, lg, nc[i], ch[i]), lg, -w, 0.0, s.min_coverage)
+                      if me else np.full(len(i), np.nan)).astype(np.float32)
+        for c in chans:
+            d = base.copy()
+            d["channel"] = c
+            d["sig"] = _wm(_matrix(c, rec, ltk, t, lg, nc[i], ch[i]), lg, -w, 0.0, s.min_coverage).astype(np.float32)
+            out.append(d)
+    return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
+
+
+def _w_s4(g, rec, ltk, chans, me, s):
+    """Section 4 / 6: lick-aligned R+ and matched R- window values on default failures, per kind and matching."""
+    f = g[(g.outcome == "failure") & g.in_default].reset_index(drop=True)
+    if f.empty:
+        return pd.DataFrame()
+    fs = rec["fs"]
+    lags = _lags(-0.5, 1.0 - 1.0 / fs, fs)
+    tc, nc, ch = f.t_choice.to_numpy(), f.next_cue.to_numpy(), f.choice.to_numpy(int)
+    anyL, cens = f.anyL.to_numpy(float), f.censor_s.to_numpy(float)
+    rb, tb, pv = f.rpe_bin.to_numpy(), f.tbin.to_numpy(), f.prev.to_numpy()
+    qb, hb = f.q_bin.to_numpy(), f.h_bin.to_numpy()
+    srcs = list(chans) + (["ME"] if me else []) + ["lick_chosen", "lick_other"]
+    rows = []
+    for kind in KINDS:
+        L = f[f"L_{kind}"].to_numpy(float)
+        rp = np.where(np.isfinite(L) & (cens > L + s.after_margin_s))[0]
+        if not len(rp):
+            continue
+        cands = {}
+        for mt in ("full", "full_q", "full_h"):
+            cl = []
+            for i in rp:
+                m = (anyL >= L[i] + s.after_margin_s) & (cens >= L[i] + s.after_margin_s) & (rb == rb[i]) \
+                    & (tb == tb[i]) & (pv == pv[i]) & (rb[i] >= 0)
+                if mt == "full_q":
+                    m &= (qb == qb[i]) & (qb[i] >= 0)
+                if mt == "full_h":
+                    m &= (hb == hb[i]) & (hb[i] >= 0)
+                m[i] = False
+                cl.append(np.where(m)[0])
+            cands[mt] = cl
+        tev = tc[rp] + L[rp]
+        nfol = _spout_count(ltk, 1 - ch[rp], tev, tev + s.follow_window_s)
+        for src in srcs:
+            A = _matrix(src, rec, ltk, tev, lags, nc[rp], ch[rp])
+            vals = {}
+            for wn, a, b in s.windows:
+                vals[f"rp_{wn}"] = _wm(A, lags, a, b, s.min_coverage)
+            at0 = A[:, np.argmin(np.abs(lags))]
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                mna = np.nanmin(A[:, lags >= 0], axis=1)
+            for mt, cl in cands.items():
+                has = np.array([len(c) > 0 for c in cl])
+                rm = {f"rm_{wn}": np.full(len(rp), np.nan) for wn, _, _ in s.windows}
+                if has.any():
+                    ii = np.concatenate([np.full(len(c), k) for k, c in enumerate(cl)]).astype(int)
+                    jj = np.concatenate(cl).astype(int)
+                    B = _matrix(src, rec, ltk, tc[jj] + L[rp][ii], lags, nc[jj], ch[jj])
+                    Bm = _group_mean(B, ii, len(rp))
+                    for wn, a, b in s.windows:
+                        rm[f"rm_{wn}"] = _wm(Bm, lags, a, b, s.min_coverage)
+                rows.append(pd.DataFrame(dict(ses_idx=f.ses_idx.iat[0], trial=f.trial.to_numpy()[rp], kind=kind,
+                                              matching=mt, source=src, L=L[rp], n_cand=[len(c) for c in cl],
+                                              n_follow=nfol, rp_at0=at0, rp_minafter=mna, **vals, **rm)))
+    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+
+
+def _w_s5(g, rec, ltk, chans, me, s, lk_int: pd.DataFrame, raw_t: np.ndarray):
+    """Section 5: bout starts of each type against pseudo-events, per matching; session-mean traces and per-event
+    window values."""
+    fs = rec["fs"]
+    d = g[g.in_default].reset_index(drop=True)
+    if d.empty or lk_int.empty:
+        return pd.DataFrame(), pd.DataFrame()
+    lags = _lags(*s.bout_lags_s, fs)
+    pos = {int(t): k for k, t in enumerate(d.trial.to_numpy())}
+    l = lk_int[lk_int.trial.isin(pos)].copy()
+    l["pos"] = l.trial.map(pos).astype(int)
+    out_c = d.outcome.to_numpy()[l.pos.to_numpy()]
+    minlat = np.where(out_c == "failure", s.bout_min_lat_fail_s, s.bout_min_lat_succ_s)
+    quiet = _count(raw_t, l.time.to_numpy() - s.bout_quiet_s, l.time.to_numpy()) == 0
+    ok = (l.t_from_choice.to_numpy() >= minlat - 1e-12) & (l.t_to_next_cue.to_numpy() >= s.bout_min_to_cue_s) & quiet
+    e = l[ok].sort_values("time").groupby(["pos", "same_spout"], sort=False).head(1)
+    if e.empty:
+        return pd.DataFrame(), pd.DataFrame()
+    tc, nc, ch = d.t_choice.to_numpy(), d.next_cue.to_numpy(), d.choice.to_numpy(int)
+    cens, anyL = d.censor_s.to_numpy(float), d.anyL.to_numpy(float)
+    rb, tb, pv, outc = d.rpe_bin.to_numpy(), d.tbin.to_numpy(), d.prev.to_numpy(), d.outcome.to_numpy()
+    srcs = list(chans) + (["ME"] if me else []) + ["lick_chosen", "lick_other"]
+    ev_rows, tr_rows = [], []
+    for base in MAIN_BOUT_TYPES:
+        oc, sp, _, _ = BOUT_TYPES[base]
+        eb = e[(outc[e.pos.to_numpy()] == oc) & (e.same_spout.to_numpy(bool) == (sp == "chosen"))]
+        if eb.empty:
+            continue
+        ip = eb.pos.to_numpy()
+        L = eb.t_from_choice.to_numpy()
+        first = (sp == "other") & np.isclose(L, anyL[ip], atol=1e-9)
+        pool = np.where(outc == oc)[0]
+        cands = {"full": [], "latency": []}
+        for i, Li in zip(ip, L):
+            q = tc[pool] + Li
+            m = (cens[pool] >= Li + s.bout_min_to_cue_s) & (pool != i) & \
+                (_count(raw_t, q + s.pseudo_quiet_s[0], q + s.pseudo_quiet_s[1]) == 0)
+            c_lat = pool[m]
+            c_lat = c_lat[np.argsort(np.abs(c_lat - i), kind="stable")][:s.max_candidates]
+            mf = m & (rb[pool] == rb[i]) & (rb[i] >= 0) & (tb[pool] == tb[i]) & (pv[pool] == pv[i])
+            c_full = pool[mf]
+            c_full = c_full[np.argsort(np.abs(c_full - i), kind="stable")][:s.max_candidates]
+            cands["full"].append(c_full)
+            cands["latency"].append(c_lat)
+        for src in srcs:
+            A = _matrix(src, rec, ltk, tc[ip] + L, lags, nc[ip], ch[ip])
+            for mt, cl in cands.items():
+                has = np.array([len(c) > 0 for c in cl])
+                if not has.any():
+                    continue
+                ii = np.concatenate([np.full(len(c), k) for k, c in enumerate(cl)]).astype(int)
+                jj = np.concatenate(cl).astype(int)
+                B = _matrix(src, rec, ltk, tc[jj] + L[ii], lags, nc[jj], ch[jj])
+                Bm = _group_mean(B, ii, len(ip))
+                D = A - Bm
+                D[~has] = np.nan
+                vals = dict(d_trough=_wm(D, lags, *s.trough_window_s, s.min_coverage),
+                            d_after=_wm(D, lags, 0.0, 1.0, s.min_coverage),
+                            d_before=_wm(D, lags, -0.5, 0.0, s.min_coverage),
+                            rp_after=_wm(A, lags, 0.0, 1.0, s.min_coverage),
+                            rp_before=_wm(A, lags, -0.5, 0.0, s.min_coverage))
+                ev_rows.append(pd.DataFrame(dict(ses_idx=d.ses_idx.iat[0], trial=d.trial.to_numpy()[ip], base=base,
+                                                 matching=mt, source=src, L=L, first_other=first,
+                                                 n_cand=[len(c) for c in cl], **vals)))
+                for tname, (toc, tsp, tmin, tfirst) in BOUT_TYPES.items():
+                    if toc != oc or tsp != sp:
+                        continue
+                    msk = has.copy()
+                    if tmin is not None:
+                        msk &= L >= tmin
+                    if tfirst:
+                        msk &= first
+                    if not msk.any():
+                        continue
+                    for knd, X in (("R+", A[msk]), ("R-", Bm[msk]), ("diff", D[msk])):
+                        mu, nl = _nanmean0(X)
+                        tr_rows.append(dict(ses_idx=d.ses_idx.iat[0], type=tname, matching=mt, source=src, kind=knd,
+                                            n_events=int(msk.sum()), trace=mu.astype(np.float32),
+                                            n_lag=nl.astype(np.int32)))
+    return (pd.concat(ev_rows, ignore_index=True) if ev_rows else pd.DataFrame()), pd.DataFrame(tr_rows)
+
+
+def session_work(job) -> dict:
+    """One session: every section's extraction. ``job = (ses, subject, chans, g, ltk, lk_int, raw_t, me_ok, s)``."""
+    ses, subj, chans, g, ltk, lk_int, raw_t, me_ok, s = job
+    rec = rev.load_record(ses, check=False)
+    me = bool(me_ok and rec["me"] is not None and len(rec["me"]) == rec["n"])
+    t0 = time.time()
+    s2t, s2s, dtr = _w_s2(g, rec, ltk, chans, me, s)
+    out = dict(s2trial=s2t, s2sig=s2s, diptr=dtr, haz=_w_s3(g, rec, ltk, chans, me, s),
+               s4=_w_s4(g, rec, ltk, chans, me, s))
+    out["s5ev"], out["s5tr"] = _w_s5(g, rec, ltk, chans, me, s, lk_int, raw_t)
+    for k, v in out.items():
+        if len(v):
+            v.insert(0, "subject", subj) if "subject" not in v else None
+            if "ses_idx" not in v:
+                v.insert(1, "ses_idx", ses)
+    out["meta"] = pd.DataFrame([dict(ses_idx=ses, subject=subj, me=me, n_chans=len(chans),
+                                     seconds=round(time.time() - t0, 1))])
+    return out
+
+
+def _settings_dict(s: TrialTestSettings) -> dict:
+    def conv(x):
+        if isinstance(x, float) and not np.isfinite(x):
+            return str(x)
+        if isinstance(x, dict):
+            return {k: conv(v) for k, v in x.items()}
+        if isinstance(x, (list, tuple)):
+            return [conv(v) for v in x]
+        return x
+    return conv(dataclasses.asdict(s))
+
+
+def extract(s: TrialTestSettings = TrialTestSettings(), out_dir: str = OUT_DIR, rebuild: bool = False,
+            sessions: Optional[Sequence[str]] = None) -> dict:
+    """Run :func:`session_work` over every session with a kept site (``n_jobs`` processes); cached under
+    ``out_dir/cache`` with a key (settings and version)."""
+    key = dict(version=VERSION, settings=_settings_dict(s), sessions=None if sessions is None else sorted(sessions))
+    cdir = os.path.join(out_dir, "cache")
+    path = os.path.join(cdir, "session_results.pkl")
+    if os.path.exists(path) and not rebuild:
+        with open(path, "rb") as fh:
+            st = pickle.load(fh)
+        if json.dumps(st["key"], sort_keys=True, default=str) == json.dumps(key, sort_keys=True, default=str):
+            return st
+    tabs = rev.load_tables(which=("trials", "licks"))
+    trials, licks = tabs["trials"], tabs["licks"]
+    index = rev.records_index()
+    sites, site_counts = select_sites(index, s)
+    tf = trial_frame(trials, licks, s)
+    keys = set(zip(sites[sites.kept].subject, sites[sites.kept].channel))
+    chans = {r.ses_idx: [c for c in r.channels.split(";") if (str(r.subject), c) in keys] for r in index.itertuples()}
+    kl = licks[licks.kept_default.to_numpy(bool) & ~licks.is_choice_lick.to_numpy(bool)]
+    li = kl[kl.trial.notna()][["ses_idx", "trial", "time", "same_spout", "t_from_choice", "t_to_next_cue"]].copy()
+    li["trial"] = li.trial.astype(int)
+    li["same_spout"] = li.same_spout.astype(bool)
+    jobs = []
+    for ses, g in tf.groupby("ses_idx", sort=True):
+        if sessions is not None and ses not in sessions:
+            continue
+        if not chans.get(ses):
+            continue
+        k = kl[kl.ses_idx == ses]
+        ltk = tuple(np.sort(k.time.to_numpy()[k.spout.to_numpy() == sp]) for sp in (0, 1))
+        raw_t = np.sort(licks.time.to_numpy()[licks.ses_idx.to_numpy() == ses])
+        jobs.append((ses, str(g.subject.iat[0]), chans[ses], g.reset_index(drop=True), ltk,
+                     li[li.ses_idx == ses].drop(columns="ses_idx").reset_index(drop=True), raw_t,
+                     bool(g.me_bottom_ok.iat[0]), s))
+    t0 = time.time()
+    with ProcessPoolExecutor(max(1, min(s.n_jobs, 2))) as ex:
+        res = list(ex.map(session_work, jobs, chunksize=2))
+    print(f"extracted {len(jobs)} sessions in {time.time() - t0:.0f} s", flush=True)
+    st = {k: pd.concat([r[k] for r in res if len(r[k])], ignore_index=True) for k in res[0]}
+    st.update(key=key, tf=tf, sites=sites, site_counts=site_counts, chans=chans)
+    os.makedirs(cdir, exist_ok=True)
+    with open(path + ".tmp", "wb") as fh:
+        pickle.dump(st, fh, protocol=4)
+    os.replace(path + ".tmp", path)
+    return st
+
+
+# --------------------------------------------------------------------------------------
+# region bookkeeping
+# --------------------------------------------------------------------------------------
+def _region_sessions(st: dict, region: str) -> set:
+    return {ses for ses, cs in st["chans"].items() if any(cfg.region_of(c) == region for c in cs)}
+
+
+def _region_rows(df: pd.DataFrame, st: dict, region: str, col: str = "source") -> pd.DataFrame:
+    """Signal rows of ``region``'s channels plus ME / lick rows of the region's sessions (``channel`` set to the
+    source so the site level is a pass-through)."""
+    sig = np.array([_is_signal(c) and cfg.region_of(c) == region for c in df[col]], bool)
+    oth = ~_sig(df[col]) & df.ses_idx.isin(_region_sessions(st, region))
+    d = df[sig | oth].copy()
+    d["channel"] = d[col]
+    return d
+
+
+# --------------------------------------------------------------------------------------
+# section 5: bout starts
+# --------------------------------------------------------------------------------------
+def section5(st: dict, s: TrialTestSettings) -> dict:
+    """Mouse-mean lick-aligned traces per type and source, trough depth / time per mouse, fixed-window and
+    ME-adjusted trough, type contrasts.
+
+    Returns dict of DataFrames: ``mouse_traces`` (region, type, matching, source_kind, kind, subject, trace),
+    ``trough_mouse`` (per mouse: min of the diff in the search range and its time, pre-lick peak, fixed-window
+    mean, ME-adjusted fixed-window value), ``summary`` (tests across mice), ``contrasts``, ``counts``.
+    """
+    lags = _lags(*s.bout_lags_s, s.fs)
+    tr, ev = st["s5tr"], st["s5ev"]
+    mt_rows, tm_rows, cnt = [], [], []
+    for reg in s.signals:
+        d = _region_rows(tr, st, reg)
+        d["source_kind"] = np.where(_sig(d.source), "signal", d.source)
+        for (typ, mt, sk, kind), gg in d.groupby(["type", "matching", "source_kind", "kind"]):
+            for subj, gs in gg.groupby("subject"):
+                site = [_nanmean0(np.stack(x.trace.to_numpy()))[0] for _, x in gs.groupby("channel")]
+                mt_rows.append(dict(region=reg, type=typ, matching=mt, source_kind=sk, kind=kind, subject=subj,
+                                    trace=_nanmean0(np.stack(site))[0], n_sessions=gs.ses_idx.nunique(),
+                                    n_events=int(gs[gs.channel == gs.channel.iat[0]].n_events.sum())))
+    mtr = pd.DataFrame(mt_rows)
+    srch = (lags >= s.trough_search_s[0] - 1e-9) & (lags <= s.trough_search_s[1] + 1e-9)
+    pk = (lags >= s.peak_window_s[0] - 1e-9) & (lags <= s.peak_window_s[1] + 1e-9)
+    for r in mtr[mtr.kind == "diff"].itertuples():
+        x = r.trace
+        i = np.nanargmin(np.where(srch, x, np.nan)) if np.isfinite(x[srch]).any() else None
+        j = np.nanargmax(np.where(pk, x, np.nan)) if np.isfinite(x[pk]).any() else None
+        tm_rows.append(dict(region=r.region, type=r.type, matching=r.matching, source_kind=r.source_kind,
+                            subject=r.subject, trough=x[i] if i is not None else np.nan,
+                            trough_t=lags[i] if i is not None else np.nan, peak=x[j] if j is not None else np.nan,
+                            peak_t=lags[j] if j is not None else np.nan, n_events=r.n_events))
+    tm = pd.DataFrame(tm_rows)
+    # fixed-window values per event -> mouse; ME-adjusted: per site OLS d_trough ~ 1 + dME_after (intercept)
+    win_rows, adj_rows = [], []
+    for reg in s.signals:
+        e = _region_rows(ev, st, reg)
+        for typ, (oc, sp, tmin, tfirst) in BOUT_TYPES.items():
+            m = (e.base == f"{'fail' if oc == 'failure' else 'succ'}_{sp}")
+            if tmin is not None:
+                m &= e.L >= tmin
+            if tfirst:
+                m &= e.first_other.astype(bool)
+            et = e[m]
+            for val in ("d_trough", "d_after", "d_before"):
+                for sk, es in ((k, et[_sig(et.source)] if k == "signal" else et[et.source == k])
+                               for k in ("signal", "ME", "lick_chosen", "lick_other")):
+                    if es.empty:
+                        continue
+                    mm = trials_to_mouse(es, val, ["matching"]).assign(region=reg, type=typ, source_kind=sk,
+                                                                        quantity=val)
+                    win_rows.append(mm)
+            sig = et[_sig(et.source)]
+            mev = et[et.source == "ME"][["ses_idx", "trial", "matching", "d_after", "d_before"]] \
+                .rename(columns={"d_after": "dme_after", "d_before": "dme_before"})
+            j = sig.merge(mev, on=["ses_idx", "trial", "matching"])
+            for (mt, subj, chn), gs in j.groupby(["matching", "subject", "channel"]):
+                gs = gs[np.isfinite(gs[["d_trough", "dme_after"]]).all(1)]
+                if len(gs) < 10:
+                    continue
+                X = np.c_[np.ones(len(gs)), gs.dme_after.to_numpy()]
+                b = np.linalg.lstsq(X, gs.d_trough.to_numpy(), rcond=None)[0]
+                adj_rows.append(dict(region=reg, type=typ, matching=mt, subject=subj, channel=chn, value=b[0],
+                                     me_slope=b[1], n_trials=len(gs), n_sessions=gs.ses_idx.nunique()))
+            cnt.append(dict(region=reg, type=typ, events=int(sig[sig.matching == "full"].drop_duplicates(
+                ["ses_idx", "trial"]).shape[0]), sessions=sig.ses_idx.nunique(), mice=sig.subject.nunique()))
+    win = pd.concat(win_rows, ignore_index=True)
+    adj = pd.DataFrame(adj_rows)
+    adjm = sites_to_mouse(adj, "value", ["region", "type", "matching"]) if len(adj) else pd.DataFrame()
+    summ = [summarize(win, ["region", "type", "matching", "source_kind", "quantity"]).assign(measure="window")]
+    if len(adjm):
+        summ.append(summarize(adjm, ["region", "type", "matching"]).assign(measure="d_trough_ME_adjusted",
+                                                                           source_kind="signal",
+                                                                           quantity="d_trough"))
+    tmm = tm.melt(id_vars=["region", "type", "matching", "source_kind", "subject"],
+                  value_vars=["trough", "trough_t", "peak", "peak_t"], var_name="quantity")
+    summ.append(summarize(tmm, ["region", "type", "matching", "source_kind", "quantity"]).assign(
+        measure="mouse_trace_extreme"))
+    # contrasts: other vs chosen after failures; failure-other vs success-other (fixed trough window, signal)
+    con = []
+    ws = win[(win.source_kind == "signal") & (win.quantity == "d_trough")]
+    for a, b in (("fail_other", "fail_chosen"), ("fail_other", "succ_other"), ("fail_other", "succ_chosen"),
+                 ("fail_other_3s", "fail_chosen_3s"), ("fail_chosen", "succ_chosen")):
+        for (reg, mt), g in ws.groupby(["region", "matching"]):
+            p = g.pivot_table(index="subject", columns="type", values="value")
+            if a in p and b in p:
+                v = (p[a] - p[b]).dropna()
+                con.append(dict(region=reg, matching=mt, contrast=f"{a} - {b}", **mouse_test(v.to_numpy(), s.ci)))
+    return dict(lags=lags, mouse_traces=mtr, trough_mouse=tm, window_mouse=win, adj_mouse=adjm,
+                summary=pd.concat(summ, ignore_index=True), contrasts=pd.DataFrame(con), counts=pd.DataFrame(cnt))
+
+
+# --------------------------------------------------------------------------------------
+# section 2: dip against the model's prediction error
+# --------------------------------------------------------------------------------------
+def _s2_frame(st: dict) -> pd.DataFrame:
+    tf = st["tf"]
+    cols = ["ses_idx", "trial", "subject", "in_default", "in_sens", "anyL", "L_default", "L_min2", "L_single", "rpe",
+            "q_other", "q_chosen", "q_diff", "trial_frac", "me_bottom_ok"]
+    d = st["s2sig"].drop(columns="subject").merge(st["s2trial"].drop(columns="subject"), on=["ses_idx", "trial"])
+    return d.merge(tf[tf.outcome == "failure"][cols], on=["ses_idx", "trial"])
+
+
+S2_MODELS = {
+    "raw": ([], False, False),
+    "model": (["rpe", "q_other", "trial_frac"], True, False),
+    "model_video": (["rpe", "q_other", "trial_frac"], True, True),
+    "model_move": (["rpe", "q_other", "trial_frac", "lk", "me"], True, True),
+}
+
+
+def section2(st: dict, s: TrialTestSettings) -> dict:
+    """Per site (sessions pooled with one intercept each): window mean ~ follows_early + follows_late + pre-cue level
+    [+ RPE + Q_other + time in session] [+ chosen licks + ME in the window]; the indicator coefficients per mouse.
+
+    Returns dict: ``site`` (coefficients per site), ``mouse``, ``summary``, ``rpe_groups`` (mouse mean RPE by
+    group: none / early follows / late follows), ``counts``.
+    """
+    d = _s2_frame(st)
+    d["region"] = d.channel.map(cfg.region_of)
+    rows, rpe_rows, cnt = [], [], []
+    for (a, b) in s.s2_windows:
+        w = f"{a:g}_{b:g}"
+        for kind in KINDS:
+            for rule in (("default", "sens") if kind == "default" else ("default",)):
+                x = d[d.in_default] if rule == "default" else d[d.in_sens]
+                Lk = x[f"L_{kind}"].to_numpy(float)
+                anyL = x.anyL.to_numpy(float)
+                none = np.isinf(anyL)
+                elig = none | ((anyL >= b - 1e-12) & np.isfinite(Lk))
+                x = x[elig].copy()
+                Lk = Lk[elig]
+                x["fe"] = (np.isfinite(Lk) & (Lk < s.early_max_s)).astype(float)
+                x["fl"] = (np.isfinite(Lk) & (Lk >= max(b, s.early_max_s))).astype(float)
+                x["y"] = x[f"sig_{w}"]
+                x["lk"] = x[f"lk_{w}"]
+                x["me"] = x[f"me_{w}"]
+                for reg in s.signals:
+                    xr = x[x.region == reg]
+                    cnt.append(dict(window=w, kind=kind, rule=rule, region=reg, trials=len(xr),
+                                    trials_fe=int(xr.fe.sum()), trials_fl=int(xr.fl.sum()),
+                                    sessions=xr.ses_idx.nunique(), mice=xr.subject.nunique()))
+                    if rule == "default" and kind == "default":
+                        for grp, m in (("none", xr.fe + xr.fl == 0), ("early_follows", xr.fe == 1),
+                                       ("late_follows", xr.fl == 1)):
+                            q = trials_to_mouse(xr[m].drop_duplicates(["ses_idx", "trial"]).assign(channel="trial"),
+                                                "rpe", [])
+                            rpe_rows.append(q.assign(window=w, region=reg, group=grp))
+                for (subj, chn), gs in x.groupby(["subject", "channel"]):
+                    for mname, (cov, need_model, need_video) in S2_MODELS.items():
+                        if rule == "sens" and mname not in ("model",):
+                            continue
+                        g2 = gs
+                        if need_model:
+                            g2 = g2[np.isfinite(g2.rpe)]
+                        if need_video:
+                            g2 = g2[g2.me_bottom_ok.astype(bool) & np.isfinite(g2.me)]
+                        cols = ["precue"] + cov
+                        g2 = g2[np.isfinite(g2[["y"] + cols].to_numpy(float)).all(1)]
+                        if len(g2) < s.s2_min_trials:
+                            continue
+                        ind = [c for c in ("fe", "fl") if g2[c].sum() >= s.s2_min_events]
+                        if not ind:
+                            continue
+                        X = g2[ind + cols].to_numpy(float)
+                        beta = ols_fe(g2.y.to_numpy(float), X, g2.ses_idx.to_numpy())
+                        r = dict(window=w, kind=kind, rule=rule, model=mname, region=cfg.region_of(chn),
+                                 subject=subj, channel=chn, n_trials=len(g2), n_sessions=g2.ses_idx.nunique(),
+                                 n_fe=int(g2.fe.sum()), n_fl=int(g2.fl.sum()))
+                        for c, v in zip(ind + cols, beta):
+                            r[f"b_{c}"] = v
+                        rows.append(r)
+    site = pd.DataFrame(rows)
+    mice = []
+    for term in ("fe", "fl", "rpe"):
+        col = f"b_{term}"
+        if col not in site:
+            continue
+        m = sites_to_mouse(site.rename(columns={"n_fe": "n_events"} if term == "fe" else
+                                       {"n_fl": "n_events"} if term == "fl" else {}),
+                           col, ["window", "kind", "rule", "model", "region"])
+        mice.append(m.assign(term=term))
+    mouse = pd.concat(mice, ignore_index=True)
+    summ = summarize(mouse, ["window", "kind", "rule", "model", "region", "term"])
+    rg = pd.concat(rpe_rows, ignore_index=True)
+    return dict(site=site, mouse=mouse, summary=summ, rpe_groups=rg,
+                rpe_groups_summary=rg.groupby(["window", "region", "group"]).value.agg(["mean", "count"]).reset_index(),
+                counts=pd.DataFrame(cnt))
+
+
+# --------------------------------------------------------------------------------------
+# section 3: hazard
+# --------------------------------------------------------------------------------------
+HAZ_MODELS = {
+    "sig_only": ([], False),
+    "full": (["lk", "rpe", "q_diff", "trial_frac"], False),
+    "full_video": (["lk", "rpe", "q_diff", "trial_frac"], True),
+    "full_me": (["lk", "me", "rpe", "q_diff", "trial_frac"], True),
+}
+
+
+def _haz_frame(st: dict) -> pd.DataFrame:
+    tf = st["tf"][["ses_idx", "trial", "subject", "outcome", "in_default", "in_sens", "rpe", "q_diff",
+                   "trial_frac", "me_bottom_ok"]]
+    h = st["haz"].drop(columns="subject").merge(tf, on=["ses_idx", "trial"])
+    h["region"] = h.channel.map(cfg.region_of)
+    return h
+
+
+def section3(st: dict, s: TrialTestSettings) -> dict:
+    """Discrete-time hazard per site; the signal's coefficient (log-odds per SD within session) per mouse.
+
+    Event kinds: ``default`` (any first other-spout lick), ``multi`` / ``single`` (cause-specific: the first
+    other-spout lick starts a run of two or more / is a single contact; the other kind ends the trial's exposure
+    without an event). Sites with fewer than ``haz_min_events`` events are left out; a mouse with none is left out.
+    """
+    h = _haz_frame(st)
+    rows, cnt = [], []
+    late_cut = np.asarray(s.haz_late_edges, float)
+    for (scheme, outcome), hs in h.groupby(["scheme", "outcome"]):
+        for rule in ("default", "sens"):
+            hr = hs[hs.in_default] if rule == "default" else hs[hs.in_sens]
+            hr = hr[np.isfinite(hr.sig)]
+            for kind in (("default", "multi", "single") if outcome == "failure" and rule == "default" else ("default",)):
+                y = hr.event.to_numpy(float) if kind == "default" else \
+                    (hr.multi.to_numpy(float) if kind == "multi" else (hr.event - hr.multi).to_numpy(float))
+                hk = hr.assign(y=y)
+                for reg in s.signals:
+                    q = hk[hk.region == reg]
+                    cnt.append(dict(scheme=scheme, outcome=outcome, rule=rule, kind=kind, region=reg, bins=len(q),
+                                    events=int(q.drop_duplicates(["ses_idx", "trial", "start"]).y.sum()),
+                                    trials=q.drop_duplicates(["ses_idx", "trial"]).shape[0],
+                                    sessions=q.ses_idx.nunique(), mice=q.subject.nunique()))
+                for (subj, chn), g in hk.groupby(["subject", "channel"]):
+                    if cfg.region_of(chn) not in s.signals:
+                        continue
+                    for mname, (cov, video) in HAZ_MODELS.items():
+                        if rule == "sens" and mname != "full":
+                            continue
+                        if kind != "default" and mname not in ("full", "full_me"):
+                            continue
+                        g2 = g[np.isfinite(g.rpe)] if mname != "sig_only" else g
+                        if video:
+                            g2 = g2[g2.me_bottom_ok.astype(bool) & np.isfinite(g2.me)]
+                        g2 = g2[np.isfinite(g2[cov].to_numpy(float)).all(1)] if cov else g2
+                        nev = int(g2.y.sum())
+                        if nev < s.haz_min_events:
+                            continue
+                        z = g2.groupby("ses_idx").sig.transform(lambda v: _std(v.to_numpy(float))).to_numpy()
+                        ok = np.isfinite(z)
+                        g2, z = g2[ok], z[ok]
+                        if scheme == "early":
+                            seg = np.searchsorted(np.asarray(s.haz_early_starts), g2.start.to_numpy() + 1e-6) - 1
+                        else:
+                            seg = np.searchsorted(late_cut, g2.start.to_numpy() + 1e-6) - 1
+                        segs = np.unique(seg)
+                        B = (seg[:, None] == segs[None, :]).astype(float)
+                        C = np.column_stack([_std(g2[c].to_numpy(float)) for c in cov]) if cov else np.empty((len(g2), 0))
+                        C = np.nan_to_num(C) if cov else C   # constant covariate within site -> 0 column
+                        X = np.c_[B, z, C]
+                        keepc = np.r_[np.ones(B.shape[1] + 1, bool), np.abs(C).sum(0) > 0] if cov else \
+                            np.ones(X.shape[1], bool)
+                        X = X[:, keepc]
+                        b, conv = logit_fit(X, g2.y.to_numpy(float), s.haz_ridge)
+                        r = dict(scheme=scheme, outcome=outcome, rule=rule, kind=kind, model=mname,
+                                 region=cfg.region_of(chn), subject=subj, channel=chn, b_sig=b[B.shape[1]],
+                                 converged=conv, n_events=int(g2.y.sum()), n_bins=len(g2),
+                                 n_trials=g2.drop_duplicates(["ses_idx", "trial"]).shape[0],
+                                 n_sessions=g2.ses_idx.nunique())
+                        names = [c for c, k in zip(cov, keepc[B.shape[1] + 1:]) if k] if cov else []
+                        for c, v in zip(names, b[B.shape[1] + 1:]):
+                            r[f"b_{c}"] = v
+                        rows.append(r)
+    site = pd.DataFrame(rows)
+    site = site[site.converged]
+    mouse = sites_to_mouse(site, "b_sig", ["scheme", "outcome", "rule", "kind", "model", "region"])
+    summ = summarize(mouse, ["scheme", "outcome", "rule", "kind", "model", "region"])
+    simple = section3_simple(st, s)
+    return dict(site=site, mouse=mouse, summary=summ, counts=pd.DataFrame(cnt), **simple)
+
+
+def section3_simple(st: dict, s: TrialTestSettings) -> dict:
+    """The early dip (``simple_window``, standardised within session) predicting a first other-spout lick in
+    [window end, ``simple_exposure_s``) (all; split early / late part), failures with none before the window end;
+    logistic per site with pre-cue level, RPE, value difference, time in session, chosen licks and (video) ME."""
+    d = _s2_frame(st)
+    d = d[d.in_default].copy()
+    a, b = s.simple_window
+    w = f"{a:g}_{b:g}"
+    cens = st["tf"].set_index(["ses_idx", "trial"]).censor_s
+    d["censor_s"] = cens.reindex(pd.MultiIndex.from_frame(d[["ses_idx", "trial"]])).to_numpy()
+    d = d[(d.anyL >= b - 1e-12) & (d.censor_s >= s.simple_exposure_s)]
+    rows, cnt = [], []
+    outs = {"any": (b, s.simple_exposure_s), "early_part": (b, s.early_max_s), "late_part": (s.early_max_s,
+                                                                                            s.simple_exposure_s)}
+    for oname, (lo, hi) in outs.items():
+        x = d.copy()
+        if oname == "late_part":
+            x = x[x.anyL >= s.early_max_s - 1e-12]
+        x["y"] = ((x.anyL >= lo - 1e-12) & (x.anyL < hi)).astype(float)
+        x["z"] = x.groupby(["ses_idx", "channel"])[f"sig_{w}"].transform(lambda v: _std(v.to_numpy(float)))
+        x["lk"], x["me"] = x[f"lk_{w}"], x[f"me_{w}"]
+        for reg in s.signals:
+            q = x[x.channel.map(cfg.region_of) == reg]
+            cnt.append(dict(outcome_window=oname, region=reg, trials=len(q), events=int(q.y.sum()),
+                            sessions=q.ses_idx.nunique(), mice=q.subject.nunique()))
+        for (subj, chn), g in x.groupby(["subject", "channel"]):
+            for mname, cov, video in (("adj", ["precue", "rpe", "q_diff", "trial_frac", "lk"], False),
+                                      ("adj_me", ["precue", "rpe", "q_diff", "trial_frac", "lk", "me"], True)):
+                g2 = g[g.me_bottom_ok.astype(bool)] if video else g
+                g2 = g2[np.isfinite(g2[["z"] + cov].to_numpy(float)).all(1)]
+                if g2.y.sum() < s.haz_min_events:
+                    continue
+                C = np.column_stack([_std(g2[c].to_numpy(float)) for c in cov])
+                C = C[:, np.isfinite(C).all(0)]
+                X = np.c_[np.ones(len(g2)), g2.z.to_numpy(), C]
+                bb, conv = logit_fit(X, g2.y.to_numpy(float), s.haz_ridge)
+                if conv:
+                    rows.append(dict(outcome_window=oname, model=mname, region=cfg.region_of(chn), subject=subj,
+                                     channel=chn, b_sig=bb[1], n_events=int(g2.y.sum()), n_trials=len(g2),
+                                     n_sessions=g2.ses_idx.nunique()))
+    site = pd.DataFrame(rows)
+    mouse = sites_to_mouse(site, "b_sig", ["outcome_window", "model", "region"])
+    return dict(simple_site=site, simple_mouse=mouse,
+                simple_summary=summarize(mouse, ["outcome_window", "model", "region"]),
+                simple_counts=pd.DataFrame(cnt))
+
+
+# --------------------------------------------------------------------------------------
+# section 6: floor
+# --------------------------------------------------------------------------------------
+def section6(st: dict, s: TrialTestSettings, dips_from: Optional[pd.DataFrame] = None) -> dict:
+    """Floor evidence on failure trials without any other-spout lick (default set).
+
+    Per session and channel: dip (``dip_window_s`` mean minus the pre-outcome level) by RPE tercile and its OLS slope
+    on RPE; the slope of the post level (dip mean, and the single-trial minimum) on the pre-outcome level (1 =
+    additive, 0 = a floor); the single-trial minimum's percentile in the whole session trace and the share below the
+    session's 1st / 5th percentile; at early / late regret licks (section 4's R+ trials, default kind), the level
+    before the lick, at it and the minimum after it, minus the session's 1st percentile and minus the mean single-trial
+    minimum (headroom).
+    """
+    d = _s2_frame(st)
+    d = d[d.in_default & np.isinf(d.anyL)].copy()
+    d["dip"] = d.dip_mean - d.preout
+    d["region"] = d.channel.map(cfg.region_of)
+    pct = st["diptr"].set_index(["ses_idx", "channel"])
+    rows = []
+    for (ses, chn), g in d.groupby(["ses_idx", "channel"]):
+        if (ses, chn) not in pct.index:
+            continue
+        pr = pct.loc[(ses, chn)]
+        r = dict(ses_idx=ses, subject=g.subject.iat[0], channel=chn, region=cfg.region_of(chn), n_trials=len(g),
+                 dip=np.nanmean(g.dip), dip_mean_raw=np.nanmean(g.dip_mean), preout=np.nanmean(g.preout),
+                 min_raw=np.nanmean(g.min_raw), min_t=np.nanmedian(g.min_t), min_pct_median=np.nanmedian(g.min_pct),
+                 share_min_below_p1=np.nanmean(g.min_raw < pr["p1"]), share_min_below_p5=np.nanmean(g.min_raw < pr["p5"]),
+                 p1=pr["p1"], p5=pr["p5"], p50=pr["p50"], zmin=pr["zmin"])
+        gr = g[np.isfinite(g.rpe) & np.isfinite(g.dip)]
+        if len(gr) >= 30:
+            t = pd.qcut(gr.rpe.rank(method="first"), 3, labels=False)
+            for k in range(3):
+                r[f"dip_rpe_t{k + 1}"] = gr.dip[t == k].mean()
+                r[f"min_rpe_t{k + 1}"] = gr.min_raw[t == k].mean()
+            r["slope_dip_rpe"] = np.polyfit(gr.rpe, gr.dip, 1)[0]
+        gp = g[np.isfinite(g.preout) & np.isfinite(g.dip_mean) & np.isfinite(g.min_raw)]
+        if len(gp) >= 30:
+            r["slope_post_on_pre"] = np.polyfit(gp.preout, gp.dip_mean, 1)[0]
+            r["slope_min_on_pre"] = np.polyfit(gp.preout, gp.min_raw, 1)[0]
+            t = pd.qcut(gp.preout.rank(method="first"), 3, labels=False)
+            for k in range(3):
+                r[f"pre_t{k + 1}"] = gp.preout[t == k].mean()
+                r[f"post_pre_t{k + 1}"] = gp.dip_mean[t == k].mean()
+        rows.append(r)
+    ses = pd.DataFrame(rows)
+    # headroom at regret licks
+    s4 = st["s4"]
+    s4 = s4[(s4.kind == "default") & (s4.matching == "full") & _sig(s4.source)].copy()
+    s4["cls"] = np.where(s4.L < s.early_max_s, "early", "late")
+    s4 = s4.merge(ses[["ses_idx", "channel", "p1", "min_raw"]].rename(columns={"min_raw": "trial_min_mean",
+                                                                                "channel": "source"}),
+                  on=["ses_idx", "source"])
+    s4["channel"] = s4.source
+    for c in ("rp_before", "rp_at0", "rp_minafter", "rm_before", "rm_after"):
+        s4[f"{c}_above_p1"] = s4[c] - s4.p1
+        s4[f"{c}_above_trialmin"] = s4[c] - s4.trial_min_mean
+    s4["region"] = s4.channel.map(cfg.region_of)
+    hm = []
+    for c in [x for x in s4.columns if x.endswith(("_above_p1", "_above_trialmin"))] + ["rp_before", "rp_at0",
+                                                                                         "rp_minafter", "p1"]:
+        hm.append(trials_to_mouse(s4, c, ["region", "cls"]).assign(quantity=c))
+    head = pd.concat(hm, ignore_index=True)
+    mcols = [c for c in ses.columns if c not in ("ses_idx", "subject", "channel", "region")]
+    sm = []
+    for c in mcols:
+        q = ses[["subject", "channel", "region", "ses_idx", c]].rename(columns={c: "v"})
+        q = q[np.isfinite(q.v.astype(float))]
+        site = q.groupby(["region", "subject", "channel"]).v.mean().reset_index()
+        m = site.groupby(["region", "subject"]).v.mean().reset_index().rename(columns={"v": "value"})
+        sm.append(m.assign(quantity=c))
+    mouse = pd.concat(sm, ignore_index=True)
+    summ = pd.concat([summarize(mouse, ["region", "quantity"]).assign(table="session"),
+                      summarize(head, ["region", "cls", "quantity"]).assign(table="headroom")], ignore_index=True)
+    return dict(session=ses, mouse=mouse, headroom_mouse=head, summary=summ,
+                trial_min_pct=d[["region", "subject", "channel", "ses_idx", "min_pct", "min_raw", "min_t", "preout",
+                                 "dip_mean", "rpe"]])
+
+
+# --------------------------------------------------------------------------------------
+# section 4: second omission
+# --------------------------------------------------------------------------------------
+def section4(st: dict, s: TrialTestSettings) -> dict:
+    """R+ minus matched R- (after and before windows) per kind and class; split by the tercile (within mouse, over the
+    R+ trials of the class) of the other spout's model value (``q_other``, matching ``full_q``) and of its reward
+    recency (``other_recency``, matching ``full_h``; fewer trials since it paid = higher value), and by the number of
+    other-spout licks in [L, L + 1 s) (1, 2, 3+; matching ``full``). Per-mouse high-minus-low contrasts."""
+    tf = st["tf"][["ses_idx", "trial", "q_other", "other_recency"]]
+    d = st["s4"].merge(tf, on=["ses_idx", "trial"])
+    d["cls"] = np.where(d.L < s.early_max_s, "early", "late")
+    for wn, _, _ in s.windows:
+        d[f"d_{wn}"] = d[f"rp_{wn}"] - d[f"rm_{wn}"]
+    d["source_kind"] = np.where(_sig(d.source), "signal", d.source)
+    d["nfol"] = np.minimum(d.n_follow, 3).astype(int)
+    mice, con = [], []
+    for reg in s.signals:
+        x = _region_rows(d, st, reg)
+        # overall (section 0 windows; R- matched on RPE tercile, previous outcome, session third)
+        for wn, _, _ in s.windows:
+            m = trials_to_mouse(x, f"d_{wn}", ["kind", "matching", "cls", "source_kind"])
+            mice.append(m.assign(region=reg, split="all", level="all", window=wn))
+        for split, col, mt in (("q_other", "q_other", "full_q"), ("other_recency", "other_recency", "full_h"),
+                               ("n_follow", "nfol", "full")):
+            y = x[x.matching == mt].copy()
+            if split != "n_follow":
+                # terciles within mouse x kind x class over the R+ trials (one row per trial)
+                key = y.drop_duplicates(["ses_idx", "trial", "kind"])[["subject", "ses_idx", "trial", "kind", "cls",
+                                                                      col]]
+                key = key[np.isfinite(key[col])]
+                v = key[col] if split == "q_other" else -key[col]     # high level = higher value of the other spout
+                key["level"] = key.assign(v=v).groupby(["subject", "kind", "cls"]).v.transform(
+                    lambda t: pd.qcut(t.rank(method="first"), s.q_bins, labels=False)) + 1
+                y = y.merge(key[["ses_idx", "trial", "kind", "level"]], on=["ses_idx", "trial", "kind"])
+            else:
+                y["level"] = y.nfol
+            for wn in ("after", "before"):
+                m = trials_to_mouse(y, f"d_{wn}", ["kind", "matching", "cls", "source_kind", "level"])
+                mice.append(m.assign(region=reg, split=split, window=wn))
+                p = m.pivot_table(index=["kind", "cls", "source_kind", "subject"], columns="level", values="value")
+                hi, lo = (3, 1)
+                if hi in p and lo in p:
+                    for (kind, cls, sk), gp in (p[hi] - p[lo]).groupby(level=[0, 1, 2]):
+                        con.append(dict(region=reg, split=split, window=wn, kind=kind, cls=cls, source_kind=sk,
+                                        contrast=f"level {hi} - level {lo}", **mouse_test(gp.to_numpy(), s.ci)))
+    mouse = pd.concat(mice, ignore_index=True)
+    mouse["level"] = mouse["level"].astype(str)
+    summ = summarize(mouse, ["region", "split", "window", "kind", "matching", "cls", "source_kind", "level"])
+    pairs = d[d.source_kind == "signal"].drop_duplicates(["ses_idx", "trial", "kind", "matching"]) \
+        .groupby(["kind", "matching", "cls"]).agg(rplus=("trial", "size"), with_match=("n_cand", lambda v: int((v > 0).sum()))) \
+        .reset_index()
+    return dict(mouse=mouse, summary=summ, contrasts=pd.DataFrame(con), pairs=pairs)
+
+
+# --------------------------------------------------------------------------------------
+# run
+# --------------------------------------------------------------------------------------
+def counts_table(st: dict, s: TrialTestSettings) -> pd.DataFrame:
+    """n at the shared filters: trial sets, sites, sessions processed, events by kind and class."""
+    tf = st["tf"]
+    rows = []
+
+    def add(step, d, region="all"):
+        rows.append(dict(region=region, step=step, sessions=d.ses_idx.nunique(), mice=d.subject.nunique(),
+                         trials=len(d)))
+    for rule, col in (("default", "in_default"), ("sens (auto water back)", "in_sens")):
+        for oc in ("failure", "success"):
+            add(f"{oc}, {rule} set", tf[tf[col] & (tf.outcome == oc)])
+    f = tf[tf.in_default & (tf.outcome == "failure")]
+    add("failure, model latents present (not poor fit)", f[np.isfinite(f.rpe)])
+    add("failure, usable bottom-camera ME", f[f.me_bottom_ok.astype(bool)])
+    for kind in KINDS:
+        L = f[f"L_{kind}"]
+        add(f"failure with {kind} event, early (< {s.early_max_s:g} s)", f[L < s.early_max_s])
+        add(f"failure with {kind} event, late", f[L >= s.early_max_s])
+    for r in st["site_counts"].itertuples():
+        rows.append(dict(region=r.region, step=r.step + f" (sites {r.sites})", sessions=r.sessions, mice=r.mice,
+                         trials=np.nan))
+    for reg in s.signals:
+        ps = _region_sessions(st, reg)
+        add("failure, default set, sessions with a kept site", f[f.ses_idx.isin(ps)], reg)
+    return pd.DataFrame(rows)
+
+
+def run(s: TrialTestSettings = TrialTestSettings(), st: Optional[dict] = None, out_dir: str = OUT_DIR) -> dict:
+    """Every section's tables (no plotting)."""
+    st = extract(s, out_dir) if st is None else st
+    out = dict(counts=counts_table(st, s))
+    for name, fn in (("s5", section5), ("s2", section2), ("s3", section3), ("s6", section6), ("s4", section4)):
+        t0 = time.time()
+        out[name] = fn(st, s)
+        print(f"{name} done in {time.time() - t0:.0f} s", flush=True)
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# plots
+# --------------------------------------------------------------------------------------
+def _ax(ax, figsize=(5, 4)):
+    import matplotlib.pyplot as plt
+    if ax is None:
+        _, ax = plt.subplots(figsize=figsize)
+    return ax
+
+
+def _band(ax, x, M, color, label, lw=1.4, alpha=0.2):
+    m, se, n = sst.mean_sem(M, axis=0)
+    ax.plot(x, m, color=color, lw=lw, label=label)
+    ax.fill_between(x, m - se, m + se, color=color, alpha=alpha, lw=0)
+
+
+TYPE_COLOR = {"fail_other": "#009E73", "fail_chosen": "#7f7f7f", "succ_other": "#CC79A7", "succ_chosen": "#E69F00",
+              "fail_other_first": "#0072B2", "fail_other_3s": "#56B4E9", "fail_chosen_3s": "#000000"}
+TYPE_LABEL = {"fail_other": "other spout, after failure", "fail_chosen": "chosen spout, after failure",
+              "succ_other": "other spout, after success", "succ_chosen": "chosen spout, after success",
+              "fail_other_first": "first other-spout lick, failure", "fail_other_3s": "other, failure, >= 3 s",
+              "fail_chosen_3s": "chosen, failure, >= 3 s"}
+
+
+def plot_s5_traces(t5: dict, matching: str = "full", types=MAIN_BOUT_TYPES, fig=None):
+    """Lick-aligned bout-start minus pseudo-event, mouse mean +- SEM, per signal and source, the four types."""
+    import matplotlib.pyplot as plt
+    mt = t5["mouse_traces"]
+    lags = t5["lags"]
+    panels = [("latNAcc", "signal", "DA latNAcc (z)"), ("PL", "signal", "NE PL (z)"), ("latNAcc", "ME", "ME (floor/SD)"),
+              ("latNAcc", "lick_chosen", "chosen-spout licks (Hz)"), ("latNAcc", "lick_other", "other-spout licks (Hz)")]
+    fig, axs = plt.subplots(2, len(panels), figsize=(4.2 * len(panels), 7.5), squeeze=False)
+    for j, (reg, sk, lab) in enumerate(panels):
+        for row, kinds in ((0, ("diff",)), (1, ("R+", "R-"))):
+            ax = axs[row, j]
+            for typ in types:
+                for kind in kinds:
+                    g = mt[(mt.region == reg) & (mt.source_kind == sk) & (mt.type == typ) & (mt.matching == matching)
+                           & (mt.kind == kind)]
+                    if g.empty:
+                        continue
+                    nev = int(g.n_events.sum())
+                    _band(ax, lags, np.stack(g.trace.to_numpy()), TYPE_COLOR[typ],
+                          f"{TYPE_LABEL[typ]} ({g.subject.nunique()} mice, {nev} ev)" if kind != "R-" else None,
+                          lw=1.3 if kind != "R-" else 0.9, alpha=0.15)
+                    if kind == "R-":
+                        ax.lines[-1].set_linestyle("--")
+            ax.axvline(0, color="k", lw=0.6)
+            if row == 0:
+                ax.axhline(0, color="k", lw=0.6)
+                ax.axvspan(*TrialTestSettings().trough_window_s, color="0.85", zorder=0)
+            ax.set_xlabel("time from bout-start lick (s)")
+            ax.set_ylabel(("difference: " if row == 0 else "") + lab)
+            ax.set_title(f"{SIGNAL_NAME.get(reg, reg) if sk == 'signal' else sk}: "
+                         + ("bout start minus pseudo-event" if row == 0 else "bout start (solid), pseudo (dashed)"),
+                         fontsize=9)
+    axs[0, 0].legend(fontsize=6.5, loc="lower left")
+    fig.suptitle(f"Bout starts between trials vs matched pseudo-events (matching: {matching}); grey band = fixed "
+                 f"trough window", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def plot_s5_trough(t5: dict, matching: str = "full", fig=None):
+    """Per mouse: trough depth and time (mouse-trace minimum in the search range), fixed-window value and its
+    ME-adjusted version, for each type and signal."""
+    import matplotlib.pyplot as plt
+    tm, win, adj = t5["trough_mouse"], t5["window_mouse"], t5["adj_mouse"]
+    fig, axs = plt.subplots(2, 3, figsize=(14, 7.5))
+    for i, reg in enumerate(("latNAcc", "PL")):
+        col = sty.region_color[reg]
+        for j, (title, getter) in enumerate((
+                ("trough depth (min of mouse diff trace, 0.2-1 s), z",
+                 lambda typ: tm[(tm.region == reg) & (tm.type == typ) & (tm.matching == matching)
+                                & (tm.source_kind == "signal")][["subject", "trough"]].rename(columns={"trough": "v"})),
+                ("fixed window 0.4-0.7 s, z (grey: ME-adjusted)",
+                 lambda typ: win[(win.region == reg) & (win.type == typ) & (win.matching == matching)
+                                 & (win.source_kind == "signal") & (win.quantity == "d_trough")][["subject", "value"]]
+                 .rename(columns={"value": "v"})),
+                ("trough time (s from the lick)",
+                 lambda typ: tm[(tm.region == reg) & (tm.type == typ) & (tm.matching == matching)
+                                & (tm.source_kind == "signal")][["subject", "trough_t"]].rename(columns={"trough_t": "v"})))):
+            ax = axs[i, j]
+            types = list(MAIN_BOUT_TYPES) + ["fail_other_3s", "fail_chosen_3s"]
+            for k, typ in enumerate(types):
+                v = getter(typ)
+                if v.empty:
+                    continue
+                x = k + np.linspace(-0.15, 0.15, len(v))
+                ax.plot(x, v.v, "o", ms=3.5, color=TYPE_COLOR[typ], alpha=0.8)
+                ax.errorbar(k + 0.3, v.v.mean(), yerr=sst.mean_sem(v.v.to_numpy())[1], fmt="s", color="k", ms=4)
+                if j == 1 and len(adj):
+                    a = adj[(adj.region == reg) & (adj.type == typ) & (adj.matching == matching)]
+                    if len(a):
+                        ax.errorbar(k + 0.42, a.value.mean(), yerr=sst.mean_sem(a.value.to_numpy())[1], fmt="D",
+                                    color="0.55", ms=4)
+            ax.axhline(0, color="k", lw=0.6)
+            ax.set_xticks(range(len(types)))
+            ax.set_xticklabels([TYPE_LABEL[t].replace(", ", "\n") for t in types], fontsize=6.5)
+            ax.set_title(f"{SIGNAL_NAME[reg]}: {title}", fontsize=9, color=col)
+    fig.suptitle("Post-lick trough per mouse, by bout-start type (dots = mice; square = mean +- SEM)", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def _dots(ax, mouse: pd.DataFrame, cats: List[Tuple[str, dict]], color, value="value"):
+    """Mouse dots and mean +- SEM for each category (label, filter dict)."""
+    for k, (lab, flt) in enumerate(cats):
+        g = mouse
+        for c, v in flt.items():
+            g = g[g[c] == v]
+        vv = g[value].to_numpy(float)
+        vv = vv[np.isfinite(vv)]
+        if not len(vv):
+            continue
+        ax.plot(k + np.linspace(-0.15, 0.15, len(vv)), vv, "o", ms=3.2, color=color, alpha=0.6)
+        m, se, _ = sst.mean_sem(vv)
+        ax.errorbar(k + 0.3, m, yerr=se, fmt="s", color="k", ms=4)
+        ax.text(k, ax.get_ylim()[1] if False else np.nanmax(vv), f"{(vv < 0).sum()}/{len(vv)}", fontsize=6,
+                ha="center", va="bottom")
+    ax.axhline(0, color="k", lw=0.6)
+    ax.set_xticks(range(len(cats)))
+    ax.set_xticklabels([c[0] for c in cats], fontsize=6.5, rotation=30, ha="right")
+
+
+def plot_s2(t2: dict, fig=None):
+    """Section 2: indicator coefficients ("an early / late regret lick follows") per mouse, by window and model."""
+    import matplotlib.pyplot as plt
+    m = t2["mouse"]
+    fig, axs = plt.subplots(2, 3, figsize=(15, 8))
+    for i, reg in enumerate(("latNAcc", "PL")):
+        for j, kind in enumerate(KINDS):
+            ax = axs[i, j]
+            cats = []
+            for w in [f"{a:g}_{b:g}" for a, b in TrialTestSettings().s2_windows]:
+                for term in ("fe", "fl"):
+                    for model in ("raw", "model", "model_move"):
+                        cats.append((f"{w} {'early' if term == 'fe' else 'late'} {model}",
+                                     dict(region=reg, kind=kind, rule="default", window=w, term=term, model=model)))
+            cats = [c for c in cats if len(m[(m.region == reg) & (m.kind == kind) & (m.window == c[1]["window"])
+                                            & (m.term == c[1]["term"]) & (m.model == c[1]["model"])])]
+            _dots(ax, m, cats, sty.region_color[reg])
+            ax.set_ylabel("coefficient of 'regret lick follows' (z)")
+            ax.set_title(f"{SIGNAL_NAME[reg]}, {kind}: window mean before any other-spout lick", fontsize=9)
+    fig.suptitle("Is the failure response before a regret lick lower than the model predicts? (dots = mice; "
+                 "label: window s, class, model)", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def plot_s3(t3: dict, fig=None):
+    """Section 3: the signal's hazard coefficient per mouse."""
+    import matplotlib.pyplot as plt
+    m = t3["mouse"]
+    sm = t3["simple_mouse"]
+    fig, axs = plt.subplots(2, 2, figsize=(15, 8), gridspec_kw=dict(width_ratios=[3, 1]))
+    for i, reg in enumerate(("latNAcc", "PL")):
+        cats = []
+        for scheme in ("early", "late"):
+            for outcome in ("failure", "success"):
+                for kind in ("default", "multi", "single"):
+                    for model in ("sig_only", "full", "full_me"):
+                        flt = dict(region=reg, scheme=scheme, outcome=outcome, kind=kind, model=model, rule="default")
+                        g = m
+                        for c, v in flt.items():
+                            g = g[g[c] == v]
+                        if len(g):
+                            cats.append((f"{scheme} {outcome[:4]} {kind} {model}", flt))
+        _dots(axs[i, 0], m, cats, sty.region_color[reg])
+        axs[i, 0].set_ylabel("log-odds per SD of the signal\n(before the bin)")
+        axs[i, 0].set_title(f"{SIGNAL_NAME[reg]}: hazard of a first other-spout lick (negative = lower signal, more "
+                            "licks)", fontsize=9)
+        cats = [(f"{o} {mm}", dict(region=reg, outcome_window=o, model=mm)) for o in ("any", "early_part", "late_part")
+                for mm in ("adj", "adj_me")]
+        _dots(axs[i, 1], sm, cats, sty.region_color[reg])
+        axs[i, 1].set_title("simple: dip 0.2-0.7 s -> lick 0.7-5 s", fontsize=9)
+    fig.tight_layout()
+    return fig
+
+
+def plot_s6(t6: dict, diptr: pd.DataFrame, s: TrialTestSettings, fig=None):
+    """Section 6: dip by RPE tercile, minima vs the session floor, post vs pre level, headroom at the licks."""
+    import matplotlib.pyplot as plt
+    fig, axs = plt.subplots(2, 4, figsize=(18, 8))
+    ses, head, tmp = t6["session"], t6["headroom_mouse"], t6["trial_min_pct"]
+    lags = _lags(*s.outcome_lags_s, s.fs)
+    for i, reg in enumerate(("latNAcc", "PL")):
+        col = sty.region_color[reg]
+        q = ses[ses.region == reg]
+        mm = q.groupby("subject")[[f"dip_rpe_t{k}" for k in (1, 2, 3)]].mean()
+        ax = axs[i, 0]
+        for _, r in mm.iterrows():
+            ax.plot([1, 2, 3], r.to_numpy(), "-", color=col, alpha=0.35, lw=0.8)
+        ax.plot([1, 2, 3], mm.mean().to_numpy(), "s-", color="k")
+        ax.set_xticks([1, 2, 3]); ax.set_xticklabels(["most neg. RPE", "mid", "least neg."])
+        ax.set_ylabel(f"dip {s.dip_window_s[0]:g}-{s.dip_window_s[1]:g} s minus pre-outcome (z)")
+        ax.set_title(f"{SIGNAL_NAME[reg]}: dip by RPE tercile ({len(mm)} mice)", fontsize=9)
+        ax = axs[i, 1]
+        tq = tmp[tmp.region == reg]
+        ax.hist(tq.min_pct.dropna(), bins=np.linspace(0, 100, 51), color=col, alpha=0.7)
+        ax.set_xlabel("single-trial minimum (0.2-2 s): percentile in the session trace")
+        ax.set_ylabel("failure trials")
+        ax.set_title(f"median {np.nanmedian(tq.min_pct):.1f}; below session p1: "
+                     f"{np.nanmean(q.share_min_below_p1) * 100:.1f} % (session mean)", fontsize=9)
+        ax = axs[i, 2]
+        mm = q.groupby("subject")[[f"pre_t{k}" for k in (1, 2, 3)] + [f"post_pre_t{k}" for k in (1, 2, 3)]].mean()
+        for _, r in mm.iterrows():
+            ax.plot(r[[f"pre_t{k}" for k in (1, 2, 3)]].to_numpy(), r[[f"post_pre_t{k}" for k in (1, 2, 3)]].to_numpy(),
+                    "o-", color=col, alpha=0.4, ms=3)
+        lim = [np.nanmin(mm.to_numpy()), np.nanmax(mm.to_numpy())]
+        ax.plot(lim, lim, "k:", lw=0.8)
+        ax.set_xlabel("pre-outcome level (tercile mean, z)")
+        ax.set_ylabel("dip-window mean (z)")
+        ax.set_title(f"post vs pre level (slope {np.nanmean(q.groupby('subject').slope_post_on_pre.mean()):.2f}; "
+                     "1 = additive)", fontsize=9)
+        ax = axs[i, 3]
+        dt = diptr[diptr.channel.map(cfg.region_of) == reg]
+        per_m = []
+        for subj, g in dt.groupby("subject"):
+            per_m.append(_nanmean0(np.stack(g.trace.to_numpy()))[0])
+        _band(ax, lags, np.stack(per_m), col, "failures, no other-spout lick")
+        ax.axhline(dt.p1.mean(), color="k", ls="--", lw=0.8, label="session 1st percentile (mean)")
+        h = head[(head.region == reg)]
+        for cls, mk in (("early", "v"), ("late", "^")):
+            v = h[(h.cls == cls) & (h.quantity == "rp_before")].value
+            ax.plot([0.35 if cls == "early" else 2.5], [v.mean()], mk, color="k", ms=7,
+                    label=f"level before {cls} regret licks")
+        ax.set_xlabel("time from the choice lick (s)")
+        ax.set_ylabel("z")
+        ax.legend(fontsize=6.5)
+        ax.set_title("outcome-aligned trace and the floor", fontsize=9)
+    fig.tight_layout()
+    return fig
+
+
+def plot_s4(t4: dict, fig=None):
+    """Section 4: after-window R+ minus R- by the other spout's value tercile, its reward recency and the number of
+    other-spout licks; per mouse."""
+    import matplotlib.pyplot as plt
+    m = t4["mouse"]
+    fig, axs = plt.subplots(2, 3, figsize=(15, 8))
+    for i, reg in enumerate(("latNAcc", "PL")):
+        for j, (split, mt, xl) in enumerate((("q_other", "full_q", "Q_other tercile (1 low, 3 high)"),
+                                             ("other_recency", "full_h", "other-spout reward recency tercile (3 = recent)"),
+                                             ("n_follow", "full", "other-spout licks in [L, L+1 s) (3 = 3+)"))):
+            ax = axs[i, j]
+            for cls, ls in (("early", "-"), ("late", "--")):
+                for kind, colr in (("default", sty.region_color[reg]), ("min2", "#555555")):
+                    g = m[(m.region == reg) & (m.split == split) & (m.window == "after") & (m.kind == kind)
+                          & (m.matching == mt) & (m.cls == cls) & (m.source_kind == "signal")]
+                    if g.empty:
+                        continue
+                    p = g.pivot_table(index="subject", columns="level", values="value")
+                    mu, se, _ = sst.mean_sem(p.to_numpy())
+                    x = np.array([float(c) for c in p.columns])
+                    ax.errorbar(x + (0.05 if kind == "min2" else 0), mu, yerr=se, fmt="o" + ls, color=colr,
+                                label=f"{cls}, {kind} ({len(p)} mice)", ms=4, capsize=2)
+            ax.axhline(0, color="k", lw=0.6)
+            ax.set_xlabel(xl)
+            ax.set_ylabel("R+ minus R-, 0 to +1 s after the lick (z)")
+            ax.set_title(f"{SIGNAL_NAME[reg]}", fontsize=9)
+            ax.legend(fontsize=6.5)
+    fig.suptitle("A second omission? After-lick difference by the other spout's value and by further other-spout "
+                 "licks (mean +- SEM over mice)", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def plot_summary(out: dict, fig=None):
+    """One panel: the headline numbers of sections 2, 3, 5 (DA and NE), mouse mean +- 95 % interval."""
+    import matplotlib.pyplot as plt
+    rows = []
+    s2 = out["s2"]["summary"]
+    for reg in ("latNAcc", "PL"):
+        for w, term, lab in (("0.15_0.5", "fe", "S2 early follows (0.15-0.5 s)"),
+                             ("0.5_1", "fl", "S2 late follows (0.5-1 s)")):
+            r = s2[(s2.region == reg) & (s2.window == w) & (s2.term == term) & (s2.model == "model")
+                   & (s2.kind == "default") & (s2.rule == "default")]
+            if len(r):
+                rows.append((reg, lab + " [z]", r.iloc[0]))
+        s3 = out["s3"]["summary"]
+        for sch in ("early", "late"):
+            r = s3[(s3.region == reg) & (s3.scheme == sch) & (s3.outcome == "failure") & (s3.kind == "default")
+                   & (s3.model == "full") & (s3.rule == "default")]
+            if len(r):
+                rows.append((reg, f"S3 hazard {sch}, failure [log-odds/SD]", r.iloc[0]))
+        s5 = out["s5"]["summary"]
+        for typ in MAIN_BOUT_TYPES:
+            r = s5[(s5.region == reg) & (s5.type == typ) & (s5.matching == "full") & (s5.source_kind == "signal")
+                   & (s5.quantity == "d_trough") & (s5.measure == "window")]
+            if len(r):
+                rows.append((reg, f"S5 trough 0.4-0.7 s: {TYPE_LABEL[typ]} [z]", r.iloc[0]))
+    fig, axs = plt.subplots(1, 2, figsize=(13, 6), sharey=True)
+    labels = list(dict.fromkeys(l for _, l, _ in rows))
+    for ax, reg in zip(axs, ("latNAcc", "PL")):
+        for k, lab in enumerate(labels):
+            rr = [r for g, l, r in rows if g == reg and l == lab]
+            if not rr:
+                continue
+            r = rr[0]
+            ax.errorbar(r["mean"], k, xerr=[[r["mean"] - r["ci_lo"]], [r["ci_hi"] - r["mean"]]], fmt="o",
+                        color=sty.region_color[reg])
+            ax.text(r["ci_hi"], k, f"  p={r['p']:.3g}, {r['n_neg']}/{r['n_mice']} neg", fontsize=7, va="center")
+        ax.axvline(0, color="k", lw=0.6)
+        ax.set_yticks(range(len(labels)))
+        ax.set_yticklabels(labels, fontsize=7.5)
+        ax.set_title(SIGNAL_NAME[reg])
+        ax.set_xlabel("mouse mean (95 % interval)")
+    fig.suptitle("Trial-level tests, headline numbers (default regret lick)", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+# --------------------------------------------------------------------------------------
+# main
+# --------------------------------------------------------------------------------------
+def _write(df: pd.DataFrame, path: str):
+    df = df.copy()
+    for c in df.columns:
+        if df[c].dtype == object and df[c].map(lambda v: isinstance(v, np.ndarray)).any():
+            df[c] = df[c].map(lambda v: v.tolist() if isinstance(v, np.ndarray) else v)
+    if path.endswith(".csv"):
+        df.to_csv(path, index=False)
+    else:
+        df.to_parquet(path, index=False)
+
+
+def main(out_dir: str = OUT_DIR, s: TrialTestSettings = TrialTestSettings(), rebuild: bool = False) -> dict:
+    """Extract (cached), run every section, write tables (CSV / parquet), ``fig/*.png`` and ``settings.json``."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    os.makedirs(os.path.join(out_dir, "fig"), exist_ok=True)
+    st = extract(s, out_dir, rebuild=rebuild)
+    out = run(s, st, out_dir)
+    with open(os.path.join(out_dir, "settings.json"), "w") as fh:
+        json.dump(dict(version=VERSION, settings=_settings_dict(s)), fh, indent=1, default=str)
+    _write(out["counts"], os.path.join(out_dir, "counts.csv"))
+    for sec in ("s2", "s3", "s4", "s5", "s6"):
+        for k, v in out[sec].items():
+            if isinstance(v, pd.DataFrame) and len(v):
+                big = k in ("mouse_traces", "site", "trial_min_pct", "window_mouse", "simple_site")
+                _write(v, os.path.join(out_dir, f"{sec}_{k}.{'parquet' if big else 'csv'}"))
+    figs = [("1_s5_bout_start_traces.png", lambda: plot_s5_traces(out["s5"])),
+            ("1b_s5_bout_start_traces_subsets.png",
+             lambda: plot_s5_traces(out["s5"], types=("fail_other", "fail_other_first", "fail_other_3s",
+                                                      "fail_chosen_3s"))),
+            ("1c_s5_bout_start_traces_latency_match.png", lambda: plot_s5_traces(out["s5"], matching="latency")),
+            ("2_s5_trough_per_mouse.png", lambda: plot_s5_trough(out["s5"])),
+            ("3_s2_indicator.png", lambda: plot_s2(out["s2"])),
+            ("4_s3_hazard.png", lambda: plot_s3(out["s3"])),
+            ("5_s6_floor.png", lambda: plot_s6(out["s6"], st["diptr"], s)),
+            ("6_s4_second_omission.png", lambda: plot_s4(out["s4"])),
+            ("7_summary.png", lambda: plot_summary(out))]
+    for name, fn in figs:
+        try:
+            f = fn()
+            f.savefig(os.path.join(out_dir, "fig", name), dpi=110)
+            plt.close(f)
+        except Exception as exc:          # a figure failing must not lose the tables
+            print(f"figure {name} failed: {exc!r}", flush=True)
+    return out
+
+
+if __name__ == "__main__":
+    # python -m analysis._regret_wip_trialtests [--rebuild] [--sessions a,b]
+    import argparse
+    ap = argparse.ArgumentParser(description="Regret licks D2: trial-level tests")
+    ap.add_argument("--rebuild", action="store_true")
+    ap.add_argument("--sessions", default=None, help="comma-separated ses_idx (test run, written to out_dir/test)")
+    a = ap.parse_args()
+    if a.sessions:
+        ses = a.sessions.split(",")
+        st_ = extract(TrialTestSettings(), os.path.join(OUT_DIR, "test"), rebuild=True, sessions=ses)
+        print({k: (v.shape if isinstance(v, pd.DataFrame) else type(v)) for k, v in st_.items()})
+    else:
+        main(rebuild=a.rebuild)
