@@ -8,7 +8,7 @@ columns). Tools and logs: `scratch/dane/review_fixes/{tools,rerun1/logs}/`.
 
 Stored outputs: checksums of 16,568 files under `scratch/dane/` (md5 for 3,305 files in `reorg`, `m9`, `s4`, `s4b`,
 `cache`, `iso_cache`, `paper_panels`, `r_iso_control`; size and mtime for the other 13,263) taken before and after the
-reruns are identical (`rerun1/checksums_{before,after}.txt`, `diff` empty).
+reruns are identical (`scratch/dane/review_fixes/checksums_{before,after}.txt`, and again after the last stage 4 rerun and the base-code panel runs, `rerun1/checksums_final.txt`; `diff` empty).
 
 Heavy nulls: every stage ran with its default settings, which are the stored runs' settings (`settings.json` equal
 apart from the cache paths; `rev_n_shift_last` 0, `n_shifts` 100). No stored table comes from an on-request null, so
