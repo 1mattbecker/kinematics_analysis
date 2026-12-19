@@ -327,6 +327,9 @@ they disagreed on how much movement removes. Numbers are the drop in the slope w
 
 ![sensitivity](figures/stage4/fig10_sensitivity.png)
 
+- Note (review T-2, Matt 2026-12-18): the data-driven window `data_A` is chosen on these data (on the
+  rewarded − unrewarded difference of the same trials), so its p values are reported but a rewarded vs unrewarded
+  test inside it is biased toward a difference; it is a sensitivity window only, never primary.
 - Windows (Rachel 0.33–1, 0.33–1.5, data-driven A; nuisance `trial_frac`; covariate sets none, ME post +
   pre, ME post + pre + licks, ME change; conventions post, change, post_adj): NE RPE | rewarded 0.21–0.42
   (7–9/9 mice, p ≤ .02) in every cell. NE RPE | unrewarded post 0.07–0.14 with ME post + pre (± licks); with

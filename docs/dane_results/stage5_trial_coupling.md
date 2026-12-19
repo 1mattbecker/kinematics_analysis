@@ -66,7 +66,8 @@ examined); a task variable the model RPE does not capture.
   kept).
 - **Window**: the time after the choice lick over which a response is averaged. Primary 0–2 s, split into 0–0.5 s
   and 0.5–2 s. Sensitivity: 0.33–1 s and 0.33–1.5 s (Rachel's windows) and `data_A` (chosen per region from the
-  data, stage 4's trial table).
+  data, stage 4's trial table; chosen on these data, so its p values are given but it is not an independent test,
+  review T-2).
 - **Pre-cue level**: mean over −1 to 0 s before the go cue (the S-4 table's `baseline_precue`), as in stages 4
   and 6.
 - **Conventions** for "response size":

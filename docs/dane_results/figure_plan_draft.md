@@ -315,7 +315,7 @@ panels as RPE coding that happens to cancel the tail (RPE mock 3, "Open").
 | Fig | Content | Source | Supports |
 |---|---|---|---|
 | S15 | All movement controls for NE and DA, both conventions: covariate sets, three kernels, matching variants, the fixed-kernel null | deck 21 in full; S4 §4 (`fig4_methods`, `fig11_matching`, `kernel_null.csv`) | Fig 6e; for DA, that the kernel leaves its slopes nearly as they were |
-| S16 | Windows (0.33–1, 0.33–1.5, data-driven), side camera, RT in the nuisance; Rachel's recipe with her window | S4 §10 (`fig10_sensitivity`); `rpe_rachel_psth.py` | Fig 6e holds in every cell for NE rewarded (0.21–0.42) |
+| S16 | Windows (0.33–1, 0.33–1.5, data-driven: chosen on these data, said in the caption, review T-2), side camera, RT in the nuisance; Rachel's recipe with her window | S4 §10 (`fig10_sensitivity`); `rpe_rachel_psth.py` | Fig 6e holds in every cell for NE rewarded (0.21–0.42) |
 | S17 | Slope time courses for DA, NE, ME, both alignments, all trials and RT > 0.3 s, with window tables | deck 22 in full; S4 §5 (`fig5`, `fig5b`, `fig5c`) | Fig 6f; DA's slope before the cue is the constant offset of Fig 7 |
 | S18 | NE's rewarded slope with the cue peak as covariate and matched on cue-peak quintile (late window 0.425 `change` → 0.415; matched 0.434 → 0.448) | S4 §8 (`fig8_e3`) | Fig 6: the grading is not carried over from the cue response |
 | S19 | Reward-history weights for pre-cue level, `change`, and `change` with tails removed; DA and NE | S6 "What this means…" (`fig5c_history`); S4 §6 | Fig 7: baseline subtraction mirrors past rewards into negative weights |
