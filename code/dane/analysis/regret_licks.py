@@ -767,7 +767,7 @@ def main(out_dir: Optional[str] = None, settings: Settings = Settings(), data_di
         save(fig, "4_first_other_lick")
     with open(os.path.join(ev, "settings.json"), "w") as fh:
         json.dump(dict(settings=_jsonable(settings), data_dir=data_dir, me_root=me_root, sections=list(secs),
-                       run_s=round(time.time() - t0, 1), table_build_s=res["_inputs"]["build_s"]), fh, indent=1, default=str)
+                       run_s=round(time.time() - t0, 1), table_build_s=None if not np.isfinite(res["_inputs"]["build_s"]) else round(res["_inputs"]["build_s"], 1)), fh, indent=1, default=str)
     return res
 
 

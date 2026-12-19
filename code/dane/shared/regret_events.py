@@ -767,7 +767,7 @@ COLUMNS = {
         "trial_frac": "row / (n_trials_session - 1): position in the session, 0 to 1",
         "session_ordinal": "1, 2, ... sessions of the mouse in date order (within this asset)",
         "task_stage, curriculum": "auto_train_stage (GRADUATED / STAGE_FINAL) and curriculum (Uncoupled Baiting everywhere)",
-        "block": "reward-probability block, 0, 1, ...: a new block wherever (pL, pR) changes",
+        "block": "reward-probability block, 0, 1, ...: a new block wherever (pL, pR) changes. Uncoupled task: each side changes on its own schedule (per side median 29 trials), so these combined blocks are shorter (median 16)",
         "trials_since_block_change": "trials (all) since the block began; 0 on its first trial",
         "p_reward_chosen, p_reward_other": "programmed reward probability of the chosen / other side on this trial",
         "bait_chosen, bait_other": "baited state of the chosen / other side on this trial, BEFORE its choice (bait_<side> row; earned_reward == bait_chosen on every trial). Uncoupled baiting: an unchosen baited side stays baited, so bait_other is still true at the next trial",
