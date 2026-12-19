@@ -391,7 +391,8 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = "scra
     """Build both tables for every session in ``data_dir`` (or ``sessions``) and write them.
 
     ``refractory_s`` (None = off) and ``window_licks`` are the lick options of the module
-    docstring; the defaults build the 2026-12-07 table."""
+    docstring; the defaults build version 2 (2026-12-09: 40 ms refractory filter, per-window
+    lick counts). ``refractory_s=None, window_licks=False`` builds version 1 (2026-12-07)."""
     os.makedirs(out_dir, exist_ok=True)
     table = session_table_from_asset(data_dir)
     if sessions is not None:
