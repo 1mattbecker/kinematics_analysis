@@ -363,6 +363,65 @@ explain, from the panel table and the targeted tests above.
 - CHK2-11 (stated): the reward lags count auto water, Q and RPE do not; 475 kept trials differ at lags 1–2
   (stage 6 `rew1` / `rew2`), 2,355 within lags 1–6.
 
+## Checker 3 follow-ups (2026-12-19)
+
+**CHK3-1, Supp Su ΔL (b9ebb59).** `delta_l(recs, reward=)`; the panel now writes the earned version as its default
+tables and the delivered version beside it (`delta_l_*_delivered.csv`), with `delta_l_history_diff.csv` per mouse.
+Earned is a default pending Matt's decision on auto water by situation. Rerun (`rerun2.sh one panel_su_compare`,
+commit b9ebb59): the earned tables equal rerun 1 exactly (max difference 0, same trial counts).
+
+| ΔL slope, mouse mean (p, mice positive) | Earned (default; = rerun 1) | Delivered (rerun 2 before) |
+|---|---|---|
+| NE PL, all trials | 0.414 (p 0.0039, 9/9) | 0.386 (9/9) |
+| NE, rewarded | 0.304 (9/9) | 0.306 (9/9) |
+| NE, unrewarded | 0.084 (p 0.0078, 8/9) | 0.085 (8/9) |
+| DA latNAcc, all trials | 0.264 (p 0.0003, 13/15) | 0.211 (p 0.00085, 12/15) |
+| DA, rewarded | −0.234 (1/15) | −0.246 (1/15) |
+| DA, unrewarded | −0.255 (p 0.015, 3/15) | −0.256 (p 0.0084, 3/15) |
+
+Trials whose 10-trial history differs: NE 1,017 of 47,212 (9 mice, 30–258 per mouse; e.g. 820688 258 of 7,032),
+DA 2,820 of 110,900 (15 mice, 30–363 per mouse; e.g. 820688 363 of 12,382).
+
+**CHK3-1, switch.** Default unchanged (delivered). The next-switch fits with R1, R2 and `prev_rewarded` on earned
+reward (`rerun2/switch_earned/`; scratch script, stage 4 supp functions unchanged): 1,178 of 216,868 site-trials
+change R1 or R2 and 29 change `prev_rewarded`. The earned version equals rerun 1 exactly (24 summary rows). Flagged
+row, DA latNAcc late_0.5_2 rewarded, task + movement: delivered −0.312, p 0.0043, 3/15 positive; earned −0.312,
+p 0.0067, 4/15. No other row changes mice positive; no p crosses 0.05.
+
+**Item 7, Fig 2d lick-rate versions for DA, NE and ME** (`rerun2/l1_lick_versions.csv` per session and channel,
+`_summary.csv`): zero-lag Pearson r, same samples for the four versions, mouse mean (p, mice positive). Sessions:
+DA 258 (15 mice), NE 106 (9), ME 258 (15). Outside bouts the lick rate is 0, so r is undefined there.
+
+| Pair, mask | L-1 rate (50 ms bins) | causal mean 4 bins | causal mean 10 bins | Gaussian SD 0.1 s (acausal) |
+|---|---|---|---|---|
+| DA × lick, all | 0.254 (6e-5, 15/15) | 0.437 (6e-5, 15/15) | 0.389 (6e-5, 15/15) | 0.508 (6e-5, 15/15) |
+| DA × lick, inside bouts | 0.011 (0.055, 11/15) | 0.193 (6e-5, 15/15) | 0.113 (0.012, 12/15) | 0.334 (6e-5, 15/15) |
+| NE × lick, all | 0.157 (0.0039, 9/9) | 0.293 (0.0039, 9/9) | 0.300 (0.0039, 9/9) | 0.319 (0.0039, 9/9) |
+| NE × lick, inside bouts | 0.005 (0.65, 4/9) | 0.051 (0.039, 7/9) | −0.065 (0.30, 3/9) | 0.076 (0.039, 7/9) |
+| ME × lick, all | 0.281 (6e-5, 15/15) | 0.484 (6e-5, 15/15) | 0.460 (6e-5, 15/15) | 0.547 (6e-5, 15/15) |
+| ME × lick, inside bouts | 0.072 (0.00085, 14/15) | 0.159 (6e-5, 15/15) | −0.025 (0.52, 8/15) | 0.216 (6e-5, 15/15) |
+
+**Extra a, Fig 2d with the Gaussian lick rate** (8ef22b3): Setting `corr_lick_sigma_s` (default 0, no change) on
+stage 2's correlation section only; run with 0.1 s into `rerun2/fig2d_gauss/` (`correlation.png`, tables; log
+`rerun2/logs/fig2d_gauss.log`). Non-lick pairs are identical to rerun 2. Zero-lag r0, rerun 2 → Gaussian: DA × lick
+all 0.254 → 0.509, inside 0.011 (p 0.055, 11/15) → 0.334 (p 6e-5, 15/15); NE × lick all 0.157 → 0.319, inside 0.005
+(p 0.65, 4/9) → 0.076 (p 0.039, 7/9); ME × lick all 0.281 → 0.547, inside 0.072 → 0.216. The inside values match the
+item 7 table. The Setting also changes that section's cross-correlation and coherence for the lick pairs; read only
+r0 there.
+
+**Extra b, stage 4 history without auto water in lags 1–6** (`rerun2/history_no_autowater_lags/`, history section
+only, by a scratch wrapper on `history_fits`; log `rerun2/logs/history_no_autowater_lags.log`). 3,271 trials have a
+relabelled auto-water trial in lags 1–6, 2,355 of them kept; in the history fits' rows this removes 5,778 of 329,161
+site-rows (1,948 trials, 175 sessions, 15 mice). The "as is" run equals rerun 2 exactly. Primary window full_0_2,
+trial_frac nuisance, change, no covariates, mouse mean (p, mice positive), as is → without:
+- DA latNAcc pooled: R1 −0.045 (p 0.048, 4/15) → −0.042 (p 0.064, 4/15), the one headline crossing; R2 −0.057 →
+  −0.054 (p 1e-4 both); hist_sum −0.219 (p 0.0004) → −0.214 (p 0.0006).
+- DA unrewarded R1 −0.080 (p 0.0012, 2/15) → −0.079 (p 0.0020, 3/15); rewarded R3 p 0.018 → 0.030.
+- NE PL pooled: R1 −0.103 → −0.102, hist_sum −0.261 → −0.260 (p 0.0078 both); unrewarded R2 0/9 → 1/9 positive.
+
+Over all 6,048 FIP rows of the history summary (every window, nuisance, covariate set, convention), 148 cross 0.05
+and 50 change sign; the largest change of a mean is 0.022.
+
 ## Not compared
 
 624 stored tables in development or equivalence folders have no rerun counterpart (as in rerun 1).
