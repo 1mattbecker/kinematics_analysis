@@ -17,7 +17,11 @@ Three parts, each first as the paper ran it and then with the terms the paper le
    logistic fit of choice on Q_right - Q_left (the paper takes it from its fitted Q-learning model; our RL fit's
    softmax parameters are not in the stored tables). Centred per session. Per mouse, DeltaL against the outcome
    response 0-2 s (z within site x session, mean over the mouse's sites), all trials and within each outcome:
-   binned curve and slope.
+   binned curve and slope. The history half uses the earned reward by default (``DELTA_L_REWARD``): DeltaL subtracts a
+   policy from model Q, and the Q values are fitted on earned reward only (review CHK3-1). This is a default pending
+   Matt's decision on auto water by situation, not a settled rule; the run also writes the delivered-reward version
+   (auto water counted, review H-1) to ``delta_l_*_delivered.csv`` and, per mouse, the trials whose 10-trial history
+   differs between the two (``delta_l_history_diff.csv``).
 
 Mouse is the unit; Wilcoxon over mice. Reads ``s5_rows`` and the session records; writes ``paper_panels/su_compare/``.
 
@@ -35,6 +39,7 @@ import statsmodels.api as sm
 from analysis import precue_state as pcs
 from fig.paper_2026_12 import common as cm
 from shared import stats as st
+from shared import switch as swr
 from shared import trial_model as trm
 
 PANEL = "su_compare"
@@ -47,6 +52,9 @@ MIN_TRIALS = 50
 MIN_IGNORED = 5
 MIN_TRACE = 3
 N_HIST = 10
+#: reward in DeltaL's history half: "earned" (default, the reward Q is fitted on; review CHK3-1, pending Matt) or
+#: "delivered" (auto water counted, review H-1)
+DELTA_L_REWARD = "earned"
 N_BINS = 8
 CUE_MODELS = {"switch (paper)": [], "+ reaction time": ["log_rt"],
               "+ expected reward": ["log_rt", "Q_chosen", "trial_frac"],
@@ -188,17 +196,26 @@ def _logit(p):
     return np.log(p / (1 - p))
 
 
-def delta_l(recs):
-    """Per responded trial t of each session: DeltaL (centred per session) and the trial key."""
+def delta_l(recs, reward: str = DELTA_L_REWARD):
+    """Per responded trial t of each session: DeltaL (centred per session), the trial key and ``hist_differs`` (a
+    responded trial among the 10 before t, or t itself, whose earned and delivered reward differ, i.e. responded auto
+    water). ``reward``: "earned" (default; the reward the model's Q is fitted on, review CHK3-1, pending Matt) or
+    "delivered" (water delivered, auto water counted, review H-1)."""
+    if reward not in ("earned", "delivered"):
+        raise ValueError(f"reward must be 'earned' or 'delivered', not {reward!r}")
     out = []
     for rec in recs:
         t = rec["trials"].sort_values("trial")
         o = pcs.trial_outcomes(t)
+        o = o.assign(earned=swr.earned_reward(t))
         resp = o[o["responded"]]
         if len(resp) < 100:
             continue
         c = resp["choice"].to_numpy(float)
-        r = resp["rewarded"].to_numpy(float)
+        r = resp["rewarded" if reward == "delivered" else "earned"].to_numpy(float)
+        dif = (resp["rewarded"] != resp["earned"]).to_numpy(float)
+        # trial t's history up to t (used for t+1): any differing reward among t-N_HIST+1 .. t
+        hist_dif = pd.Series(dif).rolling(N_HIST, min_periods=1).max().to_numpy() > 0
         q = t.set_index("trial").loc[resp.index, ["Q_right", "Q_left"]]
         dq = (q["Q_right"] - q["Q_left"]).to_numpy(float)
         # history model: P(c(t) = right | history up to t-1), and with t's outcome for t+1
@@ -217,7 +234,7 @@ def delta_l(recs):
         dl = _logit(same_next) - _logit(same_now)
         dl = dl[:-1]                                                             # last trial has no t+1
         out.append(pd.DataFrame(dict(ses_idx=rec["ses_idx"], trial=resp.index.to_numpy()[:-1],
-                                     delta_l=dl - dl.mean())))
+                                     delta_l=dl - dl.mean(), hist_differs=hist_dif[:-1])))
     return pd.concat(out, ignore_index=True)
 
 
@@ -225,7 +242,7 @@ def delta_l_fits(d, dl):
     x = d[~d["ignored"]].dropna(subset=["full_0_2"]).copy()
     x["resp"] = x.groupby(["site", "ses_idx"])["full_0_2"].transform(lambda v: (v - v.mean()) / v.std(ddof=0))
     x = x.groupby(["region", "subject", "ses_idx", "trial", "rewarded"], as_index=False)["resp"].mean()
-    x = x.merge(dl, on=["ses_idx", "trial"], how="inner")
+    x = x.merge(dl[["ses_idx", "trial", "delta_l"]], on=["ses_idx", "trial"], how="inner")
     curves, slopes = [], []
     for (reg, subj), g in x.groupby(["region", "subject"]):
         for oc, gg in (("all", g), ("rewarded", g[g["rewarded"] == 1]), ("unrewarded", g[g["rewarded"] == 0])):
@@ -259,14 +276,29 @@ def main():
                            value_name="ignored"), ["region", "window"], "ignored")
     f3 = precue_switch(d)
     s3, m3 = _summ(f3, ["region", "model"], "switch")
-    dl = delta_l(recs)
-    curves, slopes = delta_l_fits(d, dl)
-    s4 = []
-    for k, g in slopes.groupby(["region", "signal", "outcome"]):
-        mean, p, n = st.wilcoxon_animals(g["slope"].to_numpy())
-        s4.append(dict(zip(["region", "signal", "outcome"], k), mean=mean, p=p, n_mice=n,
-                       n_pos=int((g["slope"] > 0).sum())))
-    s4 = pd.DataFrame(s4)
+    dlv = {}
+    for rw in ("earned", "delivered"):
+        dl = delta_l(recs, rw)
+        curves, slopes = delta_l_fits(d, dl)
+        s4 = []
+        for k, g in slopes.groupby(["region", "signal", "outcome"]):
+            mean, p, n = st.wilcoxon_animals(g["slope"].to_numpy())
+            s4.append(dict(zip(["region", "signal", "outcome"], k), mean=mean, p=p, n_mice=n,
+                           n_pos=int((g["slope"] > 0).sum())))
+        dlv[rw] = (dl, curves, slopes, pd.DataFrame(s4))
+    # trials whose DeltaL history differs between earned and delivered reward, per mouse (on the fitted rows)
+    x = d[~d["ignored"]].dropna(subset=["full_0_2"])[["region", "subject", "ses_idx", "trial"]].drop_duplicates(
+        ["region", "subject", "ses_idx", "trial"])
+    x = x.merge(dlv["earned"][0][["ses_idx", "trial", "hist_differs"]], on=["ses_idx", "trial"], how="inner")
+    hdiff = x.groupby(["region", "subject"]).agg(trials=("trial", "size"),
+                                                 history_differs=("hist_differs", "sum")).reset_index()
+    hdiff.to_csv(os.path.join(out, "delta_l_history_diff.csv"), index=False)
+    dl, curves, slopes, s4 = dlv[DELTA_L_REWARD]
+    other = "delivered" if DELTA_L_REWARD == "earned" else "earned"
+    _, c_o, sl_o, s4_o = dlv[other]
+    c_o.to_csv(os.path.join(out, f"delta_l_curves_{other}.csv"), index=False)
+    sl_o.to_csv(os.path.join(out, f"delta_l_slopes_{other}.csv"), index=False)
+    s4_o.to_csv(os.path.join(out, f"delta_l_summary_{other}.csv"), index=False)
 
     m1.to_csv(os.path.join(out, "cue_switch_mouse.csv"), index=False)
     s1.to_csv(os.path.join(out, "cue_switch_summary.csv"), index=False)

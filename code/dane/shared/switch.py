@@ -17,7 +17,7 @@ import pandas as pd
 
 from shared import behavior as bh
 
-__all__ = ["trial_outcomes", "switch_table", "switch_history", "switch_rows", "switch_cells", "count_rows",
+__all__ = ["trial_outcomes", "earned_reward", "switch_table", "switch_history", "switch_rows", "switch_cells", "count_rows",
            "SIGNAL_NAME"]
 
 SIGNAL_NAME = {"latNAcc": "DA", "PL": "NE", "medNAcc": "DA medNAcc", "ME": "ME"}
@@ -31,7 +31,8 @@ def _flag(series):
 def trial_outcomes(trials):
     """One row per trial of a session (``readiness_vigor.trial_outcomes``): ``go_cue_time``,
     ``responded``, ``rewarded`` (water delivered, review H-1), ``extra_reward``, ``reward_before_choice``, ``choice``,
-    ``switch``, ``outcome_unusable``, ``after_unusable``, ``outcome_block``; indexed by trial."""
+    ``switch``, ``outcome_unusable``, ``after_unusable``, ``outcome_block``; indexed by trial. The earned reward
+    alone: :func:`earned_reward`."""
     t = trials if "trial" in trials.columns else trials.rename_axis("trial").reset_index()
     t = t.sort_values("trial")
     responded = t["animal_response"].isin([0, 1]).to_numpy()
@@ -55,13 +56,28 @@ def trial_outcomes(trials):
     return out
 
 
-def switch_table(recs: Iterable[dict]) -> pd.DataFrame:
+def earned_reward(trials) -> pd.Series:
+    """Earned reward of each responded trial (bool, indexed by trial as :func:`trial_outcomes`): the reward the
+    behavioural model's Q and RPE are fitted on, without auto water (review CHK3-1)."""
+    t = trials if "trial" in trials.columns else trials.rename_axis("trial").reset_index()
+    t = t.sort_values("trial")
+    responded = t["animal_response"].isin([0, 1]).to_numpy()
+    return pd.Series(_flag(t["earned_reward"]).to_numpy() & responded,
+                     index=pd.Index(t["trial"].astype(int).to_numpy(), name="trial"), name="earned")
+
+
+def switch_table(recs: Iterable[dict], reward: str = "delivered") -> pd.DataFrame:
     """Per session and trial of the session records: ``switch`` (against the last responded trial),
-    ``switch_next`` (the next responded trial's switch) and ``prev_rewarded`` (the last responded trial's earned
-    reward); NaN where undefined."""
+    ``switch_next`` (the next responded trial's switch) and ``prev_rewarded`` (the last responded trial's reward:
+    ``reward="delivered"``, the default, water delivered including auto water (review H-1: what the mouse got on the
+    previous trial); ``"earned"``, the earned reward only (review CHK3-1, for comparison)); NaN where undefined."""
+    if reward not in ("delivered", "earned"):
+        raise ValueError(f"reward must be 'delivered' or 'earned', not {reward!r}")
     out = []
     for r in recs:
         o = trial_outcomes(r["trials"])
+        if reward == "earned":
+            o = o.assign(rewarded=earned_reward(r["trials"]))
         resp = o[o["responded"]]
         nxt = resp["switch"].shift(-1)
         prev_rew = resp["rewarded"].shift(1)
