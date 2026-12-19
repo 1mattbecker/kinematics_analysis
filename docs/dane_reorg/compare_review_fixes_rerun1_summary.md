@@ -66,10 +66,14 @@ Every count table's changed rows are listed in `scratch/dane/review_fixes/rerun1
 
 1. **Stage 3 covariance by band, 2–10 min band (Fig 3 supporting, not a paper panel).** Band r of the E+L residual
    changes by median 0.20 (max 0.95) in unaffected sessions; E+L+M median 0.16. 30 s–2 min band: median 0.03–0.04.
-   Raw r is unchanged. Cause: IMP-1 removes 50 samples at each grid edge, and the slow band's zero-phase filter has
-   edge transients over a few cycles of a 2–10 min period. Test on the raw DA and NE of 21 pair sessions: trimming 50
-   samples at each edge moves the 2–10 min r by median 0.070 (max 0.43), the 30 s–2 min r by median 0.012; the new NaN
-   path equals trimming to 2.8e-16. The measure is fragile to its edges, not a bug in the fix. The per-session value
+   Raw r is unchanged. Cause: IMP-1 removes the residuals' edge samples, 80 at the start and 20 at the end (ME lags
+   −1…+4 s; corrected 2026-12-19, the earlier text said 50 at each edge), and the band filter (`sosfiltfilt` with its
+   default padding) pivots on the single edge sample, so its start-up transient (1–3.5 z for minutes in the 2–10 min
+   band, against a mid-session band SD of 0.07–0.3) changes with whichever sample is first (band-edge investigation,
+   `scratch/dane/review_fixes/band_edges/`). My test on the raw DA and NE of 21 pair sessions trimmed 50 samples at
+   each edge: the 2–10 min r moved by median 0.070 (max 0.43), the 30 s–2 min r by median 0.012; the NaN path equals
+   trimming the same samples (2.8e-16). The measure is fragile to its edges, not a bug in the fix; group 2 replaces
+   the estimator by a multitaper one (BAND-1). The per-session value
    is not stable: over the 106 pair sessions, old and new 2–10 min r agree only at r = 0.12 (E+L) and 0.23 (E+L+M)
    (30 s–2 min: 0.83 and 0.69; raw r: 1.0). Mouse-level test (`bands.csv`, 10 mice, Wilcoxon on mouse means):
    2–10 min E+L r −0.085 (p 0.010, 1/10 positive) → −0.071 (p 0.020, 1/10); E+L+M −0.090 (p 0.010, 1/10) →
