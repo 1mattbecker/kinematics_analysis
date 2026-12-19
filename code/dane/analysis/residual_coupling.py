@@ -235,7 +235,7 @@ def session_fits(pair):
     """fip_13 section 1's three fits of one session: ``task`` (FIR task model), ``me_only``
     (lagged ME + intercept), ``both`` (task + lagged ME). Each is
     :func:`shared.task_model.task_residuals`' dict."""
-    me_cols = tm.lagged_columns(pair["me"], FS, ME_LAGS_S)
+    me_cols = tm.lagged_columns(pair["me"], FS, ME_LAGS_S, fill=0.0)
     return dict(task=tm.task_residuals(pair, KERNEL_S),
                 me_only=tm.task_residuals(pair, KERNEL_S, extra=me_cols, task=False),
                 both=tm.task_residuals(pair, KERNEL_S, extra=me_cols))
@@ -339,7 +339,7 @@ def cov_decomposition(pair, fits, me_shifts):
     # null: ME circularly shifted, as fip_13 section 1
     null_after, null_first = [], []
     for s in me_shifts:
-        cols = tm.lagged_columns(np.roll(pair["me"], s), FS, ME_LAGS_S)
+        cols = tm.lagged_columns(np.roll(pair["me"], s), FS, ME_LAGS_S, fill=0.0)
         null_after.append(cov_terms(tm.task_residuals(pair, KERNEL_S, extra=cols))["cov_fit"]
                           - cf["task"])
         null_first.append(cov_terms(tm.task_residuals(pair, KERNEL_S, extra=cols,

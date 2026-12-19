@@ -186,7 +186,7 @@ def peri(x, rec, times):
 # 2. kernel
 # --------------------------------------------------------------------------------------
 def design(me):
-    return np.c_[np.ones(len(me)), tm.lagged_columns(me, FS, ME_LAGS_S)]
+    return np.c_[np.ones(len(me)), tm.lagged_columns(me, FS, ME_LAGS_S, fill=0.0)]
 
 
 def fit(X, y, rows, ridge=RIDGE):

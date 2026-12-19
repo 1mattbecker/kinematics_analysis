@@ -590,12 +590,31 @@ class Fitter:
     """All subset fits of one session's superset design for a matrix of signals ``Y``: in-sample R² from
     ``G``, cross-validated R² by ``n_folds`` contiguous blocks (training Gram = ``G`` - fold Gram; R²
     pooled over folds around each training fold's mean, M-14's convention), and the covariance terms of
-    every pair of signals."""
+    every pair of signals.
+
+    Missing samples (review IMP-1 / IMP-2, Matt 2026-12-18): rows where ``M`` (lags off the grid, missing ME
+    or signal) or ``Y`` is not finite are removed before anything is computed (``keep``, ``n_dropped``); the
+    folds are contiguous blocks of the rows kept. :meth:`fitted` returns the whole session with NaN there."""
 
     def __init__(self, S, M, Y, settings: Settings, icpt: int, cv: bool = True, base: "Fitter" = None):
         """``base``: a fitter on the same ``S`` and ``Y`` whose task-design products are reused (the
-        shifted-ME nulls change only ``M``)."""
-        self.S, self.M, self.Y = S, M, np.asarray(Y, float)
+        shifted-ME nulls change only ``M``); reused only when it kept the same rows."""
+        M = np.asarray(M, float)
+        Y = np.asarray(Y, float)
+        Y2 = Y.reshape(len(Y), -1)
+        keep = np.isfinite(Y2).all(1) & (np.isfinite(M).all(1) if M.ndim == 2 and M.shape[1] else True)
+        self.n_full = len(Y)
+        self.full = (S, M, Y)                                # whole-session inputs (ShiftNull's fallback)
+        self.settings = settings
+        self.keep = None if keep.all() else keep
+        self.n_dropped = int((~keep).sum())
+        if self.keep is not None:
+            S, M, Y = S[np.flatnonzero(keep)], M[keep], Y[keep]
+        if base is not None and not (base.n_full == self.n_full and (
+                (base.keep is None and self.keep is None) or
+                (base.keep is not None and self.keep is not None and np.array_equal(base.keep, self.keep)))):
+            base = None
+        self.S, self.M, self.Y = S, M, Y
         self.icpt = icpt
         self.ridge = settings.ridge
         self.n = len(self.Y)
@@ -644,13 +663,17 @@ class Fitter:
         return 1.0 - sse / sst
 
     def fitted(self, cols, beta):
-        """``X[:, cols] @ beta`` over the whole session."""
+        """``X[:, cols] @ beta`` over the whole session (NaN on the rows removed as missing)."""
         nS = self.S.shape[1]
         cs, cm = cols[cols < nS], cols[cols >= nS] - nS
         out = np.asarray(self.S[:, cs] @ beta[:len(cs)])
         if len(cm):
             out = out + self.M[:, cm] @ beta[len(cs):]
-        return out
+        if self.keep is None:
+            return out
+        full = np.full((self.n_full,) + out.shape[1:], np.nan)
+        full[self.keep] = out
+        return full
 
     def cov_terms(self, cols, beta, i, j) -> dict:
         """Population covariance terms of signals ``i`` (DA) and ``j`` (NE) under one fit (M-6's
@@ -826,8 +849,9 @@ def site_job(i: int) -> dict:
         for j in range(len(chans)):
             f_mov = F.fitted(mov, B[[pos[c] for c in mov], j])
             f_far = F.fitted(far, B[[pos[c] for c in far], j])
-            lead_rows.append({"lead var / movement var": np.var(f_far) / np.var(f_mov),
-                              "lead var / signal var": np.var(f_far) / np.var(Y[:, j])})
+            # over the rows the fit used (missing samples removed, review IMP-1 / IMP-2)
+            lead_rows.append({"lead var / movement var": np.nanvar(f_far) / np.nanvar(f_mov),
+                              "lead var / signal var": np.nanvar(f_far) / np.var(F.Y[:, j])})
         # side camera (whole frame) in place of the bottom camera, on the side set's site x sessions
         side = {}
         side_me = side_trace(rec, "side", settings)
@@ -838,7 +862,8 @@ def site_job(i: int) -> dict:
     rows = []
     for j, ch in enumerate(chans):
         row = dict(subject=rec["subject"], session=rec["ses_idx"], site=cfg.site_id(rec["subject"], ch),
-                   channel=ch, region=cfg.region_of(ch), has_rpe=rpe, n_samples=rec["n"])
+                   channel=ch, region=cfg.region_of(ch), has_rpe=rpe, n_samples=rec["n"],
+                   n_samples_missing=F.n_dropped)
         for m in SITE_MODELS:
             row[f"R2in[{m}]"] = r2_in[m][j]
             row[f"R2cv[{m}]"] = r2_cv[m][j]
@@ -894,7 +919,7 @@ def pair_job(i: int) -> dict:
             cv = F.r2_cv(cols)
             terms[m].update(r2cv_da=cv[0], r2cv_ne=cv[1])
         cf = {m: t["cov_fit"] for m, t in terms.items()}
-        row = dict(subject=rec["subject"], session=rec["ses_idx"], n_samples=rec["n"])
+        row = dict(subject=rec["subject"], session=rec["ses_idx"], n_samples=rec["n"], n_samples_missing=F.n_dropped)
         row.update({"E first": cf["E"], "L after E": cf["E+L"] - cf["E"], "M after E+L": cf["E+L+M"] - cf["E+L"],
                     "M first": cf["M"], "L after M": cf["L+M"] - cf["M"],
                     "E after L+M": cf["E+L+M"] - cf["L+M"],
@@ -940,7 +965,9 @@ def pair_job(i: int) -> dict:
         xc = {name: su.norm_xcorr(tr[1], tr[0], fs, maxlag=settings.maxlag_s)[1] for name, tr in traces.items()}
         cols = D.cols("E+L")
         B = F.beta("E+L", cols)
-        row["r_all_fit"] = np.corrcoef(F.fitted(cols, B[:, 0]), F.fitted(cols, B[:, 1]))[0, 1]
+        fa, fb = F.fitted(cols, B[:, 0]), F.fitted(cols, B[:, 1])
+        ok = np.isfinite(fa) & np.isfinite(fb)
+        row["r_all_fit"] = np.corrcoef(fa[ok], fb[ok])[0, 1]
     models_rows = [dict(subject=rec["subject"], session=rec["ses_idx"], model=m, **t) for m, t in terms.items()]
     return dict(row=row, models=models_rows, band_null=band_null, xc=xc)
 
@@ -966,22 +993,27 @@ def kernel_fits(rec, chans, traces, form, basis, masks, fit_set, fl) -> Tuple[li
     """:func:`shared.movement_kernel.session_fits` with a basis argument, plus the R² on the task
     period (go cue to outcome + 3 s of responded trials, lag-valid samples)."""
     X = mk.design(traces, form, basis=basis)
+    okX = mk.finite_rows(X)
     tt = rec["t0"] + np.arange(rec["n"]) / rec["fs"]
     trial_of = np.searchsorted(fl["go_cue"].to_numpy(), tt, side="right")
-    it, out = masks[fit_set], masks["outcome"]
-    task = masks["task"] & masks["valid"]
+    task0 = masks["task"] & masks["valid"]
     fs = rec["fs"]
     rows, kern = [], []
     for ch in chans:
-        y = np.nan_to_num(rec["z"][ch])
+        # missing samples (design or signal) are left out of the fit and every score (review IMP-1 / IMP-2)
+        y = np.asarray(rec["z"][ch], float)
+        ok = okX & np.isfinite(y)
+        it, out, task, iti = masks[fit_set] & ok, masks["outcome"] & ok, task0 & ok, masks["iti"] & ok
         b = mk.fit(X, y, it)
         yhat = X @ b
         yo, yt = y[out], y[task]
         rows.append(dict(
             subject=rec["subject"], session=rec["ses_idx"], channel=ch, site=cfg.site_id(rec["subject"], ch),
             region=cfg.region_of(ch), fit_s=it.sum() / fs, outcome_s=out.sum() / fs, task_s=task.sum() / fs,
+            missing_fit=int((masks[fit_set] & ~ok).sum()), missing_outcome=int((masks["outcome"] & ~ok).sum()),
+            missing_task=int((task0 & ~ok).sum()),
             r2_fit_in=mk.r2(y[it], yhat[it]), r2_fit_cv=mk.cv_r2(X, y, it),
-            r2_iti_in=mk.r2(y[masks["iti"]], yhat[masks["iti"]]),
+            r2_iti_in=mk.r2(y[iti], yhat[iti]),
             r2_transfer=mk.r2(yo, yhat[out]), r2_transfer_shape=np.corrcoef(yo, yhat[out])[0, 1] ** 2,
             offset_outcome=float(np.mean(yo - yhat[out])),
             r2_outcome_cv=mk.cv_r2(X, y, out, groups=trial_of),
@@ -1223,13 +1255,18 @@ def effector_job(i: int) -> dict:
     tr = {k: np.asarray(sp[k], float) for k in EFF_TRACES}
     blocks = [tm.lagged_columns(su.zscore(tr[a]), fs, settings.eff_lags_s) for a in EFF_TRACES]
     models = eff_models(blocks[0].shape[1])
+    okB = np.all([np.isfinite(b_).all(1) for b_ in blocks], axis=0)
     rows = []
     for ch in chans:
         y = np.asarray(sp["z"][ch], float)
-        r2 = eff_cv_r2_models(y - y.mean(), blocks, models, settings.n_folds, settings.eff_ridge)
+        # missing samples (lags off the span, empty ME bins, FIP gaps) are left out (review IMP-1 / IMP-2 / IMP-5)
+        ok = okB & np.isfinite(y)
+        yk = y[ok]
+        r2 = eff_cv_r2_models(yk - yk.mean(), [b_[ok] for b_ in blocks], models, settings.n_folds, settings.eff_ridge)
         row = dict(ses_idx=rec["ses_idx"], subject_id=rec["subject"], channel=ch, region=cfg.region_of(ch),
                    site=cfg.site_id(rec["subject"], ch), n_used=sp["n_used"], n_grid=n,
-                   n_internal_nan=sp["n_internal_nan"], **{f"R2_{k}": v for k, v in r2.items()})
+                   n_internal_nan=sp["n_internal_nan"], n_samples_missing=int((~ok).sum()),
+                   **{f"R2_{k}": v for k, v in r2.items()})
         for a in EFF_TRACES:
             row[f"unique_{a}"] = r2["all"] - r2[f"all-{a}"]
         rows.append(row)
@@ -1603,8 +1640,8 @@ def slow_example(rec: dict, roles: dict, settings: Settings) -> pd.DataFrame:
     sos = sps.butter(2, (1 / 120) / (settings.fs / 2), "low", output="sos")
     t = rec["t0"] + np.arange(rec["n"]) / rec["fs"]
     out = pd.DataFrame(dict(time_min=(t - t[0]) / 60,
-                            da=sps.sosfiltfilt(sos, su.zscore(rec["z"][roles["da"]])),
-                            ne=sps.sosfiltfilt(sos, su.zscore(rec["z"][roles["ne"]]))))
+                            da=su.sosfiltfilt_runs(sos, su.zscore(rec["z"][roles["da"]])),
+                            ne=su.sosfiltfilt_runs(sos, su.zscore(rec["z"][roles["ne"]]))))
     out.attrs["session"] = rec["ses_idx"]
     return out
 
@@ -1627,7 +1664,12 @@ class MaskedFit:
         self.Y = np.asarray(Y, float).reshape(len(Y), -1)
         self.nS = self.S.shape[1]
         self.ridge = ridge
-        self.idx = np.flatnonzero(rows)
+        # missing samples (review IMP-1 / IMP-2): rows with a non-finite regressor or signal are not used
+        ok = np.isfinite(self.M).all(1) & np.isfinite(self.Y).all(1)
+        rows = np.asarray(rows, bool)
+        self.n_dropped = int((rows & ~ok).sum())
+        self.ok = ok
+        self.idx = np.flatnonzero(rows & ok)
         self.parts = []
         for p in np.array_split(self.idx, n_folds):
             Sp, Mp, Yp = self.S[p], self.M[p], self.Y[p]
@@ -1684,6 +1726,8 @@ def _transfer(y: np.ndarray, yhat: np.ndarray) -> dict:
     intercept that predicts between trials is arbitrary."""
     y = y.reshape(len(y), -1)
     yhat = yhat.reshape(len(yhat), -1)
+    ok = np.isfinite(y).all(1) & np.isfinite(yhat).all(1)   # missing samples out of the score (review IMP-2)
+    y, yhat = y[ok], yhat[ok]
     tss = ((y - y.mean(0)) ** 2).sum(0)
     e = y - yhat
     r2 = 1.0 - (e ** 2).sum(0) / tss
@@ -1759,7 +1803,7 @@ def window_job(i: int) -> dict:
         Se = tm.event_design(pair, settings.kernel_s, tm.task_events(pair, EVENTS))
         icpt = Se.shape[1] - 1
         S1 = Se[:, [icpt]]
-        Y = np.column_stack([np.nan_to_num(rec["z"][c]) for c in chans])
+        Y = np.column_stack([rec["z"][c] for c in chans])        # missing samples: MaskedFit leaves them out
         for bset, fit, (fset, events) in [(b, f, v) for b in bsets for f, v in WINDOW_FITS.items()]:
             sets = bsets[bset][1]
             S = Se if events else S1
@@ -1785,7 +1829,8 @@ def window_job(i: int) -> dict:
                 for j, ch in enumerate(chans):
                     rows.append(dict(subject=rec["subject"], session=rec["ses_idx"], channel=ch,
                                      site=cfg.site_id(rec["subject"], ch), region=cfg.region_of(ch),
-                                     between_set=bset, fit=fit, test=test, how=how, n_fit=int(sets[fset].sum()), n_test=int(sets[test].sum()),
+                                     between_set=bset, fit=fit, test=test, how=how, n_fit=int((sets[fset] & F.ok).sum()), n_test=int((sets[test] & F.ok).sum()),
+                                     n_fit_missing=int((sets[fset] & ~F.ok).sum()), n_test_missing=int((sets[test] & ~F.ok).sum()),
                                      **{k: float(v[j]) for k, v in res.items()}))
             k = beta[nS:]
             for j, ch in enumerate(chans if bset == "default" else []):
@@ -1987,13 +2032,27 @@ class ShiftNull:
         self.block = np.asarray(block)                     # columns of M that are shifted
         self.other = np.setdiff1d(np.arange(M.shape[1]), self.block)
         self.spans = F.spans[1:]
-        self.Sf = [S[a:z] for a, z in self.spans]
+        # the fitter's own rows (missing samples removed, review IMP-1 / IMP-2)
+        self.Sf = [F.S[a:z] for a, z in self.spans]
         self.Yf = [F.Y[a:z] for a, z in self.spans]
-        self.Of = [M[a:z][:, self.other] for a, z in self.spans]
+        self.Of = [F.M[a:z][:, self.other] for a, z in self.spans]
         self.base = [(Gf.copy(), bf.copy()) for Gf, bf, *_ in F.folds]
+        self.n_refit = 0                                   # shifts whose shifted block has a missing sample
 
     def r2(self, x_shifted_lags: np.ndarray, models_cols: Dict[str, np.ndarray], how: str = "cv"):
         nS, bl, ot = self.nS, self.nS + self.block, self.nS + self.other
+        x = np.asarray(x_shifted_lags, float)
+        if self.F.keep is not None:
+            x = x[self.F.keep]
+        if not np.isfinite(x).all():
+            # a missing sample shifted onto a kept row: refit on the rows where the shifted design is complete
+            self.n_refit += 1
+            S0, M0, Y0 = self.F.full
+            M2 = np.array(M0, float, copy=True)
+            M2[:, self.block] = x_shifted_lags
+            F2 = Fitter(S0, M2, Y0, self.F.settings, self.F.icpt, cv=True)
+            return {m: (F2.r2_in(m, cols) if how == "in" else F2.r2_cv(cols)) for m, cols in models_cols.items()}
+        x_shifted_lags = x
         folds = []
         for (Gf0, bf0), Sf, Yf, Of, (a, z), fold in zip(self.base, self.Sf, self.Yf, self.Of, self.spans, self.F.folds):
             Df = x_shifted_lags[a:z]
@@ -2033,6 +2092,14 @@ class MaskedShiftNull:
 
     def r2(self, x_shifted_lags: np.ndarray, models_cols: Dict[str, np.ndarray]):
         nS, bl, ot = self.nS, self.nS + self.block, self.nS + self.other
+        if not np.isfinite(np.asarray(x_shifted_lags, float)[self.F.idx]).all():
+            # a missing sample shifted onto a used row: refit on the rows where the shifted design is complete
+            M2 = self.F.M.copy()
+            M2[:, self.block] = x_shifted_lags
+            rows = np.zeros(len(M2), bool)
+            rows[self.F.idx] = True
+            F2 = MaskedFit(self.F.S, M2, self.F.Y, rows, len(self.rows), self.F.ridge, sst=self.F.sst)
+            return {m: F2.r2_cv(cols) for m, cols in models_cols.items()}
         folds = []
         for part, Sf, Yf, Of, p in zip(self.F.parts, self.Sf, self.Yf, self.Of, self.rows):
             Df = x_shifted_lags[p]
@@ -2062,8 +2129,12 @@ def _lp_noise(rng, n, fs, cutoff_hz=iso.NOISE_LOWPASS_HZ):
 
 def signal_reliability(x: np.ndarray, fs: float) -> dict:
     """Lag-1 autocorrelation, share of variance (Welch, 1024 samples) at 1-3 Hz, and roughness (variance of the second
-    difference / (6 x variance), 1 for white noise) of a grid signal (the checker's measures)."""
-    x = np.nan_to_num(np.asarray(x, float))
+    difference / (6 x variance), 1 for white noise) of a grid signal (the checker's measures). With missing
+    samples (review IMP-2), on the longest finite run."""
+    x = np.asarray(x, float)
+    if not np.isfinite(x).all():
+        a, z = max(su.finite_runs(x), key=lambda r: r[1] - r[0])
+        x = x[a:z]
     x = x - x.mean()
     f, P = sps.welch(x, fs=fs, nperseg=1024)
     band = (f >= 1) & (f <= 3)
@@ -2104,27 +2175,37 @@ def rev_fairness(rec, u, S, D: "RevDesign", M, Y, settings: Settings) -> List[di
     SS = (S.T @ S).toarray() + settings.ridge * np.eye(S.shape[1])
     Mr = []
     for t in ("D", "N"):
-        x = np.nan_to_num(rec["z"][u[t]])
-        r = x - np.asarray(S @ np.linalg.solve(SS, np.asarray(S.T @ x)))
+        x = np.asarray(rec["z"][u[t]], float)
+        fin = np.isfinite(x)
+        if fin.all():
+            r = x - np.asarray(S @ np.linalg.solve(SS, np.asarray(S.T @ x)))
+        else:   # missing samples (review IMP-2): fit on the finite ones, residual missing elsewhere
+            Sf = S[np.flatnonzero(fin)]
+            SSf = (Sf.T @ Sf).toarray() + settings.ridge * np.eye(S.shape[1])
+            r = np.where(fin, x - np.asarray(S @ np.linalg.solve(SSf, np.asarray(Sf.T @ x[fin]))), np.nan)
         Mr.append(tm.lagged_columns(r, fs, settings.rev_sig_lags_s))
     Fr = Fitter(S, np.hstack(Mr), y, settings, D.icpt, cv=True)
     rows.append(dict(base, row="signals residualised on E+L", n_samples=n,
                      **measures({m: float(Fr.r2_cv(cc)[0]) for m, cc in c.items()})))
     # NE degraded with independent low-passed noise (noise power = ratio x NE power)
-    ne = np.nan_to_num(rec["z"][u["N"]])
+    ne = np.asarray(rec["z"][u["N"]], float)          # missing samples stay missing (review IMP-2)
     rng = _rng(settings, rec["ses_idx"], 300)
     nl = len(D.sig_i)
     for ratio in settings.rev_noise_ratios:
         Md = M.copy()
-        Md[:, nl:2 * nl] = tm.lagged_columns(ne + np.sqrt(ratio) * ne.std() * _lp_noise(rng, n, fs), fs,
+        Md[:, nl:2 * nl] = tm.lagged_columns(ne + np.sqrt(ratio) * np.nanstd(ne) * _lp_noise(rng, n, fs), fs,
                                              settings.rev_sig_lags_s)
         Fd = Fitter(S, Md, y, settings, D.icpt, cv=True)
         rows.append(dict(base, row=f"NE + noise, reliability {1 / (1 + ratio):.2g}", n_samples=n,
                          **measures({m: float(Fd.r2_cv(cc)[0]) for m, cc in c.items()})))
     # NE before the iso correction
     rel = {"DA": signal_reliability(rec["z"][u["D"]], fs), "NE": signal_reliability(ne, fs)}
-    corr_me = {"DA": float(np.corrcoef(np.nan_to_num(rec["z"][u["D"]]), rec["me"])[0, 1]),
-               "NE": float(np.corrcoef(ne, rec["me"])[0, 1])}
+    def _r(a, b):                                   # Pearson r over the samples where both are present
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        ok = np.isfinite(a) & np.isfinite(b)
+        return float(np.corrcoef(a[ok], b[ok])[0, 1])
+
+    corr_me = {"DA": _r(rec["z"][u["D"]], rec["me"]), "NE": _r(ne, rec["me"])}
     if settings.rev_uncorrected_ne:
         g = iso.on_grid(rec, settings.iso_cache_dir, channels=[u["N"]]).get(u["N"])
         if g is not None:
@@ -2135,7 +2216,7 @@ def rev_fairness(rec, u, S, D: "RevDesign", M, Y, settings: Settings) -> List[di
             rows.append(dict(base, row="NE uncorrected (bleach-only, 3 Hz)", n_samples=n,
                              **measures({m: float(Fu.r2_cv(cc)[0]) for m, cc in c.items()})))
             rel["NE uncorrected"] = signal_reliability(unc, fs)
-            corr_me["NE uncorrected"] = float(np.corrcoef(unc, rec["me"])[0, 1])
+            corr_me["NE uncorrected"] = _r(unc, rec["me"])
         else:
             rows.append(dict(base, row="NE uncorrected (bleach-only, 3 Hz)", n_samples=0, missing=True))
     for sig, r in rel.items():
@@ -2267,7 +2348,8 @@ def reverse_job(i: int) -> dict:
             m_use = m_in if how == "in" else m_cv
             for j, target in enumerate(settings.rev_targets):
                 row = dict(subject=rec["subject"], session=rec["ses_idx"], unit=u["unit"], site=u["site"],
-                           region=u["region"], target=REV_TARGET_LABEL[target], n_samples=rec["n"])
+                           region=u["region"], target=REV_TARGET_LABEL[target], n_samples=rec["n"],
+                           n_samples_missing=F.n_dropped)
                 row.update({f"R2cv: {k}": v[j] for k, v in m_cv.items()})
                 row.update({f"R2in: {k}": v[j] for k, v in m_in.items()})
                 for t in tokens:

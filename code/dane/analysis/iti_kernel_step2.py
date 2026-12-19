@@ -111,9 +111,9 @@ def design(traces, form):
     cols = [np.ones(len(traces[0]))]
     for x in traces:
         if form == "raw":
-            cols.append(tm.lagged_columns(x, FS, ik.ME_LAGS_S))
+            cols.append(tm.lagged_columns(x, FS, ik.ME_LAGS_S, fill=0.0))
         else:
-            cols.append(tm.lagged_columns(x, FS, COS_SPAN) @ COS_B)
+            cols.append(tm.lagged_columns(x, FS, COS_SPAN, fill=0.0) @ COS_B)
     return np.column_stack(cols)
 
 

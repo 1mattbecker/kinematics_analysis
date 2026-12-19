@@ -304,23 +304,30 @@ def event_design(pair: dict, kernel_s: Tuple[float, float] = (-1.0, 4.0),
     return csr_matrix((np.concatenate(vals), (rows, cols)), shape=(n, n_col + 1))
 
 
-def lagged_columns(x: np.ndarray, fs: float, lags_s: Tuple[float, float]) -> np.ndarray:
+def lagged_columns(x: np.ndarray, fs: float, lags_s: Tuple[float, float],
+                   fill: Optional[float] = None) -> np.ndarray:
     """Lagged copies of a grid signal as regressor columns.
 
     Column ``j`` holds ``x`` delayed by ``lag_j`` (row ``t`` is ``x[t - lag_j]``), for every
     sample lag from ``lags_s[0]`` to ``lags_s[1]`` s inclusive. A positive lag lets the response
-    follow ``x``; a negative one lets it come first. Samples off the grid and NaN samples are 0,
-    so ``x`` should be centred (z-scored) first.
+    follow ``x``; a negative one lets it come first.
+
+    Missing values (review IMP-1 / IMP-2, Matt 2026-12-18): a lag that reaches off the grid, and a
+    NaN sample of ``x``, are NaN, so the caller drops those rows from its fits and scores (rows with
+    any non-finite regressor). ``fill=0.0`` gives the old behaviour (both set to 0, which with a
+    centred ``x`` means "at its mean"); only the legacy modules outside the stages pass it.
 
     Returns
     -------
     numpy.ndarray
         ``(len(x), n_lags)``.
     """
-    x = np.nan_to_num(np.asarray(x, float))
+    x = np.asarray(x, float)
+    if fill is not None:
+        x = np.nan_to_num(x, nan=fill)
     n = len(x)
     lags = np.arange(int(round(lags_s[0] * fs)), int(round(lags_s[1] * fs)) + 1)
-    out = np.zeros((n, len(lags)))
+    out = np.full((n, len(lags)), np.nan if fill is None else float(fill))
     for j, k in enumerate(lags):
         if k >= 0:
             out[k:, j] = x[:n - k]

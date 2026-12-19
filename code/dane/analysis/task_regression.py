@@ -365,10 +365,10 @@ def fit_session(pair, ys, shifts, shuffled):
     """
     me = pair["me"]
     S = tm.event_design(pair, KERNEL_S, tm.task_events(pair, ALL_EVENTS))
-    M = tm.lagged_columns(me, FS, ME_LAGS_S)
+    M = tm.lagged_columns(me, FS, ME_LAGS_S, fill=0.0)
     G, b = normal_eqs(S, M, ys)
     obs = all_r2(G, b, ys)
-    me_null = [all_r2(*normal_eqs(S, tm.lagged_columns(np.roll(me, sh), FS, ME_LAGS_S), ys), ys)
+    me_null = [all_r2(*normal_eqs(S, tm.lagged_columns(np.roll(me, sh), FS, ME_LAGS_S, fill=0.0), ys), ys)
                for sh in shifts]
     q_null = [all_r2(*normal_eqs(tm.event_design(pair, KERNEL_S, ev), M, ys), ys, with_short=False)
               for ev in shuffled]
@@ -515,7 +515,7 @@ def example_session(recs, chans, sess, fits, meta):
     win = (t >= start) & (t < start + WIN_S)
     i0, i1 = np.flatnonzero(win)[[0, -1]]
     S = tm.event_design(pair, KERNEL_S, tm.task_events(pair, ALL_EVENTS))[i0:i1 + 1]
-    M = tm.lagged_columns(pair["me"], FS, ME_LAGS_S)[i0:i1 + 1]
+    M = tm.lagged_columns(pair["me"], FS, ME_LAGS_S, fill=0.0)[i0:i1 + 1]
     X = hstack([S, M], format="csr")
     tw = t[i0:i1 + 1]
     pred = []

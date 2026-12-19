@@ -35,8 +35,9 @@ Usage
     fl, masks = mk.session_masks(rec, span=mk.COS_SPAN)
     lick = mk.lick_rate(rec, keep_choice=True)[0]
     X = mk.design([rec["me"], lick], "cos")
-    Y = np.column_stack([np.nan_to_num(rec["z"][c]) for c in chans])
-    B = mk.fit(X, Y, masks["iti_span"])                       # one kernel per channel
+    Y = np.column_stack([rec["z"][c] for c in chans])
+    ok = mk.finite_rows(X, Y)                                 # missing samples out (review IMP-1 / IMP-2)
+    B = mk.fit(X, Y, masks["iti_span"] & ok)                  # one kernel per channel
     pred = X @ B
     me_kernel, lick_kernel = mk.kernel_of(B[:, 0], "cos", 2)  # on the 50-ms lag grid
     ops = mk.window_operator(rec, fl)                          # window values = A @ trace
@@ -57,7 +58,7 @@ from shared import task_model as tm
 from shared import trial_table as s4
 
 __all__ = ["FS", "ME_LAGS_S", "COS_LAGS", "COS_B", "COS_SPAN", "ranges_mask", "session_masks",
-           "lick_rate", "design", "kernel_of", "fit", "r2", "blocks", "cv_r2", "session_fits",
+           "lick_rate", "design", "finite_rows", "kernel_of", "fit", "r2", "blocks", "cv_r2", "session_fits",
            "window_values", "window_operator", "window_terms"]
 
 FS = 20.0
@@ -161,7 +162,8 @@ def design(traces: Sequence[np.ndarray], form: str = "cos", fs: float = FS,
            ) -> np.ndarray:
     """Intercept, then each trace's lagged copies: raw sample lags over ``lags_s`` (``form="raw"``)
     or projected on the raised cosines (``form="cos"``; ``basis`` = ``(lags, B)``, default
-    :data:`COS_LAGS`, :data:`COS_B`). NaN samples count as 0 (``task_model.lagged_columns``)."""
+    :data:`COS_LAGS`, :data:`COS_B`). A row whose lags reach off the grid or a missing (NaN) sample is NaN
+    (``task_model.lagged_columns``, review IMP-1 / IMP-2); drop it with :func:`finite_rows`."""
     cols = [np.ones(len(traces[0]))]
     lags, B = (COS_LAGS, COS_B) if basis is None else basis
     for x in traces:
@@ -172,6 +174,16 @@ def design(traces: Sequence[np.ndarray], form: str = "cos", fs: float = FS,
         else:
             raise ValueError(f"form must be 'raw' or 'cos', not {form!r}")
     return np.column_stack(cols)
+
+
+def finite_rows(X: np.ndarray, *ys: np.ndarray) -> np.ndarray:
+    """Rows where the design ``X`` and every signal in ``ys`` (1-D or 2-D) are finite: the samples a fit and a
+    score may use (review IMP-1 / IMP-2: missing samples are removed, not set to 0)."""
+    ok = np.isfinite(np.asarray(X, float)).all(1)
+    for y in ys:
+        y = np.asarray(y, float)
+        ok &= np.isfinite(y).all(1) if y.ndim == 2 else np.isfinite(y)
+    return ok
 
 
 def kernel_of(b: np.ndarray, form: str, n_traces: int, basis: Optional[Tuple[np.ndarray, np.ndarray]] = None
@@ -232,7 +244,9 @@ def session_fits(rec: dict, fl: pd.DataFrame, masks: Dict[str, np.ndarray],
     Parameters
     ----------
     rec, fl, masks
-        Session record, :func:`session_masks` (with the ``span`` of ``form``).
+        Session record, :func:`session_masks` (with the ``span`` of ``form``). Samples where the design
+        or the channel is missing are left out of every fit and score (review IMP-1 / IMP-2) and counted
+        in ``missing_fit`` / ``missing_outcome`` / ``missing_task`` (samples of those masks dropped).
     traces : sequence of arrays
         Movement regressors (default ``[rec["me"]]``).
     form : {"raw", "cos"}
@@ -253,14 +267,16 @@ def session_fits(rec: dict, fl: pd.DataFrame, masks: Dict[str, np.ndarray],
     """
     traces = [rec["me"]] if traces is None else list(traces)
     X = design(traces, form)
+    okX = finite_rows(X)
     tt = rec["t0"] + np.arange(rec["n"]) / rec["fs"]
     trial_of = np.searchsorted(fl["go_cue"].to_numpy(), tt, side="right")
     rows, kernels, preds = [], {}, {}
     chans = list(rec["z"]) if channels is None else list(channels)
-    it, out = masks[fit_set], masks["outcome"]
     fs = rec["fs"]
     for ch in chans:
-        y = np.nan_to_num(rec["z"][ch])
+        y = np.asarray(rec["z"][ch], float)
+        ok = okX & np.isfinite(y)
+        it, out, iti = masks[fit_set] & ok, masks["outcome"] & ok, masks["iti"] & ok
         b = fit(X, y, it, ridge)
         yhat = X @ b
         yo = y[out]
@@ -269,11 +285,13 @@ def session_fits(rec: dict, fl: pd.DataFrame, masks: Dict[str, np.ndarray],
             site=cfg.site_id(rec["subject"], ch), region=cfg.region_of(ch),
             fit_s=it.sum() / fs, outcome_s=out.sum() / fs,
             r2_fit_in=r2(y[it], yhat[it]), r2_fit_cv=cv_r2(X, y, it, k=k, ridge=ridge),
-            r2_iti_in=r2(y[masks["iti"]], yhat[masks["iti"]]),
+            r2_iti_in=r2(y[iti], yhat[iti]),
             r2_transfer=r2(yo, yhat[out]),
             r2_transfer_shape=np.corrcoef(yo, yhat[out])[0, 1] ** 2,
             offset_outcome=float(np.mean(yo - yhat[out])),
             r2_outcome_cv=cv_r2(X, y, out, groups=trial_of, k=k, ridge=ridge),
+            missing_fit=int((masks[fit_set] & ~ok).sum()), missing_outcome=int((masks["outcome"] & ~ok).sum()),
+            missing_task=int((masks["task"] & ~ok).sum()),
         ))
         kernels[ch] = b
         preds[ch] = yhat
