@@ -1500,12 +1500,27 @@ def _rows_missing_weight(Tt, C, W, types=(0, 1)) -> np.ndarray:
     return (np.isin(C, list(types)) & reach & ~np.isfinite(W)).any(1)
 
 
+#: why an event's kick weight is missing (review CHK2-8); 0 = present
+KICK_CAUSES = {1: "auto water", 2: "trial after auto water", 3: "poor-fit session (rpe)", 4: "NaN RPE",
+               5: "first kept trial of the session", 6: "other (no value in the S-4 signal rows)"}
+
+
+def _rows_by_cause(Tt, C, W, cause, types=(0, 1)) -> dict:
+    """Rows reached by a missing-weight event of each cause (a row reached by events of two causes counts under
+    both; ``any`` = the rows the fit drops)."""
+    hit = np.isin(C, list(types)) & (Tt.sum(-1) > 0) & ~np.isfinite(W)
+    out = {"any": int(hit.any(1).sum())}
+    for k, lab in KICK_CAUSES.items():
+        out[lab] = int((hit & (cause == k)).any(1).sum())
+    return out
+
+
 def _kick_mouse(args):
     """One mouse's kick-scaling fits. Since 2026-12-19 a weighted model is fitted only on the rows that no event with
     a missing weight reaches (before: the weight was set to the mean of the type, or to 0 for ``pre_ev`` and the raw
     ``resp_raw``), and every comparison of a weighted model with the fixed one uses the fixed model refitted on the same
     rows (model ``fixed (same rows)``)."""
-    subset, subj, d, M, Wd, s = args
+    subset, subj, d, M, Wd, s, causes = args
     KS = np.asarray(s.knots, float)
     nk = len(KS)
     pre = d.pre.to_numpy(float)
@@ -1539,6 +1554,10 @@ def _kick_mouse(args):
     Fr = _fir_block_w(Tt, M["C"], Wraw)
     # both pre_ev models and their fixed baseline on the same rows (no event with a missing pre_ev or resp_raw weight)
     ok_pr = ~_rows_missing_weight(Tt, M["C"], Wpre) & ~_rows_missing_weight(Tt, M["C"], Wraw)
+    drop = [dict(subset=subset, subject=subj, weight=w, rows=len(d), **_rows_by_cause(Tt, M["C"], Wx, causes[w]))
+            for w, Wx in (("pre_ev", Wpre), ("resp_raw", Wraw))]
+    drop.append(dict(subset=subset, subject=subj, weight="pre_ev + resp_raw (pre_ev models)", rows=len(d),
+                     **{"any": int((~ok_pr).sum())}))
     r2, _, n = fit([Fo], ok_pr)
     cv.append(dict(subset=subset, subject=subj, weight="pre_ev", model="fixed (same rows)", cv_r2=r2, n=n,
                    rows_dropped=int((~ok_pr).sum())))
@@ -1552,6 +1571,9 @@ def _kick_mouse(args):
                               type=TYPES[c], lag=KS[k], h=b[j * nk + c * nk + k]) for c in range(2) for k in range(nk)]
     for wname, (W, Wc, Ws) in Wd.items():
         ok = ~_rows_missing_weight(Tt, M["C"], W)     # Ws has W's missing pattern (shuffled among finite weights)
+        if wname != "resp_raw":
+            drop.append(dict(subset=subset, subject=subj, weight=wname, rows=len(d),
+                             **_rows_by_cause(Tt, M["C"], W, causes[wname])))
         Fw = _fir_block_w(Tt, M["C"], W)
         Fc = _fir_block_w(Tt, M["C"], Wc)
         Fs = _fir_block_w(Tt, M["C"], Ws)
@@ -1570,17 +1592,27 @@ def _kick_mouse(args):
                               type=TYPES[c], lag=KS[k], h=b[c * nk + k]) for c in range(2) for k in range(nk)]
                 kern += [dict(subset=subset, subject=subj, weight=wname, model="fixed + w: per unit of w",
                               type=TYPES[c], lag=KS[k], h=b[3 * nk + c * nk + k]) for c in range(2) for k in range(nk)]
-    return cv, kern
+    return cv, kern, drop
 
 
 def _kick_lookup(S, T, poor, inputs):
     """{(site, session): {weight: array per trial position}} (m12l2_kick_scaling.weight_lookup)."""
     S = S.merge(T[["ses_idx", "trial", "RPE_earned"]], on=["ses_idx", "trial"], how="left")
     S.loc[S.ses_idx.isin(poor), "RPE_earned"] = np.nan
+    flags = {ses: g.set_index("trial") for ses, g in T.groupby("ses_idx")}
     look = {}
     for (site, ses), g in S.groupby(["site", "ses_idx"]):
         z = inputs[ses]
         pos = pd.Series(np.arange(len(z["trial"])), index=z["trial"])
+        # review CHK2-8: why a trial's weight would be missing (checked in this order)
+        f = flags[ses].reindex(z["trial"])
+        auto = (f["auto_water"].fillna(False) | f["auto_water_no_response"].fillna(False)).to_numpy(bool)
+        after = f["after_auto_water"].fillna(False).to_numpy(bool)
+        kept = f["kept"].fillna(False).to_numpy(bool)
+        first = np.zeros(len(kept), bool)
+        if kept.any():
+            first[np.argmax(kept)] = True
+        rpe_nan = ~np.isfinite(f["RPE_earned"].to_numpy(float))
         arr = {}
         for w, col in KICK_WEIGHTS.items():
             a = np.full(len(z["trial"]), np.nan)
@@ -1588,6 +1620,11 @@ def _kick_lookup(S, T, poor, inputs):
             ok = np.isfinite(p)
             a[p[ok].astype(int)] = g[col].to_numpy(float)[ok]
             arr[w] = a
+            cz = np.where(auto, 1, np.where(after, 2, np.where(first, 5, 6)))
+            if w == "rpe":
+                cz = np.where(auto, 1, np.where(after, 2, np.where(ses in poor, 3, np.where(rpe_nan, 4,
+                                                                                          np.where(first, 5, 6)))))
+            arr[f"cause_{w}"] = np.where(np.isfinite(a), 0, cz)
         arr["ev_c"] = z["ev_c"]
         look[(site, ses)] = arr
     return look
@@ -1599,7 +1636,7 @@ def _kick_row_weights(d, M, look, rng, inputs):
     were set to the type's mean): the fits drop the rows such an event reaches. The shuffle permutes the finite
     weights among the events with a finite weight (within session and type), so it has the same missing pattern."""
     n, E = M["C"].shape
-    out, cnt = {}, []
+    out, cnt, causes = {}, [], {}
     pos_rows = np.empty(n, int)
     for (site, ses), ix in d.groupby(["site", "session"], sort=False).indices.items():
         z_trial = inputs[ses]["trial"]
@@ -1614,6 +1651,12 @@ def _kick_row_weights(d, M, look, rng, inputs):
                 continue
             p = np.clip(ev_pos[ix], 0, len(a) - 1)
             W[ix] = np.where(valid[ix], a[p], np.nan)
+        cause = np.full((n, E), 6, int)                       # review CHK2-8 (6: no value; no lookup)
+        for (site, ses), ix in d.groupby(["site", "session"], sort=False).indices.items():
+            cz = look.get((site, ses), {}).get(f"cause_{w}")
+            if cz is not None:
+                cause[ix] = np.where(valid[ix], cz[np.clip(ev_pos[ix], 0, len(cz) - 1)], 0)
+        causes[w] = np.where(np.isfinite(W), 0, cause)
         Wc = np.full_like(W, np.nan)
         Wi = W.copy()
         Ws = np.full_like(W, np.nan)
@@ -1641,7 +1684,7 @@ def _kick_row_weights(d, M, look, rng, inputs):
             mu = Ws[fin].mean() if fin.any() else 0.0
             Ws[m] = Ws[m] - mu                                  # missing stays missing
         out[w] = (Wi, Wc, Ws)
-    return out, cnt
+    return out, cnt, causes
 
 
 def _kick_raw_view(S, T, st_, s):
@@ -1720,17 +1763,26 @@ def kick_scaling(site_trials, trials4, signals4, inputs, mats, poor, s: Settings
         for subj, g in d0.groupby("subject"):
             g = g.sort_values(["session", "site", "trial"]).reset_index(drop=True)
             M = stack_rows(g, mats)
-            Wd, cnt = _kick_row_weights(g, M, look, rng, inputs)
+            Wd, cnt, causes = _kick_row_weights(g, M, look, rng, inputs)
             if subset == "all sessions":
                 Wd.pop("rpe")
             for r in cnt:
                 imp.append(dict(subset=subset, subject=subj, **r))
-            jobs.append((subset, subj, g, M, Wd, s))
+            jobs.append((subset, subj, g, M, Wd, s, causes))
     imp = pd.DataFrame(imp)
     imp = imp[~((imp.subset == "all sessions") & (imp.weight == "rpe"))]
     out = _pool(_kick_mouse, jobs, n_jobs)
     CV = pd.DataFrame([r for o in out for r in o[0]])
     K = pd.DataFrame([r for o in out for r in o[1]])
+    # review CHK2-8: rows the weighted fits drop, by cause of the missing weight, per weight group
+    drop = pd.DataFrame([r for o in out for r in o[2]])
+    for (subset, wname), g in drop.groupby(["subset", "weight"], sort=False):
+        counts.append((f"kick rows dropped, {subset}, weight {wname}: any missing weight (of {int(g.rows.sum())} rows)",
+                       int(g["any"].sum()), np.nan, int((g["any"] > 0).sum()), np.nan))
+        for lab in KICK_CAUSES.values():
+            if lab in g and g[lab].sum() > 0:
+                counts.append((f"  of which reached by an event with: {lab}", int(g[lab].sum()), np.nan,
+                               int((g[lab] > 0).sum()), np.nan))
     rows = []
     for pv, g in sl.groupby("prev"):
         for c in [c for c in sl.columns if c.startswith("b_") or c == "sd_resp"]:
@@ -1774,7 +1826,8 @@ def kick_scaling(site_trials, trials4, signals4, inputs, mats, poor, s: Settings
     return dict(kick_counts=pd.DataFrame(counts, columns=["step", "rows", "sessions", "mice", "site_sessions"]),
                 kick_event_weights=imp, kick_raw_slopes_per_mouse=sl, kick_raw_slopes_summary=sls,
                 kick_raw_quintiles_per_mouse=cells, kick_cv_per_mouse=CV, kick_kernels_per_mouse=K,
-                kick_cv_summary=cvs, kick_cv_vs_shuffle=vs_shuf, kick_kernel_bands_summary=kss)
+                kick_cv_summary=cvs, kick_cv_vs_shuffle=vs_shuf, kick_kernel_bands_summary=kss,
+                kick_rows_dropped=drop)
 
 
 # ======================================================================================
