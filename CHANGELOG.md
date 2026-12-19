@@ -2,7 +2,17 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
-## 2026-12-19 — `remote/dane-r-review-fixes`: review group 2 (code; rerun 2 not yet run)
+## 2026-12-19 — `remote/dane-r-review-fixes`: rerun 2
+
+- Rerun 2 of every stage and panel into `scratch/dane/review_fixes/rerun2/` (head 95ea346; stored outputs unchanged by
+  checksum). Comparison and findings: `docs/dane_reorg/compare_review_fixes_rerun2_summary.md`; per-panel headlines
+  `docs/dane_reorg/panel_table_rerun2.md`; table `compare_review_fixes_rerun2.csv`.
+- Follow-ups found in the rerun: `encoding_model.iti_licks` counted from a removed variable (dcb8cbf, L-1); stage 6 supp
+  T10 C2 "no earned reward" counted responded auto water as earned since H-1 (95ea346).
+- Fig 2d lick pairs inside bouts lose their correlation under L-1 (DA 0.311 → 0.011): the smoothing alone (targeted
+  test); open for Matt. Fig 3e NE clean set becomes significant under FIG3-1 (session values identical).
+
+## 2026-12-19 — `remote/dane-r-review-fixes`: review group 2 (code)
 
 - H-1 / TM-1: delivered auto water counts as a reward everywhere "rewarded" is derived (`behavior.reward_delivered`,
   `reward_event_times`; trial table `rewarded` plus new `earned`, task-model outcome events, reward history, stage 1
