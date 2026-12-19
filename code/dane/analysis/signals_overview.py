@@ -231,6 +231,7 @@ SETS = {"ME −2…−1 s": ["me_early"], "ME −1…0 s": ["me_late"], "ME −0
         "ME windows + RT": ["me_early", "me_late", "me_lick", "log_rt"]}
 ME_TRIAL_COLS = ["trial", "goCue_start_time_in_session", "goCue_start_time_raw", "choice_time_in_session",
                  "reward_outcome_time_in_session", "animal_response", "earned_reward", "extra_reward",
+                 "reward_time_in_session",
                  "Q_chosen"]
 LICK_EVENTS = ("left_lick_time", "right_lick_time")
 TYPES = ["instructed, rewarded", "instructed, unrewarded", "uninstructed lick bout", "movement, no lick"]
