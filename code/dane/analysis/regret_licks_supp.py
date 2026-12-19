@@ -161,6 +161,23 @@ class ModelSettings:
         Criterion 1: p < 0.0125 across mice and at least 3/4 of mice negative.
     phase1_windows : str
         Phase 1's trial-wise lick-aligned windows (``neural/lick_trial_windows.parquet``) for section ``ne_movement``.
+    phase1_dips : str
+        Phase 1's per-mouse omission dips (``neural/dips.csv``: mean unrewarded response below the -0.2-0 s
+        pre-outcome level, DA 0.75-1.25 s, NE 1.95-2.45 s), the reference of criterion 4 (section 0).
+    dip_precue_reference : tuple
+        Phase 1's omission dip measured below the pre-cue level (-2 to -1 s): DA -0.40 z, NE -0.20 z (reported
+        beside the primary reference).
+    full_designs : tuple
+        Designs that get the recovery plants, held-out explained variance, variance inflation and ME as a response:
+        the default event and the two-or-more variant, side by side.
+    separation_design : bool
+        Also fit design ``sep``: the primary design plus an outcome kernel (same span as the outcome kernels) at the
+        choice lick of the regret trials of each class. Its variance inflation (regret windows, with vs without those
+        kernels) and its plant fits say whether a lick-locked component can be told from an outcome-locked component
+        that only regret trials have.
+    trough_window_s : tuple
+        Late kernels: window around the post-lick DA trough, 0.4-0.7 s after the lick, FIXED from Phase 1's raw
+        trough at about 0.55 s (not chosen from these kernels).
     n_jobs : int
         Worker processes (one BLAS thread each).
     ci : float
@@ -201,6 +218,11 @@ class ModelSettings:
     alpha_sign: float = 0.0125
     frac_mice: float = 0.75
     phase1_windows: str = os.path.join(rev._paths.SCRATCH, "neural", "lick_trial_windows.parquet")
+    phase1_dips: str = os.path.join(rev._paths.SCRATCH, "neural", "dips.csv")
+    dip_precue_reference: tuple = (("latNAcc", -0.40), ("PL", -0.20))
+    full_designs: tuple = ("primary", "min2")
+    separation_design: bool = True
+    trough_window_s: tuple = (0.4, 0.7)
     n_jobs: int = 3
     ci: float = 0.95
 
@@ -327,7 +349,15 @@ def session_events(ev: pd.DataFrame, go_cues: np.ndarray, licks_all: np.ndarray,
             d[k] = (v[np.isfinite(v)], None, s.span_event)
         return d
 
-    return {"primary": full(prim), "split": full(split), "min2": full(mn2), "autowater": full(aw)}
+    # separation design: the primary design plus an outcome kernel on the regret trials of each class (choice lick of
+    # the failures whose first other-spout lick is early / late): can a lick-locked part be told from an outcome-locked
+    # part that only regret trials have?
+    sep = full(prim)
+    early_tr = f & np.isfinite(t) & (lat < s.early_max_s)
+    late_tr = f & np.isfinite(t) & (lat >= s.early_max_s)
+    sep["outcome_regret_early"] = (ch[early_tr], None, s.span_outcome)
+    sep["outcome_regret_late"] = (ch[late_tr], None, s.span_outcome)
+    return {"primary": full(prim), "split": full(split), "min2": full(mn2), "autowater": full(aw), "sep": sep}
 
 
 # --------------------------------------------------------------------------------------
@@ -491,7 +521,8 @@ def fit_session(args) -> dict:
     E = tm.lagged_columns(me, fs, s.me_lags_s) if me is not None else None
     me_ok = None if E is None else np.isfinite(E).all(1)
     block = np.minimum((np.arange(n) * s.cv_blocks) // n, s.cv_blocks - 1)
-    keep_terms = set(EVENT_TERMS) | set(CONTEXT_TERMS) | set(SPLIT_TERMS)
+    keep_terms = set(EVENT_TERMS) | set(CONTEXT_TERMS) | set(SPLIT_TERMS) | {"outcome_regret_early",
+                                                                             "outcome_regret_late"}
     out = dict(kernels=[], cv=[], plants=[], vif=[], events=[])
     ys = {c: np.asarray(rec["z"][c], float) for c in channels}
 
@@ -507,15 +538,20 @@ def fit_session(args) -> dict:
             out["kernels"].append(row)
 
     for design, kind in (("primary", "fir"), ("cosine", "cosine"), ("split", "fir"), ("min2", "fir"),
-                         ("autowater", "fir")):
+                         ("autowater", "fir"), ("sep", "fir")):
         terms = designs["primary" if design == "cosine" else design]
         X, lay, miss = build_design(n, t0, fs, terms, kind, s)
         if design in ("primary", "split", "min2", "cosine"):
             out["events"] += [dict(ses_idx=ses, design=design, term=t, n_events=L["n_events"])
                               for t, L in lay.items() if t != "intercept"]
         nx = X.shape[1]
-        # sources: channels with their own masks; ME as a response (primary only)
-        srcs = list(channels) + (["ME"] if (me is not None and design == "primary") else [])
+        full_design = design in s.full_designs      # plants, CV, VIF and ME as a response
+        plant_design = full_design or design == "sep"   # the separation design: plants and VIF only
+        if design == "sep" and not s.separation_design:
+            continue
+        tcol = "t_min2" if design == "min2" else "t_other"
+        # sources: channels with their own masks; ME as a response (full designs only)
+        srcs = list(channels) + (["ME"] if (me is not None and full_design) else [])
         for src in srcs:
             y = me if src == "ME" else ys[src]
             rows_all = np.isfinite(y) & ~miss
@@ -523,25 +559,25 @@ def fit_session(args) -> dict:
             if src != "ME":
                 Y = np.c_[np.where(rows_all, y, 0.0)]
                 plants = {}
-                if design == "primary":
+                if plant_design:
                     for cls in ("regret_early", "regret_late"):
                         if not lay[cls]["n_events"]:
                             continue
-                        lat_mask = (ev["failure"].to_numpy(bool) & np.isin(ev["t_other"].to_numpy(float), terms[cls][0]))
+                        lat_mask = (ev["failure"].to_numpy(bool) & np.isin(ev[tcol].to_numpy(float), terms[cls][0]))
                         ch_times = ev["choice_lick"].to_numpy(float)[lat_mask]
                         plants[(cls, "after")] = _plant_trace(n, t0, fs, terms[cls][0], s.plant_after)
                         plants[(cls, "before")] = _plant_trace(n, t0, fs, terms[cls][0], s.plant_before)
                         plants[(cls, "outcome")] = _plant_trace(n, t0, fs, ch_times, s.plant_outcome)
                     for key, p in plants.items():
                         Y = np.c_[Y, np.where(rows_all, p, 0.0)]
-                st = _gram(X, None, rows_all, Y, block, s.cv_blocks if design == "primary" else 1)
+                st = _gram(X, None, rows_all, Y, block, s.cv_blocks if full_design else 1)
                 G, B = st["G"].sum(0), st["XtY"].sum(0)
                 ridges = (s.ridge,) + (tuple(s.ridge_alternatives) if design == "primary" else ())
                 allc = np.arange(nx)
                 for rg in ridges:
                     beta = _solve(G, B, allc, rg)
                     record_kernels(beta[:, 0], lay, src, design, "noME_all", rg, int(rows_all.sum()))
-                    if design == "primary" and rg == s.ridge:
+                    if plant_design and rg == s.ridge:
                         # plants: fit of each plant alone (linearity), window means of the regret kernel
                         for j, (key, p) in enumerate(plants.items()):
                             cls, shape = key
@@ -556,7 +592,7 @@ def fit_session(args) -> dict:
                                 ok = (ii >= 0) & (ii < n)
                                 seg[i_e, ok] = np.where(rows_all[ii[ok]], p[ii[ok]], np.nan)
                             planted = np.nanmean(seg, 0)
-                            row = dict(ses_idx=ses, source=src, term=cls, plant=shape, n_events=len(ev_t),
+                            row = dict(ses_idx=ses, design=design, source=src, term=cls, plant=shape, n_events=len(ev_t),
                                        lags=lags / fs, recovered=kp, planted=planted)
                             for wn, a, b in s.windows:
                                 row[f"rec_{wn}"] = _win(kp, lags, fs, a, b)
@@ -564,20 +600,26 @@ def fit_session(args) -> dict:
                             # the outcome plant's share in the unrewarded outcome kernel
                             ko = _kernel(beta[:, 1 + j], lay["outcome_unrew"])
                             row["outcome_kernel_peak"] = float(ko.min())
+                            oc = f"outcome_{cls}"
+                            row["outcome_regret_kernel_peak"] = float(_kernel(beta[:, 1 + j], lay[oc]).min()) \
+                                if oc in lay else np.nan
                             out["plants"].append(row)
-                if design == "primary":
+                if full_design:
                     # held-out explained variance with and without the regret kernels
                     no_reg = np.setdiff1d(allc, np.r_[np.arange(nx)[lay["regret_early"]["cols"]],
                                                       np.arange(nx)[lay["regret_late"]["cols"]]])
                     st1 = {k: (v[..., :1] if k in ("XtY",) else (v[:, :1] if k in ("YtY", "sumY") else v))
                            for k, v in st.items()}
                     r_full, r_red = _cv_r2(st1, allc, s.ridge)[0], _cv_r2(st1, no_reg, s.ridge)[0]
-                    out["cv"].append(dict(ses_idx=ses, source=src, model="noME_all", r2_full=r_full,
+                    out["cv"].append(dict(ses_idx=ses, design=design, source=src, model="noME_all", r2_full=r_full,
                                           r2_without_regret=r_red))
+                if plant_design:
                     # variance inflation of the regret windows by the unrewarded outcome kernels
                     Ginv_full = np.linalg.inv(G + s.ridge * np.eye(nx))
                     no_out = np.setdiff1d(allc, np.concatenate(
-                        [np.arange(nx)[lay[t]["cols"]] for t in ("outcome_unrew", "rpe_unrew") if t in lay]))
+                        [np.arange(nx)[lay[t]["cols"]] for t in
+                         (("outcome_regret_early", "outcome_regret_late") if design == "sep"
+                          else ("outcome_unrew", "rpe_unrew")) if t in lay]))
                     Gr = G[np.ix_(no_out, no_out)] + s.ridge * np.eye(len(no_out))
                     Ginv_red = np.zeros_like(Ginv_full)
                     Ginv_red[np.ix_(no_out, no_out)] = np.linalg.inv(Gr)
@@ -593,14 +635,14 @@ def fit_session(args) -> dict:
                             c = np.zeros(nx)
                             c[L["cols"]] = (w / w.sum()) @ L["B"]
                             vf, vr = c @ Ginv_full @ c, c @ Ginv_red @ c
-                            out["vif"].append(dict(ses_idx=ses, source=src, term=cls, window=wn,
+                            out["vif"].append(dict(ses_idx=ses, design=design, source=src, term=cls, window=wn,
                                                    n_events=L["n_events"], var_full=vf, var_without_outcome=vr,
                                                    vif=vf / vr, se_iid=float(np.sqrt(sig2 * vf))))
             # (b) ME sessions: with and without ME on identical samples
             if E is not None and design in ("primary", "split", "min2"):
                 rows_j = rows_all & me_ok
                 st = _gram(X, np.where(me_ok[:, None], E, 0.0), rows_j, np.c_[np.where(rows_j, y, 0.0)], block,
-                           s.cv_blocks if design == "primary" else 1)
+                           s.cv_blocks if full_design else 1)
                 G, B = st["G"].sum(0), st["XtY"].sum(0)
                 ntot = G.shape[0]
                 allc, noME = np.arange(ntot), np.arange(nx)
@@ -608,10 +650,10 @@ def fit_session(args) -> dict:
                 for model, keep in models:
                     beta = _solve(G, B, keep, s.ridge)
                     record_kernels(beta[:, 0], lay, src, design, model, s.ridge, int(rows_j.sum()))
-                if design == "primary" and src != "ME":
+                if full_design and src != "ME":
                     reg = np.r_[np.arange(nx)[lay["regret_early"]["cols"]], np.arange(nx)[lay["regret_late"]["cols"]]]
                     out["cv"].append(dict(
-                        ses_idx=ses, source=src, model="same", r2_full=_cv_r2(st, allc, s.ridge)[0],
+                        ses_idx=ses, design=design, source=src, model="same", r2_full=_cv_r2(st, allc, s.ridge)[0],
                         r2_without_regret=_cv_r2(st, np.setdiff1d(allc, reg), s.ridge)[0],
                         r2_noME=_cv_r2(st, noME, s.ridge)[0],
                         r2_noME_without_regret=_cv_r2(st, np.setdiff1d(noME, reg), s.ridge)[0]))
@@ -631,9 +673,16 @@ def select_sites(index: pd.DataFrame, s: ModelSettings) -> pd.DataFrame:
     return sites
 
 
+#: settings that only change the summaries, not the per-session fits (left out of the cache key)
+SUMMARY_ONLY = ("phase1_windows", "phase1_dips", "dip_precue_reference", "dip_windows", "dip_baseline", "alpha_sign",
+                "frac_mice", "ci", "n_jobs", "trough_window_s", "plant_sizes", "plant_grid", "outcome_plant_sizes",
+                "min_events")
+
+
 def _cache_key(s: ModelSettings) -> str:
     import hashlib
-    d = json.dumps(_jsonable(dataclasses.asdict(s)), sort_keys=True)
+    d = {k: v for k, v in dataclasses.asdict(s).items() if k not in SUMMARY_ONLY}
+    d = json.dumps(_jsonable(d), sort_keys=True)
     return hashlib.sha1(d.encode()).hexdigest()[:12]
 
 
@@ -785,6 +834,11 @@ def section_kernels(fits: dict, s: ModelSettings) -> dict:
     return dict(mouse=mv, summary=summ, differences=diffs, cv=cv, cv_summary=pd.DataFrame(cvm))
 
 
+def _phase1_dips(s: ModelSettings) -> pd.DataFrame:
+    """Phase 1's per-mouse omission dips (``region, subject, dip``), or an empty frame if the table is absent."""
+    return pd.read_csv(s.phase1_dips) if os.path.exists(s.phase1_dips) else pd.DataFrame(columns=["region", "dip"])
+
+
 def omission_dip(mv: pd.DataFrame, s: ModelSettings) -> pd.DataFrame:
     """Per mouse, the model's unrewarded outcome kernel in Phase 1's dip window below its -0.2-0 s level (the
     reference for criterion 4), primary design without ME."""
@@ -813,14 +867,16 @@ def section_recovery(fits: dict, mv: pd.DataFrame, s: ModelSettings) -> dict:
     """
     pl = fits["plants"]
     pl = pl[pl["n_events"] >= s.min_events]
-    obs = mv[(mv.design == "primary") & (mv.model == "noME_all") & (mv.ridge == s.ridge)]
     rows, grid_rows, leak_rows = [], [], []
-    for (reg, term, plant), g in pl.groupby(["region", "term", "plant"]):
-        cols = ["rec_before", "rec_after", "plant_before", "plant_after", "outcome_kernel_peak"]
+    for (design, reg, term, plant), g in pl.groupby(["design", "region", "term", "plant"]):
+        obs = mv[(mv.design == design) & (mv.model == "noME_all") & (mv.ridge == s.ridge)]
+        cols = ["rec_before", "rec_after", "plant_before", "plant_after", "outcome_kernel_peak",
+                "outcome_regret_kernel_peak"]
         site = g.groupby(["subject", "source"])[cols].mean().reset_index()
         mouse = site.groupby("subject")[cols].mean()
         o = obs[(obs.region == reg) & (obs.term == term)].set_index("subject")[["before", "after"]]
         mouse = mouse.join(o, how="inner")
+        key = dict(design=design, region=reg, term=term)
         for w in ("before", "after"):
             rec, pla = mouse[f"rec_{w}"].to_numpy(), mouse[f"plant_{w}"].to_numpy()
             ov = mouse[w].to_numpy()
@@ -828,32 +884,38 @@ def section_recovery(fits: dict, mv: pd.DataFrame, s: ModelSettings) -> dict:
                 for A in s.plant_sizes:
                     t_obs = mouse_test(ov + A * rec, s.ci)
                     t_noise = mouse_test(ov - np.nanmean(ov) + A * rec, s.ci)
-                    rows.append(dict(region=reg, term=term, plant=plant, window=w, size_peak=A,
+                    rows.append(dict(**key, plant=plant, window=w, size_peak=A,
                                      planted_window_mean=float(A * np.mean(pla)),
                                      recovered_window_mean=float(A * np.mean(rec)),
-                                     recovery_fraction=float(np.mean(rec) / np.mean(pla)),
-                                     obs_mean=float(np.mean(ov)), **{f"obs_{k}": v for k, v in t_obs.items()},
-                                     **{f"noise_{k}": v for k, v in t_noise.items()}))
+                                     recovery_fraction=float(np.mean(rec) / np.mean(pla)) if np.mean(pla) else np.nan,
+                                     observed_mean=float(np.mean(ov)),
+                                     **{f"with_plant_{k}": v for k, v in t_obs.items()},
+                                     **{f"noise_only_{k}": v for k, v in t_noise.items()}))
                 for A in s.plant_grid:
                     for ver, base in (("observed", ov), ("noise_only", ov - np.nanmean(ov))):
                         t = mouse_test(base + A * rec, s.ci)
                         ok = (t["p"] < s.alpha_sign) and (t["n_neg"] >= s.frac_mice * t["n_mice"])
-                        grid_rows.append(dict(region=reg, term=term, plant=plant, window=w, version=ver,
+                        grid_rows.append(dict(**key, plant=plant, window=w, version=ver,
                                               size_peak=A, planted_window_mean=float(A * np.mean(pla)),
                                               passes=bool(ok), p=t["p"], n_neg=t["n_neg"], n_mice=t["n_mice"]))
             else:
                 for A in s.outcome_plant_sizes:
                     t = mouse_test(ov + A * rec, s.ci)
                     leak_rows.append(dict(
-                        region=reg, term=term, window=w, size_peak=A, n_mice=len(mouse),
+                        **key, window=w, size_peak=A, n_mice=len(mouse),
                         naive_lick_aligned=float(A * np.mean(pla)), leaked_into_kernel=float(A * np.mean(rec)),
                         leak_fraction=float(np.mean(rec) / np.mean(pla)) if np.mean(pla) != 0 else np.nan,
-                        leak_fraction_median_mouse=float(np.median(rec / pla)),
+                        leak_fraction_median_mouse=float(np.nanmedian(
+                            np.where(np.abs(pla) > 1e-6, rec / np.where(np.abs(pla) > 1e-6, pla, 1.0), np.nan)))
+                        if (np.abs(pla) > 1e-6).any() else np.nan,
                         unrew_outcome_kernel_peak=float(A * np.mean(mouse["outcome_kernel_peak"])),
+                        regret_outcome_kernel_peak=float(A * np.nanmean(mouse["outcome_regret_kernel_peak"]))
+                        if mouse["outcome_regret_kernel_peak"].notna().any() else np.nan,
                         obs_plus_leak_mean=t["mean"], obs_plus_leak_p=t["p"], obs_plus_leak_n_neg=t["n_neg"]))
     grid = pd.DataFrame(grid_rows)
     smallest = []
-    for key, g in grid.groupby(["region", "term", "plant", "window", "version"]):
+    kcols = ["design", "region", "term", "plant", "window", "version"]
+    for key, g in grid.groupby(kcols):
         g = g.sort_values("size_peak")
         passed = g["passes"].to_numpy()
         # the smallest size from which every larger size of the grid also passes
@@ -861,10 +923,10 @@ def section_recovery(fits: dict, mv: pd.DataFrame, s: ModelSettings) -> dict:
         first = 0 if not len(idx) else idx[-1] + 1
         A = g["size_peak"].to_numpy()[first] if first < len(g) else np.nan
         Aw = g["planted_window_mean"].to_numpy()[first] if first < len(g) else np.nan
-        smallest.append(dict(zip(["region", "term", "plant", "window", "version"], key), smallest_peak=A,
-                             smallest_window_mean=Aw))
+        smallest.append(dict(zip(kcols, key), smallest_peak=A, smallest_window_mean=Aw,
+                             grid_max=float(g["size_peak"].max())))
     vif = fits["vif"]
-    vif_s = vif[vif.n_events >= s.min_events].groupby(["region", "term", "window"]).agg(
+    vif_s = vif[vif.n_events >= s.min_events].groupby(["design", "region", "term", "window"]).agg(
         n_sessions=("ses_idx", "nunique"), vif_median=("vif", "median"), vif_q25=("vif", lambda x: x.quantile(.25)),
         vif_q75=("vif", lambda x: x.quantile(.75)), se_iid_median=("se_iid", "median")).reset_index()
     return dict(recovery=pd.DataFrame(rows), recovery_grid=grid, smallest=pd.DataFrame(smallest),
@@ -875,9 +937,9 @@ def section_ne_movement(mv: pd.DataFrame, s: ModelSettings) -> dict:
     """Regret kernels with and without ME on the same sessions (per mouse, remaining fraction), and Phase 1's
     trial-wise lick-aligned difference regressed on the ME difference (per mouse: intercept = the signal difference at
     zero ME difference)."""
-    g = mv[(mv.design == "primary") & (mv.ridge == s.ridge) & mv.model.isin(["ME_same", "noME_same"])]
+    g = mv[mv.design.isin(s.full_designs) & (mv.ridge == s.ridge) & mv.model.isin(["ME_same", "noME_same"])]
     rows = []
-    for (reg, term), gg in g.groupby(["region", "term"]):
+    for (design, reg, term), gg in g.groupby(["design", "region", "term"]):
         if term not in EVENT_TERMS:
             continue
         for w in ("before", "after"):
@@ -885,10 +947,13 @@ def section_ne_movement(mv: pd.DataFrame, s: ModelSettings) -> dict:
             if p.empty or "ME_same" not in p:
                 continue
             t_with, t_wo = mouse_test(p["ME_same"].to_numpy(), s.ci), mouse_test(p["noME_same"].to_numpy(), s.ci)
-            rows.append(dict(region=reg, term=term, window=w, n_mice=len(p), without_me=t_wo["mean"],
-                             without_me_p=t_wo["p"], with_me=t_with["mean"], with_me_ci_lo=t_with["ci_lo"],
+            rows.append(dict(design=design, region=reg, term=term, window=w, n_mice=len(p),
+                             n_sessions=int(gg[gg.model == "ME_same"].n_sessions.sum()),
+                             without_me=t_wo["mean"], without_me_p=t_wo["p"], without_me_n_neg=t_wo["n_neg"],
+                             with_me=t_with["mean"], with_me_ci_lo=t_with["ci_lo"],
                              with_me_ci_hi=t_with["ci_hi"], with_me_p=t_with["p"], with_me_n_neg=t_with["n_neg"],
                              remaining_fraction=t_with["mean"] / t_wo["mean"] if t_wo["mean"] else np.nan,
+                             change=float((p["ME_same"] - p["noME_same"]).mean()),
                              change_p=mouse_test((p["ME_same"] - p["noME_same"]).to_numpy(), s.ci)["p"]))
     reg_rows = []
     if os.path.exists(s.phase1_windows):
@@ -915,10 +980,55 @@ def section_ne_movement(mv: pd.DataFrame, s: ModelSettings) -> dict:
     return dict(me_model=pd.DataFrame(rows), me_trialwise=pd.DataFrame(reg_rows))
 
 
+TROUGH_TERMS = ("regret_late", "control_late", "chosen_bout_fail", "chosen_bout_succ", "late_single", "late_multi")
+
+
+def section_trough(mv: pd.DataFrame, s: ModelSettings) -> dict:
+    """Late kernels in the trough window (``trough_window_s``, 0.4-0.7 s after the lick: FIXED from Phase 1's raw
+    trough at about 0.55 s, not chosen from these kernels), per mouse, every design and model; late regret minus each
+    control. Also the mean over -0.3-0 s (the pre-lick rise) and, descriptive only, the minimum of the mouse-mean
+    kernel over 0-1.5 s and its time."""
+    a, b = s.trough_window_s
+    g = mv[(mv.ridge == s.ridge) & mv.term.isin(TROUGH_TERMS)].copy()
+    g["trough"] = [_win(k, np.round(l * s.fs).astype(int), s.fs, a, b) for k, l in zip(g.kernel, g.lags)]
+    g["pre_peak"] = [_win(k, np.round(l * s.fs).astype(int), s.fs, -0.3, 0.0) for k, l in zip(g.kernel, g.lags)]
+    rows, drows = [], []
+    for (design, model, reg), gg in g.groupby(["design", "model", "region"]):
+        for term, gt in gg.groupby("term"):
+            K = np.stack(gt.kernel.to_numpy())
+            lags = gt.lags.iloc[0]
+            m = np.nanmean(K, 0)
+            sel = (lags >= 0) & (lags < 1.5)
+            for val in ("trough", "pre_peak"):
+                rows.append(dict(design=design, model=model, region=reg, term=term, value=val,
+                                 window=f"{a}-{b} s (fixed from Phase 1, not from these kernels)" if val == "trough"
+                                 else "-0.3-0 s", n_sessions=int(gt.n_sessions.sum()), n_events=int(gt.n_events.sum()),
+                                 mean_kernel_min=float(m[sel].min()),
+                                 mean_kernel_min_time=float(lags[sel][np.argmin(m[sel])]),
+                                 **mouse_test(gt[val].to_numpy(), s.ci)))
+        piv = gg.pivot_table(index="subject", columns="term", values="trough")
+        for t1, t2 in (("regret_late", "chosen_bout_fail"), ("regret_late", "control_late"),
+                       ("chosen_bout_fail", "chosen_bout_succ"), ("regret_late", "chosen_bout_succ"),
+                       ("late_single", "late_multi")):
+            if t1 in piv and t2 in piv:
+                d = (piv[t1] - piv[t2]).dropna()
+                drows.append(dict(design=design, model=model, region=reg, contrast=f"{t1} - {t2}",
+                                  window=f"{a}-{b} s (fixed from Phase 1)", **mouse_test(d.to_numpy(), s.ci)))
+    return dict(trough=pd.DataFrame(rows), trough_differences=pd.DataFrame(drows))
+
+
 def section_criteria(summ: pd.DataFrame, diffs: pd.DataFrame, dips: pd.DataFrame, s: ModelSettings) -> pd.DataFrame:
-    """The model's numbers for the four pre-stated criteria, per signal, class and window."""
+    """The model's numbers for the four pre-stated criteria, per design (default and two-or-more), signal, class and
+    window."""
     rows = []
-    base = summ[(summ.design == "primary") & (summ.ridge == s.ridge)]
+    for design in s.full_designs:
+        rows += _criteria_rows(summ, diffs, dips, s, design)
+    return pd.DataFrame(rows)
+
+
+def _criteria_rows(summ, diffs, dips, s, design) -> list:
+    rows = []
+    base = summ[(summ.design == design) & (summ.ridge == s.ridge)]
     for reg in s.regions:
         dip = dips[dips.region == reg]["dip"].mean() if len(dips) else np.nan
         for term in ("regret_early", "regret_late"):
@@ -931,14 +1041,16 @@ def section_criteria(summ: pd.DataFrame, diffs: pd.DataFrame, dips: pd.DataFrame
                 if a is None:
                     continue
                 sign = bool(a.p < s.alpha_sign and a.n_neg >= s.frac_mice * a.n_mice and a["mean"] < 0)
-                row = dict(region=reg, term=term, window=w, kernel_noME=a["mean"], ci_lo=a.ci_lo, ci_hi=a.ci_hi,
-                           p=a.p, n_neg=a.n_neg, n_mice=a.n_mice, n_sessions=a.n_sessions, n_sites=a.n_sites,
-                           c1_sign_pass=sign, c2_timelocked_negative_given_outcome=bool(a["mean"] < 0 and a.p < 0.05),
-                           kernel_ME=None if b is None else b["mean"], kernel_ME_p=None if b is None else b.p,
+                row = dict(design=design, region=reg, term=term, window=w, kernel_noME=a["mean"], ci_lo=a.ci_lo,
+                           ci_hi=a.ci_hi, p=a.p, n_neg=a.n_neg, n_mice=a.n_mice, n_sessions=a.n_sessions,
+                           n_sites=a.n_sites, n_events=a.n_events, c1_sign_pass=sign,
+                           c2_timelocked_negative_given_outcome=bool(a["mean"] < 0 and a.p < s.alpha_sign),
+                           kernel_ME=None if b is None else b["mean"], kernel_ME_ci_lo=None if b is None else b.ci_lo,
+                           kernel_ME_ci_hi=None if b is None else b.ci_hi, kernel_ME_p=None if b is None else b.p,
                            kernel_ME_n_neg=None if b is None else b.n_neg,
                            kernel_ME_n_mice=None if b is None else b.n_mice)
                 for c in ctrl:
-                    d = diffs[(diffs.design == "primary") & (diffs.model == "noME_all") & (diffs.ridge == s.ridge)
+                    d = diffs[(diffs.design == design) & (diffs.model == "noME_all") & (diffs.ridge == s.ridge)
                               & (diffs.region == reg) & (diffs.contrast == f"{term} - {c}") & (diffs.window == w)]
                     if len(d):
                         row[f"minus_{c}"] = d.iloc[0]["mean"]
@@ -947,11 +1059,21 @@ def section_criteria(summ: pd.DataFrame, diffs: pd.DataFrame, dips: pd.DataFrame
                 row["c3_not_movement_pass"] = bool(
                     sign and b is not None and b["mean"] < 0 and b.p < s.alpha_sign
                     and all(row.get(f"minus_{c}", 0) < 0 and row.get(f"minus_{c}_p", 1) < 0.05 for c in ctrl))
-                row["omission_dip_model"] = dip
-                row["size_over_dip"] = a["mean"] / dip if dip else np.nan
-                row["c4_large_pass"] = bool(a["mean"] < 0 and a["mean"] <= 0.5 * dip)
+                # criterion 4 against the MEASURED omission dip (section 0: the mean unrewarded response below the
+                # pre-outcome level; Phase 1's per-mouse dips), not the model's outcome kernel, whose dip the lick
+                # kernels share (licking stops after a failure)
+                row["omission_dip_model_kernel"] = dip
+                d1 = _phase1_dips(s)
+                d1 = d1[d1.region == reg]["dip"].mean() if len(d1) else np.nan
+                pre = dict(s.dip_precue_reference).get(reg, np.nan)
+                row["omission_dip_phase1"] = d1
+                row["size_over_dip_phase1"] = a["mean"] / d1 if d1 else np.nan
+                row["omission_dip_precue_reference"] = pre
+                row["size_over_dip_precue"] = a["mean"] / pre if pre else np.nan
+                row["c4_large_pass"] = bool(a["mean"] < 0 and a["mean"] <= 0.5 * d1)
+                row["c4_large_pass_vs_precue_dip"] = bool(a["mean"] < 0 and a["mean"] <= 0.5 * pre)
                 rows.append(row)
-    return pd.DataFrame(rows)
+    return rows
 
 
 def run(s: ModelSettings = ModelSettings(), out_dir: str = OUT_DIR, sessions: Optional[Sequence[str]] = None,
@@ -963,14 +1085,21 @@ def run(s: ModelSettings = ModelSettings(), out_dir: str = OUT_DIR, sessions: Op
     dips = omission_dip(ks["mouse"], s)
     rec = section_recovery(fits, ks["mouse"], s)
     nm = section_ne_movement(ks["mouse"], s)
+    tr = section_trough(ks["mouse"], s)
     crit = section_criteria(ks["summary"], ks["differences"], dips, s)
     counts = count_table(r, fits, s)
     ev = r["ev"]
     late = ev[ev.failure & (ev.lat_other >= s.early_max_s)]
-    lick_facts = pd.DataFrame([dict(what="late other-spout licks after failure that are bout starts "
-                                         f"(no lick in the {s.bout_quiet_s} s before)",
-                                    n=len(late), share=float(late.other_quiet.mean()))])
-    return dict(**{f"kernels_{k}": v for k, v in ks.items()}, dips=dips, **rec, **nm, criteria=crit, counts=counts,
+    early = ev[ev.failure & (ev.lat_other < s.early_max_s)]
+    lick_facts = pd.DataFrame([
+        dict(what=f"late other-spout licks after failure that are bout starts (no lick in the {s.bout_quiet_s} s "
+                  "before)", n=len(late), share=float(late.other_quiet.mean())),
+        dict(what="early regret licks (default) that start a run of 2+ within 0.5 s", n=len(early),
+             share=float(early.multi.mean())),
+        dict(what="late other-spout licks (default) that start a run of 2+", n=len(late),
+             share=float(late.multi.mean()))])
+    return dict(**{f"kernels_{k}": v for k, v in ks.items()}, dips=dips, **rec, **nm, **tr, criteria=crit,
+                counts=counts,
                 lick_facts=lick_facts, session_kernels=fits["kernels"], plants=fits["plants"],
                 events=fits["events"])
 
@@ -990,19 +1119,24 @@ def count_table(r: dict, fits: dict, s: ModelSettings) -> pd.DataFrame:
         c = chan[chan.region == reg]
         rows.append(dict(region=reg, step="site sessions with a channel", sessions=c.ses_idx.nunique(),
                          sites=len(c.groupby(["subject", "channel"])), mice=c.subject.nunique()))
-        kk = fits["kernels"]
-        kk = kk[(kk.region == reg) & (kk.design == "primary") & (kk.ridge == s.ridge)]
-        for model in ("noME_all", "ME_same"):
-            km = kk[kk.model == model]
-            rows.append(dict(region=reg, step=f"sessions fitted ({model})", sessions=km.ses_idx.nunique(),
-                             sites=km.groupby(["subject", "source"]).ngroups, mice=km.subject.nunique()))
-            for term in EVENT_TERMS:
-                kt = km[km.term == term].drop_duplicates("ses_idx")
-                ok = kt[kt.n_events >= s.min_events]
-                rows.append(dict(region=reg, step=f"{model}: {term} events (all sessions)", events=int(kt.n_events.sum()),
-                                 sessions=kt.ses_idx.nunique(), mice=kt.subject.nunique()))
-                rows.append(dict(region=reg, step=f"{model}: {term} sessions with >= {s.min_events} events",
-                                 events=int(ok.n_events.sum()), sessions=ok.ses_idx.nunique(), mice=ok.subject.nunique()))
+        for design in s.full_designs:
+            kk = fits["kernels"]
+            kk = kk[(kk.region == reg) & (kk.design == design) & (kk.ridge == s.ridge)]
+            for model in ("noME_all", "ME_same"):
+                km = kk[kk.model == model]
+                rows.append(dict(region=reg, design=design, step=f"sessions fitted ({model})",
+                                 sessions=km.ses_idx.nunique(), sites=km.groupby(["subject", "source"]).ngroups,
+                                 mice=km.subject.nunique()))
+                for term in EVENT_TERMS:
+                    kt = km[km.term == term].drop_duplicates("ses_idx")
+                    ok = kt[kt.n_events >= s.min_events]
+                    rows.append(dict(region=reg, design=design, step=f"{model}: {term} events (all sessions)",
+                                     events=int(kt.n_events.sum()), sessions=kt.ses_idx.nunique(),
+                                     mice=kt.subject.nunique()))
+                    rows.append(dict(region=reg, design=design,
+                                     step=f"{model}: {term} sessions with >= {s.min_events} events",
+                                     events=int(ok.n_events.sum()), sessions=ok.ses_idx.nunique(),
+                                     mice=ok.subject.nunique()))
     f = ev[ev.failure]
     rows.append(dict(region="all", step="default failures (trial sets)", events=len(f), sessions=f.ses_idx.nunique(),
                      mice=f.subject.nunique()))
@@ -1086,68 +1220,134 @@ def plot_window_dots(tables: dict, region: str, model_pairs=(("noME_all", "no ME
     return ax
 
 
-def plot_recovery(tables: dict, region: str, term: str, ax=None):
-    """Planted (x) against recovered (y) window mean, mouse mean +- 95 % interval of observed + plant, per size and
-    shape; dashed: identity."""
+DESIGN_LABEL = {"primary": "default (first other-spout lick)", "min2": "two or more other-spout licks"}
+
+
+def plot_recovery(tables: dict, region: str, term: str, design: str = "primary", ax=None):
+    """Planted (x) against the kernel window mean with the plant (y): mouse mean +- 95 % interval of observed + fitted
+    plant, per size and shape; dashed: observed + planted (perfect recovery)."""
     ax = _ax(ax, (4, 3.5))
     r = tables["recovery"]
-    g = r[(r.region == region) & (r.term == term)]
+    g = r[(r.region == region) & (r.term == term) & (r.design == design)]
     for (plant, w), gg in g.groupby(["plant", "window"]):
         if plant != w:
             continue
         col = "#0072B2" if w == "after" else "#E69F00"
-        y = (gg.obs_mean + gg.recovered_window_mean).to_numpy()          # observed + fitted plant (mouse mean)
-        lo = (gg.obs_ci_lo + gg.recovered_window_mean).to_numpy()
-        hi = (gg.obs_ci_hi + gg.recovered_window_mean).to_numpy()
-        ax.errorbar(gg.planted_window_mean, y, yerr=[y - lo, hi - y], color=col, marker="o", ms=4, lw=1,
+        y = gg.with_plant_mean.to_numpy()
+        ax.errorbar(gg.planted_window_mean, y, yerr=[y - gg.with_plant_ci_lo.to_numpy(), gg.with_plant_ci_hi - y],
+                    color=col, marker="o", ms=4, lw=1,
                     label=f"planted {w} the lick (peak {', '.join(str(a) for a in gg.size_peak)} z)")
-        ax.plot(gg.planted_window_mean, gg.obs_mean + gg.planted_window_mean, color=col, ls="--", lw=0.8)
+        ax.plot(gg.planted_window_mean, gg.observed_mean + gg.planted_window_mean, color=col, ls="--", lw=0.8)
     ax.axhline(0, color="k", lw=0.5)
     ax.set_xlabel("planted window mean (z)")
     ax.set_ylabel("kernel window mean with plant (z)")
-    ax.set_title(f"{SIGNAL_NAME[region]}, {term}", fontsize=8)
+    ax.set_title(f"{SIGNAL_NAME[region]}, {term}, {DESIGN_LABEL.get(design, design)}", fontsize=7)
     ax.legend(fontsize=6, frameon=False)
     return ax
 
 
 def plot_leak(tables: dict, ax=None):
-    """Leak of a planted outcome-locked dip (regret trials only) into the regret kernel's window means."""
+    """Leak of a planted outcome-locked dip (regret trials only) into the regret kernel's window means (default and
+    two-or-more designs; one bar per design, signal, class and window)."""
     ax = _ax(ax, (4.5, 3.5))
     lk = tables["leak"]
     x = 0
     ticks, labels = [], []
-    for (reg, term, w), g in lk.groupby(["region", "term", "window"]):
+    for (reg, term, w, design), g in lk.groupby(["region", "term", "window", "design"]):
         g = g.sort_values("size_peak")
-        ax.bar(x, g.leak_fraction.iloc[0], color=_sig_color(reg), alpha=0.8)
-        ticks.append(x); labels.append(f"{reg}\n{term.replace('regret_', '')}\n{w}")
+        ax.barh(x, g.leak_fraction.iloc[0], color=_sig_color(reg), alpha=0.9 if design == "primary" else 0.45,
+                hatch=None if design == "primary" else "//")
+        ticks.append(x)
+        labels.append(f"{SIGNAL_NAME[reg]} {term.replace('regret_', '')} {w} "
+                      f"({ {'primary': 'def', 'min2': '2+', 'sep': 'def + regret-trial outcome kernel'}[design]})")
         x += 1
-    ax.axhline(0, color="k", lw=0.5)
-    ax.set_xticks(ticks); ax.set_xticklabels(labels, fontsize=6)
-    ax.set_ylabel("leak: kernel change / naive lick-aligned dip")
+    ax.axvline(0, color="k", lw=0.5); ax.axvline(1, color="k", lw=0.5, ls=":")
+    ax.set_yticks(ticks); ax.set_yticklabels(labels, fontsize=5.5)
+    ax.invert_yaxis()
+    ax.set_xlabel("leak: kernel change / naive lick-aligned dip")
     return ax
 
 
-def plot_ne_movement(tables: dict, ax=None):
-    """NE and DA regret kernels' after-window means with vs without ME (same sessions), per mouse."""
+def plot_ne_movement(tables: dict, ax=None, designs=("primary", "min2")):
+    """NE and DA regret kernels' after-window means with vs without ME (same sessions), per mouse, default and
+    two-or-more designs."""
     ax = _ax(ax, (5, 3.5))
     mv = tables["kernels_mouse"]
     x = 0
     ticks, labels = [], []
     for reg in ("PL", "latNAcc"):
         for term in ("regret_early", "regret_late"):
-            g = mv[(mv.region == reg) & (mv.term == term) & (mv.design == "primary") & (mv.ridge == 1e-3)]
-            p = g.pivot_table(index="subject", columns="model", values="after")
-            if "ME_same" not in p:
-                continue
-            p = p[["noME_same", "ME_same"]].dropna()
-            for _, row in p.iterrows():
-                ax.plot([x, x + 0.6], row.to_numpy(), color=_sig_color(reg), lw=0.6, alpha=0.6)
-            ax.plot([x, x + 0.6], p.mean().to_numpy(), color="k", lw=2)
-            ticks += [x, x + 0.6]; labels += [f"{reg} {term[7:]}\nno ME", "with ME"]
-            x += 1.5
+            for design in designs:
+                g = mv[(mv.region == reg) & (mv.term == term) & (mv.design == design) & (mv.ridge == 1e-3)]
+                p = g.pivot_table(index="subject", columns="model", values="after")
+                if "ME_same" not in p:
+                    continue
+                p = p[["noME_same", "ME_same"]].dropna()
+                for _, row in p.iterrows():
+                    ax.plot([x, x + 0.6], row.to_numpy(), color=_sig_color(reg), lw=0.6, alpha=0.6,
+                            ls="-" if design == "primary" else "--")
+                ax.plot([x, x + 0.6], p.mean().to_numpy(), color="k", lw=2)
+                d = "def" if design == "primary" else "2+"
+                ticks += [x, x + 0.6]; labels += [f"{reg} {term[7:]} {d}\nno ME", "ME"]
+                x += 1.5
     ax.axhline(0, color="k", lw=0.5)
     ax.set_xticks(ticks); ax.set_xticklabels(labels, fontsize=6)
     ax.set_ylabel("regret kernel, after window (z)")
+    return ax
+
+
+def plot_trough(tables: dict, region: str, ax=None, ridge: float = 1e-3):
+    """Trough-window means per mouse (dots) and mean +- 95 % interval for the late terms, default and two-or-more
+    designs, without ME (all sessions) and with ME (ME sessions)."""
+    ax = _ax(ax, (6, 3.5))
+    tr = tables["trough"]
+    tr = tr[(tr.region == region) & (tr.value == "trough")]
+    mv = tables["kernels_mouse"]
+    x, ticks, labels = 0, [], []
+    for design in ("primary", "min2"):
+        for term in ("regret_late", "chosen_bout_fail", "control_late", "chosen_bout_succ"):
+            for model, mk in (("noME_all", "o"), ("ME_same", "s")):
+                r = tr[(tr.design == design) & (tr.term == term) & (tr.model == model)]
+                if not len(r):
+                    continue
+                r = r.iloc[0]
+                col = _sig_color(region) if term == "regret_late" else TERM_COLOR.get(term, "#555555")
+                ax.errorbar(x, r["mean"], yerr=[[r["mean"] - r.ci_lo], [r.ci_hi - r["mean"]]], color=col, marker=mk,
+                            ms=5, lw=1.2)
+                ticks.append(x)
+                labels.append(f"{term.replace('chosen_bout', 'chosen bout').replace('_', ' ')}\n"
+                              f"{'def' if design == 'primary' else '2+'} {'noME' if model == 'noME_all' else 'ME'}\n"
+                              f"{r.n_neg}/{r.n_mice} neg")
+                x += 1
+        x += 0.8
+    ax.axhline(0, color="k", lw=0.5)
+    ax.set_xticks(ticks); ax.set_xticklabels([l.replace("\n", ", ") for l in labels], fontsize=6, rotation=70,
+                                             ha="right")
+    ax.set_ylabel(f"{SIGNAL_NAME[region]} kernel, trough window mean (z)")
+    ax.set_title(SIGNAL_NAME[region], fontsize=8)
+    return ax
+
+
+def plot_separation(tables: dict, region: str, cls: str, ax=None, ridge: float = 1e-3):
+    """Separation design: the regret-lick kernel (signal colour) and the regret-trial outcome kernel (black, plotted
+    on the lick's time axis shifted by the class's median latency is NOT done: it is drawn on its own axis, time from
+    the choice lick), next to the primary design's regret-lick kernel (grey). Mean +- SEM across mice."""
+    ax = _ax(ax)
+    mv = tables["kernels_mouse"]
+    g = mv[(mv.region == region) & (mv.model == "noME_all") & (mv.ridge == ridge)]
+    for design, term, col, lab in (("primary", f"regret_{cls}", "#999999", "regret lick, primary design"),
+                                   ("sep", f"regret_{cls}", _sig_color(region),
+                                    "regret lick, with regret-trial outcome kernel"),
+                                   ("sep", f"outcome_regret_{cls}", "#000000",
+                                    "regret-trial outcome kernel (x = time from the choice lick)")):
+        gt = g[(g.design == design) & (g.term == term)]
+        if len(gt):
+            _band(ax, gt.lags.iloc[0], np.stack(gt.kernel.to_numpy()), col, f"{lab} ({len(gt)} mice)")
+    ax.axhline(0, color="k", lw=0.5); ax.axvline(0, color="k", lw=0.6, ls=":")
+    ax.set_xlim(-1.5, 3.0)
+    ax.set_xlabel("time from the lick (regret kernels) / choice lick (outcome kernel) (s)")
+    ax.set_ylabel(f"{SIGNAL_NAME[region]} kernel (z)")
+    ax.legend(fontsize=6, frameon=False)
     return ax
 
 
@@ -1221,46 +1421,47 @@ def main(out_dir: str = OUT_DIR, s: ModelSettings = ModelSettings(), sessions: O
         _write(df, os.path.join(out_dir, name))
     log("tables written")
     figs = {}
-    fig, axs = plt.subplots(2, 2, figsize=(11, 7.5), sharex=True)
-    for i, reg in enumerate(s.regions):
-        for j, cls in enumerate(("early", "late")):
-            plot_kernels(tables, reg, cls, ax=axs[i, j], ridge=s.ridge)
-            axs[i, j].set_title(f"{SIGNAL_NAME[reg]}: {cls} other-spout licks, joint model without ME", fontsize=8)
-    fig.suptitle("Regret-lick kernels (signal colour; thin lines = mice) and controls; shaded = before (-0.5-0 s) "
-                 "and after (0-1 s) windows", fontsize=9)
-    figs["1_kernels_noME.png"] = fig
-    fig, axs = plt.subplots(2, 2, figsize=(11, 7.5), sharex=True)
-    for i, reg in enumerate(s.regions):
-        for j, cls in enumerate(("early", "late")):
-            plot_kernels(tables, reg, cls, model="ME_same", ax=axs[i, j], ridge=s.ridge)
-            axs[i, j].set_title(f"{SIGNAL_NAME[reg]}: {cls}, with lagged ME (ME sessions)", fontsize=8)
-    fig.suptitle("Kernels with ME in the model (sessions with bottom-camera ME)", fontsize=9)
-    figs["2_kernels_ME.png"] = fig
-    fig, axs = plt.subplots(2, 1, figsize=(11, 7.5))
-    for i, reg in enumerate(s.regions):
-        plot_window_dots(tables, reg, ax=axs[i], ridge=s.ridge)
-        axs[i].set_title(f"{SIGNAL_NAME[reg]}: kernel window means per mouse (dots) with mean and 95 % interval",
-                         fontsize=8)
+    for model, fname, what in (("noME_all", "1_kernels_noME.png", "joint model without ME, all sessions"),
+                               ("ME_same", "2_kernels_ME.png", "with lagged ME (sessions with bottom-camera ME)")):
+        fig, axs = plt.subplots(2, 4, figsize=(20, 7.5), sharex=True)
+        for i, reg in enumerate(s.regions):
+            for j, (cls, design) in enumerate((("early", "primary"), ("early", "min2"), ("late", "primary"),
+                                               ("late", "min2"))):
+                plot_kernels(tables, reg, cls, model=model, design=design, ax=axs[i, j], ridge=s.ridge)
+                axs[i, j].set_title(f"{SIGNAL_NAME[reg]}: {cls}, {DESIGN_LABEL[design]}", fontsize=8)
+        fig.suptitle(f"Regret-lick kernels (signal colour; thin lines = mice) and controls, {what}; shaded = before "
+                     "(-0.5-0 s) and after (0-1 s) windows", fontsize=9)
+        figs[fname] = fig
+    fig, axs = plt.subplots(4, 1, figsize=(11, 14))
+    for i, (reg, design) in enumerate([(r, d) for r in s.regions for d in s.full_designs]):
+        plot_window_dots(tables, reg, ax=axs[i], ridge=s.ridge, design=design)
+        axs[i].set_title(f"{SIGNAL_NAME[reg]}, {DESIGN_LABEL[design]}: kernel window means per mouse (dots) with "
+                         "mean and 95 % interval", fontsize=8)
     fig.tight_layout()
     figs["3_window_means.png"] = fig
-    fig, axs = plt.subplots(2, 3, figsize=(13, 7.5))
-    for i, reg in enumerate(s.regions):
+    fig, axs = plt.subplots(4, 3, figsize=(13, 14))
+    for i, (reg, design) in enumerate([(r, d) for r in s.regions for d in s.full_designs]):
         for j, term in enumerate(("regret_early", "regret_late")):
-            plot_recovery(tables, reg, term, ax=axs[i, j])
-    plot_leak(tables, ax=axs[0, 2])
+            plot_recovery(tables, reg, term, design=design, ax=axs[i, j])
+        axs[i, 2].axis("off")
+    plot_leak(tables, ax=axs[0, 2]); axs[0, 2].axis("on")
     axs[0, 2].set_title("Leak of an outcome-locked dip on regret trials", fontsize=8)
     sm = tables["smallest"]
-    txt = sm[sm.plant == sm.window].pivot_table(index=["region", "term", "window"], columns="version",
-                                                 values="smallest_peak").round(2).to_string()
-    axs[1, 2].axis("off"); axs[1, 2].text(0, 1, "smallest planted peak (z) passing\ncriterion 1 across mice:\n" + txt,
-                                         fontsize=6.5, family="monospace", va="top")
+    txt = sm[(sm.plant == sm.window) & (sm.version == "noise_only")] \
+        .pivot_table(index=["region", "term", "window"], columns="design", values="smallest_peak",
+                     dropna=False).rename(columns={"primary": "def", "min2": "2+", "sep": "def+sep"}) \
+        .round(2).to_string()
+    axs[1, 2].text(0, 1, "smallest planted peak (z) passing criterion 1\nacross mice, noise only (observed mean "
+                   f"removed; NaN: none up to {max(s.plant_grid)} z);\ndef+sep = with the regret-trial outcome "
+                   "kernel:\n" + txt, fontsize=6, family="monospace", va="top")
     fig.suptitle("Recovery check: planted lick-locked dips (dashed: observed + planted) and leak of an outcome-locked "
                  "dip", fontsize=9)
     fig.tight_layout()
     figs["4_recovery.png"] = fig
-    fig, axs = plt.subplots(1, 3, figsize=(14, 3.8))
+    fig, axs = plt.subplots(1, 3, figsize=(16, 3.8), gridspec_kw=dict(width_ratios=[1.6, 1, 1]))
     plot_ne_movement(tables, ax=axs[0])
-    axs[0].set_title("After-window regret kernel, without vs with ME (same sessions)", fontsize=8)
+    axs[0].set_title("After-window regret kernel, without vs with ME (same sessions); def = default, 2+ = two or more",
+                     fontsize=8)
     plot_outcome_kernels(tables, "latNAcc", ax=axs[1]); axs[1].set_title("DA: outcome and lick kernels", fontsize=8)
     plot_outcome_kernels(tables, "PL", ax=axs[2]); axs[2].set_title("NE: outcome and lick kernels", fontsize=8)
     fig.tight_layout()
@@ -1270,7 +1471,10 @@ def main(out_dir: str = OUT_DIR, s: ModelSettings = ModelSettings(), sessions: O
         for j, cls in enumerate(("early", "late")):
             plot_kernels(tables, reg, cls, design="split", terms=(f"{cls}_single", f"{cls}_multi"), ax=axs[i, j],
                          ridge=s.ridge, per_mouse=False)
-            axs[i, j].set_title(f"{SIGNAL_NAME[reg]}: {cls}, single contact vs run of 2+ (one model)", fontsize=8)
+            plot_kernels(tables, reg, cls, design="min2", terms=(f"regret_{cls}",), ax=axs[i, j], ridge=s.ridge,
+                         per_mouse=False)
+            axs[i, j].set_title(f"{SIGNAL_NAME[reg]}, {cls}: single vs 2+ (one model);\nsignal colour = "
+                                "two-or-more definition (own model)", fontsize=7)
     figs["6_single_vs_multi.png"] = fig
     fig, axs = plt.subplots(2, 2, figsize=(11, 7.5), sharex=True)
     mv = tables["kernels_mouse"]
@@ -1293,11 +1497,29 @@ def main(out_dir: str = OUT_DIR, s: ModelSettings = ModelSettings(), sessions: O
             ax.set_xlabel("time from the lick (s)"); ax.set_ylabel("kernel (z)")
             ax.legend(fontsize=6, frameon=False)
     figs["7_sensitivity.png"] = fig
-    fig, axs = plt.subplots(1, 2, figsize=(10, 3.5), sharex=True)
-    for j, cls in enumerate(("early", "late")):
-        plot_kernels(tables, "ME", cls, model="noME_same", ax=axs[j], ridge=s.ridge)
-        axs[j].set_title(f"ME as the response: {cls} other-spout licks and controls", fontsize=8)
+    fig, axs = plt.subplots(2, 2, figsize=(11, 7), sharex=True)
+    for i, design in enumerate(s.full_designs):
+        for j, cls in enumerate(("early", "late")):
+            plot_kernels(tables, "ME", cls, model="noME_same", design=design, ax=axs[i, j], ridge=s.ridge)
+            axs[i, j].set_title(f"ME as the response: {cls}, {DESIGN_LABEL[design]}", fontsize=8)
     figs["8_me_kernels.png"] = fig
+    fig, axs = plt.subplots(1, 2, figsize=(14, 5.5))
+    for j, reg in enumerate(s.regions):
+        plot_trough(tables, reg, ax=axs[j])
+    fig.suptitle(f"Late kernels in the trough window {s.trough_window_s[0]}-{s.trough_window_s[1]} s after the lick "
+                 "(fixed from Phase 1's raw trough at 0.55 s, not chosen from these kernels)", fontsize=9)
+    fig.tight_layout()
+    figs["9_late_trough.png"] = fig
+    if s.separation_design:
+        fig, axs = plt.subplots(2, 2, figsize=(12, 7.5))
+        for i, reg in enumerate(s.regions):
+            for j, cls in enumerate(("early", "late")):
+                plot_separation(tables, reg, cls, ax=axs[i, j], ridge=s.ridge)
+                axs[i, j].set_title(f"{SIGNAL_NAME[reg]}, {cls}: lick-locked vs regret-trial outcome-locked "
+                                    "(collinear for early licks)", fontsize=8)
+        fig.suptitle("Separation design: the primary model plus an outcome kernel on regret trials only", fontsize=9)
+        fig.tight_layout()
+        figs["10_separation.png"] = fig
     for name, fig in figs.items():
         fig.savefig(os.path.join(out_dir, "fig", name), dpi=120)
         plt.close(fig)
