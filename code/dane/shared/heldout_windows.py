@@ -149,7 +149,7 @@ def split_halves(trials: pd.DataFrame, unit: str = "session", seed: Optional[int
 # method B
 # --------------------------------------------------------------------------------------
 def _meta(keys: pd.DataFrame, trials: pd.DataFrame) -> pd.DataFrame:
-    m = keys.merge(trials[["ses_idx", "trial", "subject", "kept", "rewarded"]],
+    m = keys.merge(trials[["ses_idx", "trial", "subject", "kept", "rewarded", "outcome", "next_cue"]],
                    on=["ses_idx", "trial"], how="left")
     m["region"] = m["signal"].map(s4.region_of)
     m["site"] = [s4.site_of(s, g) for s, g in zip(m["subject"], m["signal"])]
@@ -182,14 +182,17 @@ def choose_windows(traces: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([fip, me], ignore_index=True)
 
 
-def window_values(M: np.ndarray, groups: np.ndarray, lookup: dict, rows: Optional[np.ndarray] = None) -> np.ndarray:
-    """Mean of each row of ``M`` over its group's window ``lookup[group] = (start, end)``."""
+def window_values(M: np.ndarray, groups: np.ndarray, lookup: dict, rows: Optional[np.ndarray] = None,
+                  intended: Optional[np.ndarray] = None) -> np.ndarray:
+    """Mean of each row of ``M`` over its group's window ``lookup[group] = (start, end)``; with ``intended``
+    (:func:`shared.trial_table.window_intended`, rows of ``M``) the coverage rule applies."""
     rows = np.arange(len(M)) if rows is None else rows
     out = np.full(len(rows), np.nan)
     for grp, (a, b) in lookup.items():
         k = np.flatnonzero(groups[rows] == grp)
         if len(k):
-            out[k] = s4._window_mean(np.asarray(M[rows[k]], dtype=float), s4.LAGS, a, b)
+            out[k] = s4._window_mean(np.asarray(M[rows[k]], dtype=float), s4.LAGS, a, b,
+                                     intended=None if intended is None else intended[rows[k]])
     return out
 
 
@@ -212,6 +215,7 @@ def heldout_windows(keys: pd.DataFrame, M: np.ndarray, trials: pd.DataFrame, sig
         the window chosen on the other half) and ``<name>_bs`` (minus ``baseline_precue``).
     """
     meta = _meta(keys, trials)
+    intended = s4.window_intended(meta["outcome"].to_numpy(float), meta["next_cue"].to_numpy(float))  # coverage rule
     half = split.reindex(pd.MultiIndex.from_frame(meta[["ses_idx", "trial"]])).to_numpy()
     groups = meta["signal"].map(group_of).to_numpy()
     wins, val = [], np.full(len(meta), np.nan)
@@ -220,7 +224,7 @@ def heldout_windows(keys: pd.DataFrame, M: np.ndarray, trials: pd.DataFrame, sig
         wins.append(w)
         lookup = {r.group: (r.start_s, r.end_s) for r in w.itertuples()}
         test = np.flatnonzero(half == 1 - h)
-        val[test] = window_values(M, groups, lookup, test)
+        val[test] = window_values(M, groups, lookup, test, intended)
     out = keys[["ses_idx", "trial", "signal"]].copy()
     out["half"] = half
     out[name] = val
@@ -240,6 +244,7 @@ def leave_one_mouse_out_windows(keys: pd.DataFrame, M: np.ndarray, trials: pd.Da
     :func:`heldout_windows`, with ``subject`` (the mouse left out) in place of ``half``.
     """
     meta = _meta(keys, trials)
+    intended = s4.window_intended(meta["outcome"].to_numpy(float), meta["next_cue"].to_numpy(float))  # coverage rule
     groups = meta["signal"].map(group_of).to_numpy()
     tr_all = half_traces(meta, M, np.ones(len(meta), bool))
     subj = meta["subject"].astype(str).to_numpy()
@@ -250,7 +255,7 @@ def leave_one_mouse_out_windows(keys: pd.DataFrame, M: np.ndarray, trials: pd.Da
         wins.append(w[w.group.isin(mine)])
         lookup = {r.group: (r.start_s, r.end_s) for r in w.itertuples()}
         rows = np.flatnonzero(subj == s)
-        val[rows] = window_values(M, groups, lookup, rows)
+        val[rows] = window_values(M, groups, lookup, rows, intended)
     out = keys[["ses_idx", "trial", "signal"]].copy()
     out[name] = val
     bl = signals[["ses_idx", "trial", "signal", "baseline_precue"]]

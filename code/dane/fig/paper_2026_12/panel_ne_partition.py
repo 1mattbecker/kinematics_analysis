@@ -55,8 +55,11 @@ def rows():
         if sig not in rec["z"]:
             continue
         obs, pred = cm.kernel_prediction(rec, [sig])[sig]
-        d.loc[g.index, "response"] = cm.s4._window_mean(cm.peri(obs, rec, g["outcome"], g["next_cue"], WIN), WIN, 0, 2)
-        d.loc[g.index, "movement"] = cm.s4._window_mean(cm.peri(pred, rec, g["outcome"], g["next_cue"], WIN), WIN, 0, 2)
+        io = cm.s4.window_intended(g["outcome"].to_numpy(), g["next_cue"].to_numpy(), WIN)   # coverage rule
+        d.loc[g.index, "response"] = cm.s4._window_mean(cm.peri(obs, rec, g["outcome"], g["next_cue"], WIN), WIN, 0, 2,
+                                                        intended=io)
+        d.loc[g.index, "movement"] = cm.s4._window_mean(cm.peri(pred, rec, g["outcome"], g["next_cue"], WIN), WIN, 0, 2,
+                                                        intended=io)
     d = d.dropna(subset=["response", "movement"]).copy()
     counts.append(cm._count("usable motion energy, with a response and its movement prediction", d))
     n = d.groupby(["site", "ses_idx", "rewarded"])["trial"].transform("size")

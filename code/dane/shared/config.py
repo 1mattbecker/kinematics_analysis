@@ -81,6 +81,13 @@ REGION_ORDER = ["PL", "latNAcc", "medNAcc"]
 #: Study-wide inclusion criterion, so it belongs here rather than in a figure.
 MIN_SESSIONS = 5
 
+#: a window mean needs at least this share of its samples present, else it is missing (coordinator's rule of
+#: 2026-12-19 after the group-1 check, to be shown to Matt). "Its samples": the grid samples the window spans (for
+#: an outcome window, up to the next go cue); a sample missing or off the grid counts as absent. Applied the same
+#: way to observed values and nulls: trial_table._window_mean (with window_intended), movement_kernel's window
+#: operator, tail_movement.window_means, signal.window_mean_grid, precue_state's ME lag bins, heldout_windows.
+MIN_WINDOW_COVERAGE = 0.9
+
 # Per-figure choices -- which column to plot, what to align to, the time window, how many
 # history bins to show -- are NOT here. They will not always be the same, so they live next
 # to the analysis that makes them (see ``analysis/psth_by_subject_and_group.py``).

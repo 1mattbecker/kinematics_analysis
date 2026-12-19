@@ -31,6 +31,8 @@ from typing import List, Optional, Sequence, Tuple
 import numpy as np
 from scipy import signal as sps
 
+from shared import config as _cfg
+
 __all__ = [
     "zscore", "floor_scale", "threshold_onsets", "bin_to_grid", "grid_index",
     "peri_event_grid", "window_mean_grid", "nearest_partner", "near_any", "norm_xcorr",
@@ -194,7 +196,8 @@ def window_mean_grid(x: np.ndarray, t0: float, fs: float, times, a, b) -> np.nda
 
     ``a`` and ``b`` are scalars, or one value per time (e.g. ``b`` = each trial's response time
     for a go cue → first lick window). NaN samples inside the window are skipped. The result is
-    NaN when the time or a bound is NaN, the window runs off the grid, or it holds no finite sample.
+    NaN when the time or a bound is NaN, the window runs off the grid, or fewer than
+    :data:`shared.config.MIN_WINDOW_COVERAGE` of its samples are finite (before 2026-12-19: none).
     """
     x = np.asarray(x, float)
     times = np.asarray(times, dtype=float)
@@ -211,7 +214,8 @@ def window_mean_grid(x: np.ndarray, t0: float, fs: float, times, a, b) -> np.nda
     vals = np.full(ok.sum(), np.nan)
     n = cn[i1[valid]] - cn[i0[valid]]
     with np.errstate(invalid="ignore", divide="ignore"):
-        vals[valid] = np.where(n > 0, (c[i1[valid]] - c[i0[valid]]) / n, np.nan)
+        full = (n > 0) & (n >= _cfg.MIN_WINDOW_COVERAGE * (i1[valid] - i0[valid]))
+        vals[valid] = np.where(full, (c[i1[valid]] - c[i0[valid]]) / n, np.nan)
     out[ok] = vals
     return out
 

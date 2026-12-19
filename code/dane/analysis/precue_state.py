@@ -1261,17 +1261,21 @@ def session_extra(inp: dict, s: Settings) -> dict:
                n_rew_licks=int(rew_lick.sum()), n_licks=len(licks))
     if "me" in inp:
         me, t0, fs = inp["me"].astype(float), float(inp["t0"]), float(inp["fs"])
-        # mean over the samples present (review IMP-2 / M-1): NaN where a bin holds no ME sample
+        # mean over the samples present (review IMP-2 / M-1); missing unless cfg.MIN_WINDOW_COVERAGE of the bin's
+        # samples (on the grid or not) are present (review of group 1, 2026-12-19; before: unless none)
         fin = np.isfinite(me)
         cs = np.r_[0, np.cumsum(np.where(fin, me, 0.0))]
         cn = np.r_[0, np.cumsum(fin)]
 
         def mean_between(t_lo, t_hi):
-            i0 = np.clip(np.ceil((t_lo - t0) * fs - 1e-9).astype(int), 0, len(me))
-            i1 = np.clip(np.ceil((t_hi - t0) * fs - 1e-9).astype(int), 0, len(me))
+            j0 = np.ceil((t_lo - t0) * fs - 1e-9).astype(int)
+            j1 = np.ceil((t_hi - t0) * fs - 1e-9).astype(int)
+            i0 = np.clip(j0, 0, len(me))
+            i1 = np.clip(j1, 0, len(me))
             k = cn[i1] - cn[i0]
+            full = k >= cfg.MIN_WINDOW_COVERAGE * np.maximum(j1 - j0, 0)
             with np.errstate(invalid="ignore", divide="ignore"):
-                return np.where((i1 > i0) & (k > 0), (cs[i1] - cs[i0]) / np.maximum(k, 1), np.nan)
+                return np.where((i1 > i0) & (k > 0) & full, (cs[i1] - cs[i0]) / np.maximum(k, 1), np.nan)
         cols = [mean_between(T - knots_l[j + 1], T - knots_l[j]) for j in range(len(knots_l) - 1)]
         cols.append(mean_between(cue - 1.0, cue))
         out["me"] = np.column_stack(cols)

@@ -283,11 +283,27 @@ def peri(x: np.ndarray, t0: float, fs: float, times: np.ndarray, stops: np.ndarr
     return out
 
 
-def _window_mean(m: np.ndarray, lags: np.ndarray, a: float, b: float) -> np.ndarray:
+def window_intended(times: np.ndarray, stops: np.ndarray, lags: np.ndarray = LAGS) -> np.ndarray:
+    """Trials x lags: the samples a window around ``times`` spans (before each trial's ``stop``), whether or not they
+    are on the grid or present. The denominator of :data:`shared.config.MIN_WINDOW_COVERAGE`."""
+    tt = np.asarray(times, float)[:, None] + np.asarray(lags, float)[None, :]
+    return np.isfinite(tt) & (tt < np.asarray(stops, float)[:, None])
+
+
+def _window_mean(m: np.ndarray, lags: np.ndarray, a: float, b: float,
+                 intended: Optional[np.ndarray] = None) -> np.ndarray:
+    """Mean of ``m`` (trials x ``lags``) over lags in ``[a, b)``, over the samples present. With ``intended``
+    (:func:`window_intended`), missing unless at least :data:`shared.config.MIN_WINDOW_COVERAGE` of the window's
+    intended samples are present (review of group 1, 2026-12-19)."""
     sel = (lags >= a - 1e-9) & (lags < b - 1e-9)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        return np.nanmean(m[:, sel], axis=1)
+        out = np.nanmean(m[:, sel], axis=1)
+    if intended is not None:
+        n_int = np.asarray(intended, bool)[:, sel].sum(1)
+        n_fin = np.isfinite(m[:, sel]).sum(1)
+        out = np.where((n_int > 0) & (n_fin >= cfg.MIN_WINDOW_COVERAGE * n_int), out, np.nan)
+    return out
 
 
 # --------------------------------------------------------------------------------------
@@ -331,6 +347,7 @@ def _session(args) -> dict:
         sigs[name] = me_mod.me_on_grid(t_me, y, rec["t0"], rec["fs"], rec["n"], ME_NORM)[0]
 
     outcome, stops = t["outcome"].to_numpy(), t["next_cue"].to_numpy()
+    io = window_intended(outcome, stops)                # the outcome windows' samples (coverage rule)
     rows, traces = [], []
     for name, x in sigs.items():
         x = np.asarray(x, float)
@@ -338,11 +355,12 @@ def _session(args) -> dict:
         pre = peri(x, rec["t0"], rec["fs"], t["go_cue"].to_numpy(), np.full(len(t), np.inf),
                    np.arange(BASELINE_PRECUE[0], BASELINE_PRECUE[1] + 1e-9, 1 / FS))
         lags_pre = np.arange(BASELINE_PRECUE[0], BASELINE_PRECUE[1] + 1e-9, 1 / FS)
+        ip = window_intended(t["go_cue"].to_numpy(), np.full(len(t), np.inf), lags_pre)
         d = pd.DataFrame(dict(trial=t["trial"].to_numpy(), signal=name,
-                              baseline_precue=_window_mean(pre, lags_pre, *BASELINE_PRECUE),
-                              baseline_preoutcome=_window_mean(m, LAGS, *BASELINE_PREOUTCOME)))
+                              baseline_precue=_window_mean(pre, lags_pre, *BASELINE_PRECUE, intended=ip),
+                              baseline_preoutcome=_window_mean(m, LAGS, *BASELINE_PREOUTCOME, intended=io)))
         for w, (a, b) in WINDOWS.items():
-            d[w] = _window_mean(m, LAGS, a, b)
+            d[w] = _window_mean(m, LAGS, a, b, intended=io)
         rows.append((d, m))
         for cond in (True, False):
             s = t["kept"].to_numpy() & (t["rewarded"].to_numpy() == cond)
@@ -449,11 +467,12 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = TABLE
     sig = []
     for r in res:
         meta = r["trials"][["subject", "ses_idx", "trial", "kept", "rewarded"]]
+        io = window_intended(r["trials"]["outcome"].to_numpy(), r["trials"]["next_cue"].to_numpy())
         for d, m in r["signals"]:
             name = d["signal"].iloc[0]
             reg = region_of(name)
             a, b = lookup[name] if reg == "ME" else lookup[reg]
-            d[DATA_WINDOW] = _window_mean(m, LAGS, a, b)
+            d[DATA_WINDOW] = _window_mean(m, LAGS, a, b, intended=io)
             sig.append(meta.merge(d, on="trial", how="right"))
     signals = pd.concat(sig, ignore_index=True)
     signals.insert(4, "region", signals.signal.map(region_of))

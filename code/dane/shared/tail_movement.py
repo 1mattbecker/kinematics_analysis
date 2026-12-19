@@ -24,6 +24,8 @@ from typing import Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
+from shared import config as cfg
+
 __all__ = ["window_counts", "window_last", "window_means", "reward_free", "lag_design", "lowest_fraction",
            "within_thirds", "shift_times", "shift_trace"]
 
@@ -54,7 +56,8 @@ def window_last(times: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
 def window_means(x: np.ndarray, t0: float, fs: float, a: np.ndarray, b: np.ndarray,
                  keep: Optional[np.ndarray] = None) -> np.ndarray:
     """Mean of the samples of ``x`` (sample ``i`` at ``t0 + i / fs``) with times in ``[a, b)`` per row, NaN
-    samples left out; NaN when the window holds no finite sample. With ``keep`` (bool per sample) the samples
+    samples left out; NaN unless at least :data:`shared.config.MIN_WINDOW_COVERAGE` of the window's samples (on the
+    grid or not) are present (before 2026-12-19: unless none). With ``keep`` (bool per sample) the samples
     not kept count as 0 (they stay in the denominator), i.e. the window mean of ``x * keep``."""
     x = np.asarray(x, float)
     fin = np.isfinite(x)
@@ -65,13 +68,15 @@ def window_means(x: np.ndarray, t0: float, fs: float, a: np.ndarray, b: np.ndarr
     cn = np.r_[0, np.cumsum(fin)]
     a, b = np.asarray(a, float), np.asarray(b, float)
     ok = np.isfinite(a) & np.isfinite(b)
-    i0 = np.clip(np.ceil((np.where(ok, a, t0) - t0) * fs - 1e-9).astype(int), 0, len(x))
-    i1 = np.clip(np.ceil((np.where(ok, b, t0) - t0) * fs - 1e-9).astype(int), 0, len(x))
-    i1 = np.maximum(i1, i0)
+    j0 = np.ceil((np.where(ok, a, t0) - t0) * fs - 1e-9).astype(int)
+    j1 = np.ceil((np.where(ok, b, t0) - t0) * fs - 1e-9).astype(int)
+    n_int = np.maximum(j1 - j0, 0)                       # the window's samples, on the grid or not
+    i0 = np.clip(j0, 0, len(x))
+    i1 = np.maximum(np.clip(j1, 0, len(x)), i0)
     n = cn[i1] - cn[i0]
     with np.errstate(invalid="ignore", divide="ignore"):
         out = (cs[i1] - cs[i0]) / n
-    return np.where(ok & (n > 0), out, np.nan)
+    return np.where(ok & (n > 0) & (n >= cfg.MIN_WINDOW_COVERAGE * n_int), out, np.nan)
 
 
 def reward_free(times: np.ndarray, reward_times: np.ndarray, window_s: float, tol: float = 0.005) -> np.ndarray:

@@ -316,12 +316,14 @@ def window_values(x: np.ndarray, rec: dict, fl: pd.DataFrame, windows: Sequence[
     window mean from the outcome (cut at the next go cue) minus ``baseline_precue``."""
     t0, fs = rec["t0"], rec["fs"]
     m = s4.peri(x, t0, fs, fl["outcome"].to_numpy(), fl["next_cue"].to_numpy())
+    io = s4.window_intended(fl["outcome"].to_numpy(), fl["next_cue"].to_numpy())
     lp = np.arange(s4.BASELINE_PRECUE[0], s4.BASELINE_PRECUE[1] + 1e-9, 1 / fs)
     pre = s4.peri(x, t0, fs, fl["go_cue"].to_numpy(), np.full(len(fl), np.inf), lp)
+    ip = s4.window_intended(fl["go_cue"].to_numpy(), np.full(len(fl), np.inf), lp)
     d = pd.DataFrame(dict(trial=fl["trial"].to_numpy(),
-                          baseline_precue=s4._window_mean(pre, lp, *s4.BASELINE_PRECUE)))
-    for w in windows:
-        d[w] = s4._window_mean(m, s4.LAGS, *s4.WINDOWS[w]) - d["baseline_precue"]
+                          baseline_precue=s4._window_mean(pre, lp, *s4.BASELINE_PRECUE, intended=ip)))
+    for w in windows:          # coverage rule (cfg.MIN_WINDOW_COVERAGE) on both parts
+        d[w] = s4._window_mean(m, s4.LAGS, *s4.WINDOWS[w], intended=io) - d["baseline_precue"]
     return d
 
 
@@ -330,11 +332,14 @@ def _mean_matrix(n, t0, times, stops, lags, a, b, fs):
     lg = lags[sel]
     tt = np.asarray(times, float)[:, None] + lg[None, :]
     idx = np.round((np.where(np.isfinite(tt), tt, 0) - t0) * fs).astype(int)
-    ok = np.isfinite(tt) & (idx >= 0) & (idx < n) & (tt < np.asarray(stops, float)[:, None])
+    intended = np.isfinite(tt) & (tt < np.asarray(stops, float)[:, None])
+    ok = intended & (idx >= 0) & (idx < n)
     cnt = ok.sum(1)
     r, c = np.nonzero(ok)
     w = 1.0 / cnt[r]
-    return sparse.csr_matrix((w, (r, idx[r, c])), shape=(len(tt), n)), cnt == 0
+    # coverage rule (cfg.MIN_WINDOW_COVERAGE): a window with fewer of its samples on the grid is empty
+    short = (cnt == 0) | (cnt < cfg.MIN_WINDOW_COVERAGE * intended.sum(1))
+    return sparse.csr_matrix((w, (r, idx[r, c])), shape=(len(tt), n)), short
 
 
 def window_operator(rec: dict, fl: pd.DataFrame, windows: Sequence[str] = WINDOWS
