@@ -40,8 +40,11 @@ asset's ``data`` column (dF/F), interpolated onto a 20 Hz grid over the stored r
 (:mod:`shared.fip_sessions`); ME is bin-averaged onto the same grid on ``floor_sd``. Trial flags (``kept`` =
 responded, no auto water, not the trial after it) come from the S-4 trial table (:mod:`shared.trial_table`, read
 only). The site rule (:func:`shared.sites.select_sites_with_me`; ME is one more site per mouse) selects
-sessions; with ``site_need_me`` only sessions whose bottom camera passes the ME screen count, so every signal
-in a panel comes from the same sessions. ``movement_selection="pairs"`` uses the pair rule instead (the old
+sessions. One rule (review P-2, Matt 2026-12-18): the sections where ME enters (``movement_contexts``,
+``movement_types``, ``me_onsets``, ``nomove_sensitivity``) count only sessions whose bottom camera passes the ME
+screen (``site_need_me``), so every signal in a panel comes from the same sessions; the signal-only task traces
+(``task_traces``, ``task_traces_rpe``) count every session with the channel (``task_site_need_me=False``; until
+2026-12-19 they used the ME rule too). The ME site counts ME sessions under both. ``movement_selection="pairs"`` uses the pair rule instead (the old
 M-2 default: same-side DA + NE, one side per mouse, >= 3 sessions).
 
 ME-only sections (``me_outcome``, ``me_value``, ``me_value_cv``, ``clock``, ``side_camera``) read no photometry:
@@ -135,7 +138,8 @@ class Settings:
     onset_fs: float = 100.0              #: ME onsets are detected on this grid (shared.motion_energy)
     # --- selection ---
     min_sessions: int = 5                #: sessions a site needs (cfg.MIN_SESSIONS)
-    site_need_me: bool = True            #: site rule counts only sessions with usable bottom-camera ME
+    site_need_me: bool = True            #: movement sections: site rule counts only sessions with usable ME
+    task_site_need_me: bool = False      #: task traces (signal only): every session with the channel counts (P-2)
     movement_selection: str = "sites"    #: "sites" (site rule, ME a site) or "pairs" (pair rule, old M-2)
     pair_min_sessions: int = 3           #: pair rule: same-side sessions an animal needs
     # --- task traces (fip_15 port, section 1) ---
@@ -220,7 +224,7 @@ class Settings:
 
 
 #: the old modules' choices
-LEGACY = Settings(site_need_me=False, movement_selection="pairs", trace_baseline="precue",
+LEGACY = Settings(site_need_me=False, task_site_need_me=False, movement_selection="pairs", trace_baseline="precue",
                   lick_refractory_s=None, instructed_baseline="bout", instructed_drop_auto_water=False)
 
 # ---- labels and colours ----
@@ -365,12 +369,14 @@ def load_fip(rows, data_dir, settings, me_root=ME_ROOT, n_jobs=4, trial_cols=tup
     return sorted(recs, key=lambda r: r["ses_idx"])
 
 
-def select_sites(table, settings, me_root=ME_ROOT, subjects=None, counts=None, section="selection"):
-    """Site rule with ME as one more site (``ME_CHANNEL``). Returns ``(sites, load_rows, chans)``."""
+def select_sites(table, settings, me_root=ME_ROOT, subjects=None, counts=None, section="selection", need_me=None):
+    """Site rule with ME as one more site (``ME_CHANNEL``); ``need_me`` default ``settings.site_need_me``.
+    Returns ``(sites, load_rows, chans)``."""
     log = []
     me_ok = mem.me_sessions(me_root, settings.camera)
+    need_me = settings.site_need_me if need_me is None else need_me
     sites, load_rows, chans = select_sites_with_me(
-        table, me_ok, subjects, settings.min_sessions, need_me=settings.site_need_me, me_channel=ME_CHANNEL,
+        table, me_ok, subjects, settings.min_sessions, need_me=need_me, me_channel=ME_CHANNEL,
         region_map=SITE_REGION_MAP, channel_order=SITE_CHANNEL_ORDER, regions=SITE_REGIONS, log=log)
     if counts is not None:
         for step, n, animals in log:
@@ -1804,6 +1810,11 @@ def run(settings=Settings(), data_dir=DATA_DIR, me_root=ME_ROOT, table_dir=TABLE
 def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects, table, counts, out, verbose):
     t0 = time.time()
     sites, load_rows, chans = select_sites(table, settings, me_root, subjects, counts, "selection")
+    tsites, tchans = sites, chans                    # task traces' sites (review P-2: signal only)
+    if {"task_traces", "task_traces_rpe"} & set(sections) and settings.task_site_need_me != settings.site_need_me:
+        tsites, tload, tchans = select_sites(table, settings, me_root, subjects, counts, "selection (task traces)",
+                                             need_me=settings.task_site_need_me)
+        load_rows = pd.concat([load_rows, tload], ignore_index=True).drop_duplicates(["ses_idx", "channel"])
     recs = load_fip(load_rows, data_dir, settings, me_root, n_jobs)
     counts.add("selection", "site rule: sessions read", sessions=len(recs), mice=len({r["subject_id"] for r in recs}))
     no_me = pd.Series([r["me_status"].split(":")[0] for r in recs if r["me_status"] != "ok"], dtype=object)
@@ -1817,7 +1828,8 @@ def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects,
     if verbose:
         print(f"  site-rule sessions read: {len(recs)} ({time.time() - t0:.0f} s)")
     out["sites"] = sites
-
+    out["task_sites"] = tsites
+    me_recs = [r for r in recs if r["ses_idx"] in chans]     # the movement sections' sessions
     if {"task_traces", "task_traces_rpe"} & set(sections):
         trials, signals = s4.load(table_dir)
         if subjects is not None:
@@ -1836,10 +1848,10 @@ def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects,
         kept_tr = trials[trials["kept"]].copy()
         counts.add("task_traces", "kept trials", sessions=kept_tr["session"].nunique(),
                    mice=kept_tr["subject"].nunique(), trials=len(kept_tr))
-        site_trials = kept_tr[kept_tr["session"].isin(set(chans))].copy()
+        site_trials = kept_tr[kept_tr["session"].isin(set(tchans))].copy()
         counts.add("task_traces", "kept trials in site-rule sessions", sessions=site_trials["session"].nunique(),
                    mice=site_trials["subject"].nunique(), trials=len(site_trials))
-        items = trace_items(recs, chans, kept_tr, signals, settings, counts)
+        items = trace_items([r for r in recs if r["ses_idx"] in tchans], tchans, kept_tr, signals, settings, counts)
         tr_tabs, cnt_tabs = [], []
         for align, its in items.items():
             lg = its[0]["lags"] if its else _lags(settings.outcome_lags, settings.fs)
@@ -1878,7 +1890,7 @@ def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects,
             res = movement_pairs(precs, roles, settings)
             use = precs
         elif rule == "sites":
-            use = [r for r in recs if r["me_status"] == "ok"] if settings.site_need_me else recs
+            use = [r for r in me_recs if r["me_status"] == "ok"] if settings.site_need_me else me_recs
             res = movement_sites(use, chans, sites, settings)
             ss = res["site_sess"]
             for reg in SITE_REGIONS:
@@ -1920,7 +1932,7 @@ def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects,
                 .assign(side=lambda d: d["channel"].map(_side))
 
     if "movement_contexts" in sections:
-        use = [r for r in recs if r["me_status"] == "ok"] if settings.site_need_me else recs
+        use = [r for r in me_recs if r["me_status"] == "ok"] if settings.site_need_me else me_recs
         res = movement_contexts(use, chans, settings)
         out["context_values"] = res["values"]
         out["context_traces"] = res["traces"]
@@ -1969,7 +1981,7 @@ def _run_fip(settings, data_dir, me_root, table_dir, sections, n_jobs, subjects,
                        n=int((short["targets"] - short["matched"]).sum()))
 
     if "nomove_sensitivity" in sections:
-        _run_nomove_sensitivity(recs, chans, settings, counts, out)
+        _run_nomove_sensitivity(me_recs, chans, settings, counts, out)
 
 
 def _run_nomove_sensitivity(recs, chans, settings, counts, out):
