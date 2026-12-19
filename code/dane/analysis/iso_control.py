@@ -297,6 +297,11 @@ def fit_models(S, M, Y, s: Settings, models: Sequence[str], cols_of):
     """Cross-validated R^2 (``n_folds`` contiguous blocks, training Gram = full - fold, pooled SSE / SST around
     each training fold's mean: ``encoding_model.Fitter.r2_cv``) and full-session coefficients of each model."""
     Y = np.asarray(Y, float)
+    # missing samples (lags off the grid, FIP gaps, empty ME bins) are removed before the Gram matrices (review
+    # IMP-1 / IMP-2); the folds are contiguous blocks of the rows kept. One row set for all columns of Y.
+    keep = np.isfinite(Y).all(1) & np.isfinite(np.asarray(M, float)).all(1)
+    if not keep.all():
+        S, M, Y = S[np.flatnonzero(keep)], np.asarray(M, float)[keep], Y[keep]
     n = len(Y)
     edges = np.linspace(0, n, s.n_folds + 1).astype(int)
 
@@ -325,6 +330,7 @@ def fit_models(S, M, Y, s: Settings, models: Sequence[str], cols_of):
             sst += yyf - 2 * ybar * sf + nf * ybar ** 2
         r2[m] = 1.0 - sse / sst
         beta[m] = np.linalg.solve(G[np.ix_(c, c)] + I, b[c])
+    r2["_n_dropped"] = int((~keep).sum())
     return r2, beta
 
 
@@ -371,9 +377,24 @@ def _traces(rec, ch, grid):
 
 
 def _bandpass(x, lo, hi, fs):
-    from scipy.signal import butter, sosfiltfilt
+    """Band-pass (zero phase); with missing samples, each finite run on its own and NaN in the gaps (review F-1)."""
+    from scipy.signal import butter
     sos = butter(2, hi, fs=fs, output="sos") if lo is None else butter(2, [lo, hi], btype="band", fs=fs, output="sos")
-    return sosfiltfilt(sos, x - x.mean())
+    return su.sosfiltfilt_runs(sos, x - np.nanmean(x))
+
+
+def _r(a, b):
+    """Pearson r over the samples where both are present (review F-1 / IMP-2)."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    ok = np.isfinite(a) & np.isfinite(b)
+    return float(np.corrcoef(a[ok], b[ok])[0, 1])
+
+
+def _dot(a, b):
+    """``a @ b`` over the samples where both are present."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    ok = np.isfinite(a) & np.isfinite(b)
+    return float(a[ok] @ b[ok])
 
 
 def inj_kernel(s: Settings) -> np.ndarray:
@@ -402,13 +423,14 @@ def session_job(args) -> dict:
             out["check"].append(dict(session=ses, subject=str(subject), channel=ch, cached=False))
             continue
         tr[ch], dmax = _traces(rec, ch, grid)
-        sd_iso = float(np.std(tr[ch]["iso"], ddof=1))
+        sd_iso = float(np.nanstd(tr[ch]["iso"], ddof=1))
         broken[ch] = sd_iso > s.iso_sd_max_sig
         out["check"].append(dict(session=ses, subject=str(subject), channel=ch, region=cfg.region_of(ch),
                                  cached=True, max_abs_diff_z=dmax, sd_iso_sig=sd_iso, iso_broken=broken[ch],
-                                 sd_unc_sig=float(np.std(tr[ch]["uncorrected"], ddof=1)),
-                                 r_iso_cor=float(np.corrcoef(tr[ch]["iso"], tr[ch]["corrected"])[0, 1]),
-                                 r_iso_unc=float(np.corrcoef(tr[ch]["iso"], tr[ch]["uncorrected"])[0, 1])))
+                                 sd_unc_sig=float(np.nanstd(tr[ch]["uncorrected"], ddof=1)),
+                                 n_missing=int((~np.isfinite(tr[ch]["corrected"])).sum()),
+                                 r_iso_cor=_r(tr[ch]["iso"], tr[ch]["corrected"]),
+                                 r_iso_unc=_r(tr[ch]["iso"], tr[ch]["uncorrected"])))
     has_me = rec["me_status"] == "ok"
     use = [c for c in chans_me if c in tr] if has_me else []
     meta = lambda ch: dict(session=ses, subject=str(subject), site=cfg.site_id(subject, ch),  # noqa: E731
@@ -417,7 +439,7 @@ def session_job(args) -> dict:
     da = [c for c in use if cfg.region_of(c) == "latNAcc"]
     if len(da) == 2:     # bilateral lateral NAc: how similar are the two DA fibres?
         out["bilateral"].append(dict(session=ses, subject=str(subject),
-                                     r=float(np.corrcoef(tr[da[0]]["corrected"], tr[da[1]]["corrected"])[0, 1])))
+                                     r=_r(tr[da[0]]["corrected"], tr[da[1]]["corrected"])))
 
     if "events" in sections and use:
         ev = context_events(rec, s)
@@ -437,11 +459,8 @@ def session_job(args) -> dict:
         raw = rec["me_raw"]
         fin = np.isfinite(raw)
         i0, i1 = int(np.argmax(fin)), len(raw) - int(np.argmax(fin[::-1]))
-        r_ = raw[i0:i1].copy()
-        bad = ~np.isfinite(r_)
-        if bad.any():
-            r_[bad] = np.interp(np.flatnonzero(bad), np.flatnonzero(~bad), r_[~bad])
-        me = mem.normalise_me(r_, s.me_norm)
+        # internal empty ME bins stay missing (review IMP-5; until 2026-12-19 they were interpolated)
+        me = mem.normalise_me(raw[i0:i1], s.me_norm)
         t = rec["t0"] + np.arange(i0, i1) / s.fs
         inside, outside, _ = cp.bout_masks(rec["licks_all"], t, s.bout_gap_s, s.bout_pad_s, s.outside_guard_s)
         masks = {"all": np.ones(len(t), bool), "in": inside, "out": outside}
@@ -459,8 +478,10 @@ def session_job(args) -> dict:
                     r0 = xc[0]
                     # slope of the trace (signal SDs) on z-scored ME = r x the trace's SD in the mask: the coupling
                     # on the stage's axis (r alone is scale-free, so a small Iso with a large r looks larger than it is)
-                    sd_x = float(np.std(x[m], ddof=1)) if m.sum() > 2 else np.nan
-                    out["movement"].append(dict(meta(ch), trace=trace, mask=mname, n_samples=int(m.sum()), r0=r0,
+                    mf = m & np.isfinite(x) & np.isfinite(me)       # samples present (review F-1 / IMP-5)
+                    sd_x = float(np.std(x[mf], ddof=1)) if mf.sum() > 2 else np.nan
+                    out["movement"].append(dict(meta(ch), trace=trace, mask=mname, n_samples=int(mf.sum()),
+                                                n_missing=int((m & ~mf).sum()), r0=r0,
                                                 sd_trace=sd_x, slope_sig=r0 * sd_x,
                                                 null_sd=float(np.nanstd(null)),
                                                 p_r0=float((1 + np.sum(np.abs(null) >= abs(r0))) / (1 + np.isfinite(null).sum()))
@@ -476,11 +497,13 @@ def session_job(args) -> dict:
         keys = [(ch, trace) for ch in use for trace in MAIN_TRACES]
         Y = np.column_stack([tr[ch][trace] for ch, trace in keys])
         r2, beta = fit_models(S, M, Y, s, MODELS, cols_of)
+        n_drop = r2.pop("_n_dropped")
         full_cols = cols_of("E+L+M")
         pos = {c: k for k, c in enumerate(full_cols)}
         kt = np.arange(int(round(s.kernel_s[0] * s.fs)), int(round(s.kernel_s[1] * s.fs))) / s.fs
         for j, (ch, trace) in enumerate(keys):
-            r = dict(meta(ch), trace=trace, n_samples=rec["n"], var=float(np.var(Y[:, j], ddof=1)))
+            r = dict(meta(ch), trace=trace, n_samples=rec["n"], n_samples_missing=n_drop,
+                     var=float(np.nanvar(Y[:, j], ddof=1)))
             for m in MODELS:
                 r[f"R2cv[{m}]"] = r2[m][j]
             out["model"].append(r)
@@ -510,35 +533,38 @@ def session_job(args) -> dict:
     if "bands" in sections and use:
         from scipy.signal import butter, sosfiltfilt
         sos_lp = butter(2, s.beta_fit_hz, fs=s.fs, output="sos")
+        # missing samples (review F-1): filters per finite run, variances and products over the samples present
+        lp = lambda sos, x: su.sosfiltfilt_runs(sos, x - np.nanmean(x))  # noqa: E731
         for ch in use:
             g, i_ = tr[ch]["uncorrected"], tr[ch]["iso"]
-            r = dict(meta(ch), beta=betas.get(ch, np.nan), var_unc=float(g.var()), var_iso=float(i_.var()),
-                     var_cor=float(tr[ch]["corrected"].var()))
-            gl, il = sosfiltfilt(sos_lp, g - g.mean()), sosfiltfilt(sos_lp, i_ - i_.mean())
-            r[f"slope|<{s.beta_fit_hz:g} Hz (beta fit band)"] = float((gl @ il) / (il @ il))
+            r = dict(meta(ch), beta=betas.get(ch, np.nan), var_unc=float(np.nanvar(g)), var_iso=float(np.nanvar(i_)),
+                     var_cor=float(np.nanvar(tr[ch]["corrected"])))
+            gl, il = lp(sos_lp, g), lp(sos_lp, i_)
+            r[f"slope|<{s.beta_fit_hz:g} Hz (beta fit band)"] = _dot(gl, il) / _dot(il, il)
             c_ = tr[ch]["corrected"]
             sos_inv = butter(2, s.inv_band_hz, fs=s.fs, output="sos")
-            cl, il2 = sosfiltfilt(sos_inv, c_ - c_.mean()), sosfiltfilt(sos_inv, i_ - i_.mean())
+            cl, il2 = lp(sos_inv, c_), lp(sos_inv, i_)
             # inversion gain of this site-session: a = −slope of Iso on the corrected trace below inv_band_hz
-            r["a_slow"] = float(-(il2 @ cl) / (cl @ cl))
-            r[f"r|<{s.beta_fit_hz:g} Hz (beta fit band)"] = float(np.corrcoef(gl, il)[0, 1])
+            r["a_slow"] = -_dot(il2, cl) / _dot(cl, cl)
+            r[f"r|<{s.beta_fit_hz:g} Hz (beta fit band)"] = _r(gl, il)
             for name, lo, hi in s.bands:
                 gb, ib = _bandpass(g, lo, hi, s.fs), _bandpass(i_, lo, hi, s.fs)
                 cb = _bandpass(tr[ch]["corrected"], lo, hi, s.fs)
-                r[f"r|{name}"] = float(np.corrcoef(gb, ib)[0, 1])
-                r[f"slope|{name}"] = float((gb @ ib) / (ib @ ib))
-                r[f"share_unc|{name}"] = float(gb.var() / g.var())
-                r[f"share_iso|{name}"] = float(ib.var() / i_.var())
-                r[f"var_cor_over_unc|{name}"] = float(cb.var() / gb.var())
-                r[f"iso_on_cor_slope|{name}"] = float((ib @ cb) / (cb @ cb))
-                r[f"iso_on_cor_r|{name}"] = float(np.corrcoef(ib, cb)[0, 1])
+                r[f"r|{name}"] = _r(gb, ib)
+                r[f"slope|{name}"] = _dot(gb, ib) / _dot(ib, ib)
+                r[f"share_unc|{name}"] = float(np.nanvar(gb) / np.nanvar(g))
+                r[f"share_iso|{name}"] = float(np.nanvar(ib) / np.nanvar(i_))
+                r[f"var_cor_over_unc|{name}"] = float(np.nanvar(cb) / np.nanvar(gb))
+                r[f"iso_on_cor_slope|{name}"] = _dot(ib, cb) / _dot(cb, cb)
+                r[f"iso_on_cor_r|{name}"] = _r(ib, cb)
             out["bands"].append(r)
 
     if "injection" in sections and use:
         ev = context_events(rec, s)
         t_ev = ev[s.inj_event]
         t_cue = ev["task: rewarded"]
-        me = np.nan_to_num(np.asarray(rec["me"], float))
+        me = np.asarray(rec["me"], float)
+        # missing where the causal kernel reaches a missing ME sample (review IMP-2; was 0)
         unit = np.convolve(me, inj_kernel(s))[: len(me)]
         u_resp = _response(unit, rec, t_ev, s) if len(t_ev) >= s.min_events else np.nan
         target = dict(s.inj_target_sig)
@@ -556,7 +582,7 @@ def session_job(args) -> dict:
                                            response=_response(x, rec, t_ev, s),
                                            response_cue=_response(x, rec, t_cue, s) if len(t_cue) >= s.min_events
                                            else np.nan,
-                                           r_me=float(np.corrcoef(x, me)[0, 1])))
+                                           r_me=_r(x, me)))
 
     if ses == s.example_session and use:
         a, b = s.example_span
