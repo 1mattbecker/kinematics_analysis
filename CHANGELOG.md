@@ -14,6 +14,12 @@ Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
   the ME rule. Stage 4 held (see ledger).
 - FIG3-1: stage 3's fit-set summary takes the session median per site (`site_mouse(site_stat=...)`).
 - T-2, P-1: text only (`docs/dane_results/`).
+- Group-1 checker follow-ups: IMP-7 (stage 6 kick weights no longer filled; rows reached by a missing weight
+  dropped), window coverage rule (`config.MIN_WINDOW_COVERAGE` 0.9 for every window mean), NaN-safe shift p values,
+  iso cache check over present samples, F-3 gaps (panels read records through the key check; the trial table has a
+  `key.json`; record fingerprints hold `TRIAL_COLS`); rerun-1 summary and crossings corrected.
+- BAND-1 (coordinator's default pending Matt): stage 3 band correlation by multitaper
+  (`signal.band_corr_multitaper`); iso bands and `slow_example` filtered on a mirrored extension.
 
 ## 2026-12-19 — `remote/dane-r-review-fixes`: review group 1 (missing-data rule and safe items)
 
