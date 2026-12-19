@@ -67,6 +67,7 @@ import pandas as pd  # noqa: E402
 from scipy.optimize import curve_fit  # noqa: E402
 from scipy.stats import spearmanr, wilcoxon  # noqa: E402
 
+from shared import paths as _paths
 from shared import config as cfg  # noqa: E402
 from shared import fip_sessions as fsn  # noqa: E402
 from shared.impulse_basis import demean, folds, lsq, tent  # noqa: E402,F401  (moved to shared 2026-12-16)
@@ -87,9 +88,9 @@ NAME = "precue_state"
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
 TABLE_DIR = s4.TABLE_DIR
-OUT_DIR = "/root/capsule/scratch/dane/reorg"
+OUT_DIR = _paths.REORG
 #: session records (precue_state_m12's cache, copied here; rebuilt if the key differs)
-RECORDS_CACHE = "/root/capsule/scratch/dane/reorg/precue_state/cache"
+RECORDS_CACHE = os.path.join(_paths.REORG, "precue_state", "cache")
 
 SIG_OF = {"latNAcc": "da", "medNAcc": "da", "PL": "ne", "ME": "me"}
 LABEL = {"latNAcc": "DA (latNAcc)", "medNAcc": "DA (medNAcc)", "PL": "NE (PL)", "ME": "ME (bottom)"}

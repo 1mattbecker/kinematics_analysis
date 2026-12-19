@@ -68,6 +68,7 @@ import matplotlib.ticker  # noqa: F401
 import numpy as np
 import pandas as pd
 
+from shared import paths as _paths
 from shared import behavior as bu
 from shared import config as cfg
 from shared import coupling as cp
@@ -88,8 +89,8 @@ __all__ = ["Settings", "SECTIONS", "run", "main", "plot_example", "plot_check", 
 NAME = "iso_control"
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
-OUT_DIR = "/root/capsule/scratch/dane/r_iso_control"
-STAGE_DIR = "/root/capsule/scratch/dane/reorg"      # stored stage outputs: read only
+OUT_DIR = os.path.join(_paths.SCRATCH, "r_iso_control")
+STAGE_DIR = _paths.REORG      # stored stage outputs: read only
 
 SECTIONS = {"check": "supporting", "events": "primary", "movement": "primary", "model": "primary",
             "tail": "primary", "summary": "primary", "bands": "supporting", "injection": "supporting",

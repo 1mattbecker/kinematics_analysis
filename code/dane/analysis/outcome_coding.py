@@ -68,6 +68,7 @@ import pandas as pd  # noqa: E402
 from scipy import stats as sps  # noqa: E402
 from threadpoolctl import threadpool_limits  # noqa: E402
 
+from shared import paths as _paths
 from shared import config as cfg  # noqa: E402
 from shared import matching as mt  # noqa: E402
 from shared import movement_kernel as mk  # noqa: E402
@@ -87,9 +88,9 @@ NAME = "outcome_coding"
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
 TABLE_DIR = s4.TABLE_DIR
-OUT_DIR = "/root/capsule/scratch/dane/reorg"
+OUT_DIR = _paths.REORG
 #: M-9's session records (S-4's grid; read-only cache); rebuilt under ``<out>/outcome_coding/cache`` if absent
-RECORDS_CACHE = "/root/capsule/scratch/dane/m9/cache/records.pkl"
+RECORDS_CACHE = _paths.RECORDS_PATH
 
 REGIONS = ["PL", "latNAcc", "ME"]
 FIP = ["PL", "latNAcc"]

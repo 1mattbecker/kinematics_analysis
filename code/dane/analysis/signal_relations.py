@@ -52,6 +52,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.gridspec import GridSpec
 
+from shared import paths as _paths
 from shared import config as cfg
 from shared import coupling as cp
 from shared import movement_traces as mt
@@ -71,7 +72,7 @@ SECTIONS = {"correlation": "primary", "effectors": "primary", "side_camera": "se
 
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
-OUT_DIR = "/root/capsule/scratch/dane/reorg"
+OUT_DIR = _paths.REORG
 NAME = "signal_relations"
 
 

@@ -110,6 +110,7 @@ import pandas as pd
 from scipy import signal as sps
 from scipy import sparse as spm
 
+from shared import paths as _paths
 from shared import config as cfg
 from shared import fip_sessions as fsn
 from shared import iso
@@ -136,7 +137,7 @@ NAME = "encoding_model"
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
 TABLE_DIR = s4.TABLE_DIR
-OUT_DIR = "/root/capsule/scratch/dane/reorg"
+OUT_DIR = _paths.REORG
 
 SECTIONS = {
     "variance": "primary",

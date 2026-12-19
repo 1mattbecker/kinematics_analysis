@@ -48,6 +48,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from shared import paths as _paths
 from shared import config as cfg
 from shared import impulse_basis as ib
 from shared import signal as su
@@ -57,7 +58,7 @@ from shared import tail_movement as tmv
 from shared import trial_table as s4
 
 NAME = "precue_state"
-OUT_DIR = "/root/capsule/scratch/dane/reorg"
+OUT_DIR = _paths.REORG
 
 #: grid rate, Hz (cue-trace lags)
 FS = 20.0
@@ -806,7 +807,7 @@ INDEXED = ("readiness", "readiness_animals", "pre_rt_sign_counts", "best_tau", "
 
 
 #: stored stage outputs: an existing folder under here is not overwritten unless asked (``overwrite=True``)
-PROTECTED_ROOT = "/root/capsule/scratch/dane/reorg"
+PROTECTED_ROOT = _paths.STORED_ROOT
 
 
 def _refuse_overwrite(folder: str, overwrite: bool) -> None:
@@ -885,7 +886,7 @@ TAIL_SECTIONS = {"movement_control": ("T1", "supporting"), "psth_by_q": ("T2", "
                  "post_outcome": ("T5", "supporting"), "example": ("T6", "supporting"),
                  "tail_gain": ("T7", "supporting"), "switch_precue": ("T8", "supporting"),
                  "laterality": ("T9", "supporting"), "tail_movement": ("T10", "supporting")}
-RECORDS_PATH = "/root/capsule/scratch/dane/m9/cache/records.pkl"
+RECORDS_PATH = _paths.RECORDS_PATH
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 #: the impulse model's knots (stage 6's ``KNOTS``), s
 KNOTS = (5, 6, 7, 8.5, 10, 12.5, 15, 20, 27, 36, 50, 70, 100, 140, 200, 300)

@@ -23,6 +23,7 @@ from typing import Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
+from shared import paths as _paths
 from shared import config as cfg
 from shared import fip_sessions as fsn
 from shared import matching as mt
@@ -199,7 +200,7 @@ def read_record(args):
 
 
 #: the stored outputs of every stage; a run writing into an existing stage folder here needs ``overwrite=True``
-STORED_ROOT = "/root/capsule/scratch/dane/reorg"
+STORED_ROOT = _paths.STORED_ROOT
 
 
 def guard_stored(out: str, overwrite: bool = False) -> None:

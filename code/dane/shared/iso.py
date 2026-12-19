@@ -43,13 +43,14 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, Iterable, Optional
 
+from shared import paths as _paths
 import numpy as np
 import pandas as pd
 
 __all__ = ["CACHE_DIR", "NOISE_LOWPASS_HZ", "TRACES", "nwb_locations", "fibers_of_session", "build_session",
            "build_cache", "read_index", "load_session", "on_grid", "signal_sds", "self_z"]
 
-CACHE_DIR = "/root/capsule/scratch/dane/iso_cache"
+CACHE_DIR = _paths.ISO_CACHE
 NOISE_LOWPASS_HZ = 3.0                 #: the pipeline's noise filter (``cutoff_freq_noise``)
 BLEACH = "dff-bright"                  #: bleach-only stage
 CORRECTED = "dff-bright_mc-iso-IRLS"   #: the asset's stage

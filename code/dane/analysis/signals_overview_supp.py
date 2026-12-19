@@ -51,6 +51,7 @@ from scipy import signal as sps
 from scipy.ndimage import uniform_filter1d
 from scipy.stats import spearmanr, wilcoxon
 
+from shared import paths as _paths
 from shared import config as cfg
 from shared import fip_sessions as fsn
 from shared import motion_energy as mem
@@ -71,7 +72,7 @@ DATA_DIR = "/root/capsule/data/DANE_bilateral"
 DATA_DIR_3CH = "/root/capsule/data/DANE_3channels_curated"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
 TABLE_DIR = s4.TABLE_DIR
-OUT_DIR = "/root/capsule/scratch/dane/reorg/signals_overview"
+OUT_DIR = os.path.join(_paths.REORG, "signals_overview")
 SECTIONS = {"cue_zoom": "supporting", "filter_timing": "supporting", "rachel_check": "supporting"}
 
 

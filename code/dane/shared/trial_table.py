@@ -66,6 +66,7 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from shared import paths as _paths
 from shared import config as cfg
 from shared import fip_sessions as fsn
 from shared import motion_energy as me_mod
@@ -107,9 +108,9 @@ LICK_MEASURES = [
     "bout_median_ili", "licks_other_spout", "last_lick_after_choice", "time_to_next_cue",
 ]
 #: the shared cache: version 2 since 2026-12-09 (40 ms refractory filter, per-window lick counts)
-TABLE_DIR = "/root/capsule/scratch/dane/s4/trial_table"
+TABLE_DIR = _paths.TABLE_DIR
 #: version 1 (2026-12-07: no refractory filter, no per-window lick counts), kept for reference
-TABLE_DIR_V1 = "/root/capsule/scratch/dane/s4/trial_table_v1"
+TABLE_DIR_V1 = os.path.join(_paths.SCRATCH, "s4", "trial_table_v1")
 #: version 2 is now the default cache; kept as a name for the M-7 step 3b scripts
 TABLE_DIR_V2 = TABLE_DIR
 #: refractory period of version 2, s: the double-detection cluster of the inter-lick intervals
@@ -384,7 +385,7 @@ def data_driven_windows(traces: pd.DataFrame, key: str = "region") -> pd.DataFra
 # --------------------------------------------------------------------------------------
 # build / load
 # --------------------------------------------------------------------------------------
-def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = "scratch/dane/s4/trial_table",
+def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = TABLE_DIR,
           n_jobs: int = 6, sessions: Optional[list] = None,
           refractory_s: Optional[float] = REFRACTORY_V2_S,
           window_licks: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame]:
@@ -477,12 +478,12 @@ def build(data_dir: str = DATA_DIR, me_root: str = ME_ROOT, out_dir: str = "scra
     return trials, signals
 
 
-def load(out_dir: str = "scratch/dane/s4/trial_table") -> Tuple[pd.DataFrame, pd.DataFrame]:
+def load(out_dir: str = TABLE_DIR) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """``(trials, signals)`` from a built table."""
     return pd.read_parquet(f"{out_dir}/trials.parquet"), pd.read_parquet(f"{out_dir}/signals.parquet")
 
 
-def load_windows(out_dir: str = "scratch/dane/s4/trial_table") -> pd.DataFrame:
+def load_windows(out_dir: str = TABLE_DIR) -> pd.DataFrame:
     return pd.read_csv(f"{out_dir}/windows.csv")
 
 

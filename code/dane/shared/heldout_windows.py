@@ -50,14 +50,15 @@ from typing import Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from shared import paths as _paths
 from shared import trial_table as s4
 
 __all__ = ["build_trial_traces", "load_trial_traces", "split_halves", "half_traces",
            "choose_windows", "window_values", "heldout_windows", "leave_one_mouse_out_windows",
            "group_of", "write_heldout", "load_heldout", "B_WINDOW", "CONTROL_SPLIT"]
 
-S4_DIR = "/root/capsule/scratch/dane/s4/trial_table"
-S4B_DIR = "/root/capsule/scratch/dane/s4b"
+S4_DIR = _paths.TABLE_DIR
+S4B_DIR = os.path.join(_paths.SCRATCH, "s4b")
 #: name of the method-B window column (``<name>`` raw, ``<name>_bs`` baseline-subtracted)
 B_WINDOW = "data_B"
 SPLIT_UNITS = ("session", "trial")

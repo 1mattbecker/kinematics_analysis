@@ -94,6 +94,7 @@ from sklearn.linear_model import LogisticRegression, Ridge  # noqa: E402
 from sklearn.metrics import roc_auc_score  # noqa: E402
 from threadpoolctl import threadpool_limits  # noqa: E402
 
+from shared import paths as _paths
 from shared import config as cfg  # noqa: E402
 from shared import movement_kernel as mk  # noqa: E402
 from shared import stage4_trials as s4t  # noqa: E402
@@ -115,7 +116,7 @@ NAME = "outcome_coding/supp"
 DATA_DIR = "/root/capsule/data/DANE_bilateral"
 ME_ROOT = "/root/capsule/data/fip_motion_energy_aligned"
 TABLE_DIR = s4.TABLE_DIR
-OUT_DIR = "/root/capsule/scratch/dane/reorg"
+OUT_DIR = _paths.REORG
 SECTIONS = {"raw": "supporting", "decoding": "supporting", "secondary_me": "supporting",
             "rachel_psth": "supporting", "rpe_thirds": "supporting", "rpe_panels": "supporting",
             "omission_floor": "supporting", "switch": "supporting"}
@@ -125,9 +126,9 @@ RPE_SECTIONS = ("rachel_psth", "rpe_thirds", "rpe_panels", "omission_floor")
 #: controls on stage 6 section 5's rows and the record cache (I-9): switch against stay
 CONTROL_SECTIONS = ("switch",)
 #: M-9's session records (S-4's grid; read-only cache), as stage 4
-RECORDS_CACHE = "/root/capsule/scratch/dane/m9/cache/records.pkl"
+RECORDS_CACHE = _paths.RECORDS_PATH
 #: stage 6's outputs: section 5's rows carry the held-out tail (``tail_cue``, ``tail_win``)
-S6_DIR = "/root/capsule/scratch/dane/reorg/precue_state"
+S6_DIR = os.path.join(_paths.REORG, "precue_state")
 
 SIGNALS = ("DA", "NE", "ME")
 FEATURE_SETS = {
