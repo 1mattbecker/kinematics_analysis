@@ -79,6 +79,14 @@ def _welch_ffts(x, nperseg):
     return np.fft.rfft(seg * sps.get_window("hann", nperseg), axis=1)
 
 
+def _segments_ok(x, nperseg):
+    """Welch segments of :func:`_welch_ffts` that hold no missing (NaN) sample."""
+    step = nperseg // 2
+    nseg = (len(x) - nperseg) // step + 1
+    bad = ~np.isfinite(np.asarray(x, float))
+    return ~sliding_window_view(bad, nperseg)[::step][:nseg].any(1)
+
+
 def coherence_shift_null(a, b, fs, nperseg=1024, n_shift=200, min_shift_s=60.0, rng=None,
                          shifts=None, method="fft"):
     """Magnitude-squared coherence (Welch) plus a circular-shift null (``b`` rolled).
@@ -87,12 +95,34 @@ def coherence_shift_null(a, b, fs, nperseg=1024, n_shift=200, min_shift_s=60.0, 
     ``method="fft"`` takes the segment FFTs once per shift and reuses ``a``'s: the same numbers
     to ~1e-15, about 15x faster (null float64).
 
+    Missing samples (NaN; review F-1 / IMP-2): a Welch segment that holds one, in ``a`` or in the
+    (shifted) ``b``, is left out of the averages (``method="fft"`` only). Without NaN nothing changes.
+
     Returns ``(f, coh, null)`` with ``null`` of shape ``(n_shift, len(f))``.
     """
     a = np.asarray(a, float)
     b = np.asarray(b, float)
     if shifts is None:
         shifts = circular_shifts(len(b), fs, n_shift, min_shift_s, rng)
+    if not (np.isfinite(a).all() and np.isfinite(b).all()):
+        f = np.fft.rfftfreq(nperseg, 1.0 / fs)
+        oka = _segments_ok(a, nperseg)
+        fa = _welch_ffts(np.nan_to_num(a), nperseg)        # segments with a NaN are not used below
+
+        def coh_nan(y):
+            ok = oka & _segments_ok(y, nperseg)
+            if not ok.any():
+                return np.full(len(f), np.nan)
+            fb = _welch_ffts(np.nan_to_num(y), nperseg)[ok]
+            fa_ = fa[ok]
+            return (np.abs((np.conj(fa_) * fb).mean(0)) ** 2
+                    / ((np.abs(fa_) ** 2).mean(0) * (np.abs(fb) ** 2).mean(0)))
+
+        coh = coh_nan(b)
+        null = np.empty((len(shifts), len(f)))
+        for i, s in enumerate(shifts):
+            null[i] = coh_nan(np.roll(b, s))
+        return f, coh, null
     if method == "scipy":
         f, coh = sps.coherence(a, b, fs=fs, nperseg=nperseg)
         null = np.empty((len(shifts), len(f)), np.float32)
@@ -125,10 +155,27 @@ def _cc(x, y):
 
 def masked_circular_r(a, b, m):
     """Pearson r of (a[t + k], b[t]) over t with m[t], for every circular shift k of ``a``.
-    All NaN when ``b`` is constant in the mask (e.g. lick rate outside lick bouts)."""
+    All NaN when ``b`` is constant in the mask (e.g. lick rate outside lick bouts).
+
+    Missing samples (NaN; review F-1 / IMP-2): at each shift only the pairs with both values present
+    count (exact Pearson r over those pairs). Without NaN the computation is unchanged."""
     a = np.asarray(a, float)
     b = np.asarray(b, float)
     m = np.asarray(m, float)
+    va, vb = np.isfinite(a), np.isfinite(b)
+    if not (va.all() and vb.all()):
+        a0, b0 = np.where(va, a, 0.0), np.where(vb, b, 0.0)
+        va = va.astype(float)
+        mb = m * vb
+        N = np.rint(_cc(va, mb))
+        Sa, Saa = _cc(a0, mb), _cc(a0 * a0, mb)
+        Sb, Sbb, Sab = _cc(va, mb * b0), _cc(va, mb * b0 * b0), _cc(a0, mb * b0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            var_a = Saa - Sa ** 2 / N
+            var_b = Sbb - Sb ** 2 / N
+            r = (Sab - Sa * Sb / N) / np.sqrt(np.clip(var_a * var_b, 1e-300, None))
+        bad = (N < 3) | (var_b <= 1e-9 * np.maximum(Sbb, 1e-300)) | (var_a <= 1e-9 * np.maximum(Saa, 1e-300))
+        return np.where(bad, np.nan, r)
     N = m.sum()
     Sb, Sbb = (m * b).sum(), (m * b * b).sum()
     Sa, Saa, Sab = _cc(a, m), _cc(a * a, m), _cc(a, m * b)

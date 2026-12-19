@@ -154,6 +154,13 @@ def _me(rec, s):
     return mt.me_filled(rec, "bottom", s.me_norm) if "bottom" in rec["me_raw_grid"] else None
 
 
+def _r_present(a, b):
+    """Pearson r over the samples where both are present (review F-1 / IMP-2)."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    ok = np.isfinite(a) & np.isfinite(b)
+    return np.corrcoef(a[ok], b[ok])[0, 1]
+
+
 def _m4_row(r):
     """``shared.coupling.pair_measures``' "all" row under M-4's column names."""
     out = dict(r)
@@ -247,9 +254,9 @@ def _m17_session(args):
             rs = tm.task_residuals(dict(base, da=u["da_same"], ne=u["ne"]), s.task_kernel_s)
             ro = tm.task_residuals(dict(base, da=u["da_opp"], ne=u["ne"]), s.task_kernel_s)
             res_rows.append(dict(ne_side=x,
-                                 res_r0_ne_da_same=np.corrcoef(rs["ne_res"], rs["da_res"])[0, 1],
-                                 res_r0_ne_da_opp=np.corrcoef(ro["ne_res"], ro["da_res"])[0, 1],
-                                 res_r0_da_same_da_opp=np.corrcoef(rs["da_res"], ro["da_res"])[0, 1],
+                                 res_r0_ne_da_same=_r_present(rs["ne_res"], rs["da_res"]),
+                                 res_r0_ne_da_opp=_r_present(ro["ne_res"], ro["da_res"]),
+                                 res_r0_da_same_da_opp=_r_present(rs["da_res"], ro["da_res"]),
                                  r2_da_same=rs["da_r2"], r2_da_opp=ro["da_r2"], r2_ne=rs["ne_r2"]))
     for r in rows + res_rows:
         r.update(subject=rec["subject_id"], session=rec["ses_idx"])
@@ -358,10 +365,17 @@ def run_opposite(s, table, usable, data_dir, me_root, log, n_jobs, cache_dir):
 # transients (M-5)
 # ======================================================================================
 def detect_transients(x, fs, prominence=2.0, min_sep_s=0.5):
-    """Peaks of a z-scored trace with at least ``prominence`` (``i``, ``prominence``, ``height``)."""
+    """Peaks of a z-scored trace with at least ``prominence`` (``i``, ``prominence``, ``height``). With missing
+    samples (review F-1), within each finite run on its own, so no peak or prominence spans a gap."""
     x = np.asarray(x)
-    i, props = sps.find_peaks(x, prominence=prominence, distance=max(1, int(min_sep_s * fs)))
-    return pd.DataFrame(dict(i=i, prominence=props["prominences"], height=x[i]))
+    if np.isfinite(x).all():
+        i, props = sps.find_peaks(x, prominence=prominence, distance=max(1, int(min_sep_s * fs)))
+        return pd.DataFrame(dict(i=i, prominence=props["prominences"], height=x[i]))
+    parts = []
+    for a, z in su.finite_runs(x):
+        i, props = sps.find_peaks(x[a:z], prominence=prominence, distance=max(1, int(min_sep_s * fs)))
+        parts.append(pd.DataFrame(dict(i=i + a, prominence=props["prominences"], height=x[a:z][i])))
+    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(dict(i=[], prominence=[], height=[]))
 
 
 def shift_times(times, span, shift):
@@ -413,7 +427,8 @@ def compute_transients(recs, roles, s, rng):
     for rec in recs:
         z = _tz(rec, roles)
         g = _rng_for(s, rng, rec, 0)
-        dur = rec["n"] / s.fs
+        # recorded time: samples where both signals are present (missing samples out, review F-1)
+        dur = int(np.sum(np.isfinite(z["da"]) & np.isfinite(z["ne"]))) / s.fs
         det = {x: detect_transients(z[x], s.fs, s.partner_prom, s.min_sep_s) for x in SIGNALS}
         for x in SIGNALS:
             d = det[x]
@@ -511,7 +526,7 @@ def _threshold_sweep(recs, roles, s):
                 _, lag = su.nearest_partner(big["i"].to_numpy() / s.fs, det[o]["i"].to_numpy() / s.fs)
                 rows.append(dict(thr=thr, subject=rec["subject_id"], session=rec["ses_idx"], sig=x,
                                  solo=np.mean(np.abs(lag) > s.match_win_s) if len(big) else np.nan,
-                                 rate=len(big) / (rec["n"] / s.fs) * 60))
+                                 rate=len(big) / (int(np.sum(np.isfinite(z["da"]) & np.isfinite(z["ne"]))) / s.fs) * 60))
     animal = pd.DataFrame(rows).groupby(["thr", "subject", "sig"])[["solo", "rate"]].mean()
     return animal, animal.groupby(level=["thr", "sig"]).agg(["mean", "sem"])
 

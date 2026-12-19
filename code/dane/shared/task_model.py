@@ -367,6 +367,19 @@ def task_residuals(pair: dict, kernel_s: Tuple[float, float] = (-1.0, 4.0),
         without, the intercept and then ``extra``.
     """
     n = len(pair["da"])
+    ex_ok = np.ones(n, bool) if extra is None else np.isfinite(np.asarray(extra, float)).all(1)
+    ys = {sig: su.zscore(pair[sig]) for sig in ("da", "ne")}
+    ok = ex_ok & np.isfinite(ys["da"]) & np.isfinite(ys["ne"])
+    if not ok.all():
+        # missing samples (review IMP-1 / IMP-2): the masked fit on the samples present; fit and residual
+        # are NaN where a sample or a regressor is missing
+        out = task_residuals_masked(pair, kernel_s, ridge, None if extra is None else np.nan_to_num(extra),
+                                    task, events, mask=ok)
+        for sig in ("da", "ne"):
+            out[sig + "_fit"] = np.where(ok, out[sig + "_fit"], np.nan)
+            out[sig + "_res"] = np.where(ok, out[sig + "_res"], np.nan)
+        out["n_missing"] = int((~ok).sum())
+        return out
     blocks = [event_design(pair, kernel_s, events)] if task else [csr_matrix(np.ones((n, 1)))]
     if extra is not None:
         blocks.append(csr_matrix(np.asarray(extra, float)))
@@ -375,7 +388,7 @@ def task_residuals(pair: dict, kernel_s: Tuple[float, float] = (-1.0, 4.0),
     XtX[np.diag_indices_from(XtX)] += ridge
     out = {}
     for sig in ("da", "ne"):
-        y = su.zscore(pair[sig])
+        y = ys[sig]
         beta = np.linalg.solve(XtX, X.T @ y)
         fit = X @ beta
         out[sig] = y
