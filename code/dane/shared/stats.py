@@ -112,9 +112,12 @@ def stars(p: float) -> str:
 
 def shift_p(obs, null) -> float:
     """One-sided p of ``obs`` against a null sample: ``(1 + #{null >= obs}) / (1 + n)``, over
-    the finite null values."""
+    the finite null values (``n`` of them). NaN when ``obs`` is not finite or no null value is (review of group 1:
+    ``null >= NaN`` is all False, which gave the smallest p)."""
     null = np.asarray(null, float)
     null = null[np.isfinite(null)]
+    if not np.isfinite(obs) or not len(null):
+        return np.nan
     return (1 + int(np.sum(null >= obs))) / (1.0 + len(null))
 
 

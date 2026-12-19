@@ -573,13 +573,16 @@ def null_summary(null: list, d: pd.DataFrame, kf: pd.DataFrame, s: Settings) -> 
                     continue
                 v = om.xs(w, level="window")[term].reindex(subj).to_numpy()
                 ob, nd = float(np.nanmean(v)), pooled[:, ti, wi]
+                nd = nd[np.isfinite(nd)]                 # p over the finite shifts; NaN obs or none: NaN (review)
                 n_ge, n_le = int((nd >= ob).sum()), int((nd <= ob).sum())
+                ok = np.isfinite(ob) and len(nd) > 0
                 per = mouse[:, :, ti, wi]
                 rows.append(dict(region=reg, window=w, term=term, n_mice=len(subj), obs_change=ob,
-                                 null_p2_5=float(np.percentile(nd, 2.5)), null_p97_5=float(np.percentile(nd, 97.5)),
-                                 p_two_sided=min(1.0, 2 * (1 + min(n_ge, n_le)) / (len(nd) + 1)),
+                                 null_p2_5=float(np.percentile(nd, 2.5)) if len(nd) else np.nan,
+                                 null_p97_5=float(np.percentile(nd, 97.5)) if len(nd) else np.nan,
+                                 p_two_sided=min(1.0, 2 * (1 + min(n_ge, n_le)) / (len(nd) + 1)) if ok else np.nan,
                                  mice_above_null95=int((v > np.nanpercentile(per, 95, axis=1)).sum()),
-                                 n_shifts=len(nd)))
+                                 n_shifts=len(nd), n_shifts_drawn=len(pooled)))
     return pd.DataFrame(rows)
 
 

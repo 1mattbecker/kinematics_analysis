@@ -2269,9 +2269,10 @@ def reverse_rigorous_job(i: int) -> List[dict]:
                     out.append(dict(subject=rec["subject"], session=rec["ses_idx"], target=REV_TARGET_LABEL[target],
                                     fit=fit, n_fit_samples=int(rec["n"] if fit == "whole session" else between.sum()),
                                     measure=f"{REV_SIG[t]} added last", observed=float(obs[j]),
-                                    null_median=float(np.median(nul[:, j])),
-                                    null_p95=float(np.quantile(nul[:, j], 0.95)), null_max=float(nul[:, j].max()),
-                                    p=(1 + int(np.sum(nul[:, j] >= obs[j]))) / (1.0 + len(nul)), n_shifts=len(nul)))
+                                    null_median=float(np.nanmedian(nul[:, j])),
+                                    null_p95=float(np.nanquantile(nul[:, j], 0.95)), null_max=float(np.nanmax(nul[:, j])),
+                                    p=st.shift_p(obs[j], nul[:, j]),        # NaN-aware (review of group 1)
+                                    n_shifts=int(np.isfinite(nul[:, j]).sum())))
     return out
 
 
@@ -2352,7 +2353,7 @@ def reverse_job(i: int) -> dict:
                         obs = m_use[name][j]
                         row[f"{name} null"] = float(np.median(nul))
                         row[f"{name} vs null"] = obs - float(np.median(nul))
-                        row[f"{name} p"] = (1 + int(np.sum(nul >= obs))) / (1.0 + len(nul))
+                        row[f"{name} p"] = st.shift_p(obs, nul)     # NaN-aware (review of group 1)
                 rows.append(row)
             if u["unit"] == "pair" and settings.rev_window:
                 win_rows += rev_window_fits(rec, S, D, M, Y, tokens, settings)
