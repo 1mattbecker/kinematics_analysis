@@ -366,10 +366,18 @@ def _region(ch):
 # per session (worker)
 # ======================================================================================
 def _traces(rec, ch, grid):
+    """The channel's traces and the cache check: ``(traces, max |corrected from cache - stage z|, NaN masks equal)``.
+    The maximum is over the samples present in both; the masks must match (checker of review group 1: a plain max
+    was NaN for the F-1 gap sessions and pandas' max then skipped them unchecked)."""
     sig = iso.signal_sds(grid[ch])
-    return {"corrected": np.asarray(rec["z"][ch], float), "uncorrected": sig["g_unc"], "iso": sig["iso"],
+    z = np.asarray(rec["z"][ch], float)
+    g = np.asarray(sig["g_cor"], float)
+    both = np.isfinite(g) & np.isfinite(z)
+    dmax = float(np.max(np.abs(g[both] - z[both]))) if both.any() else np.nan
+    same_mask = bool(np.array_equal(np.isfinite(g), np.isfinite(z)))
+    return {"corrected": z, "uncorrected": sig["g_unc"], "iso": sig["iso"],
             "iso_selfz": iso.self_z(grid[ch]["iso"]), "uncorrected_selfz": iso.self_z(grid[ch]["g_unc"])}, \
-        float(np.max(np.abs(sig["g_cor"] - rec["z"][ch])))
+        dmax, same_mask
 
 
 def _bandpass(x, lo, hi, fs):
@@ -418,11 +426,11 @@ def session_job(args) -> dict:
         if ch not in grid:
             out["check"].append(dict(session=ses, subject=str(subject), channel=ch, cached=False))
             continue
-        tr[ch], dmax = _traces(rec, ch, grid)
+        tr[ch], dmax, same_mask = _traces(rec, ch, grid)
         sd_iso = float(np.nanstd(tr[ch]["iso"], ddof=1))
         broken[ch] = sd_iso > s.iso_sd_max_sig
         out["check"].append(dict(session=ses, subject=str(subject), channel=ch, region=cfg.region_of(ch),
-                                 cached=True, max_abs_diff_z=dmax, sd_iso_sig=sd_iso, iso_broken=broken[ch],
+                                 cached=True, max_abs_diff_z=dmax, nan_mask_same=same_mask, sd_iso_sig=sd_iso, iso_broken=broken[ch],
                                  sd_unc_sig=float(np.nanstd(tr[ch]["uncorrected"], ddof=1)),
                                  n_missing=int((~np.isfinite(tr[ch]["corrected"])).sum()),
                                  r_iso_cor=_r(tr[ch]["iso"], tr[ch]["corrected"]),
@@ -741,7 +749,14 @@ def run(settings: Settings = Settings(), data_dir: str = DATA_DIR, me_root: str 
     res["check_sessions"] = chk
     counts.add("check", "site channels read / not in the cache", sessions=chk["session"].nunique(),
                n=f"{int(chk['cached'].sum())} / {int((~chk['cached']).sum())}")
-    counts.add("check", "largest |corrected from cache - stage z| on the grid", n=float(chk["max_abs_diff_z"].max()))
+    cc = chk[chk["cached"].astype(bool)]
+    dm = cc["max_abs_diff_z"].to_numpy(float)
+    if not np.isfinite(dm).all():
+        raise ValueError(f"iso check: no common samples in {int((~np.isfinite(dm)).sum())} site-sessions")
+    counts.add("check", "largest |corrected from cache - stage z| on the grid (samples present in both)",
+               sessions=cc["session"].nunique(), n=float(dm.max()))
+    counts.add("check", "site-sessions whose missing samples differ between cache and stage z",
+               n=int((~cc["nan_mask_same"].astype(bool)).sum()))
     site_chk = chk[chk["cached"] & chk["region"].isin(s.regions)]
     bad = site_chk[site_chk["iso_broken"].astype(bool)]
     counts.add("check", f"Iso channels (site-sessions) before / after the broken-Iso rule (SD > {s.iso_sd_max_sig:g} "
