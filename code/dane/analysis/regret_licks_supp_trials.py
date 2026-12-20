@@ -36,6 +36,12 @@ shows a very large negative reward prediction error around regret licks. Builder
 ``section4``  A second omission? The lick-aligned R+ minus matched R- difference (after window 0 to +1 s) split by the
               other spout's model value (``Q_unchosen``) and, because that value is near 0 on most trials under the
               forgetting model, by how recently the other spout last paid; and by the number of other-spout licks.
+``hazard_bout`` Control for report section 4.6 (run on its own: ``--hazard-bout`` / :func:`main_hazard_bout`, reads the
+              stored extraction, writes ``controls/hazard_bout``): competing-risks bout-start hazard in the late
+              period. Section 3's late bins with no raw lick in the 1 s before the bin (from 1 s after the choice lick
+              on failures, 3 s on successes); cause-specific fits of an other-spout and a chosen-spout bout start,
+              same predictors without the chosen-lick covariate; their per-mouse difference by outcome; section 3's
+              stored hazard rerun (reproduction) and its event refitted on the bout-start bins (bridge).
 Section 8 (variants) runs throughout: ``default`` (first other-spout lick), ``min2`` (``RegretDefinition(
 min_other_licks=2)``) and ``single`` (default event that is a single contact) side by side; in the hazard the
 two-or-more / single split is cause-specific (``multi`` / ``single``).
@@ -2238,14 +2244,440 @@ def main(out_dir: str = OUT_DIR, s: TrialTestSettings = TrialTestSettings(), reb
     return out
 
 
+# --------------------------------------------------------------------------------------
+# hazard_bout: competing-risks bout-start hazard in the late period (control for report section 4.6)
+# --------------------------------------------------------------------------------------
+HB_OUT_DIR = os.path.join(rev._paths.SCRATCH, "controls", "hazard_bout")
+HB_VERSION = "hazard_bout 2026-12-20 v1"
+#: variant -> (outcome column, at-risk rows, signal standardisation, keep the chosen-lick covariate ``lk``).
+#: ``stored`` is section 3's late hazard (reproduction); ``bridge`` its first-other-spout-lick event on the bout-start
+#: at-risk bins (``bridge_storedz``: signal standardised as in the stored fit, over all its bins); ``other`` /
+#: ``chosen`` the cause-specific bout starts; ``*_first`` only bins before the trial's first chosen-spout bout start.
+HB_VARIANTS = {
+    "stored": ("event", "all", "own", True),
+    "bridge": ("event", "risk", "own", False),
+    "bridge_storedz": ("event", "risk", "stored", False),
+    "other": ("ev_other", "risk", "own", False),
+    "chosen": ("ev_chosen", "risk", "own", False),
+    "other_first": ("ev_other", "risk_first", "own", False),
+    "chosen_first": ("ev_chosen", "risk_first", "own", False),
+}
+
+
+@dataclass(frozen=True)
+class HazardBoutSettings:
+    """Choices of the bout-start hazard that section 3 (``TrialTestSettings``) does not already fix.
+
+    Bins, predictor window (0.5 s before the bin), covariates, within-session standardisation, the per-site logistic
+    with segment-baseline dummies (``haz_late_edges``), ridge, ``haz_min_events`` and sites -> mice are section 3's.
+
+    Attributes
+    ----------
+    quiet_s : float
+        A bin is at risk of a bout start only if no raw lick (either spout, any identity flag, the choice lick
+        included) fell in the ``quiet_s`` before the bin start (section 5's bout-start condition).
+    min_lat_fail_s, min_lat_succ_s : float
+        Earliest bin start (s from the choice lick) after failures / successes (section 5's 1 s / 3 s).
+    models : tuple
+        Section 3 models (``HAZ_MODELS``) fitted; the bout fits drop the chosen-lick covariate ``lk`` (zero in quiet
+        bins).
+    p_threshold : float
+        Pre-stated threshold (report section 0).
+    min_positive_share : float
+        "Failure-specific" needs at least this share of mice with b_other - b_chosen > 0.
+    trialtests_dir : str
+        Section 3's stored extraction (``cache/session_results.pkl``) and ``s3_summary.csv`` are read from here,
+        never written.
+    """
+    quiet_s: float = 1.0
+    min_lat_fail_s: float = 1.0
+    min_lat_succ_s: float = 3.0
+    models: tuple = ("full", "full_me")
+    p_threshold: float = 0.0125
+    min_positive_share: float = 0.75
+    trialtests_dir: str = OUT_DIR
+
+
+def hb_load_stored(s: TrialTestSettings, hb: HazardBoutSettings) -> dict:
+    """Section 3's stored per-session extraction, read only; refuses a cache whose key does not match ``s``."""
+    path = os.path.join(hb.trialtests_dir, "cache", "session_results.pkl")
+    with open(path, "rb") as fh:
+        st = pickle.load(fh)
+    key = dict(version=VERSION, settings=_settings_dict(s), sessions=None)
+    if json.dumps(st["key"], sort_keys=True, default=str) != json.dumps(key, sort_keys=True, default=str):
+        raise RuntimeError(f"stored extraction {path} was built with other settings; not rebuilding it here")
+    return st
+
+
+def hb_bin_flags(bins: pd.DataFrame, licks: pd.DataFrame, s: TrialTestSettings,
+                 hb: HazardBoutSettings) -> pd.DataFrame:
+    """Bout-start flags of each late hazard bin.
+
+    Parameters
+    ----------
+    bins : DataFrame
+        One row per bin: ``ses_idx, trial, start, t_choice, choice, outcome``.
+    licks : DataFrame
+        The event table's licks (``ses_idx, time, spout, kept_default, is_choice_lick``).
+
+    Returns
+    -------
+    DataFrame
+        ``bins`` plus ``quiet`` (no raw lick in the ``quiet_s`` before the bin start), ``ev_other`` / ``ev_chosen``
+        (a bout start on that spout in the bin: a kept non-choice lick with no raw lick in the ``quiet_s`` before it;
+        counted only in quiet bins, where such a lick is necessarily the bin's first lick) and ``n_chosen_before``
+        (chosen-spout bout starts between the outcome's minimum latency and the bin start).
+    """
+    out = []
+    lk_by = {k: g for k, g in licks.groupby("ses_idx", sort=False)}
+    for ses, b in bins.groupby("ses_idx", sort=False):
+        b = b.copy()
+        l = lk_by.get(ses)
+        T = b.t_choice.to_numpy(float) + b.start.to_numpy(float)
+        ch = b.choice.to_numpy(int)
+        if l is None or l.empty:
+            b["quiet"], b["ev_other"], b["ev_chosen"], b["n_chosen_before"] = True, 0, 0, 0
+            out.append(b)
+            continue
+        o = np.argsort(l.time.to_numpy(float), kind="stable")
+        lt = l.time.to_numpy(float)[o]
+        sp = l.spout.to_numpy(int)[o]
+        kp = (l.kept_default.to_numpy(bool) & ~l.is_choice_lick.to_numpy(bool))[o]
+        j = np.searchsorted(lt, lt, "left")                     # previous lick strictly earlier (ties share a time)
+        gap = np.where(j > 0, lt - lt[np.maximum(j - 1, 0)], np.inf)
+        bs = kp & (gap >= hb.quiet_s - 1e-12)
+        bst = tuple(np.sort(lt[bs & (sp == k)]) for k in (0, 1))
+        quiet = _count(lt, T - hb.quiet_s, T) == 0
+        e_ch = _spout_count(bst, ch, T, T + s.haz_bin_s) > 0
+        e_ot = _spout_count(bst, 1 - ch, T, T + s.haz_bin_s) > 0
+        minlat = np.where(b.outcome.to_numpy() == "failure", hb.min_lat_fail_s, hb.min_lat_succ_s)
+        b["quiet"] = quiet
+        b["ev_other"] = (quiet & e_ot).astype(np.int8)
+        b["ev_chosen"] = (quiet & e_ch).astype(np.int8)
+        b["n_chosen_before"] = _spout_count(bst, ch, b.t_choice.to_numpy(float) + minlat, T).astype(np.int16)
+        out.append(b)
+    return pd.concat(out, ignore_index=True)
+
+
+def hb_frame(st: dict, licks: pd.DataFrame, s: TrialTestSettings, hb: HazardBoutSettings) -> pd.DataFrame:
+    """Section 3's late hazard bins (default trial set, finite signal) with the bout-start flags and at-risk masks.
+
+    Columns added to the stored bins: trial covariates (``rpe, q_diff, trial_frac, me_bottom_ok``), ``region``,
+    ``quiet``, ``ev_other``, ``ev_chosen``, ``n_chosen_before``, ``late_ok`` (bin start >= the outcome's minimum
+    latency), ``risk`` (``late_ok & quiet``) and ``risk_first`` (``risk`` and no chosen-spout bout start yet).
+    """
+    tf = st["tf"][["ses_idx", "trial", "outcome", "in_default", "rpe", "q_diff", "trial_frac", "me_bottom_ok",
+                   "t_choice", "choice"]]
+    h = st["haz"]
+    h = h[(h.scheme == "late").to_numpy()].drop(columns=["scheme"])
+    h = h.merge(tf, on=["ses_idx", "trial"])
+    h = h[h.in_default.to_numpy(bool) & np.isfinite(h.sig.to_numpy(float))].copy()
+    h["region"] = h.channel.map(cfg.region_of)
+    h = h[h.region.isin(s.signals)]
+    keys = ["ses_idx", "trial", "start"]
+    bins = h[keys + ["t_choice", "choice", "outcome"]].drop_duplicates(keys)
+    fl = hb_bin_flags(bins, licks, s, hb)
+    h = h.merge(fl[keys + ["quiet", "ev_other", "ev_chosen", "n_chosen_before"]], on=keys)
+    minlat = np.where(h.outcome.to_numpy() == "failure", hb.min_lat_fail_s, hb.min_lat_succ_s)
+    h["late_ok"] = h.start.to_numpy(float) >= minlat - 1e-6
+    h["risk"] = h.late_ok & h.quiet
+    h["risk_first"] = h.risk & (h.n_chosen_before == 0)
+    h["all"] = True
+    return h.reset_index(drop=True)
+
+
+def _hb_fit(g2: pd.DataFrame, ycol: str, cov: List[str], z: np.ndarray, s: TrialTestSettings) -> Optional[dict]:
+    """Section 3's per-site late logistic (segment dummies, signal, standardised covariates, ridge) on ``g2``."""
+    ok = np.isfinite(z)
+    g2, z = g2[ok], z[ok]
+    seg = np.searchsorted(np.asarray(s.haz_late_edges, float), g2.start.to_numpy() + 1e-6) - 1
+    segs = np.unique(seg)
+    B = (seg[:, None] == segs[None, :]).astype(float)
+    C = np.column_stack([_std(g2[c].to_numpy(float)) for c in cov]) if cov else np.empty((len(g2), 0))
+    C = np.nan_to_num(C) if cov else C
+    X = np.c_[B, z, C]
+    keepc = np.r_[np.ones(B.shape[1] + 1, bool), np.abs(C).sum(0) > 0] if cov else np.ones(X.shape[1], bool)
+    X = X[:, keepc]
+    y = g2[ycol].to_numpy(float)
+    b, conv = logit_fit(X, y, s.haz_ridge)
+    r = dict(b_sig=b[B.shape[1]], converged=conv, n_events=int(y.sum()), n_bins=len(g2),
+             n_trials=g2.drop_duplicates(["ses_idx", "trial"]).shape[0], n_sessions=g2.ses_idx.nunique())
+    names = [c for c, k in zip(cov, keepc[B.shape[1] + 1:]) if k] if cov else []
+    for c, v in zip(names, b[B.shape[1] + 1:]):
+        r[f"b_{c}"] = v
+    return r
+
+
+def _hb_z(g: pd.DataFrame) -> np.ndarray:
+    return g.groupby("ses_idx").sig.transform(lambda v: _std(v.to_numpy(float))).to_numpy()
+
+
+def hb_fit_sites(h: pd.DataFrame, s: TrialTestSettings, hb: HazardBoutSettings) -> pd.DataFrame:
+    """Every variant (``HB_VARIANTS``) x model x outcome, per site; sites with < ``haz_min_events`` events skipped
+    (counted before dropping sessions whose signal cannot be standardised, as in section 3)."""
+    rows = []
+    for (outcome, subj, chn), g in h.groupby(["outcome", "subject", "channel"], sort=True):
+        reg = cfg.region_of(chn)
+        for mname in hb.models:
+            cov, video = HAZ_MODELS[mname]
+            g2 = g[np.isfinite(g.rpe.to_numpy(float))]
+            if video:
+                g2 = g2[g2.me_bottom_ok.astype(bool).to_numpy() & np.isfinite(g2.me.to_numpy(float))]
+            g2 = g2[np.isfinite(g2[cov].to_numpy(float)).all(1)] if cov else g2
+            if g2.empty:
+                continue
+            z_stored = _hb_z(g2)
+            for vname, (ycol, rmask, zsrc, keep_lk) in HB_VARIANTS.items():
+                c = list(cov) if keep_lk else [x for x in cov if x != "lk"]
+                m = g2[rmask].to_numpy(bool)
+                gv = g2[m]
+                if int(gv[ycol].sum()) < s.haz_min_events:
+                    continue
+                z = z_stored[m] if zsrc == "stored" else _hb_z(gv)
+                r = _hb_fit(gv, ycol, c, z, s)
+                rows.append(dict(outcome=outcome, model=mname, variant=vname, region=reg, subject=subj, channel=chn,
+                                 **r))
+    site = pd.DataFrame(rows)
+    return site
+
+
+def hb_contrasts(site: pd.DataFrame) -> pd.DataFrame:
+    """Per site: b_other - b_chosen (and the ``_first`` pair) per outcome, and its failure - success difference;
+    long table (outcome, model, region, subject, channel, quantity, value)."""
+    ok = site[site.converged]
+    w = ok.pivot_table(index=["outcome", "model", "region", "subject", "channel"], columns="variant",
+                       values="b_sig").reset_index()
+    rows = []
+    for a, b, q in (("other", "chosen", "other_minus_chosen"), ("other_first", "chosen_first",
+                                                                 "other_minus_chosen_first")):
+        if a in w and b in w:
+            d = w[["outcome", "model", "region", "subject", "channel"]].copy()
+            d["quantity"] = q
+            d["value"] = w[a] - w[b]
+            rows.append(d)
+            dd = d.pivot_table(index=["model", "region", "subject", "channel"], columns="outcome",
+                               values="value").reset_index()
+            if {"failure", "success"} <= set(dd.columns):
+                e = dd[["model", "region", "subject", "channel"]].copy()
+                e["outcome"] = "failure_minus_success"
+                e["quantity"] = q
+                e["value"] = dd["failure"] - dd["success"]
+                rows.append(e)
+    c = pd.concat(rows, ignore_index=True)
+    return c[np.isfinite(c.value.to_numpy(float))]
+
+
+def hb_counts(h: pd.DataFrame, site: pd.DataFrame, s: TrialTestSettings, hb: HazardBoutSettings) -> pd.DataFrame:
+    """n before and after each filter, per signal and outcome: unique bins, events of each kind, trials, sessions,
+    mice (and site rows); then the sites / mice entering each fit."""
+    rows = []
+    keys = ["ses_idx", "trial", "start"]
+
+    def add(step, d, reg, oc, model=""):
+        u = d.drop_duplicates(keys)
+        rows.append(dict(region=reg, outcome=oc, model=model, step=step, bins=len(u),
+                         ev_first_other=int(u.event.sum()), ev_other_bout=int(u.ev_other.sum()),
+                         ev_chosen_bout=int(u.ev_chosen.sum()), trials=u.drop_duplicates(["ses_idx", "trial"]).shape[0],
+                         sessions=u.ses_idx.nunique(), mice=u.subject.nunique(), site_rows=len(d),
+                         sites=d.groupby(["subject", "channel"]).ngroups))
+    for reg in s.signals:
+        for oc in ("failure", "success"):
+            d = h[(h.region == reg) & (h.outcome == oc)]
+            add("stored late hazard bins (default set, finite signal; bout events counted only in quiet bins)",
+                d, reg, oc)
+            ml = hb.min_lat_fail_s if oc == "failure" else hb.min_lat_succ_s
+            d1 = d[d.late_ok]
+            add(f"bin start >= {ml:g} s", d1, reg, oc)
+            d2 = d1[d1.quiet]
+            add(f"no raw lick in the {hb.quiet_s:g} s before the bin (bout-start at-risk)", d2, reg, oc)
+            add("and before the trial's first chosen-spout bout start (sensitivity)", d2[d2.n_chosen_before == 0],
+                reg, oc)
+            for mname in hb.models:
+                cov, video = HAZ_MODELS[mname]
+                d3 = d2[np.isfinite(d2.rpe.to_numpy(float))]
+                add("+ model latents present (not poor fit)", d3, reg, oc, mname)
+                if video:
+                    d3 = d3[d3.me_bottom_ok.astype(bool).to_numpy() & np.isfinite(d3.me.to_numpy(float))]
+                    add("+ usable bottom-camera ME", d3, reg, oc, mname)
+    cnt = pd.DataFrame(rows)
+    fit = (site.groupby(["region", "outcome", "model", "variant"])
+           .agg(sites_fitted=("channel", "size"), sites_converged=("converged", "sum"), mice=("subject", "nunique"),
+                bins=("n_bins", "sum"), events=("n_events", "sum"), trials=("n_trials", "sum"),
+                sessions=("n_sessions", "sum")).reset_index())
+    fit["step"] = f"sites with >= {s.haz_min_events} events (site fits; trials and sessions summed over sites)"
+    return pd.concat([cnt, fit], ignore_index=True)
+
+
+def hb_reproduce(summ: pd.DataFrame, hb: HazardBoutSettings, tol: float = 0.005) -> pd.DataFrame:
+    """The ``stored`` variant against ``s3_summary.csv`` (late, default rule, kind default)."""
+    ref = pd.read_csv(os.path.join(hb.trialtests_dir, "s3_summary.csv"))
+    ref = ref[(ref.scheme == "late") & (ref.rule == "default") & (ref.kind == "default") & ref.model.isin(hb.models)]
+    new = summ[summ.quantity == "stored"]
+    m = ref.merge(new, on=["outcome", "model", "region"], suffixes=("_stored", "_rerun"))
+    for c in ("mean", "ci_lo", "ci_hi", "p"):
+        m[f"d_{c}"] = m[f"{c}_rerun"] - m[f"{c}_stored"]
+    m["match"] = (m[["d_mean", "d_ci_lo", "d_ci_hi"]].abs() <= tol).all(1) & (m.n_mice_rerun == m.n_mice_stored) \
+        & (m.n_neg_rerun == m.n_neg_stored) & (m.n_events_rerun == m.n_events_stored)
+    cols = ["outcome", "model", "region"] + [f"{c}_{w}" for c in ("n_mice", "mean", "ci_lo", "ci_hi", "p", "n_neg",
+                                                                   "n_events") for w in ("stored", "rerun")] + \
+        ["d_mean", "d_ci_lo", "d_ci_hi", "d_p", "match"]
+    return m[cols]
+
+
+def hb_verdict(summ: pd.DataFrame, hb: HazardBoutSettings) -> pd.DataFrame:
+    """The pre-stated rules per signal and model (failures): generic licking / failure-specific / inconclusive."""
+    rows = []
+    for (reg, model), g in summ[summ.outcome == "failure"].groupby(["region", "model"]):
+        bc = g[g.quantity == "chosen"]
+        d = g[g.quantity == "other_minus_chosen"]
+        if bc.empty or d.empty:
+            continue
+        bc, d = bc.iloc[0], d.iloc[0]
+        generic = (bc["mean"] > 0) and (bc.p < hb.p_threshold) and not (d.p < hb.p_threshold)
+        specific = (d["mean"] > 0) and (d.p < hb.p_threshold) and (d.n_pos >= hb.min_positive_share * d.n_mice)
+        v = "generic licking" if generic else ("failure-specific DA/NE -> other-side link" if specific
+                                               else "inconclusive")
+        rows.append(dict(region=reg, model=model, verdict=v, b_chosen=bc["mean"], b_chosen_p=bc.p,
+                         diff=d["mean"], diff_ci_lo=d.ci_lo, diff_ci_hi=d.ci_hi, diff_p=d.p,
+                         diff_n_pos=int(d.n_pos), n_mice=int(d.n_mice)))
+    return pd.DataFrame(rows)
+
+
+def hazard_bout(s: TrialTestSettings = TrialTestSettings(), hb: HazardBoutSettings = HazardBoutSettings(),
+                st: Optional[dict] = None, licks: Optional[pd.DataFrame] = None) -> dict:
+    """Competing-risks bout-start hazard in the late period (report section 4.6 control).
+
+    Does pre-bin DA (NE) predict a bout start on the OTHER spout more than one on the CHOSEN spout? At-risk bins: section
+    3's late bins (0.25 s, from 1 s after the choice lick to the next cue, ending at the first other-spout lick) with
+    no raw lick in the 1 s before the bin and a bin start >= 1 s (failures) / 3 s (successes). Causes: an other-spout /
+    a chosen-spout bout start in the bin (each fit separately; the other cause is a non-event). Same predictors,
+    standardisation and per-site logistic as section 3, without the chosen-lick covariate. Also: the stored hazard
+    rerun on the stored bins (reproduction), its first-other-spout-lick event on the bout-start bins (bridge), and the
+    pair restricted to bins before the first chosen-spout bout start.
+
+    Returns
+    -------
+    dict of DataFrames: ``frame`` (bins), ``site``, ``contrast_site``, ``mouse``, ``summary``, ``counts``,
+    ``reproduction``, ``verdict``.
+    """
+    st = hb_load_stored(s, hb) if st is None else st
+    if licks is None:
+        licks = rev.load_tables(which=("licks",))["licks"]
+    h = hb_frame(st, licks, s, hb)
+    site = hb_fit_sites(h, s, hb)
+    ok = site[site.converged]
+    m1 = sites_to_mouse(ok, "b_sig", ["outcome", "model", "region", "variant"]).rename(columns=dict(variant="quantity"))
+    con = hb_contrasts(site)
+    m2 = sites_to_mouse(con, "value", ["outcome", "model", "region", "quantity"])
+    mouse = pd.concat([m1, m2], ignore_index=True)
+    summ = summarize(mouse, ["outcome", "model", "region", "quantity"], ci=s.ci)
+    npos = mouse.groupby(["outcome", "model", "region", "quantity"]).value.apply(lambda v: int((v > 0).sum()))
+    summ = summ.merge(npos.rename("n_pos").reset_index(), on=["outcome", "model", "region", "quantity"])
+    return dict(frame=h, site=site, contrast_site=con, mouse=mouse, summary=summ, counts=hb_counts(h, site, s, hb),
+                reproduction=hb_reproduce(summ, hb), verdict=hb_verdict(summ, hb))
+
+
+HB_COLOR = {"latNAcc": "#D55E00", "PL": "#0072B2"}     # DA vermillion, NE blue (this figure only)
+
+
+def plot_hazard_bout(t: dict, models: Sequence[str] = ("full", "full_me")):
+    """Per-mouse signal coefficients: stored first-other-lick hazard, the same on bout-start bins, and the two
+    bout-start causes (paired lines per mouse), after failures and after successes; mean and 95 % t-interval."""
+    import matplotlib.pyplot as plt
+    mouse, summ = t["mouse"], t["summary"]
+    cats = [("stored", "first other\nlick, stored\nbins"), ("bridge", "first other\nlick, 1 s\nquiet bins"),
+            ("other", "bout start\nOTHER\nspout"), ("chosen", "bout start\nCHOSEN\nspout")]
+    fig, axs = plt.subplots(2, len(models), figsize=(7.5 * len(models), 10), squeeze=False)
+    for i, reg in enumerate(("latNAcc", "PL")):
+        col = HB_COLOR[reg]
+        for j, model in enumerate(models):
+            ax = axs[i, j]
+            xt, xl, notes, allv = [], [], [], []
+            for k, oc in enumerate(("failure", "success")):
+                x0 = k * (len(cats) + 1)
+                mm = mouse[(mouse.region == reg) & (mouse.model == model) & (mouse.outcome == oc)]
+                pv = mm.pivot_table(index="subject", columns="quantity", values="value")
+                if "other" in pv and "chosen" in pv:
+                    for _, r in pv[["other", "chosen"]].dropna().iterrows():
+                        ax.plot([x0 + 2, x0 + 3], [r["other"], r["chosen"]], color=col, alpha=0.35, lw=0.8)
+                for c, (q, lab) in enumerate(cats):
+                    if q not in pv:
+                        continue
+                    v = pv[q].dropna().to_numpy(float)
+                    allv.append(v)
+                    x = x0 + c
+                    ax.plot(np.full(len(v), x), v, "o", ms=3.5, color=col, alpha=0.75, mec="none")
+                    srow = summ[(summ.region == reg) & (summ.model == model) & (summ.outcome == oc)
+                                & (summ.quantity == q)]
+                    if len(srow):
+                        sr = srow.iloc[0]
+                        ax.errorbar(x + 0.25, sr["mean"], yerr=[[sr["mean"] - sr.ci_lo], [sr.ci_hi - sr["mean"]]],
+                                    fmt="s", color="k", ms=4, capsize=2, lw=1)
+                        ax.annotate(f"{int(sr.n_neg)}/{int(sr.n_mice)} neg\np={sr.p:.2g}", (x, 0.99),
+                                    xycoords=("data", "axes fraction"), ha="center", va="top", fontsize=6.5)
+                    xt.append(x)
+                    xl.append(lab)
+                ax.annotate("after failure" if oc == "failure" else "after success", (x0 + 1.5, -0.22),
+                            xycoords=("data", "axes fraction"), ha="center", va="top", fontsize=9)
+                d = summ[(summ.region == reg) & (summ.model == model) & (summ.outcome == oc)
+                         & (summ.quantity == "other_minus_chosen")]
+                if len(d):
+                    d = d.iloc[0]
+                    notes.append(f"after {oc}: other - chosen {d['mean']:+.3f} [{d.ci_lo:+.3f}, {d.ci_hi:+.3f}], "
+                                 f"p = {d.p:.2g}, {int(d.n_pos)}/{int(d.n_mice)} mice positive")
+            v = np.concatenate(allv) if allv else np.array([0.0])
+            lo, hi = np.nanmin(v), np.nanmax(v)
+            ax.set_ylim(lo - 0.08 * (hi - lo), hi + 0.25 * (hi - lo))
+            ax.axhline(0, color="k", lw=0.6)
+            ax.axvline(len(cats), color="0.8", lw=0.8)
+            ax.set_xticks(xt)
+            ax.set_xticklabels(xl, fontsize=7)
+            ax.set_xlim(-0.6, 2 * len(cats) + 0.6)
+            ax.set_ylabel("log-odds per SD of the signal\n(mean of the 0.5 s before the bin)", fontsize=8)
+            ax.set_title(f"{SIGNAL_NAME[reg]}, model {model}\n" + "\n".join(notes), fontsize=8.5)
+            ax.spines[["top", "right"]].set_visible(False)
+    fig.suptitle("Late period (1 s to next cue): does the pre-bin signal predict a bout start on the other spout more "
+                 "than on the chosen spout?\ndots = mice (sites averaged); lines pair a mouse's two causes; "
+                 "black = mean, 95 % t-interval", fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    fig.subplots_adjust(hspace=0.6)
+    return fig
+
+
+def main_hazard_bout(out_dir: str = HB_OUT_DIR, s: TrialTestSettings = TrialTestSettings(),
+                     hb: HazardBoutSettings = HazardBoutSettings()) -> dict:
+    """Run :func:`hazard_bout` on the stored extraction; write tables, ``fig/hazard_bout.png`` and settings to
+    ``out_dir`` (``controls/hazard_bout``)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    os.makedirs(os.path.join(out_dir, "fig"), exist_ok=True)
+    t0 = time.time()
+    t = hazard_bout(s, hb)
+    print(f"hazard_bout done in {time.time() - t0:.0f} s", flush=True)
+    with open(os.path.join(out_dir, "settings.json"), "w") as fh:
+        json.dump(dict(version=HB_VERSION, trialtests_version=VERSION, settings=_settings_dict(s),
+                       hazard_bout=dataclasses.asdict(hb), variants=HB_VARIANTS), fh, indent=1, default=str)
+    for k in ("summary", "counts", "reproduction", "verdict", "mouse", "site", "contrast_site"):
+        _write(t[k], os.path.join(out_dir, f"{k}.csv"))
+    f = plot_hazard_bout(t)
+    f.savefig(os.path.join(out_dir, "fig", "hazard_bout.png"), dpi=120, bbox_inches="tight")
+    plt.close(f)
+    return t
+
+
 if __name__ == "__main__":
-    # python -m analysis.regret_licks_supp_trials [--rebuild] [--sessions a,b]
+    # python -m analysis.regret_licks_supp_trials [--rebuild] [--sessions a,b] [--hazard-bout]
     import argparse
     ap = argparse.ArgumentParser(description="Regret licks D2: trial-level tests")
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--sessions", default=None, help="comma-separated ses_idx (test run, written to out_dir/test)")
+    ap.add_argument("--hazard-bout", action="store_true",
+                    help="only the bout-start hazard control (reads the stored extraction, writes controls/hazard_bout)")
     a = ap.parse_args()
-    if a.sessions:
+    if a.hazard_bout:
+        main_hazard_bout()
+    elif a.sessions:
         ses = a.sessions.split(",")
         st_ = extract(TrialTestSettings(), os.path.join(OUT_DIR, "test"), rebuild=True, sessions=ses)
         print({k: (v.shape if isinstance(v, pd.DataFrame) else type(v)) for k, v in st_.items()})
