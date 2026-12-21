@@ -355,3 +355,43 @@ To fix before the merge (none changes a fit or a headline):
   `band_left_out_<trace>` is gone). To be noted in the ledger.
 
 Not checked by A: a full rerun of stage 3 against the patched tables; the 38 sessions outside the 258 ME records.
+
+## Independent check B: reported numbers (2026-12-21)
+
+A third agent recomputed the reported numbers from the stage outputs and, for Fig 2d, from the records with its own
+Gaussian lick trace (`scratch/dane/review_fixes/rerun3_check_b/`).
+
+Confirmed:
+
+- Fig 2d zero-lag r with licking, own Gaussian on kept licks (258 sessions, 815 session × channel rows): all time
+  DA 0.5100, NE 0.3199, ME 0.5485 (15/15, 9/9, 15/15); inside bouts DA 0.3456 (p 6.1e-5, 15/15), NE 0.0784
+  (p 0.039, 7/9), ME 0.2231 (p 6.1e-5, 15/15). Inside bouts the per-session values equal the stage's to 3e-14.
+  `r0_binrate` equals rerun 2's r0 in all 1,630 rows. Of the 164 `corr_summary` rows only the 16 lick rows move.
+- The 98 headline rows: 60 change. The three non-lick flagged rows recomputed from the per-mouse tables: Fig 6e PL
+  "no covariates" RPE unrew 0.0801 / p 0.055 / 7/9 → 0.0890 / p 0.020 / 8/9 (stored 0.0890 / p 0.020 / 8/9); Fig 6e
+  latNAcc default kernel −0.0656 / p 0.28 / 5/15 → −0.0482 / p 0.52 / 6/15 (stored −0.0481 / p 0.56 / 6/15); NE
+  partition unrewarded shared 0.00565 / p 0.074 / 7/9 → 0.00613 / p 0.098 / 6/9.
+- Row counts of stages 3, 4, 6 and 6 supp as reported; stage 5 and the panel counts identical.
+- Slow-band supplement: the mouse-level table recomputed from `bands_slow_supp_mice.csv` equals `bands_slow_supp.csv`;
+  `bands.csv` has the four main bands only and equals `checks/bands/bands_four_way.csv`; both figures show what they
+  should (`timescales.png` has no x-axis title).
+- Panel table: 1,215 of 2,600 rows change; 7 p crossings (4 Fig 2d lick rows, Fig 6e PL "no covariates", Fig 3e
+  lead-limited gap_4.5 PL, stage 4 latNAcc "ME post + pre + licks"); 5 sign changes (DA medNAcc lick in-bout r0 and
+  r0_effect, three near-zero stage 4 latNAcc rows).
+
+Not in the builder's report, or different from it:
+
+- Stage 2 supp counts are not identical: transients solo 148,022 → 148,023, with partner 98,990 → 98,989; `tr_numbers`
+  moves in 24 of 34 rows (max |Δ| 3e-4). Cause not found yet.
+- Four panel rows exist in rerun 2 and not in rerun 3, all in `outcome_coding/lag_clusters.csv` for ME around the cue
+  (p 0.40–0.75): these are the non-significant clusters the comparison lists as "disappeared" (no row appears).
+- Fig 2d "all time" r standardises each trace on its own finite samples; with NaN in z this differs from a pairwise
+  Pearson r in three sessions (808057_2025-09-17 by up to 0.029). A convention, not an error; mouse means agree to
+  4 decimals.
+- Stage 6 two-exponential fits: τ2 changed in 5 site-mice and τ1 in 8; medians latNAcc τ2 93.9 → 37.1 s and τ1
+  6.03 → 4.94 s, medNAcc (2 mice) τ2 174.2 → 97.1 s and τ1 16.7 → 10.5 s. The second amplitude is near 0 in rerun 2
+  for most of these mice but not in rerun 3 for 818580 (a2 0.18 against a1 0.42) and 818585, so "amplitude about 0"
+  does not explain all of it. The single-exponential τ moved in one mouse and its median did not. No headline row
+  uses τ1 or τ2.
+
+Not checked by B: the Fig 3e gap_4.5 and stage 4 covariate crossings from per-mouse tables; any stage rerun.
