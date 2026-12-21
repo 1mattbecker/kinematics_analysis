@@ -306,3 +306,52 @@ crossings, 1,198 sign flips and 542 mice-count changes across all tables. Most a
 - Fig 6e's return to significance for PL "no covariates" is the first kept trial of 219 sessions (424 rows) entering
   the fit. Its p sits near 0.05 (0.020 vs 0.055), so it depends on a few hundred rows.
 - The E+L+M 30 s–2 min sign change is a per-session edge effect of the filter averaging out, not a change in the data.
+
+## Independent check A: loader and code (2026-12-21)
+
+A second agent rechecked the option (iii) claims with its own code (`scratch/dane/review_fixes/rerun3_check_a/`).
+Checks B (reported numbers) and the band-filter edge diagnostic (`scratch/dane/review_fixes/band_edge2/`) were still
+running when this was written.
+
+Confirmed:
+
+- Stored span, 258 sessions (15 mice, 568 channels): z, dF/F, ME, raw ME, ME onsets and lick rate identical to the
+  grid without a lead (max |Δ| 0, same NaN pattern); `n_lead` 581 everywhere; first stored sample 0.95 s before the
+  first go cue.
+- The lead holds measured ME on the right clock: 33 sessions (all 15 mice), best lag 0 in the 32 with video in the
+  lead (r ≥ 0.9997 at lag 0), no held or interpolated values; 818580_2025-11-17 has no video there and is NaN.
+- First-trial ME windows: 717 `baseline_precue` rows change, trial 0 only, ME only (bottom 257, side 230, whisker pad
+  230; median |Δ| 0.0099, max 0.234); the window had 19 of its 20 samples before and has 20 now (by hand on 7
+  sessions). No photometry value changes in any column of `signals.parquet` (672,173 rows). Stage 5: 88 trial-0 rows,
+  `me_*` columns only.
+- Post-run patches: `git diff 037a410..f89d7af -- code/dane` can change only the three patched tables; the patched
+  values equal the head code's (`grid_s` in all 258 sessions, "lick-free" `n_samples` in 8 of 106, `slow_example`).
+- Stage 2 non-lick pairs identical in every column; lick pairs change only `r0`, `r0_null_sd`, `r0_effect`, `p_r0`.
+- Every changed default belongs to option (iii), Decision 1 or the band decision; none for auto water.
+
+Not in the builder's report:
+
+- The six `<window>_bs` ME columns of trial 0 also change (641 rows, max 0.143): they subtract `baseline_precue`.
+- Stage 1 values change, not only counts: the first trial's event has its baseline window on the grid now (19 of 20
+  photometry samples), so that event enters the DA and NE averages. Session values move by up to 0.033
+  (`movement_values`) and 0.207 z (`context_values`), mouse values by up to 0.0098 and 0.069, `headline.csv` means by
+  up to 0.0167.
+- Stage 5 `coupling_summary`: `p_change` moves in 10 rows (up to 0.078) and `partial_p` in 1, from the 88 first trials.
+- Stage 6 lag bins reach ME in the lead for trials other than the first: non-first trials whose go cue is within
+  10 / 20 / 30 / 50 / 60 s of the stored start: 153 / 431 / 724 / 1,295 / 1,583 (258 ME sessions). Nothing within 5 s
+  except trial 0.
+- Lead sample 0 is a half bin (ME is cut at exactly −30.0 s, so it averages 12–13 frames instead of 25); it matters
+  only to windows that reach 30 s back.
+
+To fix before the merge (none changes a fit or a headline):
+
+- `kernel_fits.csv` `missing_fit` for `me_nonout` / `me_lick_nonout` counts the lead (`encoding_model.py:1079`; the
+  "nonout" fit set is `valid & ~post`, index-based): 0 → 514–581 in all 1,114 rows. The fits drop those rows.
+- `n_grid` in stage 2 `effector_sessions.csv` and stage 3 `effectors_sessions.csv` includes the lead (+581).
+- Legacy modules that no stage runs (`signal_correlation`, `residual_coupling`, `task_regression`, `transients`,
+  `movement_responses`, `iti_kernel_prediction`) call `load_sessions(window="stored")` and would receive the lead
+  unguarded: shift nulls would wrap it in and durations would be 29.05 s too long.
+- `band_samples_<trace>` changed meaning (longest common run → present samples; `band_longest_run_<trace>` is new,
+  `band_left_out_<trace>` is gone). To be noted in the ledger.
+
+Not checked by A: a full rerun of stage 3 against the patched tables; the 38 sessions outside the 258 ME records.
