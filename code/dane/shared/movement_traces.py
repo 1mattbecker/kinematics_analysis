@@ -15,7 +15,8 @@ Two ways to handle the part of the grid ME does not cover (``gaps``):
 
 ``"crop"`` (M-14, the default)
     Cut the session to the span where every requested ME trace is finite, fill internal empty
-    bins by linear interpolation, then put ME on its scale. Nothing is invented at the edges.
+    bins by linear interpolation, then put ME on its scale. Nothing is invented at the edges. The span
+    starts no earlier than the stored photometry (the grid's lead, 2026-12-21, is left out).
 ``"fill"`` (M-4, M-5, M-17: :func:`shared.motion_energy.me_on_grid`)
     Scale on the whole grid and set empty bins to the session mean on that scale.
 """
@@ -57,7 +58,8 @@ def _raw_me(rec, me_root, names):
         cam, roi = CAMERAS[name]
         t_me, y, _ = me_mod.motion_energy_to_session(rec["ses_idx"], rec["trials"], me_root,
                                                      camera=cam, roi=roi)
-        out[name] = su.bin_to_grid(t_me, y, rec["t0"], rec["fs"], rec["n"])
+        # binned as the reader bins ME (the stored span exactly as on a grid starting there; 2026-12-21 lead)
+        out[name] = me_mod.me_on_grid(t_me, y, rec["t0"], rec["fs"], rec["n"], n_lead=fsn.n_lead(rec))[1]
     return out
 
 
@@ -112,9 +114,10 @@ def load_records(rows, roots, me_root, me_names=None, fs=20.0, window="stored", 
 
 def me_filled(rec, name, me_norm="floor_sd"):
     """ME on the whole grid on the scale ``me_norm`` (``me_on_grid``'s rule). Bins without video stay NaN
-    (review M-1; until 2026-12-19 they held the session mean, hence the name)."""
+    (review M-1; until 2026-12-19 they held the session mean, hence the name). The scale is taken over the stored
+    span (2026-12-21: not the grid's lead before the stored photometry) and applied to the whole grid."""
     raw = rec["me_raw_grid"][name]
-    return me_mod.normalise_me(raw, me_norm)
+    return me_mod.normalise_me(raw, me_norm, ref=raw[fsn.stored_slice(rec)])
 
 
 def traces_on_span(rec, names, me_norm="floor_sd", lick_sigma_s=0.0, bout_kw=None,
@@ -139,6 +142,7 @@ def traces_on_span(rec, names, me_norm="floor_sd", lick_sigma_s=0.0, bout_kw=Non
     me_names = [m for m in names if m != "lick"]
     raw = {m: rec["me_raw_grid"][m] for m in me_names}
     finite = np.all([np.isfinite(v) for v in raw.values()], axis=0) if raw else np.ones(n, bool)
+    finite &= fsn.stored_mask(rec)          # the span never includes the grid's lead (2026-12-21, option (iii))
     i0, i1 = np.argmax(finite), n - np.argmax(finite[::-1])
     sl = slice(i0, i1)
     tt = t[sl]

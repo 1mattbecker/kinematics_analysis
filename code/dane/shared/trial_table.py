@@ -345,7 +345,8 @@ def _session(args) -> dict:
         if cam == "BottomCamera" or ses not in me_ok[cam]:
             continue
         t_me, y, _ = me_mod.motion_energy_to_session(ses, rec["trials"], me_root, camera=cam, roi=roi)
-        sigs[name] = me_mod.me_on_grid(t_me, y, rec["t0"], rec["fs"], rec["n"], ME_NORM)[0]
+        sigs[name] = me_mod.me_on_grid(t_me, y, rec["t0"], rec["fs"], rec["n"], ME_NORM,
+                                       n_lead=fsn.n_lead(rec))[0]     # scale of the stored span (2026-12-21)
 
     outcome, stops = t["outcome"].to_numpy(), t["next_cue"].to_numpy()
     io = window_intended(outcome, stops)                # the outcome windows' samples (coverage rule)

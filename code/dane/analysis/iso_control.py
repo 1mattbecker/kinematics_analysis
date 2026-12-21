@@ -434,7 +434,7 @@ def session_job(args) -> dict:
         out["check"].append(dict(session=ses, subject=str(subject), channel=ch, region=cfg.region_of(ch),
                                  cached=True, max_abs_diff_z=dmax, nan_mask_same=same_mask, sd_iso_sig=sd_iso, iso_broken=broken[ch],
                                  sd_unc_sig=float(np.nanstd(tr[ch]["uncorrected"], ddof=1)),
-                                 n_missing=int((~np.isfinite(tr[ch]["corrected"])).sum()),
+                                 n_missing=int((~np.isfinite(tr[ch]["corrected"][fsn.stored_slice(rec)])).sum()),
                                  r_iso_cor=_r(tr[ch]["iso"], tr[ch]["corrected"]),
                                  r_iso_unc=_r(tr[ch]["iso"], tr[ch]["uncorrected"])))
     has_me = rec["me_status"] == "ok"
@@ -463,7 +463,7 @@ def session_job(args) -> dict:
 
     if "movement" in sections and use:
         raw = rec["me_raw"]
-        fin = np.isfinite(raw)
+        fin = np.isfinite(raw) & fsn.stored_mask(rec)     # never the grid's lead (2026-12-21, option (iii))
         i0, i1 = int(np.argmax(fin)), len(raw) - int(np.argmax(fin[::-1]))
         # internal empty ME bins stay missing (review IMP-5; until 2026-12-19 they were interpolated)
         me = mem.normalise_me(raw[i0:i1], s.me_norm)
@@ -508,7 +508,8 @@ def session_job(args) -> dict:
         pos = {c: k for k, c in enumerate(full_cols)}
         kt = np.arange(int(round(s.kernel_s[0] * s.fs)), int(round(s.kernel_s[1] * s.fs))) / s.fs
         for j, (ch, trace) in enumerate(keys):
-            r = dict(meta(ch), trace=trace, n_samples=rec["n"], n_samples_missing=n_drop,
+            # counted over the stored span: the grid's lead (no photometry, 2026-12-21) is not a missing sample
+            r = dict(meta(ch), trace=trace, n_samples=rec["n"] - fsn.n_lead(rec), n_samples_missing=n_drop - fsn.n_lead(rec),
                      var=float(np.nanvar(Y[:, j], ddof=1)))
             for m in MODELS:
                 r[f"R2cv[{m}]"] = r2[m][j]

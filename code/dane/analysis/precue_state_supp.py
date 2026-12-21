@@ -51,6 +51,7 @@ from scipy import stats
 from shared import paths as _paths
 from shared import behavior as bh
 from shared import config as cfg
+from shared import fip_sessions as fsn
 from shared import impulse_basis as ib
 from shared import signal as su
 from shared import stats as st
@@ -2661,7 +2662,8 @@ def _t10_session_job(args):
     out = dict(session=ses, trial=trial, go_cue=cue,
                R=ib.event_tent_sums(ref, cut, ev_t, ev_c, s.knots, s.lmax, 3),
                MA=np.hstack([LA, MA]), MF=np.hstack([LF, MF]), MA_L=LA, MA_M=MA, NR=nrw,
-               n_licks=len(lk), n_free_licks=int(free_l.sum()), me_free_share=float(np.mean(free_m)))
+               n_licks=len(lk), n_free_licks=int(free_l.sum()),
+               me_free_share=float(np.mean(free_m[fsn.n_lead(rec):])))     # over the stored span (2026-12-21)
     # fix round: "no reward" counted on earned rewards only (responded, rewarded outcome times; extra / auto-water
     # rewards not counted), the checker's rule for its far-from-reward fits. ``earned``, not ``rewarded``: since H-1
     # ``rewarded`` is water delivered and would count a responded auto-water trial (H-1 follow-up, rerun 2)
@@ -2671,11 +2673,14 @@ def _t10_session_job(args):
     # R1 probe: outcome tent sums at outcome + tm_r1_probe_s from events before the trial's own outcome
     fo = f.set_index("trial")["outcome"].reindex(trial).to_numpy(float)
     out["R_probe"] = ib.event_tent_sums(fo + s.tm_r1_probe_s, fo, ev_t, ev_c, s.knots, s.lmax, 3)
-    length = n / fs
+    # the shift control wraps within the stored span (2026-12-21: the grid's lead before the stored photometry is not
+    # data; it keeps its measured ME, so the first trials' lag bins read the same ME as the unshifted design)
+    k_lead = fsn.n_lead(rec)
+    length = (n - k_lead) / fs
     for sd in s.tm_shift_seeds:
         sh = shifts[sd]
-        lk_s = np.sort(tmv.shift_times(lk, sh, t0, length))
-        me_s = tmv.shift_trace(me, sh, fs)
+        lk_s = np.sort(tmv.shift_times(lk, sh, t0 + k_lead / fs, length))
+        me_s = fsn.roll_stored(me, int(round(sh * fs)), rec)
         la, ma = tmv.lag_design(cue, lk_s, me_s, t0, fs, edges)
         lf, mf = tmv.lag_design(cue, lk_s, me_s, t0, fs, edges, tmv.reward_free(lk_s, rew_t, s.tm_free_after_reward_s),
                                 free_m)

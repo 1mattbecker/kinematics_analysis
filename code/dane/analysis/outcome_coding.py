@@ -70,6 +70,7 @@ from threadpoolctl import threadpool_limits  # noqa: E402
 
 from shared import paths as _paths
 from shared import config as cfg  # noqa: E402
+from shared import fip_sessions as fsn  # noqa: E402
 from shared import matching as mt  # noqa: E402
 from shared import movement_kernel as mk  # noqa: E402
 from shared import pairs as prs  # noqa: E402
@@ -439,13 +440,14 @@ def _session_values(args):
                             int(round(mk.ME_LAGS_S[0] * mk.FS))
                         rng = np.random.default_rng([NULL_SEED, zlib.crc32(rec["ses_idx"].encode())])
                         lo = int(NULL_MIN_SHIFT_S * mk.FS)
-                        shifts = rng.integers(lo, rec["n"] - lo + 1, size=sd["n_shifts"])
+                        # shifts drawn and applied within the stored span (2026-12-21: the grid's lead is not data)
+                        shifts = rng.integers(lo, rec["n"] - fsn.n_lead(rec) - lo + 1, size=sd["n_shifts"])
                         ops = mk.window_operator(rec, flm, KERNEL_WINDOWS)
                         pos, Pm, Xd = proj[(rec["ses_idx"], c)]
                         nul = np.full((len(shifts), Pm.shape[0], len(KERNEL_WINDOWS)), np.nan)
                         pinv_of = {}                    # pinv rows of the design on the trials present
                         for k, sh in enumerate(shifts):
-                            pr = sum(_conv(np.roll(tr, sh), kern[i], kmin) for i, tr in enumerate(traces))
+                            pr = sum(_conv(fsn.roll_stored(tr, sh, rec), kern[i], kmin) for i, tr in enumerate(traces))
                             tv = mk.window_trial_values(ops, pos, pr, KERNEL_WINDOWS, rec, flm)
                             for wi in range(len(KERNEL_WINDOWS)):
                                 okt = np.isfinite(tv[:, wi])

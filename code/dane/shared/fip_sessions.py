@@ -74,7 +74,7 @@ from shared import signal as su
 
 __all__ = ["TRIAL_COLS", "VALUE_COLS", "LICK_EVENTS", "FIP_GAP_MAX_S", "GRID_LEAD_S", "session_paths",
            "load_sessions", "load_report", "missing_report", "cache_fingerprint", "stored_slice", "stored_mask",
-           "n_lead"]
+           "n_lead", "crop_to_stored", "roll_stored"]
 
 #: Trial columns read from ``df_trials`` (those present). ``goCue_start_time_raw`` places ME
 #: on the session clock. ``Q_sum`` / ``RPE_earned`` weight the value events of
@@ -121,6 +121,38 @@ def stored_slice(rec: dict) -> slice:
     """The grid samples of ``rec`` from its first stored photometry row on: the span every session-wide
     statistic (z-score, ME scale, correlations, spectra, shift nulls) is taken over."""
     return slice(n_lead(rec), int(rec["n"]))
+
+
+def crop_to_stored(rec: dict) -> dict:
+    """A copy of ``rec`` cut to its stored span (:func:`stored_slice`): ``t0``, ``n``, every per-sample array
+    (``dff``, ``z``, ``me``, ``me_raw``, ``me_raw_grid``) cut, ``n_lead`` 0. The record as it was before the grid's
+    lead (2026-12-21), sample for sample, for sections that use no lag or window reaching before the stored
+    photometry; ME onsets, licks and trials are times and stay as they are."""
+    k = n_lead(rec)
+    if not k:
+        return rec
+    out = dict(rec)
+    sl = slice(k, int(rec["n"]))
+    out["t0"] = float(rec["t0"]) + k / float(rec["fs"])
+    out["n"] = int(rec["n"]) - k
+    out["n_lead"] = 0
+    for key in ("dff", "z", "me_raw_grid"):
+        if isinstance(rec.get(key), dict):
+            out[key] = {c: (None if v is None else v[sl]) for c, v in rec[key].items()}
+    for key in ("me", "me_raw"):
+        if rec.get(key) is not None:
+            out[key] = rec[key][sl]
+    return out
+
+
+def roll_stored(x, sh: int, rec: dict) -> np.ndarray:
+    """``x`` (a grid trace of ``rec``) circularly shifted by ``sh`` samples within the stored span
+    (:func:`stored_slice`), for shift nulls (2026-12-21): the grid's lead keeps its own values (measured ME and
+    licks, missing photometry) and never enters the shifted data; with no lead this is ``np.roll``."""
+    out = np.array(x, float, copy=True)
+    sl = stored_slice(rec)
+    out[sl] = np.roll(out[sl], sh)
+    return out
 
 
 def stored_mask(rec: dict) -> np.ndarray:

@@ -284,7 +284,8 @@ def on_grid(rec: dict, cache_dir: str = CACHE_DIR, channels: Optional[Iterable[s
     """The cached traces of a :mod:`shared.fip_sessions` record on its grid (``t0 + i / fs``), interpolated as the
     reader interpolates ``data`` (``np.interp`` from the asset's finite rows); ``{channel: {iso, g_unc, g_cor}}``
     in dF/F. Channels not cached are left out. Grid samples inside a gap of more than
-    :data:`shared.fip_sessions.FIP_GAP_MAX_S` between the rows are NaN, as in the reader (review IMP-3, F-1)."""
+    :data:`shared.fip_sessions.FIP_GAP_MAX_S` between the rows are NaN, as in the reader (review IMP-3, F-1), and so are the
+    grid's lead samples before the stored photometry (``rec["n_lead"]``, 2026-12-21; never held at the first value)."""
     from shared.fip_sessions import FIP_GAP_MAX_S
     from shared.signal import in_gaps
     cached = load_session(rec["ses_idx"], cache_dir) or {}
@@ -295,6 +296,7 @@ def on_grid(rec: dict, cache_dir: str = CACHE_DIR, channels: Optional[Iterable[s
             continue
         c = cached[ch]
         gap = in_gaps(t, c["t"], FIP_GAP_MAX_S)
+        gap[:int(rec.get("n_lead", 0) or 0)] = True   # the grid's lead before the stored photometry (2026-12-21): missing
         out[ch] = {k: np.where(gap, np.nan, np.interp(t, c["t"], c[k]).astype(np.float32).astype(float))
                    for k in TRACES}
     return out

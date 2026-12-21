@@ -45,6 +45,7 @@ from shared import paths as _paths
 from shared import behavior as bu
 from shared import config as cfg
 from shared import coupling as cp
+from shared import fip_sessions as fsn
 from shared import movement_traces as mt
 from shared import signal as su
 from shared import stats as st
@@ -148,7 +149,10 @@ def _load(table, sessions, channels, s, data_dir, me_root, usable, n_jobs, cache
     rows = mt.session_rows(table, sessions, channels)
     names = {x: tuple(n for n in ("bottom", "side", "wpad") if x in usable[n])
              for x in rows["ses_idx"].unique()}
-    return mt.load_records(rows, data_dir, me_root, names, s.fs, s.window, n_jobs, cache_dir)
+    recs = mt.load_records(rows, data_dir, me_root, names, s.fs, s.window, n_jobs, cache_dir)
+    # no section here uses a lag or window reaching before the stored photometry: the records as they were before
+    # the grid's lead (2026-12-21, option (iii)), so shift nulls, spans and spectra are unchanged
+    return {k: fsn.crop_to_stored(r) for k, r in recs.items()}
 
 
 def _me(rec, s):

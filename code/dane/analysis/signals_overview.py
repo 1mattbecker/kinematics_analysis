@@ -714,7 +714,7 @@ def movement_pairs(recs, roles, settings):
         for s, x in x_of.items():
             on_traces[s].append((rec["subject_id"], _eta(x, rec, on, settings)))
         on_rows.append(dict(subject=rec["subject_id"], session=rec["ses_idx"],
-                            onsets_per_min=len(on) / (rec["n"] / settings.fs / 60)))
+                            onsets_per_min=len(on) / ((rec["n"] - fsn.n_lead(rec)) / settings.fs / 60)))
         r = dict(subject=rec["subject_id"], session=rec["ses_idx"])
         events, anchors, info = movement_events(rec, settings, with_anchors=True)
         ev_info.append(dict(subject=rec["subject_id"], session=rec["ses_idx"], **info))
@@ -767,7 +767,7 @@ def movement_sites(recs, chans, sites, settings):
             r = dict(region=region_of[ch], subject=rec["subject_id"], site=site, channel=ch, session=rec["ses_idx"])
             if has_me:
                 on = rec["me_onsets"]
-                r["onsets_per_min"] = len(on) / (rec["n"] / settings.fs / 60)
+                r["onsets_per_min"] = len(on) / ((rec["n"] - fsn.n_lead(rec)) / settings.fs / 60)
                 traces.append((site, "ME onset", _eta(x, rec, on, settings)))
             for typ, t in ev.items():
                 if typ == "movement, no lick" and not has_me:
@@ -1095,13 +1095,14 @@ def _nomove_event_values(rec, x, info, settings):
         - su.window_mean_grid(x, rec["t0"], settings.fs, t, *settings.pre_win)
     d["pre_level"] = su.window_mean_grid(x, rec["t0"], settings.fs, t, *settings.nomove_pre_level_win)
     if x is rec["me"]:
-        xs = np.sort(x[np.isfinite(x)])
+        xst = x[fsn.stored_slice(rec)]        # session statistics over the stored span, not the lead (2026-12-21)
+        xs = np.sort(xst[np.isfinite(xst)])
         lvl = su.window_mean_grid(x, rec["t0"], settings.fs, t, *settings.nomove_win)
         d["me_level"] = lvl
         d["me_percentile"] = 100.0 * np.searchsorted(xs, lvl, side="right") / max(len(xs), 1)
         seg = su.peri_event_grid(x, rec["t0"], settings.fs, t, _lags(settings.nomove_high_win, settings.fs))
         with np.errstate(invalid="ignore"):
-            d["me_high"] = np.nanmax(seg, 1) > np.nanmean(x) + settings.nomove_high_sd
+            d["me_high"] = np.nanmax(seg, 1) > np.nanmean(xst) + settings.nomove_high_sd
     return d
 
 
@@ -1259,8 +1260,9 @@ def movement_contexts(recs, chans, settings):
                     session=rec["ses_idx"]))
             if ch == ME_CHANNEL:
                 lo, hi = rec["t0"], rec["t0"] + (rec["n"] - 1) / rec["fs"]
+                xst = x[fsn.stored_slice(rec)]    # the stored span (2026-12-21: not the grid's lead)
                 me_level.append(dict(subject=rec["subject_id"], session=rec["ses_idx"], kind="session (all samples)",
-                                     n=int(np.isfinite(x).sum()), **{f"level {nm}": float(np.nanmean(x))
+                                     n=int(np.isfinite(xst).sum()), **{f"level {nm}": float(np.nanmean(xst))
                                                                      for nm in ("pre_win", "resp_win", "nomove_win")}))
             rows.append(r)
     sess = pd.DataFrame(rows)

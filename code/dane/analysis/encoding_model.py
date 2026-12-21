@@ -26,7 +26,10 @@ Sections (``SECTIONS``; status in brackets)
                                (signal, fit by block); the fitted kernels.
 ``covariance``   [primary]     pair rule: the DA-NE covariance shared by the fitted parts of each model, in
                                both orders (task first, movement first) and for every subset of blocks; the
-                               residual DA-NE correlation; by timescale (five bands) and cross-correlation.
+                               residual DA-NE correlation; by timescale (four bands, 30 s-2 min to 0.5-2 s,
+                               band-pass filter with the edge samples removed; Matt 2026-12-21) and
+                               cross-correlation; supplement: the 2-10 min band per mouse, filter and
+                               multitaper side by side (``bands_slow_supp``).
 ``kernel``       [primary]     the same movement blocks fit on between-trial samples only (M-9's kernel,
                                :mod:`shared.movement_kernel`): ME + lick-rate kernels on raised cosines,
                                fit on the ITI span with its licks; held-out R² between trials, transfer R²
@@ -128,7 +131,7 @@ from shared.sites import select_sites_with_me
 
 __all__ = ["Settings", "LEGACY", "LEGACY_M3", "LEGACY_M6", "LEGACY_M9", "LEGACY_M14", "SECTIONS",
            "run", "main", "plot_example", "plot_variance", "plot_kernels", "plot_covariance",
-           "plot_residual_r", "plot_timescales", "plot_between_trial_kernel", "plot_kernel_r2",
+           "plot_residual_r", "plot_timescales", "plot_slow_band_supp", "plot_between_trial_kernel", "plot_kernel_r2",
            "plot_sensitivity", "plot_supporting", "plot_iti", "plot_effectors", "plot_kernel_fit_sets",
            "plot_kernel_window", "plot_kernel_window_shapes", "plot_reverse_example", "plot_reverse_r2",
            "plot_reverse_window"]
@@ -154,8 +157,20 @@ SECTIONS = {
 #: sections a run without ``sections`` computes
 DEFAULT_SECTIONS = [k for k, v in SECTIONS.items() if v != "on request"]
 
-BANDS = ((1 / 600, 1 / 120), (1 / 120, 1 / 30), (1 / 30, 1 / 8), (1 / 8, 0.5), (0.5, 2.0))
-BAND_NAMES = ["2–10 min", "30 s–2 min", "8–30 s", "2–8 s", "0.5–2 s"]
+#: DA-NE correlation by timescale (Matt 2026-12-21): the slowest main band is 30 s-2 min; the 2-10 min band left every
+#: main table and figure and is a supplementary negative result (:data:`SLOW_BAND`, mouse level only)
+BANDS = ((1 / 120, 1 / 30), (1 / 30, 1 / 8), (1 / 8, 0.5), (0.5, 2.0))
+BAND_NAMES = ["30 s–2 min", "8–30 s", "2–8 s", "0.5–2 s"]
+#: supplementary slow band (2-10 min): filter and multitaper estimates side by side, mouse level only; the
+#: multitaper is a control for the filter's edge dependence
+SLOW_BAND = (1 / 600, 1 / 120)
+SLOW_BAND_NAME = "2–10 min"
+#: the smallest DA-NE r worth reporting (figure-plan decision 8): the line in the slow-band supplement
+SLOW_BAND_MIN_EFFECT = 0.1
+#: band estimators: "filter" = zero-phase 2nd-order Butterworth band-pass per finite run with the edge samples
+#: removed (``signal.band_corr_with_null``; rerun 1's method, the default since 2026-12-21), "multitaper" =
+#: ``signal.band_corr_multitaper`` (BAND-1, 2026-12-19 to 2026-12-21; now a control for the slow supplement)
+BAND_ESTIMATORS = ("filter", "multitaper")
 
 #: between-trial kernel variants: name -> (ME camera / ROI, lag form, fit samples, with lick rate, basis)
 #: (M-9 names in brackets in the module docstring of the old code: step 1 ``raw_bottom``, step 2
@@ -233,6 +248,10 @@ class Settings:
     rpe_missing: str = "mask"
     # --- covariance, timescales ---
     bands: Tuple[Tuple[float, float], ...] = BANDS
+    #: main band estimator (:data:`BAND_ESTIMATORS`); Matt 2026-12-21: the filter (rerun 1's method)
+    band_estimator: str = "filter"
+    #: supplementary slow band (None: not computed); both estimators, mouse level only
+    slow_band: Optional[Tuple[float, float]] = SLOW_BAND
     n_null_band: int = 200                    #: circular shifts of NE per band null
     min_shift_band_s: float = 120.0
     maxlag_s: float = 3.0                     #: cross-correlation lags, +- s
@@ -408,7 +427,7 @@ def _read(args) -> dict:
                             camera=settings.camera, me_norm=settings.me_norm, onset_fs=100.0,
                             trial_cols=s4.TRIAL_COLS, verbose=False)[0]
     out = dict(ses_idx=rec["ses_idx"], subject=str(rec["subject_id"]), t0=rec["t0"], n=rec["n"],
-               fs=rec["fs"], z={c: np.asarray(v, float) for c, v in rec["z"].items()},
+               n_lead=fsn.n_lead(rec), fs=rec["fs"], z={c: np.asarray(v, float) for c, v in rec["z"].items()},
                me=None if rec["me"] is None else np.asarray(rec["me"], float),
                me_raw=None if rec["me_raw"] is None else np.asarray(rec["me_raw"], float),
                me_status=rec["me_status"], me_onsets=rec["me_onsets"], licks=rec["licks"],
@@ -418,7 +437,8 @@ def _read(args) -> dict:
             try:
                 t_me, y, _ = mem.motion_energy_to_session(rec["ses_idx"], rec["trials"], me_root,
                                                           camera=settings.side_camera, roi=roi)
-                out[key] = su.bin_to_grid(t_me, y, rec["t0"], rec["fs"], rec["n"])
+                # binned as the reader bins ME (2026-12-21: the stored span exactly as before, plus the lead)
+                out[key] = mem.me_on_grid(t_me, y, rec["t0"], rec["fs"], rec["n"], n_lead=fsn.n_lead(rec))[1]
             except Exception as e:  # noqa: BLE001 (recorded, the session leaves the side set)
                 out[key] = None
                 out[key + "_error"] = repr(e)
@@ -485,7 +505,7 @@ def side_trace(rec: dict, source: str, settings: Settings) -> Optional[np.ndarra
     raw = rec.get(f"{source}_raw")
     if raw is None:
         return None
-    return mem.normalise_me(raw, settings.me_norm)
+    return mem.normalise_me(raw, settings.me_norm, ref=raw[fsn.stored_slice(rec)])   # scale of the stored span
 
 
 def session_pair(rec: dict, settings: Settings, me: Optional[np.ndarray] = None) -> dict:
@@ -709,6 +729,17 @@ def _rng(settings: Settings, ses: str, stream: int) -> np.random.Generator:
     return np.random.default_rng([settings.seed, zlib.crc32(ses.encode()), stream])
 
 
+def _n_st(rec: dict) -> int:
+    """Grid samples from the stored photometry on (2026-12-21: the grid's lead before it is not data): the length
+    every shift draw and sample count uses, as before the lead."""
+    return int(rec["n"]) - fsn.n_lead(rec)
+
+
+def _roll(x: np.ndarray, sh: int, rec: dict) -> np.ndarray:
+    """Shift-null roll within the stored span (:func:`shared.fip_sessions.roll_stored`)."""
+    return fsn.roll_stored(x, sh, rec)
+
+
 def site_draws(recs: List[dict], settings: Settings) -> Dict[str, tuple]:
     """``{session: (ME shifts, shuffled RPE events)}`` for the site fits. ``draws="m3"``: M-3's one
     generator over the sessions in record order (per session the shifts, then the shuffles)."""
@@ -719,7 +750,7 @@ def site_draws(recs: List[dict], settings: Settings) -> Dict[str, tuple]:
         pair = session_pair(rec, settings)
         r1 = g if g is not None else _rng(settings, rec["ses_idx"], 0)
         r2 = g if g is not None else _rng(settings, rec["ses_idx"], 1)
-        shifts = r1.integers(lo, rec["n"] - lo, settings.n_shift_me)
+        shifts = r1.integers(lo, _n_st(rec) - lo, settings.n_shift_me)
         miss = _missing_value(rec, settings)
         shuffled = [tm.task_events(pair, SITE_EVENTS, rng=r2, missing_value=miss) for _ in range(settings.n_perm_rpe)]
         out[rec["ses_idx"]] = (shifts, shuffled)
@@ -733,14 +764,14 @@ def pair_draws(recs: List[dict], settings: Settings) -> Dict[str, tuple]:
     nb = len(settings.band_fits)
     if settings.draws == "m6":
         g = np.random.default_rng(settings.seed)
-        me = [g.integers(lo, r["n"] - lo, settings.n_shift_me) for r in recs]
-        band = [[su.circular_shifts(r["n"], settings.fs, settings.n_null_band, settings.min_shift_band_s, g)
+        me = [g.integers(lo, _n_st(r) - lo, settings.n_shift_me) for r in recs]
+        band = [[su.circular_shifts(_n_st(r), settings.fs, settings.n_null_band, settings.min_shift_band_s, g)
                  for _ in range(nb)] for r in recs]
         return {r["ses_idx"]: (m, b) for r, m, b in zip(recs, me, band)}
     out = {}
     for r in recs:
-        me = _rng(settings, r["ses_idx"], 2).integers(lo, r["n"] - lo, settings.n_shift_me)
-        band = [su.circular_shifts(r["n"], settings.fs, settings.n_null_band, settings.min_shift_band_s,
+        me = _rng(settings, r["ses_idx"], 2).integers(lo, _n_st(r) - lo, settings.n_shift_me)
+        band = [su.circular_shifts(_n_st(r), settings.fs, settings.n_null_band, settings.min_shift_band_s,
                                    _rng(settings, r["ses_idx"], 3 + k)) for k in range(nb)]
         out[r["ses_idx"]] = (me, band)
     return out
@@ -840,7 +871,7 @@ def site_job(i: int) -> dict:
         me_models = [m for m in SITE_MODELS if any(t in ("M", "Ms") for t in m.split("+"))]
         me_null = []
         for sh in shifts:
-            Fs = Fitter(S, tm.lagged_columns(np.roll(rec["me"], sh), fs, settings.me_lags_s), Y, settings,
+            Fs = Fitter(S, tm.lagged_columns(_roll(rec["me"], sh, rec), fs, settings.me_lags_s), Y, settings,
                         D.icpt, cv=how == "cv", base=F)
             d = dict(r_use)
             d.update(_r2_all(Fs, D, me_models, how))
@@ -877,8 +908,8 @@ def site_job(i: int) -> dict:
     rows = []
     for j, ch in enumerate(chans):
         row = dict(subject=rec["subject"], session=rec["ses_idx"], site=cfg.site_id(rec["subject"], ch),
-                   channel=ch, region=cfg.region_of(ch), has_rpe=rpe, n_samples=rec["n"],
-                   n_samples_missing=F.n_dropped, n_no_rpe_events=n_no_value, n_no_rpe_rows=n_no_value_rows)
+                   channel=ch, region=cfg.region_of(ch), has_rpe=rpe, n_samples=_n_st(rec),
+                   n_samples_missing=F.n_dropped - fsn.n_lead(rec), n_no_rpe_events=n_no_value, n_no_rpe_rows=n_no_value_rows)
         for m in SITE_MODELS:
             row[f"R2in[{m}]"] = r2_in[m][j]
             row[f"R2cv[{m}]"] = r2_cv[m][j]
@@ -934,7 +965,8 @@ def pair_job(i: int) -> dict:
             cv = F.r2_cv(cols)
             terms[m].update(r2cv_da=cv[0], r2cv_ne=cv[1])
         cf = {m: t["cov_fit"] for m, t in terms.items()}
-        row = dict(subject=rec["subject"], session=rec["ses_idx"], n_samples=rec["n"], n_samples_missing=F.n_dropped)
+        row = dict(subject=rec["subject"], session=rec["ses_idx"], n_samples=_n_st(rec),
+                   n_samples_missing=F.n_dropped - fsn.n_lead(rec))     # the lead (no photometry) not counted
         row.update({"E first": cf["E"], "L after E": cf["E+L"] - cf["E"], "M after E+L": cf["E+L+M"] - cf["E+L"],
                     "M first": cf["M"], "L after M": cf["L+M"] - cf["M"],
                     "E after L+M": cf["E+L+M"] - cf["L+M"],
@@ -945,7 +977,7 @@ def pair_job(i: int) -> dict:
         null_after, null_first = [], []
         c_tm, c_m = D.cols("E+L+M"), D.cols("M")
         for sh in me_shifts:
-            Fs = Fitter(S, tm.lagged_columns(np.roll(rec["me"], sh), fs, settings.me_lags_s), Y, settings,
+            Fs = Fitter(S, tm.lagged_columns(_roll(rec["me"], sh, rec), fs, settings.me_lags_s), Y, settings,
                         D.icpt, cv=False, base=F)
             null_after.append(Fs.cov_terms(c_tm, Fs.beta("E+L+M", c_tm), 0, 1)["cov_fit"] - cf["E+L"])
             null_first.append(Fs.cov_terms(c_m, Fs.beta("M", c_m), 0, 1)["cov_fit"])
@@ -969,21 +1001,33 @@ def pair_job(i: int) -> dict:
                 B = F.beta(name, cols)
                 traces[name] = (Y[:, 0] - F.fitted(cols, B[:, 0]), Y[:, 1] - F.fitted(cols, B[:, 1]))
         band_null = {}
+        if settings.band_estimator not in BAND_ESTIMATORS:
+            raise ValueError(f"band_estimator must be one of {BAND_ESTIMATORS}, not {settings.band_estimator!r}")
+        est = {"filter": su.band_corr_with_null, "multitaper": su.band_corr_multitaper}
+        st_ = fsn.stored_slice(rec)        # the stored span: the shifts wrap within it (2026-12-21, the grid's lead)
         for k, name in enumerate(settings.band_fits):
-            # review BAND-1: multitaper for every band (the Butterworth sosfiltfilt estimator was edge-sensitive
-            # below ~1/30 Hz); the longest run where both traces are present, samples outside it left out
-            r, nul = su.band_corr_multitaper(*traces[name], fs, list(settings.bands), settings.min_shift_band_s,
-                                             settings.n_null_band, None, band_shifts[k])
-            s0, s1 = su.longest_common_run(*traces[name])
-            both = np.isfinite(traces[name][0]) & np.isfinite(traces[name][1])
-            row[f"band_samples_{name}"] = int(s1 - s0)
-            row[f"band_left_out_{name}"] = int(both.sum() - (s1 - s0))   # present samples outside that run
+            a_, b_ = traces[name][0][st_], traces[name][1][st_]
+            # main bands (Matt 2026-12-21): the filter, edge samples (lags off the grid, IMP-1) removed, as rerun 1;
+            # "multitaper" (BAND-1) on request
+            r, nul = est[settings.band_estimator](a_, b_, fs, list(settings.bands), settings.min_shift_band_s,
+                                                  settings.n_null_band, None, band_shifts[k])
+            s0, s1 = su.longest_common_run(a_, b_)
+            both = np.isfinite(a_) & np.isfinite(b_)
+            row[f"band_samples_{name}"] = int(both.sum())
+            row[f"band_longest_run_{name}"] = int(s1 - s0)
             row[f"band_null_rejected_{name}"] = int(np.isnan(nul[0]).sum())  # shifts within min shift of identity (CHK2-6)
             band_null[name] = nul
             for kk, bn in enumerate(BAND_NAMES):
                 row[f"r_{name}[{bn}]"] = r[kk]
                 row[f"null_{name}_median[{bn}]"] = np.nanmedian(nul[kk]) if np.isfinite(nul[kk]).any() else np.nan
                 row[f"p_{name}[{bn}]"] = st.shift_p(abs(r[kk]), np.abs(nul[kk]))
+            if settings.slow_band is not None:
+                # supplementary slow band: both estimators, the session r only (mouse level downstream, no per-session
+                # claims)
+                for e, fn in est.items():
+                    rs, _ = fn(a_, b_, fs, [tuple(settings.slow_band)], settings.min_shift_band_s,
+                               settings.n_null_band, None, band_shifts[k][:1])
+                    row[f"slow_r_{name}[{e}]"] = rs[0]
         xc = {name: su.norm_xcorr(tr[1], tr[0], fs, maxlag=settings.maxlag_s)[1] for name, tr in traces.items()}
         cols = D.cols("E+L")
         B = F.beta("E+L", cols)
@@ -1065,7 +1109,8 @@ def fit_set_masks(rec: dict, span, base: Dict[str, np.ndarray], name: str, setti
     if keep < 1.0:   # a random share of 60-s chunks (same draw for every channel and variant of a session)
         chunk = int(round(LESS_DATA_CHUNK_S * rec["fs"]))
         rg = _rng(settings, rec["ses_idx"], 100)
-        on = np.repeat(rg.random(rec["n"] // chunk + 1) < keep, chunk)[:rec["n"]]
+        n_st = _n_st(rec)          # chunks of the stored span, as before the grid's lead (never in a fit set)
+        on = np.r_[np.zeros(fsn.n_lead(rec), bool), np.repeat(rg.random(n_st // chunk + 1) < keep, chunk)[:n_st]]
         masks["iti_span"], masks["iti"] = masks["iti_span"] & on, masks["iti"] & on
     return masks
 
@@ -1206,9 +1251,10 @@ def kernel_job(i: int) -> dict:
         edge = np.zeros(n, bool)
         edge[:max(hi, 0)] = True
         edge[n - max(-lo, 0):] = True
-        fill = dict(subject=rec["subject"], session=ses, n_samples=n, me_empty_bins=int(empty.sum()),
-                    samples_with_empty_lag=int(lag_empty.sum()), edge_zero_padded=int(edge.sum()),
-                    signal_nan=int(sum((~np.isfinite(rec["z"][c])).sum() for c in chans)))
+        st_ = fsn.stored_slice(rec)        # counted over the stored span (2026-12-21: the lead is not data)
+        fill = dict(subject=rec["subject"], session=ses, n_samples=_n_st(rec), me_empty_bins=int(empty[st_].sum()),
+                    samples_with_empty_lag=int(lag_empty[st_].sum()), edge_zero_padded=int(edge[st_].sum()),
+                    signal_nan=int(sum((~np.isfinite(rec["z"][c][st_])).sum() for c in chans)))
     return dict(rows=rows, kernels=kerns, traces=traces_out, counts=counts, licks=licks_row, fill=fill,
                 fit_sets=fs_rows)
 
@@ -1265,7 +1311,8 @@ def effector_job(i: int) -> dict:
     fs, n = settings.fs, rec["n"]
     t = s4.kept_licks(rec["licks"], rec["trials"], settings.eff_lick_refractory_s or 0)
     # shared.movement_traces' span, fill and scale (M-14's _extract), on this module's record
-    shim = dict(ses_idx=rec["ses_idx"], subject_id=rec["subject"], n=n, t0=rec["t0"], fs=rec["fs"], z=rec["z"],
+    shim = dict(ses_idx=rec["ses_idx"], subject_id=rec["subject"], n=n, n_lead=fsn.n_lead(rec), t0=rec["t0"],
+                fs=rec["fs"], z=rec["z"],
                 channels=list(chans), trials=rec["trials"], licks=t,
                 me_raw_grid={"bottom": rec["me_raw"], "side": rec["side_raw"], "wpad": rec["wpad_raw"]})
     sp = mtr.traces_on_span(shim, EFF_TRACES, settings.me_norm, settings.eff_lick_sigma_s, float32=True,
@@ -1450,8 +1497,24 @@ def covariance_tables(out: List[dict], settings: Settings) -> dict:
             k = int((sess[f"{c} p"] <= 1 / (1 + settings.n_shift_me) + 1e-12).sum())
             r["sessions_beyond_every_shift"] = f"{k}/{len(sess)}"
         rows.append(r)
+    slow_mice, slow_rows = [], []
+    if settings.slow_band is not None:
+        for name in settings.band_fits:
+            for e in BAND_ESTIMATORS:
+                col = f"slow_r_{name}[{e}]"
+                if col not in sess:
+                    continue
+                labs_, arr_ = st.group_means(sess[[col]].to_numpy(), subjects)
+                v = arr_[:, 0]
+                slow_mice.append(pd.DataFrame(dict(trace=name, estimator=e, subject=labs_, r=v)))
+                m, p, n = st.wilcoxon_animals(v)
+                slow_rows.append(dict(trace=name, band=SLOW_BAND_NAME, estimator=e, r=m, p=p,
+                                      positive=f"{int((v > 0).sum())}/{n}", n_mice=n,
+                                      mice_abs_r_ge_min_effect=f"{int((np.abs(v) >= SLOW_BAND_MIN_EFFECT).sum())}/{n}"))
     return dict(covariance_sessions=sess, covariance_models=models, covariance_mice=animals.reset_index(),
                 covariance_summary=pd.DataFrame(rows), bands=pd.DataFrame(band_rows),
+                bands_slow_supp=pd.DataFrame(slow_rows),
+                bands_slow_supp_mice=pd.concat(slow_mice, ignore_index=True) if slow_mice else pd.DataFrame(),
                 xcorr=pd.concat(xc_rows, ignore_index=True))
 
 
@@ -1793,8 +1856,10 @@ def window_sets(rec: dict, span, settings: Settings, between_gaps: Optional[Tupl
     rest = in_trial & ~task & ~pre & ~nores
     sec = dict(between_s=between.sum() / fs, in_trial_s=in_trial.sum() / fs, in_task_s=task.sum() / fs,
                in_precue_s=pre.sum() / fs, in_noresponse_s=nores.sum() / fs, in_other_s=rest.sum() / fs,
-               neither_s=(base["valid"] & ~between & ~in_trial).sum() / fs, invalid_s=(~base["valid"]).sum() / fs,
-               grid_s=n / fs, n_trials=len(fl), n_responded=int(resp.sum()))
+               # over the stored span (2026-12-21: the grid's lead before the stored photometry is not counted)
+               neither_s=(base["valid"] & ~between & ~in_trial & fsn.stored_mask(rec)).sum() / fs,
+               invalid_s=(~base["valid"] & fsn.stored_mask(rec)).sum() / fs,
+               grid_s=_n_st(rec) / fs, n_trials=len(fl), n_responded=int(resp.sum()))
     return fl, dict(between=between, in_trial=in_trial, valid=base["valid"]), sec
 
 
@@ -2189,7 +2254,7 @@ def rev_fairness(rec, u, S, D: "RevDesign", M, Y, settings: Settings) -> List[di
     a, b_ = settings.rev_lickfree_s
     near = mk.ranges_mask(n, rec["t0"], fs, licks - b_, licks - a + 1e-9)   # a lick in [t + a, t + b]
     valid = sets["valid"]
-    configs = {"all samples": np.ones(n, bool), "between trials": sets["between"], "lick-free": valid & ~near,
+    configs = {"all samples": fsn.stored_mask(rec), "between trials": sets["between"], "lick-free": valid & ~near,
                "between trials, lick-free": sets["between"] & ~near}
     for name, rows_m in configs.items():
         F = MaskedFit(S, M, y, rows_m, settings.n_folds, settings.ridge, sst="train")
@@ -2209,7 +2274,7 @@ def rev_fairness(rec, u, S, D: "RevDesign", M, Y, settings: Settings) -> List[di
             r = np.where(fin, x - np.asarray(S @ np.linalg.solve(SSf, np.asarray(Sf.T @ x[fin]))), np.nan)
         Mr.append(tm.lagged_columns(r, fs, settings.rev_sig_lags_s))
     Fr = Fitter(S, np.hstack(Mr), y, settings, D.icpt, cv=True)
-    rows.append(dict(base, row="signals residualised on E+L", n_samples=n,
+    rows.append(dict(base, row="signals residualised on E+L", n_samples=_n_st(rec),
                      **measures({m: float(Fr.r2_cv(cc)[0]) for m, cc in c.items()})))
     # NE degraded with independent low-passed noise (noise power = ratio x NE power)
     ne = np.asarray(rec["z"][u["N"]], float)          # missing samples stay missing (review IMP-2)
@@ -2217,10 +2282,11 @@ def rev_fairness(rec, u, S, D: "RevDesign", M, Y, settings: Settings) -> List[di
     nl = len(D.sig_i)
     for ratio in settings.rev_noise_ratios:
         Md = M.copy()
-        Md[:, nl:2 * nl] = tm.lagged_columns(ne + np.sqrt(ratio) * np.nanstd(ne) * _lp_noise(rng, n, fs), fs,
+        noise = np.r_[np.full(fsn.n_lead(rec), np.nan), _lp_noise(rng, _n_st(rec), fs)]   # drawn on the stored span
+        Md[:, nl:2 * nl] = tm.lagged_columns(ne + np.sqrt(ratio) * np.nanstd(ne) * noise, fs,
                                              settings.rev_sig_lags_s)
         Fd = Fitter(S, Md, y, settings, D.icpt, cv=True)
-        rows.append(dict(base, row=f"NE + noise, reliability {1 / (1 + ratio):.2g}", n_samples=n,
+        rows.append(dict(base, row=f"NE + noise, reliability {1 / (1 + ratio):.2g}", n_samples=_n_st(rec),
                          **measures({m: float(Fd.r2_cv(cc)[0]) for m, cc in c.items()})))
     # NE before the iso correction
     rel = {"DA": signal_reliability(rec["z"][u["D"]], fs), "NE": signal_reliability(ne, fs)}
@@ -2237,7 +2303,7 @@ def rev_fairness(rec, u, S, D: "RevDesign", M, Y, settings: Settings) -> List[di
             Mu = M.copy()
             Mu[:, nl:2 * nl] = tm.lagged_columns(unc, fs, settings.rev_sig_lags_s)
             Fu = Fitter(S, Mu, y, settings, D.icpt, cv=True)
-            rows.append(dict(base, row="NE uncorrected (bleach-only, 3 Hz)", n_samples=n,
+            rows.append(dict(base, row="NE uncorrected (bleach-only, 3 Hz)", n_samples=_n_st(rec),
                              **measures({m: float(Fu.r2_cv(cc)[0]) for m, cc in c.items()})))
             rel["NE uncorrected"] = signal_reliability(unc, fs)
             corr_me["NE uncorrected"] = _r(unc, rec["me"])
@@ -2287,17 +2353,17 @@ def reverse_rigorous_job(i: int) -> List[dict]:
                 blk = np.arange(k * nl, (k + 1) * nl)
                 sn = ShiftNull(F, S, M, blk, settings) if fit == "whole session" else \
                     MaskedShiftNull(F, blk, settings.n_folds)
-                shifts = _rng(settings, rec["ses_idx"], 210 + k).integers(lo, rec["n"] - lo,
+                shifts = _rng(settings, rec["ses_idx"], 210 + k).integers(lo, _n_st(rec) - lo,
                                                                           settings.rev_n_shift_last)
                 nul = []
                 for sh in shifts:
-                    x = tm.lagged_columns(np.roll(rec["z"][u[t]], sh), fs, settings.rev_sig_lags_s)
+                    x = tm.lagged_columns(_roll(rec["z"][u[t]], sh, rec), fs, settings.rev_sig_lags_s)
                     v = sn.r2(x, {full: D.cols(full)}, how) if fit == "whole session" else sn.r2(x, {full: D.cols(full)})
                     nul.append(v[full] - r[f"E+L+{other}"])
                 nul = np.array(nul)
                 for j, target in enumerate(settings.rev_targets):
                     out.append(dict(subject=rec["subject"], session=rec["ses_idx"], target=REV_TARGET_LABEL[target],
-                                    fit=fit, n_fit_samples=int(rec["n"] if fit == "whole session" else between.sum()),
+                                    fit=fit, n_fit_samples=int(_n_st(rec) if fit == "whole session" else between.sum()),
                                     measure=f"{REV_SIG[t]} added last", observed=float(obs[j]),
                                     null_median=float(np.nanmedian(nul[:, j])),
                                     null_p95=float(np.nanquantile(nul[:, j], 0.95)), null_max=float(np.nanmax(nul[:, j])),
@@ -2344,7 +2410,7 @@ def reverse_job(i: int) -> dict:
                 ch = u.get(t)
                 if ch is not None and ch not in lag:
                     lag[ch] = tm.lagged_columns(rec["z"][ch], fs, settings.rev_sig_lags_s)
-        shifts = {t: _rng(settings, rec["ses_idx"], 200 + k).integers(lo, rec["n"] - lo, settings.rev_n_shift)
+        shifts = {t: _rng(settings, rec["ses_idx"], 200 + k).integers(lo, _n_st(rec) - lo, settings.rev_n_shift)
                   for k, t in enumerate(("D", "N"))}
         base_F = None
         for u in units:
@@ -2365,7 +2431,7 @@ def reverse_job(i: int) -> dict:
                 vals = []
                 for sh in shifts[t]:
                     d = dict(r_use)
-                    d.update(sn.r2(tm.lagged_columns(np.roll(rec["z"][u[t]], sh), fs, settings.rev_sig_lags_s),
+                    d.update(sn.r2(tm.lagged_columns(_roll(rec["z"][u[t]], sh, rec), fs, settings.rev_sig_lags_s),
                                    need, how))
                     vals.append(rev_measures(d, tokens))
                 nulls[t] = vals
@@ -2373,8 +2439,8 @@ def reverse_job(i: int) -> dict:
             m_use = m_in if how == "in" else m_cv
             for j, target in enumerate(settings.rev_targets):
                 row = dict(subject=rec["subject"], session=rec["ses_idx"], unit=u["unit"], site=u["site"],
-                           region=u["region"], target=REV_TARGET_LABEL[target], n_samples=rec["n"],
-                           n_samples_missing=F.n_dropped)
+                           region=u["region"], target=REV_TARGET_LABEL[target], n_samples=_n_st(rec),
+                           n_samples_missing=F.n_dropped - fsn.n_lead(rec))
                 row.update({f"R2cv: {k}": v[j] for k, v in m_cv.items()})
                 row.update({f"R2in: {k}": v[j] for k, v in m_in.items()})
                 for t in tokens:
@@ -2960,6 +3026,39 @@ def plot_timescales(tables, ax=None):
     return fig
 
 
+def plot_slow_band_supp(tables, ax=None):
+    """Supplement (Matt 2026-12-21): DA-NE r in the 2-10 min band per mouse, raw and both residuals, the filter estimate
+    (edge samples removed) beside the multitaper (a control for the filter's edge dependence); dotted lines at
+    |r| = :data:`SLOW_BAND_MIN_EFFECT`, the smallest effect worth reporting. Mouse level only."""
+    d = tables.get("bands_slow_supp_mice")
+    fig, axs = _axes(ax, 1, (5.0, 3.4))
+    a = axs[0]
+    if d is None or not len(d):
+        return fig
+    labs = {"raw": "raw", "E+L": "task residual", "E+L+M": "task + ME residual"}
+    traces = [t for t in labs if t in set(d["trace"])]
+    cols = {"filter": "k", "multitaper": "0.55"}
+    for i, t in enumerate(traces):
+        for j, e in enumerate(BAND_ESTIMATORS):
+            g = d[(d["trace"] == t) & (d["estimator"] == e)]
+            x = i + (j - 0.5) * 0.3
+            a.scatter(np.full(len(g), x), g["r"], s=12, color=cols[e], lw=0, alpha=0.8,
+                      label=e if i == 0 else None)
+            a.plot([x - 0.1, x + 0.1], [g["r"].mean()] * 2, color=cols[e], lw=2)
+    for y in (-SLOW_BAND_MIN_EFFECT, SLOW_BAND_MIN_EFFECT):
+        a.axhline(y, color=NEUTRAL, lw=0.6, ls=":")
+    a.axhline(0, color=NEUTRAL, lw=0.6)
+    a.set_xticks(range(len(traces)))
+    a.set_xticklabels([labs[t] for t in traces])
+    a.set_ylabel(f"DA–NE r, {SLOW_BAND_NAME} (per mouse)")
+    a.legend(frameon=False, fontsize=8, title="estimator", title_fontsize=8)
+    a.set_title(f"supplement: {SLOW_BAND_NAME} band, {d['subject'].nunique()} mice; dotted: |r| = "
+                f"{SLOW_BAND_MIN_EFFECT:g}", fontsize=9)
+    _style(a)
+    fig.tight_layout()
+    return fig
+
+
 def plot_between_trial_kernel(tables, ax=None, variants=("me_lick_iti", "me_lick_iti_lead")):
     """ME and lick-rate kernels fit between trials (mouse mean ± SEM), default and lead-limited."""
     s = tables["kernel_shapes"]
@@ -3338,6 +3437,7 @@ FIGURES = {
     "example": ("variance", plot_example), "variance": ("variance", plot_variance),
     "kernels": ("variance", plot_kernels), "covariance": ("covariance", plot_covariance),
     "residual_r": ("covariance", plot_residual_r), "timescales": ("covariance", plot_timescales),
+    "timescales_slow_supp": ("covariance", plot_slow_band_supp),
     "between_trial_kernel": ("kernel", plot_between_trial_kernel), "kernel_r2": ("kernel", plot_kernel_r2),
     "kernel_fit_sets": ("kernel", plot_kernel_fit_sets),
     "sensitivity": ("sensitivity", plot_sensitivity), "supporting": ("supporting", plot_supporting),
