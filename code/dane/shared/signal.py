@@ -370,8 +370,9 @@ def band_corr_with_null(a, b, fs: float, bands: Sequence[Tuple[float, float]],
 
     .. warning:: Legacy (review BAND-1, 2026-12-19). ``sosfiltfilt``'s default padding pivots on the single edge
        sample, so below about 1/30 Hz the start-up transient (1-3.5 z for minutes) dominates the band and r moves
-       with one sample at either edge. Do not use it for new results; use :func:`band_corr_multitaper`. Kept, with
-       its signature, for ``analysis/residual_coupling.py``.
+       with one sample at either edge. Since 2026-12-21 (Matt) it is again stage 3's estimator for the main bands
+       (30 s-2 min and faster; ``encoding_model.Settings.band_estimator``), with :func:`band_corr_multitaper` as the
+       control for this edge dependence; also kept, with its signature, for ``analysis/residual_coupling.py``.
 
     Each band ``(f_lo, f_hi)`` (Hz) is a zero-phase 2nd-order Butterworth band-pass. The null
     circularly shifts ``b`` by at least ``min_shift_s`` either way, which keeps each
