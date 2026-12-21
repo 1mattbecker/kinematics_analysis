@@ -20,7 +20,15 @@ rows are NaN (review F-1); :func:`missing_report` counts them per session.
 ``"stored"`` (default)
     The rows the asset stores (about 1 s before the first go cue to about the last go cue),
     clipped so the grid never runs past the data: no padded edges. The grid keeps the
-    first go cue on a sample.
+    first go cue on a sample. Since 2026-12-21 (Fig 6e first trial, option (iii), Matt) the grid
+    starts :data:`GRID_LEAD_S` before the first go cue: the first ``n_lead`` samples come before the
+    stored photometry. Photometry (``dff``, ``z``) is NaN there, never held or interpolated; its
+    z-score is taken over the stored span only, so it is the same number as before. ME (and the
+    licks, which the record keeps as times) are measured there, so a kernel whose lags reach before
+    the first stored row has its ME. ME's scale (floor and SD) and its onsets are computed over the
+    stored span only (:func:`shared.motion_energy.me_on_grid` ``n_lead``), so they too are unchanged.
+    The lead is not data for any session-wide statistic: use :func:`stored_slice` /
+    :func:`stored_mask` for correlations, spectra, scales and shift nulls.
 ``(pre_s, post_s)``
     ``pre_s`` before the first go cue to ``post_s`` after the last, filled by ``np.interp``,
     which holds the first / last stored value constant past the data. This reproduces the
@@ -34,7 +42,7 @@ Records
     channels       selected channels found in df_fip (cfg.fip_key spelling)
     missing_channels  selected channels not in df_fip (e.g. an ME channel from add_channel)
     dff            {channel: dF/F on the grid}   (float32)
-    z              {channel: dF/F z-scored over the grid}
+    z              {channel: dF/F z-scored over the stored span; NaN on the lead}
     trials         df_trials[TRIAL_COLS present]; a missing VALUE_COLS column is all NaN
     licks          sorted lick times (s, session clock)
     lick_events    the lick rows of df_events (timestamps, event)
@@ -42,6 +50,9 @@ Records
     me             ME on the grid, scale ``me_norm`` (None without ME)
     me_raw         binned raw ME (None without ME)
     me_onsets      ME onset times, s (None without ME)
+
+    n_lead         grid samples before the stored photometry (``window="stored"``: about
+                   ``GRID_LEAD_S * fs`` - 20; 0 for a ``(pre_s, post_s)`` window)
 
 Sample ``i`` sits at ``t0 + i / fs`` on the session clock (s from the first go cue).
 """
@@ -61,8 +72,9 @@ from shared import config as cfg
 from shared import motion_energy as me_mod
 from shared import signal as su
 
-__all__ = ["TRIAL_COLS", "VALUE_COLS", "LICK_EVENTS", "FIP_GAP_MAX_S", "session_paths", "load_sessions",
-           "load_report", "missing_report", "cache_fingerprint"]
+__all__ = ["TRIAL_COLS", "VALUE_COLS", "LICK_EVENTS", "FIP_GAP_MAX_S", "GRID_LEAD_S", "session_paths",
+           "load_sessions", "load_report", "missing_report", "cache_fingerprint", "stored_slice", "stored_mask",
+           "n_lead"]
 
 #: Trial columns read from ``df_trials`` (those present). ``goCue_start_time_raw`` places ME
 #: on the session clock. ``Q_sum`` / ``RPE_earned`` weight the value events of
@@ -92,13 +104,40 @@ Window = Union[str, Tuple[float, float]]
 #: no data exist). The asset's normal row spacing is 0.05 s; 3 sessions have gaps of 74-452 s.
 FIP_GAP_MAX_S = 1.0
 
+#: ``window="stored"``: the grid starts this many s before the first go cue (Fig 6e first trial,
+#: option (iii), Matt 2026-12-21). The stored photometry starts 0.95-1.00 s before the first go cue
+#: (all 296 sessions), so the movement kernel (3.35 s of ME before each sample) had no value on the
+#: first kept trial of 219 sessions. Photometry stays NaN before its first stored row; ME (cut by
+#: :data:`shared.motion_energy.ME_TASK_PAD_S`, also 30 s) is measured there. 0 restores the old grid.
+GRID_LEAD_S = 30.0
+
+
+def n_lead(rec: dict) -> int:
+    """Grid samples of ``rec`` before its stored photometry (0 for records without the field)."""
+    return int(rec.get("n_lead", 0) or 0)
+
+
+def stored_slice(rec: dict) -> slice:
+    """The grid samples of ``rec`` from its first stored photometry row on: the span every session-wide
+    statistic (z-score, ME scale, correlations, spectra, shift nulls) is taken over."""
+    return slice(n_lead(rec), int(rec["n"]))
+
+
+def stored_mask(rec: dict) -> np.ndarray:
+    """Boolean grid mask of :func:`stored_slice` (False on the lead before the stored photometry)."""
+    m = np.zeros(int(rec["n"]), bool)
+    m[n_lead(rec):] = True
+    return m
+
 
 def cache_fingerprint() -> tuple:
     """Module constants a cache of records depends on beyond the reader's arguments (review F-3):
     :func:`shared.motion_energy.cache_fingerprint` plus :data:`FIP_GAP_MAX_S`, the missing-data rule and the default
     df_trials columns :data:`TRIAL_COLS` (H-1 / L-1 added columns a cached record must hold)."""
     return me_mod.cache_fingerprint() + (("FIP_GAP_MAX_S", FIP_GAP_MAX_S), ("fip_gaps", "nan"),
-                                         ("TRIAL_COLS", tuple(TRIAL_COLS)))
+                                         ("TRIAL_COLS", tuple(TRIAL_COLS)),
+                                         # option (iii), 2026-12-21: the lead and where scales are taken
+                                         ("GRID_LEAD_S", GRID_LEAD_S), ("scale_span", "stored"))
 
 
 # --------------------------------------------------------------------------------------
@@ -165,8 +204,8 @@ def _read_one(ses_idx, subject_id, path, channels, fs, window, trial_cols, me_ro
         traces[ch] = (g["timestamps"].to_numpy(), g["data"].to_numpy())
 
     cues = trials["goCue_start_time_in_session"].dropna().to_numpy()
-    t0, t = _grid(traces, cues, fs, window)
-    n = len(t)
+    t0s, t = _grid(traces, cues, fs, window)      # the stored span (the whole grid before 2026-12-21)
+    n_st = len(t)
     dff = {}
     for ch, (tt, yy) in traces.items():
         x = np.interp(t, tt, yy).astype(np.float32)
@@ -174,12 +213,26 @@ def _read_one(ses_idx, subject_id, path, channels, fs, window, trial_cols, me_ro
         # not a straight line; shorter gaps (dropped frames) are still interpolated
         x[su.in_gaps(t, tt, FIP_GAP_MAX_S)] = np.nan
         dff[ch] = x
+    z = {ch: su.zscore(x) for ch, x in dff.items()}   # over the stored span only
+    # option (iii) (Matt 2026-12-21): the grid starts GRID_LEAD_S before the first go cue; photometry is NaN
+    # on the lead (prepended after the z-score, so z is the same number as on the stored grid)
+    lead = 0
+    if isinstance(window, str) and GRID_LEAD_S > 0:
+        c0 = float(cues.min())
+        m = int(round((t0s - c0) * fs))                # samples from the first go cue to the stored start
+        lead = max(0, m + int(round(GRID_LEAD_S * fs)))
+    t0 = float(c0 + (m - lead) / fs) if lead else t0s
+    n = n_st + lead
+    if lead:
+        pad = np.full(lead, np.nan, np.float32)
+        dff = {ch: np.concatenate([pad, x]) for ch, x in dff.items()}
+        z = {ch: np.concatenate([pad.astype(float), x]) for ch, x in z.items()}
 
     lick_events = events[events["event"].isin(LICK_EVENTS)]
     rec = dict(
-        ses_idx=ses_idx, subject_id=str(subject_id), path=path, fs=fs, t0=t0, n=n,
+        ses_idx=ses_idx, subject_id=str(subject_id), path=path, fs=fs, t0=t0, n=n, n_lead=lead,
         window=window, channels=found, missing_channels=[c for c in channels if c not in recorded],
-        dff=dff, z={ch: su.zscore(x) for ch, x in dff.items()},
+        dff=dff, z=z,
         trials=trials.reset_index(drop=True),
         licks=np.sort(lick_events["timestamps"].to_numpy()), lick_events=lick_events,
         me_status="not requested", me=None, me_raw=None, me_onsets=None,
@@ -190,9 +243,10 @@ def _read_one(ses_idx, subject_id, path, channels, fs, window, trial_cols, me_ro
         rec["me_status"] = _me_reason(ses_idx, me_root, camera)
         return rec
     t_me, y, _ = me_mod.motion_energy_to_session(ses_idx, trials, me_root, camera=camera)
-    rec["me"], rec["me_raw"] = me_mod.me_on_grid(t_me, y, t0, fs, n, me_norm)
+    rec["me"], rec["me_raw"] = me_mod.me_on_grid(t_me, y, t0, fs, n, me_norm, n_lead=lead)
     if onset_fs is not None:
-        rec["me_onsets"] = me_mod.me_onsets(t_me, y, t0, fs, n, onset_fs)
+        # onsets on the stored span only (as before 2026-12-21): the lead is not data for event detection
+        rec["me_onsets"] = me_mod.me_onsets(t_me, y, t0s, fs, n_st, onset_fs)
     rec["me_status"] = "ok"
     return rec
 
@@ -302,12 +356,14 @@ def load_sessions(
 def missing_report(records: Sequence[dict]) -> pd.DataFrame:
     """Per session and trace: grid samples, missing (NaN) samples, and the seconds missing, for every FIP
     channel (``z``) and ME (``me``) of the records; only rows with a missing sample. Review F-1 / M-1:
-    the count of what the missing-data rule removes."""
+    the count of what the missing-data rule removes. Counted over the stored span (:func:`stored_slice`):
+    the lead before the stored photometry is not a gap."""
     rows = []
     for r in records:
-        traces = [(c, x) for c, x in r.get("z", {}).items()]
+        sl = stored_slice(r)
+        traces = [(c, x[sl]) for c, x in r.get("z", {}).items()]
         if r.get("me") is not None:
-            traces.append(("ME", r["me"]))
+            traces.append(("ME", r["me"][sl]))
         for name, x in traces:
             bad = int((~np.isfinite(np.asarray(x, float))).sum())
             if bad:

@@ -212,7 +212,7 @@ def _read_m9(args):
                             camera="BottomCamera", me_norm=s4.ME_NORM, onset_fs=100.0,
                             trial_cols=s4.TRIAL_COLS, verbose=False)[0]
     keep = [c for c in rec["z"] if c in set(cfg.fip_key(c) for c in chans)]
-    return dict(ses_idx=rec["ses_idx"], subject=str(rec["subject_id"]), t0=rec["t0"], n=rec["n"],
+    return dict(ses_idx=rec["ses_idx"], subject=str(rec["subject_id"]), t0=rec["t0"], n=rec["n"], n_lead=fsn.n_lead(rec),
                 fs=rec["fs"], z={c: np.asarray(rec["z"][c], float) for c in keep},
                 me=None if rec["me"] is None else np.asarray(rec["me"], float),
                 me_status=rec["me_status"], me_onsets=rec["me_onsets"], licks=rec["licks"],
@@ -273,7 +273,7 @@ def read_record(args):
     rec = fsn.load_sessions(sel, [data_dir], fs=s4.FS, window="stored", me_root=me_root,
                             camera="BottomCamera", me_norm=s4.ME_NORM, onset_fs=None,
                             trial_cols=s4.TRIAL_COLS, verbose=False)[0]
-    return dict(ses_idx=rec["ses_idx"], subject=str(rec["subject_id"]), t0=rec["t0"], n=rec["n"],
+    return dict(ses_idx=rec["ses_idx"], subject=str(rec["subject_id"]), t0=rec["t0"], n=rec["n"], n_lead=fsn.n_lead(rec),
                 fs=rec["fs"], z={c: np.asarray(v, float) for c, v in rec["z"].items()},
                 me=None if rec["me"] is None else np.asarray(rec["me"], float),
                 me_status=rec.get("me_status"), licks=rec["licks"], trials=rec["trials"])

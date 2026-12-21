@@ -238,35 +238,53 @@ def motion_energy_to_session(
 # --------------------------------------------------------------------------------------
 # on a FIP grid
 # --------------------------------------------------------------------------------------
-def normalise_me(x: np.ndarray, how: str = "zscore", floor_pct: float = ME_FLOOR_PCT) -> np.ndarray:
+def normalise_me(x: np.ndarray, how: str = "zscore", floor_pct: float = ME_FLOOR_PCT,
+                 ref: Optional[np.ndarray] = None) -> np.ndarray:
     """One session's ME on a common scale, so sessions can be pooled.
 
     All three scales divide by the session SD (ddof=1, NaNs ignored), so within a session
     they differ only by an offset (and, for ``floor_sd``, clipping of the lowest
     ``floor_pct`` %). They differ in where stillness sits: below 0 for ``zscore``, at a
     positive session-dependent level for ``sd``, near 0 for ``floor_sd``.
+
+    ``ref`` (optional): take the mean, SD and floor from ``ref`` instead of ``x`` and apply them to ``x``
+    (2026-12-21: the scale of the stored span applied to the grid's lead, :func:`me_on_grid`). With
+    ``ref is x`` the result is the same as without it.
     """
     x = np.asarray(x, float)
+    r = x if ref is None else np.asarray(ref, float)
+    if how not in ME_NORMS:
+        raise ValueError(f"how must be one of {ME_NORMS}")
+    sd = np.nanstd(r, ddof=1)
     if how == "zscore":
-        return su.zscore(x)
-    sd = np.nanstd(x, ddof=1)
+        if not np.isfinite(sd) or sd == 0:          # as signal.zscore
+            return x - np.nanmean(r)
+        return (x - np.nanmean(r)) / sd
     if how == "sd":
         return x / sd
-    if how == "floor_sd":
-        return su.floor_scale(x, floor_pct)
-    raise ValueError(f"how must be one of {ME_NORMS}")
+    return np.clip(x - np.nanpercentile(r, floor_pct), 0, None) / sd   # = signal.floor_scale
 
 
 def me_on_grid(t_me: np.ndarray, y: np.ndarray, t0: float, fs: float, n: int,
-               how: str = "floor_sd") -> Tuple[np.ndarray, np.ndarray]:
+               how: str = "floor_sd", n_lead: int = 0) -> Tuple[np.ndarray, np.ndarray]:
     """ME averaged into the bins of a FIP grid, then put on the scale ``how``.
 
     Returns ``(me, raw)``: ``me`` on the scale and ``raw``, the binned ME before scaling. Bins
     without video are NaN in both (review M-1, Matt 2026-12-18: no value is invented where there is
     no video; until 2026-12-19 ``me`` held the session mean there).
+
+    ``n_lead`` (2026-12-21, option (iii)): the first ``n_lead`` samples are the grid's lead before the stored
+    photometry (:data:`shared.fip_sessions.GRID_LEAD_S`). The rest is binned exactly as a grid starting at
+    sample ``n_lead`` would bin it, and the scale (floor, SD) is taken from that stored span only and applied
+    to the lead too, so ME on the stored span is the same number as without the lead.
     """
-    raw = su.bin_to_grid(t_me, y, t0, fs, n)
-    return normalise_me(raw, how), raw
+    if not n_lead:
+        raw = su.bin_to_grid(t_me, y, t0, fs, n)
+        return normalise_me(raw, how), raw
+    t0s = t0 + n_lead / fs
+    raw = np.concatenate([su.bin_to_grid(t_me, y, t0, fs, n_lead),
+                          su.bin_to_grid(t_me, y, t0s, fs, n - n_lead)])
+    return normalise_me(raw, how, ref=raw[n_lead:]), raw
 
 
 def me_onsets(t_me: np.ndarray, y: np.ndarray, t0: float, fs: float, n: int,
