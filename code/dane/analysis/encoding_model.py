@@ -1722,7 +1722,9 @@ def example_session(rec: dict, ch: str, settings: Settings) -> pd.DataFrame:
 def slow_example(rec: dict, roles: dict, settings: Settings) -> pd.DataFrame:
     """DA and NE of one session low-passed below 1/120 Hz (the slow part of the coupling; display only). Each finite
     run demeaned and filtered on a 120-s mirrored extension (review BAND-1; before 2026-12-19 sosfiltfilt's default
-    padding)."""
+    padding). On the stored span only: the lead before it (``fip_sessions.GRID_LEAD_S``) is not data, and the time
+    axis starts at the first stored sample as before 2026-12-21."""
+    rec = fsn.crop_to_stored(rec)
     sos = sps.butter(2, (1 / 120) / (settings.fs / 2), "low", output="sos")
     t = rec["t0"] + np.arange(rec["n"]) / rec["fs"]
     out = pd.DataFrame(dict(time_min=(t - t[0]) / 60,
