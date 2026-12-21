@@ -52,6 +52,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.gridspec import GridSpec
 
+from shared import fip_sessions as fsn
 from shared import movement_kernel as mk
 from shared import paths as _paths
 from shared import config as cfg
@@ -60,6 +61,7 @@ from shared import movement_traces as mt
 from shared import signal as su
 from shared import stats as st
 from shared import style as sty
+from shared import trial_table as s4
 from shared.pairs import pair_filter
 from shared.selection import session_table_from_asset
 from shared.sites import select_sites_with_me
@@ -120,11 +122,16 @@ class Settings:
     compare_measures: Tuple[str, ...] = ("r0", "coh_effect")
     #: lick rate smoothing and lick bouts (M-14)
     lick_sigma_s: float = 0.0          #: must be 0 (review L-1: until 2026-12-19 a Gaussian SD 0.1 s, all licks)
-    #: correlation section only (Fig 2d, for showing the choice to Matt; checker 3): Gaussian SD (s) applied to the
-    #: L-1 lick rate of the correlation bundle. 0 (default) = the L-1 rate as is. Non-zero is ACAUSAL (later licks
-    #: enter earlier samples) and applies to every measure of that section (zero-lag r, cross-correlation peak,
-    #: coherence); read only its zero-lag r. Effectors and the example are unchanged.
-    corr_lick_sigma_s: float = 0.0
+    #: correlation section only (Fig 2d; Decision 1, Matt 2026-12-21): the ZERO-LAG r with licking (r0, r0_effect,
+    #: r0_null_sd, p_r0 of every signal x lick pair, every mask) uses a lick trace that is a Gaussian of this SD (s,
+    #: unit area, licks/s) centred on each kept lick time (``shared.trial_table.kept_licks``, as the L-1 rate) and
+    #: summed, evaluated at the grid sample times: one step, no binning first. Symmetric, so for zero-lag r only;
+    #: the peak / lag measures, cross-correlation curves and coherence keep the L-1 rate
+    #: (``shared.movement_kernel.lick_rate``), whose r0 is kept beside it as ``r0_binrate``. Replaces the
+    #: checker-3 test setting ``corr_lick_sigma_s`` (bin, then smooth), removed 2026-12-21.
+    corr_lick_sd_s: float = 0.1
+    #: the Gaussian is cut at this many SDs from each lick (contributions beyond are 0)
+    corr_lick_truncate_sd: float = 5.0
     bout_gap_s: float = 0.7
     bout_pad_s: float = 0.025
     outside_guard_s: float = 0.5
@@ -165,7 +172,7 @@ MASK_STYLE = {"all": dict(color="0.1"), "in": dict(color="0.55"),
               "out": dict(facecolor="none", edgecolor="0.55", linewidths=0.8)}
 FLIP_COLOR = "k"      #: peak r of opposite sign to zero-lag r (others light grey)
 NULL_COLOR = "#9b9b9b"
-SUMMARY_MEASURES = [("r0", "p_r0"), ("r0_effect", "p_r0"), ("peak_r", "p_peak"),
+SUMMARY_MEASURES = [("r0", "p_r0"), ("r0_binrate", None), ("r0_effect", "p_r0"), ("peak_r", "p_peak"),
                     ("peak_lag", None), ("peak_effect", "p_peak")]
 COH_SUMMARY = [("coh_band", "p_coh"), ("coh_effect", "p_coh")]
 
@@ -254,35 +261,59 @@ def select_sites(table, me_ok, s, log, section, label):
 # --------------------------------------------------------------------------------------
 # per session (runs in worker processes)
 # --------------------------------------------------------------------------------------
-def _corr_lick(lick, s):
-    """The correlation section's lick trace: the L-1 rate, or with ``corr_lick_sigma_s`` > 0 that rate Gaussian-
-    smoothed (acausal; for comparison only, checker 3)."""
-    if not s.corr_lick_sigma_s:
-        return lick
-    from scipy.ndimage import gaussian_filter1d
-    return gaussian_filter1d(np.asarray(lick, float), s.corr_lick_sigma_s * s.fs)
+def lick_gauss(licks, t, sd_s=0.1, truncate_sd=5.0):
+    """Lick trace for zero-lag correlations (Decision 1, Matt 2026-12-21): the sum over ``licks`` (s) of a Gaussian
+    of SD ``sd_s`` with unit area (so the unit is licks/s) centred on each lick, evaluated at the times ``t`` (a
+    uniform grid), cut at ``truncate_sd`` SDs. One step: licks are not binned first. Symmetric (acausal), so it is
+    used only for zero-lag r."""
+    t = np.asarray(t, float)
+    out = np.zeros(len(t))
+    licks = np.asarray(licks, float)
+    if not len(t) or not len(licks):
+        return out
+    fs = (len(t) - 1) / (t[-1] - t[0]) if len(t) > 1 else 1.0
+    half = int(np.ceil(truncate_sd * sd_s * fs)) + 1
+    j0 = np.round((licks - t[0]) * fs).astype(np.int64)
+    off = np.arange(-half, half + 1)
+    j = j0[:, None] + off[None, :]
+    ok = (j >= 0) & (j < len(t))
+    jc = np.clip(j, 0, len(t) - 1)
+    d = t[jc] - licks[:, None]
+    w = np.exp(-0.5 * (d / sd_s) ** 2) / (sd_s * np.sqrt(2 * np.pi))
+    w[~ok | (np.abs(d) > truncate_sd * sd_s)] = 0.0
+    np.add.at(out, jc.ravel(), w.ravel())
+    return out
 
 
 def _bundle(rec, s, with_me, corr=False):
     """Traces of one session for ``correlation``: z (per channel), ``me``, ``lick``, masks, on
-    the full grid or (``me_gaps="crop"`` with ME) on the ME span. ``corr``: the correlation section's bundle
-    (``corr_lick_sigma_s`` applies)."""
+    the stored span of the grid or (``me_gaps="crop"`` with ME) on the ME span inside it (2026-12-21: the grid's lead
+    before the stored photometry is never part of the bundle). ``corr``: the correlation section's bundle, which adds
+    ``lick_r0`` (:func:`lick_gauss` on the kept licks, for the zero-lag r with licking; Decision 1)."""
     bout_kw = dict(gap_s=s.bout_gap_s, pad_s=s.bout_pad_s, guard_s=s.outside_guard_s)
     if with_me and s.me_gaps == "crop":
         d = mt.traces_on_span(rec, (s.me_trace,), s.me_norm, s.lick_sigma_s, bout_kw)
-        return dict(z=d["z"], me=d[s.me_trace], lick=_corr_lick(d["lick"], s) if corr else d["lick"],
-                    inside=d["inside"], outside=d["outside"], n=d["n_used"], t=d["t"])
-    n, t0 = rec["n"], rec["t0"]
-    t = t0 + np.arange(n) / s.fs
-    inside, outside, _ = cp.bout_masks(rec["licks"], t, **bout_kw)
-    if s.lick_sigma_s:
-        raise ValueError("lick_sigma_s: acausal lick smoothing was removed (review L-1); use 0")
-    lick = mk.lick_rate(rec, fs=s.fs)[0]                            # the one lick rate (review L-1)
-    out = dict(z=rec["z"], lick=_corr_lick(lick, s) if corr else lick,
-               inside=inside, outside=outside, n=n, t=t)
-    if with_me:
-        out["me"] = mt.me_filled(rec, s.me_trace, s.me_norm)
+        out = dict(z=d["z"], me=d[s.me_trace], lick=d["lick"],
+                   inside=d["inside"], outside=d["outside"], n=d["n_used"], t=d["t"])
+    else:
+        sl = fsn.stored_slice(rec)
+        t = (rec["t0"] + np.arange(rec["n"]) / s.fs)[sl]
+        inside, outside, _ = cp.bout_masks(rec["licks"], t, **bout_kw)
+        if s.lick_sigma_s:
+            raise ValueError("lick_sigma_s: acausal lick smoothing was removed (review L-1); use 0")
+        lick = mk.lick_rate(rec, fs=s.fs)[0][sl]                        # the one lick rate (review L-1)
+        out = dict(z={c: np.asarray(v)[sl] for c, v in rec["z"].items()}, lick=lick,
+                   inside=inside, outside=outside, n=len(t), t=t)
+        if with_me:
+            out["me"] = mt.me_filled(rec, s.me_trace, s.me_norm)[sl]
+    if corr:
+        kept = s4.kept_licks(np.asarray(rec["licks"], float), rec["trials"], mk.LICK_REFRACTORY_S, True)
+        out["lick_r0"] = lick_gauss(kept, out["t"], s.corr_lick_sd_s, s.corr_lick_truncate_sd)
     return out
+
+
+#: the zero-lag measures a lick pair takes from :func:`lick_gauss` (Decision 1); the rest keep the L-1 rate
+R0_MEASURES = ("r0", "r0_null_sd", "r0_effect", "p_r0")
 
 
 def _corr_job(args):
@@ -304,6 +335,15 @@ def _corr_job(args):
                                         s.fs, xs, cs if s.coherence else None, masks, cab,
                                         s.maxlag_s, s.coh_nperseg, s.coh_band_hz, _bands(s),
                                         s.coh_method)
+                if "lick" in (a_, b_) and "lick_r0" in b:
+                    # Decision 1: zero-lag r with the direct Gaussian lick trace (same shifts, same masks); the
+                    # L-1 rate's r0 is kept as r0_binrate, its peak / lag / curves / coherence stay as they are
+                    ga = b["lick_r0"] if a_ == "lick" else np.asarray(tr[a_], float)
+                    gb = b["lick_r0"] if b_ == "lick" else np.asarray(tr[b_], float)
+                    rg, _ = cp.pair_measures(ga, gb, s.fs, xs, None, masks, None, s.maxlag_s)
+                    for m in masks:
+                        r[m]["r0_binrate"] = r[m]["r0"]
+                        r[m].update({k: rg[m][k] for k in R0_MEASURES})
                 for m in masks:
                     rows.append(dict(meta, pair=pair, mask=m, **r[m]))
                     curves.append(dict(meta, pair=pair, mask=m, xc=c["xc"][m],
@@ -716,7 +756,8 @@ def peak_vs_r0(rows):
 # run
 # --------------------------------------------------------------------------------------
 def _example(s, loader, table, usable, kept):
-    """Example traces (long table): DA, NE, bottom ME and lick rate of the example session."""
+    """Example traces (long table): DA, NE, bottom ME and lick rate of the example session, its go cues and its kept
+    lick times (``trace == "lick"``, drawn as ticks)."""
     x = s.example_session
     if x not in set(kept["ses_idx"]) or x not in usable[s.me_trace]:
         x = next((y for y in sorted(kept["ses_idx"]) if y in usable[s.me_trace]), None)
@@ -734,6 +775,10 @@ def _example(s, loader, table, usable, kept):
     cues = rec["trials"]["goCue_start_time_in_session"].dropna().to_numpy()
     cues = cues[(cues >= b["t"][sl][0]) & (cues <= b["t"][sl][-1])]
     parts.append(pd.DataFrame(dict(session=x, trace="go cue", t=cues, value=1.0)))
+    # the lick times themselves (kept licks, as the L-1 rate), drawn as ticks (Decision 1c, Matt 2026-12-21)
+    lk = s4.kept_licks(np.asarray(rec["licks"], float), rec["trials"], mk.LICK_REFRACTORY_S, True)
+    lk = lk[(lk >= b["t"][sl][0]) & (lk <= b["t"][sl][-1])]
+    parts.append(pd.DataFrame(dict(session=x, trace="lick", t=lk, value=1.0)))
     return pd.concat(parts, ignore_index=True)
 
 
@@ -809,21 +854,26 @@ def _corr_pairs(t):
 
 
 def plot_example(t, ax=None):
-    """Example session: DA, NE, bottom ME and lick rate over 90 s; green = inside lick bouts."""
+    """Example session: DA, NE, bottom ME over 90 s and the licks as ticks; green = inside lick bouts."""
     ax = _ax(ax)
     ex = t["example_traces"]
     if ex.empty:
         return ax
-    offs = {"DA": 0, "NE": -5, "ME": -10, "lick rate": -15}
-    cols = {"DA": SIG_COLOR["da"], "NE": SIG_COLOR["ne"], "ME": SIG_COLOR["me"], "lick rate": SIG_COLOR["lick"]}
+    offs = {"DA": 0, "NE": -5, "ME": -10}
+    cols = {"DA": SIG_COLOR["da"], "NE": SIG_COLOR["ne"], "ME": SIG_COLOR["me"], "lick": SIG_COLOR["lick"]}
     for name, off in offs.items():
         g = ex[ex["trace"] == name]
         y = g["value"].to_numpy()
-        if name in ("ME", "lick rate"):
+        if name == "ME":
             y = (y - y.mean()) / y.std()
         ax.plot(g["t"], y + off, color=cols[name], lw=0.8)
         ax.text(g["t"].iloc[0] - 1.0, off, name + " (z)", fontsize=7, color=cols[name], ha="right",
                 va="center")  # left of the traces, not on them
+    # licks as ticks at their times, not as a rate (Decision 1c, Matt 2026-12-21)
+    lk = ex[ex["trace"] == "lick"]["t"]
+    ax.plot(lk, np.full(len(lk), -15.0), "|", color=cols["lick"], ms=8, mew=0.8)
+    t_first = ex[ex["trace"] == "DA"]["t"].iloc[0]
+    ax.text(t_first - 1.0, -15, "licks", fontsize=7, color=cols["lick"], ha="right", va="center")
     ins = ex[ex["trace"] == "inside lick bout"]
     ax.fill_between(ins["t"], 0, 1, where=ins["value"] > 0, color="#009E73", alpha=0.12, lw=0,
                     transform=ax.get_xaxis_transform())
@@ -831,8 +881,8 @@ def plot_example(t, ax=None):
         ax.axvline(c, color="0.5", lw=0.6, ls=":")
     ax.set_yticks([])
     ax.set_xlabel("session time (s); green = inside lick bouts, dotted = go cue")
-    ax.set_title(f"example session {ex['session'].iloc[0]} (traces offset; ME and lick rate z-scored "
-                 "for display)", loc="left", fontsize=9)
+    ax.set_title(f"example session {ex['session'].iloc[0]} (traces offset; ME z-scored for display; "
+                 "ticks = licks)", loc="left", fontsize=9)
     return ax
 
 
