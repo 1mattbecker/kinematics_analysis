@@ -1,5 +1,8 @@
 # Review fixes, rerun 2: what moved (2026-12-19)
 
+> **Rerun 3 (2026-12-21):** Fig 6e option (iii), Decision 1 (Fig 2d), Decision 3 and the slow band are in
+> `compare_review_fixes_rerun3_summary.md` (panel table `panel_table_rerun3.md`).
+
 Branch `remote/dane-r-review-fixes`. Rerun 2 covers review group 2 (H-1, TM-1, L-1, P-1, P-2 stage 1, T-2,
 FIG3-1), the group-1 checker follow-ups (IMP-7, the window coverage rule CHK-3, NaN-safe p values, the iso cache
 check, F-3 key checks), BAND-1, CHK-5 and checker 2's items CHK2-1 to CHK2-11. Every stage and paper panel was rerun

@@ -2,6 +2,27 @@
 
 Notable changes to this project. Newest first. Dates are YYYY-MM-DD.
 
+## 2026-12-21 — `remote/dane-r-review-fixes`: rerun 3 (Fig 6e option (iii), Decision 1, Decision 3, slow band)
+
+- Fig 6e option (iii) (Matt 2026-12-21): the record grid starts 30 s before the first go cue
+  (`fip_sessions.GRID_LEAD_S`, `n_lead` on the record); photometry missing there, ME and licks present. Photometry z,
+  the ME scale and ME onsets stay on the stored span (z identical to rerun 2); shift nulls roll within it; counts and
+  seconds count it only. Caches keyed by the new fingerprint. Rows regained: stage 4 first kept trial (424 rows,
+  219 sessions), stage 6 pre-cue levels (+454 DA site-trials), stage 3 lag edges (+80 rows per session)
+  (61977a0, 6da999a, 2223613, e0f4021, adea16a).
+- Decision 1 (Fig 2d): zero-lag r with licking on a unit-area Gaussian (SD 0.1 s, ±5 SD) at the kept lick times;
+  the L-1 value kept as `r0_binrate`; `corr_lick_sigma_s` removed; the example draws licks as ticks; lick peak-lag
+  rows out of the Fig 2d panel and headline table. Rule recorded: event-aligned lick-rate curves are histograms of
+  lick times, bin edge on the event, no smoothing (inventory only) (037a410).
+- Decision 3 (auto water), Matt 2026-12-21: "this is all handled appropriately. i don't think we can penalize our
+  analysis simply because the model didnt use the autowater in model fitting." No change; Su ΔL stays earned.
+- Slow band (Matt 2026-12-21): stage 3 main bands 30 s–2 min … 0.5–2 s with the filter (`Settings.band_estimator`,
+  default "filter"); 2–10 min only as a mouse-level supplement (`bands_slow_supp*`, `timescales_slow_supp.png`,
+  filter and multitaper side by side) (6da999a, c15248d).
+- Rerun 3 of every stage and panel into `scratch/dane/review_fixes/rerun3/`; comparison
+  `docs/dane_reorg/compare_review_fixes_rerun3_summary.md`, `panel_table_rerun3.md` / `.csv`,
+  `panel_table_rerun3_all_rows.csv`; ledger FIG6E-iii, FIG2D-L, AW-1, BAND-2.
+
 ## 2026-12-19 — `remote/dane-r-review-fixes`: checker 3 follow-ups
 
 - Supp Su ΔL: the reward history is earned reward by default (as Q), pending Matt; the delivered version and the
