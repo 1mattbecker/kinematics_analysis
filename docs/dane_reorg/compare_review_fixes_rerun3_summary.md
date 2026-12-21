@@ -395,3 +395,39 @@ Not in the builder's report, or different from it:
   uses τ1 or τ2.
 
 Not checked by B: the Fig 3e gap_4.5 and stage 4 covariate crossings from per-mouse tables; any stage rerun.
+
+## Band-filter edge diagnostic (2026-12-21; decision open with Matt)
+
+`scratch/dane/review_fixes/band_edge2/` (figures in `fig/`, tables `table_i` … `table_iv`, scripts in `tools/`).
+Stage 3's covariance section was rerun on both grids with the exact inputs of the main-band call saved; method A on
+the saved traces reproduces the stage's per-session r and p exactly.
+
+Mechanism (E+L, 30 s–2 min). `sosfiltfilt` with default padding starts the filter as if the signal had always sat at
+the edge sample's value; the 30 s–2 min band-pass turns that offset into a transient that peaks about 15 s in and
+lasts 2–3 min. In three sessions with large changes the first 2 min (2.7 % of samples) carry 8–121 % of the sum of
+products; with the first and last 2 min dropped the two grids agree (0.160 / 0.161, 0.083 / 0.086, −0.001 / 0.001
+against 0.165 → 0.350, −0.224 → 0.205, 0.409 → 0.030). The 4 regained seconds also hold large real residuals (DA
+5.4–8.6 z about 1.5 s after the stored start in those sessions, i.e. about 0.5 s after the first go cue), so the
+start of the session is itself unusual; the mirror pad alone still shows 6–11 SD at the start in 2 of 6 traces.
+
+Methods compared on all 106 sessions: A current; B = A, then drop one period of the band's low cutoff at each end of
+each filtered run (120 s for 30 s–2 min); C = mirror pad (`sosfiltfilt_even_runs`); D = C + trim; MT = multitaper.
+
+| 30 s–2 min | A | B | C | D | MT |
+|---|---|---|---|---|---|
+| per-session \|Δr\| between grids, E+L: median / max / sessions > 0.05 | 0.029 / 0.429 / 39 | 0.001 / 0.010 / 0 | 0.006 / 0.058 / 1 | 0.001 / 0.005 / 0 | 0.001 / 0.007 / 0 |
+| same, E+L+M | 0.037 / 0.490 / 44 | 0.001 / 0.007 / 0 | 0.004 / 0.056 / 1 | 0.001 / 0.006 / 0 | 0.001 / 0.008 / 0 |
+| agreement with MT across sessions (correlation), E+L / E+L+M | 0.916 / 0.858 | 0.987 / 0.981 | 0.974 / 0.969 | 0.987 / 0.982 | – |
+| mouse level, raw | 0.263, p 0.004, 9/10 | 0.270, p 0.004, 9/10 | 0.272, p 0.004, 9/10 | 0.270 | 0.277 |
+| mouse level, E+L | −0.036, p 0.19, 3/10 | −0.041, p 0.105, 2/10 | −0.031, p 0.16, 2/10 | −0.041, p 0.105 | −0.036, p 0.16 |
+| mouse level, E+L+M | −0.005, p 0.56, 3/10 | 0.000, p 0.23, 3/10 | 0.010, p 0.56, 4/10 | 0.000, p 0.23 | 0.005, p 0.32 |
+| data dropped per session | 0 | 240 s (5.3 %) | 0 | 240 s | 0 |
+
+Faster bands: under B every band moves ≤ 0.004 at mouse level against A and no p crosses 0.05 (E+L+M 8–30 s stays
+p 0.037); B drops 60 / 16 / 4 s per session in the 8–30 s / 2–8 s / 0.5–2 s bands. 2–10 min for reference: A moves by
+median 0.20 per session between grids (98 of 106 sessions > 0.05); B with a 600 s trim ≤ 0.04 but keeps only 2–4
+periods.
+
+The agent's recommendation is B. Not verified: other shift draws (one seed); `residual_coupling.py`'s use of the
+same function; whether the large residuals in the first seconds are a photometry onset artefact or a first-cue
+response the task model misses.
