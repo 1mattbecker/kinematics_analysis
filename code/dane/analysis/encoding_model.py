@@ -1233,7 +1233,7 @@ def kernel_job(i: int) -> dict:
         n = rec["n"]
         on_idx = np.clip(np.round((np.asarray(rec["me_onsets"] if rec["me_onsets"] is not None else [])
                                    - rec["t0"]) * rec["fs"]).astype(int), 0, n - 1)
-        counts = dict(subject=rec["subject"], session=ses, n_trials=len(fl), grid_s=n / rec["fs"],
+        counts = dict(subject=rec["subject"], session=ses, n_trials=len(fl), grid_s=_n_st(rec) / rec["fs"],  # stored span
                       iti_span_s=m_raw["iti_span"].sum() / rec["fs"], iti_s=m_raw["iti"].sum() / rec["fs"],
                       task_s=m_raw["task"].sum() / rec["fs"], n_onsets=n_on,
                       n_onsets_iti=len(groups["ITI"]), n_onsets_task=len(groups["task"]),
