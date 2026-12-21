@@ -841,5 +841,6 @@ stored row (about 1 s before the first cue in all 296 sessions) stays missing. *
 **Lick rate**: one step only (a bin or a smoothing window, never both). Fits use licks per 50 ms sample, unsmoothed.
 The zero-lag lick correlations of Fig 2d use a Gaussian (SD 0.1 s) placed on each lick time; the example trace draws
 licks as ticks; the lick peak-lag rows are dropped. Event-aligned lick-rate curves are histograms of lick times with a
-bin edge on the event and no smoothing (to apply in the figure pass). Still open: the stage 4 site rule and the switch
-history rule (defaults in place, not yet confirmed).
+bin edge on the event and no smoothing (to apply in the figure pass). Also accepted as they stand (Matt, 2026-12-21):
+stage 4 on the sessions with movement data (9 NE mice); auto-water samples masked in the RPE fits; unknown switch
+history treated as missing (the first run of a session counts as "4 or more" from its 4th response on).
