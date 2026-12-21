@@ -2256,7 +2256,10 @@ def rev_fairness(rec, u, S, D: "RevDesign", M, Y, settings: Settings) -> List[di
     a, b_ = settings.rev_lickfree_s
     near = mk.ranges_mask(n, rec["t0"], fs, licks - b_, licks - a + 1e-9)   # a lick in [t + a, t + b]
     valid = sets["valid"]
-    configs = {"all samples": fsn.stored_mask(rec), "between trials": sets["between"], "lick-free": valid & ~near,
+    # over the stored span: the grid's lead (option iii) has no photometry, so its rows never enter these fits (their
+    # lagged DA / NE are missing), and it is not counted in n_samples either
+    configs = {"all samples": fsn.stored_mask(rec), "between trials": sets["between"],
+               "lick-free": valid & ~near & fsn.stored_mask(rec),
                "between trials, lick-free": sets["between"] & ~near}
     for name, rows_m in configs.items():
         F = MaskedFit(S, M, y, rows_m, settings.n_folds, settings.ridge, sst="train")
